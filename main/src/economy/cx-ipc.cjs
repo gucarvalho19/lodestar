@@ -6,20 +6,16 @@
 const path = require('node:path');
 const { app, ipcMain, net } = require('electron');
 const { dlog } = require('../app/debug-log.cjs');
+const { APP_USER_AGENT } = require('../app/user-agent.cjs');
 const { CurrencyExchange } = require('./currency-exchange.cjs');
-
-/**
- * Provisional user agent: names the app and its version, never a browser. This is the only place to change it when the
- * app identity (name, contact) is final (see docs/decisoes.md D10).
- */
-const userAgent = () => `Lodestar/${app.getVersion()}`;
 
 let client = null;
 function cx() {
   client ??= new CurrencyExchange({
     fetch: (url, init) => net.fetch(url, init),
     dir: path.join(app.getPath('userData'), 'currency-exchange'),
-    userAgent: userAgent(),
+    // The app's own name, version and project page (never a browser), the same as the PoB import.
+    userAgent: APP_USER_AGENT,
     names: require('./cx-items.json').names,
     log: dlog,
   });
