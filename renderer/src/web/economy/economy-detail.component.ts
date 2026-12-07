@@ -3,12 +3,13 @@ import { ChangeDetectionStrategy, Component, Input, computed, inject } from '@an
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { EconomyCxDetailComponent } from './economy-cx-detail.component';
 import { EconomyState, KINDS, Row } from './economy.state';
 
 @Component({
   selector: 'app-economy-detail',
   host: { style: 'display: contents' },
-  imports: [TPipe, IconComponent],
+  imports: [TPipe, IconComponent, EconomyCxDetailComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy-detail.component.html',
   styleUrls: ['./shared.scss', './economy-detail.component.scss'],

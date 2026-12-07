@@ -1,0 +1,45 @@
+<section class="cx">
+  <div class="cx-head">
+    <b>{{ 'eco.cx.title' | t }}</b>
+    @if (cx.data(); as data) {
+      <small>{{ 'eco.cx.until' | t: { t: cx.until(data.hour) } }}</small>
+    }
+  </div>
+  @if (cx.data(); as data) {
+    @if (!data.found) {
+      <p class="muted">{{ 'eco.cx.noLeague' | t }}</p>
+    } @else if (view(); as v) {
+      <div class="vals">
+        <div><b>{{ state.fmt(v.c.div) }}</b><span>{{ state.nm('Divine Orb') }}</span></div>
+        <div><b>{{ v.c.ex === null ? '—' : state.fmt(v.c.ex) }}</b><span>{{ state.nm('Exalted Orb') }}</span></div>
+      </div>
+      <dl>
+        <dt>{{ 'eco.cx.volume' | t }}</dt>
+        <dd>{{ cx.int(v.c.volume) }}</dd>
+        <dt>{{ 'eco.cx.stock' | t }}</dt>
+        <dd>{{ cx.int(v.c.stock[0]) }}–{{ cx.int(v.c.stock[1]) }}</dd>
+        @if (v.c.range; as rg) {
+          <dt>{{ 'eco.cx.range' | t }}</dt>
+          <dd>{{ state.fmt(rg.lo) }}–{{ state.fmt(rg.hi) }} {{ state.nm(rg.ref) }}</dd>
+        }
+        @if (v.change !== null) {
+          <dt>{{ 'eco.cx.trend' | t: { n: data.hours.length } }}</dt>
+          <dd [class.up]="v.change > 0" [class.down]="v.change < 0">{{ v.change > 0 ? '+' : '' }}{{ v.change.toFixed(1) }}%</dd>
+        }
+      </dl>
+      @if (v.spark) {
+        <svg class="spark" viewBox="0 0 240 36" aria-hidden="true"><path [attr.d]="v.spark" fill="none" [attr.stroke]="v.up ? '#7fbf93' : '#e08470'" stroke-width="1.6" stroke-linejoin="round" /></svg>
+      }
+      @if (v.c.at !== data.hour) {
+        <p class="muted">{{ 'eco.cx.lastTrade' | t: { t: cx.until(v.c.at) } }}</p>
+      }
+      <p class="muted small">{{ 'eco.cx.how' | t }}</p>
+    } @else {
+      <p class="muted">{{ 'eco.cx.noItem' | t: { n: data.hours.length } }}</p>
+    }
+  } @else if (cx.loading()) {
+    <p class="muted">{{ 'eco.cx.loading' | t }}</p>
+  } @else if (cx.error()) {
+    <p class="muted">{{ 'eco.cx.error' | t: { e: cx.error() } }}</p>
+  }
+</section>

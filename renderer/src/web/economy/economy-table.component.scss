@@ -15,7 +15,7 @@
 
 .r {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px 110px 90px 70px;
+  grid-template-columns: minmax(0, 1fr) 100px 110px 96px 90px 70px;
   align-items: center;
   gap: 10px;
   padding: 6px 14px;
@@ -125,5 +125,23 @@
 
 .kd {
   font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* Official exchange of GGG: the value with the picture of its currency. */
+.r .cx {
+  color: #cdbb9c;
+  white-space: nowrap;
+}
+
+.r .cx img {
+  width: 18px;
+  height: 18px;
+  margin-left: 3px;
+  vertical-align: -4px;
+}
+
+.r .cx small {
+  margin-left: 3px;
   color: var(--muted);
 }
