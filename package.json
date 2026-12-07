@@ -26,6 +26,7 @@
     "test:obs": "node --no-warnings scripts/test-obs-server.mjs",
     "test:runes": "node --no-warnings scripts/test-runes.mjs",
     "test:log-paths": "node --no-warnings scripts/test-log-paths.mjs",
+    "test:rec": "node --no-warnings scripts/test-rec-control.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
     "craft:data": "node dataParser/import-poe2db-craft.mjs",
