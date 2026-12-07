@@ -66,6 +66,9 @@ const stashWindow = require('./windowing/stash-window.cjs');
 // --- slot: runes ---
 const runesWindow = require('./windowing/runes-window.cjs');
 
+// Recording mode (development only, docs/decisoes.md D9): not even loaded without LODESTAR_REC_CONTROL=1; it checks the rest.
+const recMode = process.env.LODESTAR_REC_CONTROL === '1' ? require('./rec/rec-mode.cjs') : null;
+
 // Development/tests: separate data folder (does not touch the real settings).
 if (process.env.GDE_USER_DATA) app.setPath('userData', process.env.GDE_USER_DATA);
 
@@ -217,6 +220,7 @@ app.whenReady().then(() => {
   dlog('aviso de troca de janela', { ativo: watchForeground(safeTick('foreground', () => gameFocus.syncHotkeys())) });
 
   if (process.env.GDE_SNAPSHOT_DIR) snapshot.runSnapshot();
+  recMode?.startRecControl().catch((err) => dlog('modo gravação: erro ao ligar', { msg: String(err?.message || err) }));
 });
 
 app.on('will-quit', () => {
@@ -229,6 +233,7 @@ app.on('will-quit', () => {
   shared.obs?.stop();
   obsMirror.stopObsMirror();
   logSession.stopWatcher();
+  recMode?.stopRecControl();
 });
 
 app.on('window-all-closed', () => app.quit());

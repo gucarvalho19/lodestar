@@ -185,6 +185,12 @@ function isGemsPinned() {
   return overlayDrag.isPinnedCfg('gems');
 }
 
+/** Thumbtack (the card's pin button; also the recording mode's pin gems): Esc is let go to the game while pinned. */
+function setGemsPinned(on) {
+  overlayDrag.setPinned('gems', on);
+  syncEscBinding();
+}
+
 /** Closes the quick menus and the item popup: one overlay of ours at a time next to the mouse. */
 function closeOtherMenus() {
   if (macroMenu.isMacroOpen()) macroMenu.closeMacroMenu();
@@ -393,10 +399,7 @@ function registerGemsIpc() {
   ipcMain.on('gems:close', () => closeGems());
   ipcMain.on('gems:drag-start', () => drag.start());
   ipcMain.on('gems:drag-end', () => drag.end());
-  ipcMain.on('gems:pin', (_e, on) => {
-    overlayDrag.setPinned('gems', on);
-    syncEscBinding();
-  });
+  ipcMain.on('gems:pin', (_e, on) => setGemsPinned(on));
   // Settings › Overlays "Restore": back to the place next to the mouse or the gemcutting window.
   ipcMain.on('gems:reset-position', () => {
     overlayDrag.resetPos('gems');
@@ -430,4 +433,4 @@ function isGemsShown() {
 // isShown: a card still loading counts as open (Esc cancels it) but not as on screen, so that Esc still reaches the game.
 overlayExclusive.registerOverlay('gems', { isOpen: isGemsOpen, close: closeGems, isPinned: isGemsPinned, isShown: isGemsShown });
 
-Object.assign(exports, { onGemCopied, onUncutCopied, routeEnabled, closeGems, isGemsOpen, isGemsShown, isGemsPinned, resizeGemsWindow, registerGemsIpc });
+Object.assign(exports, { onGemCopied, onUncutCopied, routeEnabled, closeGems, isGemsOpen, isGemsShown, isGemsPinned, setGemsPinned, resizeGemsWindow, registerGemsIpc });
