@@ -50,7 +50,7 @@ const events = (body) =>
     .filter((b) => b.startsWith('event:'))
     .map((b) => ({ event: /^event: (.*)$/m.exec(b)[1], data: JSON.parse(/^data: (.*)$/m.exec(b)[1]) }));
 
-// A tiny app folder, like dist/guia-do-exilado/browser.
+// A tiny app folder, like dist/lodestar/browser.
 const appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-obs-'));
 fs.writeFileSync(path.join(appDir, 'index.html'), '<html><head><base href="/"></head><body></body></html>');
 fs.writeFileSync(path.join(appDir, 'font.woff2'), 'x');

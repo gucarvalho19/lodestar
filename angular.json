@@ -7,7 +7,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "guia-do-exilado": {
+    "lodestar": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -110,10 +110,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "guia-do-exilado:build:production"
+              "buildTarget": "lodestar:build:production"
             },
             "development": {
-              "buildTarget": "guia-do-exilado:build:development"
+              "buildTarget": "lodestar:build:development"
             }
           },
           "defaultConfiguration": "development"

@@ -6,7 +6,7 @@ const DEV_URL = process.env.ELECTRON_DEV_URL || '';
 
 const PRELOAD = path.join(__dirname, '..', 'preload.cjs');
 /** Built interface (Angular). */
-const RENDERER_DIR = path.join(__dirname, '..', '..', '..', 'dist', 'guia-do-exilado', 'browser');
+const RENDERER_DIR = path.join(__dirname, '..', '..', '..', 'dist', 'lodestar', 'browser');
 
 /**
  * Step of the loop that drags the overlays (and the OBS cursor). On Windows the Node clock moves in ~15.6 ms steps:
