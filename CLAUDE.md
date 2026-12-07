@@ -12,9 +12,9 @@ do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuiç
 
 Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o usuário:
 - Updater e `scripts/publish-release.ps1` já apontam para `gucarvalho19/lodestar` (`PROJECT_REPO` em
-  `main/src/app/user-agent.cjs`; D7 item 1 e D8, "Updater e publicação"). Enquanto não houver release publicada (ou se o
-  repositório estiver privado), a API do GitHub responde 404 e o updater sempre responde "sem atualização". Criar tag,
-  draft ou release é decisão do usuário.
+  `main/src/app/user-agent.cjs`; D7 item 1 e D8, "Updater e publicação"). O repositório é público desde 2026-12-07, mas
+  ainda não tem release: a API do GitHub responde 404 em `releases/latest` e o updater responde "sem atualização" até a
+  primeira release. Criar tag, draft ou release é decisão do usuário.
 - Identidade já é Lodestar (`package.json`, textos, User-Agent, README; ver D8, "Como ficou"). Continuam apontando para o
   Guia/Zahduk: wiki, Discord, selo do canal (Twitch/YouTube) e página de apoio.
 - Infra herdada do autor original (`.github/workflows/twitch-status.yml`, `cloudflare/`): fica no repo, com o workflow

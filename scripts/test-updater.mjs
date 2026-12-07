@@ -1,7 +1,7 @@
 // Checks the updater (main/src/app/updater.cjs) without network: version comparison; which release EXE is accepted
 // (Lodestar installer x portable; Guia do Exilado names, other versions and side files refused); GitHub 404 (no release
-// yet, or the repository is still private) as a silent "no update"; the address, size and SHA-256 checks of the
-// download; and that the names the build and scripts/publish-release.ps1 produce are the ones the updater accepts.
+// published yet) as a silent "no update"; the address, size and SHA-256 checks of the download; and that the names the
+// build and scripts/publish-release.ps1 produce are the ones the updater accepts.
 // Usage: npm run test:updater
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -147,9 +147,9 @@ await test('check: mesma versão = sem atualização', async () => {
   assert.equal(st.error, undefined);
 });
 
-await test('check: 404 (repositório privado ou sem release) = sem atualização, sem erro na interface', async () => {
+await test('check: 404 (nenhuma release publicada) = sem atualização, sem erro na interface', async () => {
   const { u, states, logs } = newUpdater();
-  // What GitHub answers to an anonymous call for a private repository (or one without releases).
+  // What the GitHub API answers to releases/latest while the repository has no release.
   reply(json(404, { message: 'Not Found', documentation_url: 'https://docs.github.com/rest/releases/releases#get-the-latest-release', status: '404' }));
   const st = await u.check();
   assert.equal(calls[0].url, RELEASES_API);

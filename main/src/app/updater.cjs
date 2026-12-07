@@ -8,7 +8,7 @@
  * Only accepts the EXE published for that release (Lodestar-<version>-instalador.exe / -portatil.exe, see
  * scripts/publish-release.ps1), only downloads from this repository's releases on github.com, checks the size and the
  * SHA-256 reported by GitHub (without a SHA-256 the update is refused).
- * GitHub answering 404 means "no update" (no release yet, or the repository is still private), never an error on screen.
+ * GitHub answering 404 means "no update" (no release published yet), never an error on screen.
  */
 const { app } = require('electron');
 const fs = require('node:fs');
@@ -95,8 +95,8 @@ class Updater {
     this.set({ state: 'checking', error: undefined });
     try {
       const res = await fetch(RELEASES_API, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
-      // 404 = no update, silently: the repository has no release yet or is still private (an anonymous call to the
-      // GitHub API sees a private repository as missing). Not an error for the player; a release found earlier is dropped.
+      // 404 = no update, silently: the repository has no release published yet. Not an error for the player; a release
+      // found earlier is dropped.
       if (res.status === 404) {
         this.release = null;
         this.set({ state: 'none', latest: undefined, url: undefined, notes: undefined, checkedAt: Date.now() });

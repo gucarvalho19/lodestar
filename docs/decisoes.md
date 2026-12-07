@@ -79,8 +79,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Nome do app:** **Lodestar** (inglês). Substitui a identidade "Guia do Exilado" (nome, `productName`, `appId`, autor,
   README, textos do app), mantendo os créditos do Guia do Exilado e do Exile-UI. Escolhido entre opções sem conflito com
   outras ferramentas de PoE no GitHub; evitamos termos do jogo (Waypoint, Atlas, Sextant) e "Exile".
-- **Distribuição:** repositório **público** `gucarvalho19/lodestar`, para o updater baixar os nossos releases sem login.
-  A troca para público é o último passo, depois da identidade e do updater, com confirmação do usuário.
+- **Distribuição:** repositório **público** `gucarvalho19/lodestar` (público desde 2026-12-07, a pedido do usuário), para
+  o updater baixar os nossos releases sem login.
 - **Engenharia reversa do MultiTool:** fica no repositório **privado** `gucarvalho19/lodestar-docs`. O histórico do
   repositório público foi recriado a partir da v0.8.0 do Guia sem esses relatórios; o repositório privado antigo
   `mtpoe2-mvp` guarda o histórico anterior.
@@ -111,12 +111,12 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     ignorado. Antes valia qualquer nome terminado em `instalador.exe`/`portatil.exe`.
   - Download: só `https://github.com/gucarvalho19/lodestar/releases/download/...` (antes: qualquer caminho em `github.com`).
     Tamanho e SHA-256 (`digest` da API do GitHub) continuam obrigatórios; sem SHA-256 a atualização é recusada.
-  - **404 = sem atualização.** A API do GitHub responde 404 a `releases/latest` quando o repositório não tem release e,
-    para chamada anônima, quando ele é privado. O updater mostra "Você está na versão mais recente" nas Configurações,
-    nada no rodapé, e só registra o 404 no `debug.log` (`scripts/test-updater.mjs`). Outros códigos (limite 403, 5xx, sem
-    rede) seguem como no Guia: "Não foi possível verificar agora." nas Configurações.
-  - **Observado em 2026-12-07** (`curl` anônimo): `gucarvalho19/lodestar` já está público (200 em `/repos/...`), sem
-    release nem tag, então `releases/latest` dá 404. Até a primeira release, todo build responde "sem atualização".
+  - **404 = sem atualização.** O repositório é público, mas ainda não tem nenhuma release, e por isso a API do GitHub
+    responde 404 a `releases/latest`. O updater mostra "Você está na versão mais recente" nas Configurações, nada no
+    rodapé, e só registra o 404 no `debug.log` (`scripts/test-updater.mjs`). Outros códigos (limite 403, 5xx, sem rede)
+    seguem como no Guia: "Não foi possível verificar agora." nas Configurações.
+  - **Observado em 2026-12-07** (`curl` anônimo, com o repositório já público): 200 em `/repos/gucarvalho19/lodestar`,
+    lista de releases vazia e 404 em `releases/latest`. Até a primeira release, todo build responde "sem atualização".
   - Versão continua 0.8.0, a mesma do Guia. Como o `appId` mudou, o Lodestar instala ao lado do Guia, com pasta de dados
     própria, e nenhum dos dois atualiza o outro. Publicar release (tag, draft) é decisão do usuário.
 
