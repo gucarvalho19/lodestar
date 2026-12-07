@@ -240,7 +240,7 @@
             ],
             [
               "3. Sincronizar",
-              "Use a sincronização online: o FilterBlade manda o filtro direto para a sua conta e ele aparece no jogo. Assim você também pode ajustar o filtro na aba Filtro do Guia do Exilado (o passo a passo está no guia Filtro de itens)"
+              "Use a sincronização online: o FilterBlade manda o filtro direto para a sua conta e ele aparece no jogo. Assim você também pode ajustar o filtro na aba Filtro do Lodestar (o passo a passo está no guia Filtro de itens)"
             ],
             [
               "4. Ligar no jogo",
@@ -262,7 +262,7 @@
     },
     {
       "id": "no-guia",
-      "title": "Deixe o Guia fazer por você",
+      "title": "Deixe o Lodestar fazer por você",
       "intro": "Dá para guardar essas buscas e usar no vendedor sem digitar nada.",
       "blocks": [
         {
@@ -271,11 +271,11 @@
         },
         {
           "t": "p",
-          "text": "Com várias variações, o F6 mostra uma lista para você escolher. É só apertar o F6 perto do vendedor e escolher o degrau da sua arma: o Guia abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora."
+          "text": "Com várias variações, o F6 mostra uma lista para você escolher. É só apertar o F6 perto do vendedor e escolher o degrau da sua arma: o Lodestar abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora."
         },
         {
           "t": "p",
-          "text": "A **Biblioteca** do Guia também já tem uma busca pronta para arcos (e para outras armas), caso você queira filtrar por modificadores em vez de pela base."
+          "text": "A **Biblioteca** do Lodestar também já tem uma busca pronta para arcos (e para outras armas), caso você queira filtrar por modificadores em vez de pela base."
         },
         {
           "t": "links",

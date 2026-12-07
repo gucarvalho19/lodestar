@@ -4,7 +4,7 @@
   "category": "campanha",
   "level": "iniciante",
   "readMin": 5,
-  "desc": "Set up a loot filter on FilterBlade and adjust it in Guia do Exilado.",
+  "desc": "Set up a loot filter on FilterBlade and adjust it in Lodestar.",
   "cover": "cover.webp",
   "creator": "zahduk",
   "about": [
@@ -100,7 +100,7 @@
         {
           "t": "callout",
           "kind": "info",
-          "text": "**Important:** you can also download the file and put it in **Documents → My Games → Path of Exile 2**. In that case, you have to update it by hand, and the Loot Filter tab of Guia do Exilado can't find that file. Sync is the better choice."
+          "text": "**Important:** you can also download the file and put it in **Documents → My Games → Path of Exile 2**. In that case, you have to update it by hand, and the Loot Filter tab of Lodestar can't find that file. Sync is the better choice."
         }
       ]
     },
@@ -166,13 +166,13 @@
         {
           "t": "callout",
           "kind": "info",
-          "text": "**Tip:** when you pick the filter in the options, the game also downloads it to your computer. This is the file Guia do Exilado uses in the next chapter."
+          "text": "**Tip:** when you pick the filter in the options, the game also downloads it to your computer. This is the file Lodestar uses in the next chapter."
         }
       ]
     },
     {
       "id": "no-guia",
-      "title": "Adjustments in the Loot Filter tab of Guia do Exilado",
+      "title": "Adjustments in the Loot Filter tab of Lodestar",
       "intro": "How to hide or highlight filter items without going back to the website.",
       "blocks": [
         {
@@ -181,7 +181,7 @@
         },
         {
           "t": "p",
-          "text": "Open the **Loot Filter** tab. Guia do Exilado finds the game folder automatically and shows the online filters the game has already downloaded. Choose the filter in **Which filter do you want to adjust?**."
+          "text": "Open the **Loot Filter** tab. Lodestar finds the game folder automatically and shows the online filters the game has already downloaded. Choose the filter in **Which filter do you want to adjust?**."
         },
         {
           "t": "p",
@@ -230,12 +230,12 @@
         },
         {
           "t": "p",
-          "text": "To use the changes, click **Apply in game**. Guia do Exilado saves a copy of the filter with the changes, named **GuiaDoExilado**, and the game starts using that copy."
+          "text": "To use the changes, click **Apply in game**. Lodestar saves a copy of the filter with the changes, named **Lodestar**, and the game starts using that copy."
         },
         {
           "t": "callout",
           "kind": "good",
-          "text": "**Important:** the original filter doesn't change. The changes stay in Guia do Exilado and only go into the copy. In **Your changes** you can see everything you changed and use **Undo** on a change or **Reset everything**."
+          "text": "**Important:** the original filter doesn't change. The changes stay in Lodestar and only go into the copy. In **Your changes** you can see everything you changed and use **Undo** on a change or **Reset everything**."
         },
         {
           "t": "goto",
@@ -251,7 +251,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "Filters get a new version every patch. The adjustments you made in Guia do Exilado stay."
+          "text": "Filters get a new version every patch. The adjustments you made in Lodestar stay."
         },
         {
           "t": "h",
@@ -259,7 +259,7 @@
         },
         {
           "t": "p",
-          "text": "When the online filter has a new version, an **orange dot** appears on the **Loot Filter** tab. Click **Apply in game**: Guia do Exilado uses the new version and puts your changes back on top of it."
+          "text": "When the online filter has a new version, an **orange dot** appears on the **Loot Filter** tab. Click **Apply in game**: Lodestar uses the new version and puts your changes back on top of it."
         },
         {
           "t": "p",
@@ -273,7 +273,7 @@
         {
           "t": "callout",
           "kind": "warn",
-          "text": "**Important:** **Apply in game** and **Get update** send a command in the game chat, so Path of Exile 2 has to be open. With the game closed, **Apply in game** only saves the filter; then just choose **GuiaDoExilado** in the game options."
+          "text": "**Important:** **Apply in game** and **Get update** send a command in the game chat, so Path of Exile 2 has to be open. With the game closed, **Apply in game** only saves the filter; then just choose **Lodestar** in the game options."
         }
       ]
     }

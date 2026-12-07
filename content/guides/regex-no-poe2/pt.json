@@ -13,7 +13,7 @@
   "about": [
     {
       "t": "p",
-      "text": "Descubra o que é um Regex e onde ele te economiza tempo. Copie alguns exemplos prontos ou monte seus próprios Regexes com o Guia do Exilado."
+      "text": "Descubra o que é um Regex e onde ele te economiza tempo. Copie alguns exemplos prontos ou monte seus próprios Regexes com o Lodestar."
     }
   ],
   "chapters": [
@@ -131,14 +131,14 @@
         {
           "t": "callout",
           "kind": "info",
-          "text": "O jogo muda o texto dos itens de vez em quando. Se uma busca parar de funcionar depois de um patch, é melhor montar de novo pelo Guia do Exilado (próximo capítulo)."
+          "text": "O jogo muda o texto dos itens de vez em quando. Se uma busca parar de funcionar depois de um patch, é melhor montar de novo pelo Lodestar (próximo capítulo)."
         }
       ]
     },
     {
       "id": "no-guia",
-      "title": "Deixe o Guia fazer por você",
-      "intro": "Você nem precisa decorar nada: o Guia do Exilado monta as buscas.",
+      "title": "Deixe o Lodestar fazer por você",
+      "intro": "Você nem precisa decorar nada: o Lodestar monta as buscas.",
       "blocks": [
         {
           "t": "p",
@@ -151,7 +151,7 @@
         {
           "t": "callout",
           "kind": "good",
-          "text": "Com o menu rápido (F6), é só escolher a busca: o Guia abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora. Depois é só clicar nos itens para comprar. Sem o F6, o Guia copia o Regex e você cola com Ctrl+V."
+          "text": "Com o menu rápido (F6), é só escolher a busca: o Lodestar abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora. Depois é só clicar nos itens para comprar. Sem o F6, o Lodestar copia o Regex e você cola com Ctrl+V."
         }
       ]
     },
@@ -177,11 +177,11 @@
             ],
             [
               "A busca é cortada",
-              "Ela ficou grande demais para o jogo: o Guia divide em partes e você usa uma de cada vez"
+              "Ela ficou grande demais para o jogo: o Lodestar divide em partes e você usa uma de cada vez"
             ],
             [
               "Funcionava e parou",
-              "Um patch mudou o texto: gere a busca de novo pelo Guia"
+              "Um patch mudou o texto: gere a busca de novo pelo Lodestar"
             ]
           ]
         },

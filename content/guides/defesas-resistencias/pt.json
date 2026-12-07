@@ -109,7 +109,7 @@
         {
           "t": "callout",
           "kind": "info",
-          "text": "Algumas missões dão **resistências permanentes**. Você vê onde pegar cada uma em **Campanha > Recompensas**, aqui no Guia do Exilado. Não deixe nenhuma para trás."
+          "text": "Algumas missões dão **resistências permanentes**. Você vê onde pegar cada uma em **Campanha > Recompensas**, aqui no Lodestar. Não deixe nenhuma para trás."
         }
       ]
     },
@@ -206,8 +206,8 @@
     },
     {
       "id": "no-guia",
-      "title": "Deixe o Guia fazer por você",
-      "intro": "O Guia do Exilado já traz tudo isso pronto.",
+      "title": "Deixe o Lodestar fazer por você",
+      "intro": "O Lodestar já traz tudo isso pronto.",
       "blocks": [
         {
           "t": "p",
@@ -215,7 +215,7 @@
         },
         {
           "t": "p",
-          "text": "Marque a **estrela** das que você mais usa: elas aparecem no **menu rápido (F6)** dentro do jogo. É só apertar o F6 perto do vendedor e escolher: o Guia abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora."
+          "text": "Marque a **estrela** das que você mais usa: elas aparecem no **menu rápido (F6)** dentro do jogo. É só apertar o F6 perto do vendedor e escolher: o Lodestar abre a barra de pesquisa e cola por você, e o vendedor já filtra na hora."
         },
         {
           "t": "p",

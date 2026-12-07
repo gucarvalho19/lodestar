@@ -237,7 +237,7 @@
             ],
             [
               "3. Sync",
-              "Use online sync: FilterBlade sends the filter straight to your account and it shows up in the game. This way you can also adjust the filter in the Loot Filter tab of Guia do Exilado (step by step in the Loot filter guide)"
+              "Use online sync: FilterBlade sends the filter straight to your account and it shows up in the game. This way you can also adjust the filter in the Loot Filter tab of Lodestar (step by step in the Loot filter guide)"
             ],
             [
               "4. Turn it on in game",
@@ -259,7 +259,7 @@
     },
     {
       "id": "no-guia",
-      "title": "Let the Guide do it for you",
+      "title": "Let Lodestar do it for you",
       "intro": "You can save these searches and use them at the vendor without typing anything.",
       "blocks": [
         {
@@ -268,11 +268,11 @@
         },
         {
           "t": "p",
-          "text": "With several variants, F6 shows a list for you to choose from. Just press F6 near the vendor and pick the step of your weapon: the Guide opens the search bar and pastes for you, and the vendor filters right away."
+          "text": "With several variants, F6 shows a list for you to choose from. Just press F6 near the vendor and pick the step of your weapon: Lodestar opens the search bar and pastes for you, and the vendor filters right away."
         },
         {
           "t": "p",
-          "text": "The Guide's **Library** also already has a ready-made search for bows (and for other weapons), in case you want to filter by modifiers instead of by base."
+          "text": "Lodestar's **Library** also already has a ready-made search for bows (and for other weapons), in case you want to filter by modifiers instead of by base."
         },
         {
           "t": "links",
