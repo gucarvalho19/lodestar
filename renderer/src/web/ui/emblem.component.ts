@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/** Banner with compass rose — the Guia do Exilado brand. */
+/** Banner with compass rose — the brand emblem inherited from Guia do Exilado. */
 @Component({
   selector: 'app-emblem',
   changeDetection: ChangeDetectionStrategy.OnPush,
