@@ -1,6 +1,6 @@
 /**
  * Converts the Exile-UI area data (MIT, (c) 2022 Lailloken)
- * into the Guia do Exilado format. The source data in turn
+ * into the app's format. The source data in turn
  * derives from Path of Building and poedb (see NOTICE.md).
  *
  * Usage: node dataParser/import-exileui-data.mjs "<Exile-UI folder>"

@@ -14,7 +14,7 @@ const game = await import('../renderer/src/parser/item-lang-game.ts');
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 
 const root = path.resolve(import.meta.dirname, '..');
-const dataDir = path.join(process.env.APPDATA ?? '', 'guia-do-exilado', 'price-data');
+const dataDir = path.join(process.env.APPDATA ?? '', 'lodestar', 'price-data');
 const read = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
 let en;
 let pt;

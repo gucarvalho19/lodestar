@@ -1,4 +1,4 @@
-// Draws our own zone layout images (SVG, Guia do Exilado style) from the Exile-UI reference layouts (MIT, credited in
+// Draws our own zone layout images (SVG, in the app's style) from the Exile-UI reference layouts (MIT, credited in
 // NOTICE.md) and checks each one against its reference (share of lines that match).
 // Usage: npx electron dataParser/zone-layouts/build-zone-layouts.cjs "<folder with the 'zones 2' images>"
 // Output: renderer/public/layouts/<areaId>/<variant>.svg, renderer/public/data/zone-layouts.json and a check report in
