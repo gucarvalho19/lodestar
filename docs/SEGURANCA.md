@@ -1,6 +1,6 @@
 # Segurança
 
-O Guia do Exilado funciona como um programa/navegador aberto ao lado do jogo.
+O Lodestar funciona como um programa/navegador aberto ao lado do jogo.
 
 ## O que o app nunca faz
 
