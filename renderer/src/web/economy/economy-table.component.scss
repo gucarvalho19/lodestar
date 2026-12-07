@@ -7,6 +7,8 @@
 }
 
 .table {
+  /* Lets the official exchange column leave when the table gets narrow (end of this file). */
+  container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #130f0b;
@@ -144,4 +146,16 @@
 .r .cx small {
   margin-left: 3px;
   color: var(--muted);
+}
+
+/* Narrow table (the item panel open in a small window): without this the names shrink to a few letters. The panel shows
+   the official exchange of the open item, so the column leaves and the table is the same as before it existed. */
+@container (max-width: 780px) {
+  .r {
+    grid-template-columns: minmax(0, 1fr) 100px 110px 90px 70px;
+  }
+
+  .r .cxcol {
+    display: none;
+  }
 }

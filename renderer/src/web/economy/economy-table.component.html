@@ -5,7 +5,7 @@
       <!-- Currency picture instead of the name: the game names (e.g. Orbe Divino) broke the header in two lines -->
       <button class="num cur" (click)="sort('div')" [title]="state.nm('Divine Orb')" [attr.aria-label]="state.nm('Divine Orb')">@if (state.orbIcon('Divine Orb'); as ic) { <img [src]="ic" alt="" /> } @else { {{ state.nm('Divine Orb') }} } {{ state.sortKey() === 'div' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
       <button class="num cur" (click)="sort('ex')" [title]="state.nm('Exalted Orb')" [attr.aria-label]="state.nm('Exalted Orb')">@if (state.orbIcon('Exalted Orb'); as ic) { <img [src]="ic" alt="" /> } @else { {{ state.nm('Exalted Orb') }} } {{ state.sortKey() === 'ex' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
-      <button class="num" (click)="sort('cx')" [title]="'eco.cx.title' | t">{{ 'eco.cx.col' | t }} {{ state.sortKey() === 'cx' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
+      <button class="num cxcol" (click)="sort('cx')" [title]="'eco.cx.title' | t">{{ 'eco.cx.col' | t }} {{ state.sortKey() === 'cx' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
       <span class="num">{{ 'eco.chart' | t }}</span>
       <button class="num" (click)="sort('change')">{{ 'eco.week' | t }} {{ state.sortKey() === 'change' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
     </div>
@@ -23,7 +23,7 @@
         <span class="num gold" [title]="r.noPrice ? ('eco.noPrice' | t) : ''">{{ r.noPrice ? '—' : state.fmt(r.div) }}</span>
         <span class="num">{{ r.ex === null ? '—' : state.fmt(r.ex) }}</span>
         <!-- Official exchange of GGG (last closed hour): Exalted up to 1 Divine, Divine above -->
-        <span class="num cx" [title]="cxTip(r)">
+        <span class="num cx cxcol" [title]="cxTip(r)">
           @if (cx.item(r.name); as c) {
             {{ state.fmt(cx.shown(c)) }}
             @if (state.orbIcon(cx.unit(c) === 'ex' ? 'Exalted Orb' : 'Divine Orb'); as ic) { <img [src]="ic" alt="" /> } @else { <small>{{ cx.unit(c) }}</small> }
