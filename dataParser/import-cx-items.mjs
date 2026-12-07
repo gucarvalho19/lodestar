@@ -30,6 +30,8 @@ const CLASSES = new Set([
   'MapFragment',
   'Breachstone',
   'PinnacleKeyStackable',
+  // Old pinnacle keys: no longer drop, but Standard still trades them (24 h seen on 2026-12-07).
+  'PinnacleKey_OLD',
   'VaultKey',
   'AtlasCurrency',
   'IncubatorStackable',

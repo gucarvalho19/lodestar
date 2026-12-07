@@ -191,12 +191,14 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - **User-Agent:** `APP_USER_AGENT` (`Lodestar/<versão> (+https://github.com/gucarvalho19/lodestar)`), nunca o de um
     navegador. O formato `OAuth <clientId>/...` pressupõe um client registrado, que não temos (pesquisa, Incertezas 6).
 - **Nomes:** o digest só traz ids de base (`Metadata/Items/...`), e o `content/` do app não tem esses caminhos. Por isso
-  existe `main/src/economy/cx-items.json`, com 1.708 itens de moeda, omens, núcleos, gemas não lapidadas, fragmentos e
+  existe `main/src/economy/cx-items.json`, com 1.714 itens de moeda, omens, núcleos, gemas não lapidadas, fragmentos e
   similares. A tabela é gerada do export `base_items` do RePoE para PoE2 (`npm run cx:data`, `dataParser/import-cx-items.mjs`),
   não escrita à mão. O nome em inglês liga o item à linha do poe.ninja na aba. O código do RePoE é MIT, mas a licença dele
   diz que os dados gerados são da GGG; seguimos a mesma prática dos outros dados de jogo que o Guia já versiona
   (`dataParser/import-*.mjs`).
-  - **[OBSERVADO]** Nas horas de 13:00 e 14:00 UTC, todos os ids (545 e 582) tinham nome.
+  - **[OBSERVADO]** Nas horas de 13:00 e 14:00 UTC, todos os ids (545 e 582) tinham nome. Nas 24 horas que o app baixou
+    no teste em dev (2026-12-06 15:00 a 2026-12-07 14:00 UTC), só 3 não tinham: chaves de pináculo antigas negociadas na
+    Standard (classe `PinnacleKey_OLD` do RePoE), que entraram na tabela.
   - **Sem item nos dados estáticos do trade:** 8 deles: Helbrym's Hide, Eonyr's Thunder, Raven's Reflection, Stoat Idol,
     Panther Idol, Hawk Idol, The Triskelion Reforged e Shattered Triskelion. Itens que o poe.ninja não lista não ganham linha
     própria.
