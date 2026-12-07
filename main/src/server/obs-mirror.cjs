@@ -73,7 +73,8 @@ function isAppPage(win) {
   }
   if (!DEV_URL) return false;
   const dev = new URL(DEV_URL);
-  return u.protocol === dev.protocol && u.port === dev.port && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  const devHost = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) || /^[a-z0-9-]+\.localhost$/.test(u.hostname);
+  return u.protocol === dev.protocol && u.port === dev.port && devHost;
 }
 
 /** HUD in OBS: whenever it is turned on, game open or not (author's rule). Only the player's "hide outside the campaign" still counts. */

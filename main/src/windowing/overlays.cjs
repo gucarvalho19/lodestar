@@ -28,7 +28,10 @@ function registerOverlayProtocol() {
 }
 
 function overlayUrl(hash, host = 'overlay') {
-  if (DEV_URL) return `${DEV_URL.replace('localhost', host === 'item' ? '[::1]' : '127.0.0.1')}/#/${hash}`;
+  // Dev: one origin per overlay too (<host>.localhost, like gde://<host>). Chromium resolves *.localhost to loopback and
+  // tries both ::1 and 127.0.0.1, so it works whichever address the dev server listens on (127.0.0.1 failed when
+  // ng serve only listened on [::1]).
+  if (DEV_URL) return `${DEV_URL.replace('localhost', `${host}.localhost`)}/#/${hash}`;
   return `gde://${host}/index.html#/${hash}`;
 }
 
