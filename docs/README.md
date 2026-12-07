@@ -2,7 +2,7 @@
 
 | Pasta/arquivo | Para que serve |
 |---|---|
-| [decisoes.md](decisoes.md) | Decisões do projeto (aceitas e pendentes) |
+| [decisoes.md](decisoes.md) | Decisões do projeto (aceitas e pendentes), incluindo o modo de gravação só em desenvolvimento (D9) |
 | [POLITICAS_GGG.md](POLITICAS_GGG.md), [SEGURANCA.md](SEGURANCA.md), [PRIVACIDADE.md](PRIVACIDADE.md) | Herdados do Guia do Exilado: postura em relação às regras da GGG, segurança e privacidade |
 | [referencias/guia-do-exilado.md](referencias/guia-do-exilado.md) | Avaliação do Guia do Exilado (MIT) e comparação com o MultiTool |
 | [pesquisa/apis-oficiais-poe2.md](pesquisa/apis-oficiais-poe2.md) | APIs oficiais da GGG para PoE2: OAuth, endpoints, rate limits, políticas |
