@@ -1793,7 +1793,7 @@ export const EN: Record<string, string> = {
   'lf.help.step1': 'Follow a loot filter (or create your own) and select it in the game options. As soon as the game downloads the filter, it shows up here.',
   'lf.help.step2': 'Browse the categories in the side menu. Want to hide a whole tier? Just untick the box next to it.',
   'lf.help.step3': 'To change how an item is highlighted, just drag it to another tier. You can also right-click to move or remove an item.',
-  'lf.help.step4': 'Done customizing? Click Apply in game and that is it! Your filter shows up in the game as GuiaDoExilado.',
+  'lf.help.step4': 'Done customizing? Click Apply in game and that is it! Your filter shows up in the game as Lodestar.',
   'lf.help.undo': 'Changed your mind? In Your changes you can see everything you changed, undo single changes or go back to the original filter.',
   'lf.help.syncTitle': 'What happens when the filter updates?',
   'lf.help.sync1': 'You do not need to redo your customizations every time an update comes out!',

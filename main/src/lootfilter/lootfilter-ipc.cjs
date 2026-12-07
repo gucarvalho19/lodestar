@@ -3,8 +3,8 @@
  * Messages of the Loot Filter tab (`lootfilter:*`).
  *
  * The followed online filter (NeverSink/FilterBlade, downloaded by the game into OnlineFilters) is never changed:
- * the player's intents are applied to a copy written as GuiaDoExilado.filter in the game folder.
- * Chat commands follow the one-click-one-message rule: "Apply" sends `/itemfilter GuiaDoExilado`, "Fetch update" sends
+ * the player's intents are applied to a copy written as Lodestar.filter in the game folder.
+ * Chat commands follow the one-click-one-message rule: "Apply" sends `/itemfilter Lodestar`, "Fetch update" sends
  * `/itemfilter <online filter>` (the game downloads its newest version), always as two separate clicks.
  */
 const { app, dialog, ipcMain } = require('electron');

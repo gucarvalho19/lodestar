@@ -1792,7 +1792,7 @@ export const PT_BR: Record<string, string> = {
   'lf.help.step1': 'Siga um filtro de itens (ou crie o seu próprio) e selecione-o nas opções do jogo. Assim que o jogo baixar o filtro, ele aparecerá aqui.',
   'lf.help.step2': 'Navegue pelas categorias no menu lateral. Quer esconder um tier inteiro? Basta desmarcar a caixinha ao lado dele.',
   'lf.help.step3': 'Para mudar o destaque de um item, é só arrastá-lo para outro tier. Você também pode clicar com o botão direito para mover ou remover um item.',
-  'lf.help.step4': 'Terminou de personalizar? Clique em Aplicar no jogo e pronto! Seu filtro aparecerá no jogo com o nome GuiaDoExilado.',
+  'lf.help.step4': 'Terminou de personalizar? Clique em Aplicar no jogo e pronto! Seu filtro aparecerá no jogo com o nome Lodestar.',
   'lf.help.undo': 'Mudou de ideia? Na categoria Suas mudanças, você pode conferir tudo o que alterou, desfazer mudanças individuais ou voltar ao filtro original.',
   'lf.help.syncTitle': 'E quando o filtro atualizar?',
   'lf.help.sync1': 'Você não precisa refazer suas personalizações toda vez que sair uma atualização!',
