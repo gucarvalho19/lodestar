@@ -13,7 +13,8 @@ do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuiç
 Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o usuário:
 - O updater (`main/src/app/updater.cjs`, `REPO = 'zahduk/guia-do-exilado'`) baixa releases do projeto original: um build
   nosso se atualizaria para o app dele.
-- Identidade ainda é a do Guia: `package.json` (`name`, `productName`, `appId` `br.guiadoexilado.app`), README original.
+- Identidade já é Lodestar (`package.json`, textos, User-Agent, README; ver D8, "Como ficou"). Continuam apontando para o
+  Guia/Zahduk: wiki, Discord, selo do canal (Twitch/YouTube) e página de apoio.
 - Infra herdada do autor original (`.github/workflows/twitch-status.yml`, `cloudflare/`): fica no repo, com o workflow
   desligado no GitHub (decisão do usuário).
 
