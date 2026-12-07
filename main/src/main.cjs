@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Guia do Exilado — Electron main process.
+ * Lodestar — Electron main process (fork of Guia do Exilado).
  *
  * Anti-cheat stance (see docs/SEGURANCA.md and docs/POLITICAS_GGG.md):
  *  - Only reads the Client.txt the game writes to disk.

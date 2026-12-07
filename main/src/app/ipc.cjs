@@ -34,7 +34,7 @@ const runesWindow = require('../windowing/runes-window.cjs');
 const anointsIpc = require('../anoints/anoints-ipc.cjs');
 
 function exportsDir() {
-  return path.join(app.getPath('documents'), 'Guia do Exilado');
+  return path.join(app.getPath('documents'), 'Lodestar');
 }
 
 function registerAppIpc() {

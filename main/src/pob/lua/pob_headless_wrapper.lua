@@ -49,7 +49,7 @@ function newBuild()
 	if GlobalCache and GlobalCache.cachedData then
 		wipeGlobalCache()
 	end
-	__mainObject__.main:SetMode("BUILD", false, "Guia do Exilado headless build")
+	__mainObject__.main:SetMode("BUILD", false, "Lodestar headless build")
 	runCallback("OnFrame")
 end
 
