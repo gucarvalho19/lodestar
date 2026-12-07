@@ -150,7 +150,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Fonte:** `GET https://web.poecdn.com/api/currency-exchange/poe2/<id>`, pública via CDN (D-REF e D-CHG em
   `pesquisa/apis-oficiais-poe2.md`). O `id` é o unix do início da hora, e a resposta cobre `[id, id+1h)`. O que a fase 1
   observou está na pesquisa, §2: cada hora tem cerca de 1,6 MB e 1.900 mercados, dos quais 1.070 da liga Forbidden Rites. A
-  hora aberta responde 404, e a hora fechada sai de 3 a 5 min depois.
+  hora aberta responde 404, e a hora fechada sai de 3 a 5 min depois (3:18, 4:13 e 5:09 nas três horas medidas).
 - **A hora mais nova sem varrer o histórico:** ela é calculada pelo relógio, `hourOf(agora − 8 min) − 1 h`, e nada é
   descoberto pela rede. O relógio usado é o do servidor: o cliente lê o `Date` das respostas e corrige o seu se a diferença
   passar de 60 s. O app nunca pede a URL sem `id` (que começa em 2024-12-06) nem anda pelo `next_change_id`.

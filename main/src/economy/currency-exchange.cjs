@@ -24,7 +24,10 @@ const SERIES_HOURS = 24;
 const KEEP_HOURS = 48;
 /** At most this many hours on disk (about 95 KB each). */
 const MAX_FILES = 60;
-/** The digest of an hour comes out 3 to 5 min after it closes (observed); before this, the hour before is the newest. */
+/**
+ * The digest of an hour comes out 3 to 5 min after it closes (observed 3:18, 4:13, 5:09); before this, the hour before is
+ * the newest.
+ */
 const READY_SEC = 8 * 60;
 /** Longest wait for one hour (body included). */
 const TIMEOUT_MS = 20_000;

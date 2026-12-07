@@ -34,7 +34,7 @@ const hourOf = (sec) => Math.floor(sec / HOUR) * HOUR;
 
 /**
  * Newest hour whose digest should already be out at `nowSec` (server time). The digest of [X, X+1h) shows up a few minutes
- * after X+1h (observed: 3 to 5 min), so the hour that just closed only counts `readySec` after it closed.
+ * after X+1h (observed: 3:18 to 5:09), so the hour that just closed only counts `readySec` after it closed.
  */
 function latestPublishedHour(nowSec, readySec) {
   return hourOf(nowSec - readySec) - HOUR;
