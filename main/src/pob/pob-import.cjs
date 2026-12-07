@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { APP_USER_AGENT } = require('../app/user-agent.cjs');
 
 const MAX_POBBIN_BYTES = 5 * 1024 * 1024;
 const MAX_IMPORT_XML_BYTES = 20 * 1024 * 1024;
@@ -33,7 +34,7 @@ async function fetchPobbinXml(rawUrl) {
     const resp = await fetch(targetUrl, {
       method: 'GET',
       redirect: 'manual',
-      headers: { 'User-Agent': 'GuiaDoExilado-PoB/1.0' },
+      headers: { 'User-Agent': APP_USER_AGENT },
       signal: AbortSignal.timeout(10000),
     });
 

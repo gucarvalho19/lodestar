@@ -5,10 +5,11 @@
 // Run again on a new league/patch. Mods we cannot find stay without ptPatterns (no Portuguese token).
 import fs from 'node:fs';
 import path from 'node:path';
+import { USER_AGENT } from './user-agent.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const file = path.join(root, 'renderer/public/data/map-mods.json');
-const UA = { 'User-Agent': 'GuiaDoExilado-import (dados abertos)' };
+const UA = { 'User-Agent': USER_AGENT };
 
 const get = async (host) => {
   const r = await fetch(`https://${host}/api/trade2/data/stats`, { headers: UA });

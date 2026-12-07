@@ -8,13 +8,14 @@
 // Requests one page per item, 1.2 s apart; what was already downloaded is not requested again.
 import fs from 'node:fs';
 import path from 'node:path';
+import { USER_AGENT } from './user-agent.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const dataDir = path.join(root, 'renderer', 'public', 'data');
 const questDir = path.join(root, 'renderer', 'public', 'icons', 'quest');
 const namesFile = path.join(dataDir, 'names-pt.json');
 const listFile = path.join(dataDir, 'item-icons.json');
-const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
+const UA = USER_AGENT;
 const ART = /^https:\/\/cdn\.poe2db\.tw\/image\/Art\/2DItems\/[^"'\s)]+\.webp$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(questDir, { recursive: true });

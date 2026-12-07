@@ -4,11 +4,12 @@
 // Requests one page per item, 1.2 s apart; what was already downloaded is not requested again.
 import fs from 'node:fs';
 import path from 'node:path';
+import { USER_AGENT } from './user-agent.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const miscDir = path.join(root, 'renderer', 'public', 'icons', 'misc');
 const extraFile = path.join(root, 'renderer', 'public', 'data', 'icons-extra.json');
-const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
+const UA = USER_AGENT;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(miscDir, { recursive: true });
 
