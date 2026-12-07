@@ -18,5 +18,8 @@ O Lodestar funciona como um programa/navegador aberto ao lado do jogo.
 
 ## Atualizações
 
-O app baixa só da página de Releases deste repositório e confere o arquivo antes de instalar. O Windows pode mostrar o aviso do
+O app procura a última release de `gucarvalho19/lodestar` no GitHub e só aceita o arquivo dela com o nome
+`Lodestar-<versão>-instalador.exe` (versão instalada) ou `Lodestar-<versão>-portatil.exe` (portátil). Baixa só da página de
+Releases deste repositório e confere o tamanho e o SHA-256 informados pelo GitHub antes de instalar; sem o SHA-256, não
+instala. Enquanto não houver release, a verificação responde que você está na versão mais recente. O Windows pode mostrar o aviso do
 SmartScreen porque o executável ainda não é assinado.
