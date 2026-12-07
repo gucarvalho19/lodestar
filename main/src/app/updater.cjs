@@ -1,12 +1,14 @@
 'use strict';
 /**
- * Updater: checks the latest GitHub Release (zahduk/guia-do-exilado),
- * downloads the right EXE (installer or portable) and runs it.
+ * Updater: checks the latest GitHub Release of the project (PROJECT_REPO in user-agent.cjs), downloads the right EXE
+ * (installer or portable) and runs it.
  *
  * - Installed version (NSIS): downloads the installer, runs it silently (/S) and reopens the app.
  * - Portable version: downloads the new portable into the same folder and opens it.
- * Only downloads release files of this repository (github.com), checks the size and the SHA-256
- * reported by GitHub (without a SHA-256 the update is refused).
+ * Only accepts the EXE published for that release (Lodestar-<version>-instalador.exe / -portatil.exe, see
+ * scripts/publish-release.ps1), only downloads from this repository's releases on github.com, checks the size and the
+ * SHA-256 reported by GitHub (without a SHA-256 the update is refused).
+ * GitHub answering 404 means "no update" (no release yet, or the repository is still private), never an error on screen.
  */
 const { app } = require('electron');
 const fs = require('node:fs');
@@ -16,12 +18,13 @@ const { spawn } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { tr } = require('./lang.cjs');
+const { PRODUCT_NAME, PROJECT_REPO, APP_USER_AGENT } = require('./user-agent.cjs');
 
-const REPO = 'zahduk/guia-do-exilado';
+const RELEASES_API = `https://api.github.com/repos/${PROJECT_REPO}/releases/latest`;
 /** Longest wait for the release check, and longest time the installer download may go without receiving any data. */
 const CHECK_TIMEOUT_MS = 15000;
 const DOWNLOAD_STALL_MS = 60 * 1000;
-const HEADERS = { 'User-Agent': 'guia-do-exilado-updater', Accept: 'application/vnd.github+json' };
+const HEADERS = { 'User-Agent': APP_USER_AGENT, Accept: 'application/vnd.github+json' };
 
 function parseVersion(v) {
   return String(v || '')
@@ -38,6 +41,36 @@ function isNewer(latest, current) {
     if (a[i] !== b[i]) return a[i] > b[i];
   }
   return false;
+}
+
+/** EXE name published for a version: Lodestar-<version>-portatil.exe for the portable, -instalador.exe otherwise. */
+function assetName(version, kind) {
+  return `${PRODUCT_NAME}-${version}-${kind === 'portable' ? 'portatil' : 'instalador'}.exe`;
+}
+
+/**
+ * The release EXE for this kind of install. Only the exact name of this product and of the release version (the tag
+ * without "v") is accepted: an EXE of another product (such as the Guia do Exilado ones), of another version or a side file
+ * (.blockmap) is ignored.
+ */
+function pickAsset(release, kind) {
+  const version = String(release?.tag_name || '').replace(/^v/i, '');
+  if (!version) return undefined;
+  const want = assetName(version, kind).toLowerCase();
+  return (release?.assets || []).find((a) => String(a?.name || '').toLowerCase() === want);
+}
+
+/**
+ * Download address accepted: https on github.com (default port), inside this repository's releases. GitHub then
+ * redirects to its file server; what arrives is checked by size and SHA-256.
+ */
+function checkDownloadUrl(href) {
+  const url = new URL(href);
+  const prefix = `/${PROJECT_REPO}/releases/download/`.toLowerCase();
+  if (url.protocol !== 'https:' || url.host !== 'github.com' || !url.pathname.toLowerCase().startsWith(prefix)) {
+    throw new Error(tr('Endereço de download inesperado', 'Unexpected download address'));
+  }
+  return url;
 }
 
 class Updater {
@@ -61,9 +94,13 @@ class Updater {
     if (this.busy) return this.status;
     this.set({ state: 'checking', error: undefined });
     try {
-      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+      const res = await fetch(RELEASES_API, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+      // 404 = no update, silently: the repository has no release yet or is still private (an anonymous call to the
+      // GitHub API sees a private repository as missing). Not an error for the player; a release found earlier is dropped.
       if (res.status === 404) {
-        this.set({ state: 'none', checkedAt: Date.now() });
+        this.release = null;
+        this.set({ state: 'none', latest: undefined, url: undefined, notes: undefined, checkedAt: Date.now() });
+        this.log('update check', { current: this.current, status: 404 });
         return this.status;
       }
       if (!res.ok) throw new Error(tr('GitHub respondeu ', 'GitHub replied ') + res.status);
@@ -87,14 +124,11 @@ class Updater {
   }
 
   pickAsset() {
-    const assets = this.release?.assets || [];
-    const want = this.kind === 'portable' ? /portatil\.exe$/i : /instalador\.exe$/i;
-    return assets.find((a) => want.test(a.name));
+    return pickAsset(this.release, this.kind);
   }
 
   async download(asset, dest) {
-    const url = new URL(asset.browser_download_url);
-    if (url.hostname !== 'github.com') throw new Error(tr('Endereço de download inesperado', 'Unexpected download address'));
+    const url = checkDownloadUrl(asset.browser_download_url);
     // Aborts only a stalled download (no data for a while): a slow connection that keeps progressing is not cut.
     const ctl = new AbortController();
     let stall = setTimeout(() => ctl.abort(), DOWNLOAD_STALL_MS);
@@ -187,4 +221,4 @@ class Updater {
   }
 }
 
-module.exports = { Updater };
+module.exports = { Updater, RELEASES_API, isNewer, assetName, pickAsset, checkDownloadUrl };
