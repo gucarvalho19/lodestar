@@ -13,6 +13,8 @@
  *    (Ctrl+Alt+C), chat macros/hideout (Enter, Ctrl+V, Enter), quick regex menu (Ctrl+F and Ctrl+V) and the forwarded ESC.
  */
 
+const { guardExports } = require('./input-guard.cjs');
+
 let api = null;
 
 function load() {
@@ -590,4 +592,8 @@ function windowZOrder(handles) {
   }
 }
 
-module.exports = { gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap };
+/** Everything that sends a key or the focus to the game: refused while a recording mode remote command runs (input-guard.cjs). */
+const INPUT_FUNCTIONS = ['focusGameWindow', 'restoreForeground', 'sendAdvancedCopy', 'copyItemForPrice', 'sendChatPaste', 'sendKeyTap', 'sendCtrlTap'];
+
+module.exports = guardExports({ gameClientRect, windowZOrder, watchForeground, setExtraTitle, foregroundHandle, restoreForeground, focusGameWindow, copyItemForPrice, copyDeadline, COPY_WAIT_MS, modifiersOf, foregroundInfo, gameWindowExists, sendAdvancedCopy, clipboardSequence, sendChatPaste, isKeyDown, keyRepeatDelayMs, vkOf, sendKeyTap, sendCtrlTap }, INPUT_FUNCTIONS);
+module.exports.INPUT_FUNCTIONS = INPUT_FUNCTIONS;
