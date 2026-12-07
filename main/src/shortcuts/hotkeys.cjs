@@ -139,15 +139,16 @@ function registerHotkeys() {
     });
     dlog('omnikey registrada', { key: omnikey, ok });
   }
-  if (hk.toggleHud) {
-    bindFn(hk.toggleHud, () => {
-      shared.config.hud = { ...(shared.config.hud || {}), enabled: shared.config?.hud?.enabled === false };
-      shared.configStore.write(shared.config);
-      overlays.broadcastConfig();
-      shared.lastEnvKey = '';
-      gameFocus.pollEnv();
-    });
-  }
+  if (hk.toggleHud) bindFn(hk.toggleHud, () => setHudEnabled(shared.config?.hud?.enabled === false));
 }
 
-Object.assign(exports, { registerHotkeys });
+/** Turns the act tracker HUD on or off (its toggle key; also the recording mode's show/hide hud, rec/rec-actions.cjs). */
+function setHudEnabled(on) {
+  shared.config.hud = { ...(shared.config.hud || {}), enabled: !!on };
+  shared.configStore.write(shared.config);
+  overlays.broadcastConfig();
+  shared.lastEnvKey = '';
+  gameFocus.pollEnv();
+}
+
+Object.assign(exports, { registerHotkeys, setHudEnabled });

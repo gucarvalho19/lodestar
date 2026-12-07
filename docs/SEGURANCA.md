@@ -8,6 +8,7 @@ O Lodestar funciona como um programa/navegador aberto ao lado do jogo.
 - Injetar DLL ou código no jogo.
 - Capturar a tela ou ler o que aparece nela (OCR).
 - Fazer mais de uma ação por tecla, ou qualquer ação sem você apertar uma tecla ou clicar.
+- Aceitar comando de outro programa para mandar tecla, clique ou foco ao jogo. O modo de gravação (só em desenvolvimento, `docs/decisoes.md` D9) só mostra e esconde janelas do app, e trava o envio ao jogo enquanto um comando roda.
 
 ## O que o app lê
 

@@ -98,3 +98,39 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     selo do canal do Zahduk (Twitch/YouTube, status via `guia-twitch-status.zahduk.workers.dev` e branch `status` do repo
     dele) e a página de apoio (LivePix do Zahduk). Os textos dessas telas dizem que são do Guia do Exilado. O updater
     (D7 item 1) e `scripts/publish-release.ps1` ficam para a tarefa B.
+
+## D9: Modo de gravação, controle remoto local só em desenvolvimento (implementada, 2026-12-07)
+- **O quê:** enquanto o jogador joga e grava um vídeo, o coordenador (outro agente) mostra, esconde e fixa os overlays e
+  navega a janela principal por comandos de terminal (`node scripts/rec.mjs ...`). Código em `main/src/rec/`; a trava em
+  `main/src/app/input-guard.cjs`; testes em `scripts/test-rec-control.mjs` (`npm run test:rec`).
+- **Ativação:** só com as três condições: app **não empacotado** (`app.isPackaged === false`), rodando contra o servidor de
+  dev (`ELECTRON_DEV_URL`, definido pelo `npm run dev`) **e** `LODESTAR_REC_CONTROL=1`. Sem a variável o `main.cjs` nem
+  carrega o módulo; sem as outras duas ele registra o motivo no `debug.log` e não abre nada. Nenhuma porta, nenhum arquivo.
+- **Canal:** HTTP em `127.0.0.1`, porta livre escolhida pelo Windows; token aleatório de 256 bits por execução no cabeçalho
+  `Authorization: Bearer`, comparado em tempo constante; `Host` conferido (anti DNS rebinding); pedido com `Origin` (navegador)
+  recusado e nenhum cabeçalho CORS; só `POST /cmd` com JSON de até 4 KB. Porta, token e pid ficam em
+  `userData/rec-control.json`, apagado ao sair (`rec-mode.cjs`). O token nunca vai para o log. Mesmo estilo do servidor do
+  OBS (`main/src/server/obs-server.cjs`).
+- **Comandos:** lista fixa em `main/src/rec/rec-commands.cjs` (sem texto livre nem código): `list`/`status`;
+  `show|hide|toggle` para `hud`, `layouts`, `tree`, `stash`, `runes` (`hide` também para `gems` e `price`); `pin|unpin` para
+  `layouts`, `tree`, `runes`, `gems`; `tree|gems|hud prev|next`; `main show|hide|toggle` e `main <página>` (campaign, guides,
+  builds, regex, craft, economy, tools, settings, about, filter, upgrader). Cada ação chama a mesma função que a tecla ou o
+  botão do jogador já usa (`rec-actions.cjs`), com as mesmas condições: função ligada nas Configurações e PoE2 em primeiro
+  plano para abrir overlay. Quando a condição falha, o comando responde o motivo e não contorna.
+- **Por que não envia nada ao jogo:** pelas regras da GGG (`pesquisa/apis-oficiais-poe2.md` §7), input que afeta o jogo só
+  por acionamento manual do jogador, uma ação por acionamento. Um comando de outro agente não é acionamento do jogador. Então:
+  1. nenhum comando chama caminho que cola busca (gemas, unções, regex F6), manda macro de chat, copia item ou mexe no foco
+     do jogo (o teste confere o código de `rec-actions.cjs`);
+  2. defesa em profundidade: enquanto um comando remoto roda, e em tudo o que ele dispara (timers e promises, via
+     `AsyncLocalStorage`), as funções de input do `win32.cjs` (`sendKeyTap`, `sendCtrlTap`, `sendChatPaste`,
+     `sendAdvancedCopy`, `copyItemForPrice`, `focusGameWindow`, `restoreForeground`) recusam e registram
+     `modo gravação: input ao jogo recusado` no `debug.log`. O teste confere que toda função do `win32.cjs` que chama
+     `keybd_event` ou `SetForegroundWindow` está na lista. Teclas e cliques do jogador (eventos do Electron) não têm esse
+     contexto e passam normalmente, mesmo durante um comando.
+- **Consequências (observado no app em dev, sem o jogo aberto):** overlays recusam abrir com "o PoE2 não está em primeiro
+  plano"; `main hide` esconde a janela mas não devolve o foco ao jogo (o jogador clica nele); gemas e janela de preço não
+  abrem por comando, porque só abrem com a cópia do item feita pelo jogador (omnikey, Ctrl+D). `main show` traz a janela
+  para a frente como o ícone da bandeja (tira o teclado do jogo). Cada comando remoto fica no `debug.log`.
+- **Não feito (próximos passos):** filtros, ordenação e "refazer busca" da janela de preço (precisa de um canal novo
+  main → renderer no `price-check` e de respeitar os limites do trade que o app já respeita); girar/espelhar o desenho dos
+  layouts (hoje só por clique no renderer, sem canal vindo do main).

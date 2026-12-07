@@ -60,6 +60,19 @@ Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o
   (`overlayUrl` em `main/src/windowing/overlays.cjs`): uma origem por overlay (o zoom do Chromium é por origem) e o Chromium
   tenta `::1` e `127.0.0.1`. O Guia original usava `127.0.0.1` e `[::1]` fixos, e o HUD falhava com `ERR_CONNECTION_REFUSED`.
 
+## Modo de gravação (só em dev)
+Controle remoto local para gravar vídeos: o coordenador mostra, esconde e fixa overlays e navega a janela principal pelo
+terminal enquanto o jogador joga. Nada vai para o jogo (`docs/decisoes.md` D9). Só existe com o app não empacotado, no
+`npm run dev` e com `LODESTAR_REC_CONTROL=1`.
+- Subir, com o Node 24 sozinho no PATH (acima): PowerShell `$env:LODESTAR_REC_CONTROL='1'; npm run dev`; Git Bash
+  `LODESTAR_REC_CONTROL=1 npm run dev`. O console mostra `[rec] modo gravação ligado em 127.0.0.1:<porta>`.
+- Usar: `node scripts/rec.mjs help`, `list`, `show tree`, `hide tree`, `pin layouts`, `tree next`, `main campaign`,
+  `main hide`; `--json` devolve o estado em JSON. Saída: 0 feito, 1 recusado pelo app (ex.: PoE2 fora do primeiro plano),
+  2 app fora do modo.
+- O CLI lê porta e token de `<userData>/rec-control.json` (`%APPDATA%\<name do package.json>`, ou `GDE_USER_DATA`, ou o
+  caminho em `LODESTAR_REC_FILE`). Os overlays seguem as condições de sempre (só abrem com o PoE2 na frente); gemas e janela
+  de preço só abrem pela tecla do jogador, e `main hide` não devolve o foco ao jogo.
+
 ## Convenções de documentação
 - Português; afirmações técnicas com fonte (arquivo ou URL).
 - Separe **observado** / **inferido** / **desconhecido**.
