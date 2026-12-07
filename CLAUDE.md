@@ -1,0 +1,65 @@
+# CLAUDE.md
+
+Guia para agentes trabalhando neste repositório.
+
+## O projeto
+**Lodestar**: app desktop de apoio a **Path of Exile 2** (Windows), em português (pt-BR primeiro, en depois): overlays,
+price check, economia, crafting, builds/PoB, loot filter, campanha, regex. Inspirado no PoE2 MultiTool (código fechado),
+usado apenas como especificação funcional.
+
+Status: **fork do Guia do Exilado v0.8.0** (MIT, Electron 45 + Angular 22). Mantemos o login no site de trade e o price check
+do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuição decididos em D8.
+
+Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o usuário:
+- O updater (`main/src/app/updater.cjs`, `REPO = 'zahduk/guia-do-exilado'`) baixa releases do projeto original: um build
+  nosso se atualizaria para o app dele.
+- Identidade ainda é a do Guia: `package.json` (`name`, `productName`, `appId` `br.guiadoexilado.app`), README original.
+- Infra herdada do autor original (`.github/workflows/twitch-status.yml`, `cloudflare/`): fica no repo, com o workflow
+  desligado no GitHub (decisão do usuário).
+
+## Onde está cada coisa
+- `docs/decisoes.md`: decisões aceitas/pendentes. **Leia antes de propor arquitetura.** Registre decisões novas ali.
+- `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades v0.8.0) e comparação com o MultiTool.
+- `docs/pesquisa/apis-oficiais-poe2.md`: APIs oficiais da GGG (OAuth, endpoints, rate limits, política de UA, regras para ferramentas).
+- Código herdado do Guia: `main/src/*.cjs` (processo main do Electron, CommonJS), `renderer/src` (Angular), `ipc/` (contratos
+  de IPC tipados), `dataParser/` → `content/` (dados de jogo), `scripts/` (testes `npm run test:*`), `docs/POLITICAS_GGG.md`,
+  `docs/SEGURANCA.md`, `docs/PRIVACIDADE.md` (documentos do Guia, em pt-BR).
+- **Especificação do MultiTool (engenharia reversa): repositório privado `gucarvalho19/lodestar-docs`** (clone local ao lado
+  deste, em `../lodestar-docs`; o README dele explica como consultar a análise). Este repositório é público: nunca traga
+  para cá esses relatórios nem trechos deles além do nível funcional.
+
+## Regras inegociáveis
+1. **Clean-room.** Nunca copie para o repo código descompilado, assets ou dados do MultiTool (nem do app instalado, nem da
+   análise). Use os relatórios como especificação e reimplemente a partir das fontes originais. Código de terceiros só com
+   licença compatível, com aviso em `NOTICE.md`.
+2. **Regras da GGG** (texto oficial em `docs/pesquisa/apis-oficiais-poe2.md` §7). Macro só por acionamento manual, uma função fixa,
+   uma ação no jogo por acionamento; nada disparado por timer, mudança de arquivo ou leitura de tela. Tela/clipboard lidos no
+   máximo uma vez por tecla, com o usuário ciente. Nada de memória, injeção ou mexer em arquivos do jogo. Respeite
+   `X-Rate-Limit-*`/`Retry-After`; User-Agent `OAuth <clientId>/<versão> (contact: ...)` (nunca se passe por navegador).
+   Exiba "This product isn't affiliated with or endorsed by Grinding Gear Games in any way." Sem monetização da IP da GGG.
+   O cadastro OAuth da GGG está fechado (2026-12): o app precisa funcionar sem login (ver `docs/decisoes.md` D5/D6).
+3. **Privacidade.** Sem telemetria por padrão; tokens/cookies protegidos (DPAPI/cookie encryption), nunca em texto puro;
+   nada de fingerprint de máquina; o app deve funcionar sem login para o que não precisa de rede.
+4. **Não execute o MultiTool** nem chame os servidores dele (poe2mt.com, `*.poe2-multitool.workers.dev`).
+
+## Ambiente
+- Windows 11, Git Bash + PowerShell 7.
+- Git: branch `main`; `origin` = https://github.com/gucarvalho19/lodestar; `upstream` =
+  https://github.com/zahduk/guia-do-exilado, só leitura (push bloqueado). Para trazer novidades do Guia:
+  `git fetch upstream && git merge upstream/main`. Pergunte antes de push na `main`, de reescrever histórico ou de mexer
+  nos workflows. Trabalho que altera código: uma branch e um worktree do Orca por tarefa, merge na `main` só com aprovação.
+  O workflow agendado "Twitch status" herdado do Guia fica desligado no GitHub (`gh workflow enable` reativa).
+- Dev: o Angular CLI exige **Node >= 24.15** (ou 22.22.3). Se o Node padrão for mais velho, use um Node novo (ex.: o 24.21.0
+  do fnm em `%APPDATA%\fnm\node-versions\v24.21.0\installation`) **sozinho no PATH**. `fnm exec` não basta, porque os
+  filhos do `concurrently` acabam achando o Node do sistema. Nesta máquina o npm global em `%APPDATA%\npm` está quebrado;
+  use o npm que vem com o Node escolhido.
+- Comandos: `npm ci`, `npm run dev` (gera `content`, sobe `ng serve` na porta 4300 e abre o Electron), `npm run dist`.
+  O Electron 45 baixa o binário na primeira execução para `%LOCALAPPDATA%\electron\Cache` (~150 MB por versão).
+- No dev, o `ng serve` pode escutar só em `[::1]:4300`. Por isso os overlays carregam de `<host>.localhost:4300`
+  (`overlayUrl` em `main/src/windowing/overlays.cjs`): uma origem por overlay (o zoom do Chromium é por origem) e o Chromium
+  tenta `::1` e `127.0.0.1`. O Guia original usava `127.0.0.1` e `[::1]` fixos, e o HUD falhava com `ERR_CONNECTION_REFUSED`.
+
+## Convenções de documentação
+- Português; afirmações técnicas com fonte (arquivo ou URL).
+- Separe **observado** / **inferido** / **desconhecido**.
+- Ao concluir uma pesquisa ou decisão, atualize `docs/README.md` e `docs/decisoes.md`.
