@@ -42,3 +42,12 @@
   border-radius: 50%;
   background: #7bd88f;
 }
+
+/* Third item of the footer (official exchange of GGG): wraps on narrow windows. */
+.foot {
+  flex-wrap: wrap;
+}
+
+.foot .dot.cx {
+  background: #d9a45b;
+}

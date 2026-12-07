@@ -39,7 +39,8 @@ export interface Row {
   noPrice?: boolean;
 }
 
-export type SortKey = 'name' | 'div' | 'ex' | 'change';
+/** 'cx' = official exchange of GGG (economy-cx.state.ts). */
+export type SortKey = 'name' | 'div' | 'ex' | 'change' | 'cx';
 
 export interface Fav {
   k: string;

@@ -7,6 +7,8 @@
 }
 
 .table {
+  /* Lets the official exchange column leave when the table gets narrow (end of this file). */
+  container-type: inline-size;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #130f0b;
@@ -15,7 +17,7 @@
 
 .r {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 100px 110px 90px 70px;
+  grid-template-columns: minmax(0, 1fr) 100px 110px 110px 90px 70px;
   align-items: center;
   gap: 10px;
   padding: 6px 14px;
@@ -126,4 +128,37 @@
 .kd {
   font-size: var(--fs-xs);
   color: var(--muted);
+}
+
+/* Official exchange of GGG: the value with the picture of its currency; the header on one line ("Bolsa GGG"). */
+.r .cxcol {
+  white-space: nowrap;
+}
+
+.r .cx {
+  color: #cdbb9c;
+}
+
+.r .cx img {
+  width: 18px;
+  height: 18px;
+  margin-left: 3px;
+  vertical-align: -4px;
+}
+
+.r .cx small {
+  margin-left: 3px;
+  color: var(--muted);
+}
+
+/* Narrow table (the item panel open in a small window): without this the names shrink to a few letters. The panel shows
+   the official exchange of the open item, so the column leaves and the table is the same as before it existed. */
+@container (max-width: 800px) {
+  .r {
+    grid-template-columns: minmax(0, 1fr) 100px 110px 90px 70px;
+  }
+
+  .r .cxcol {
+    display: none;
+  }
 }

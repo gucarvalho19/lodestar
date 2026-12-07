@@ -34,5 +34,6 @@
   } @else {
     <p class="muted">{{ 'eco.noChart' | t }}</p>
   }
+  <app-economy-cx-detail [d]="d" />
   <button class="link" (click)="openNinja(d)"><app-icon name="download" [size]="16" /> {{ 'eco.openNinja' | t }} ↗</button>
 </aside>

@@ -38,6 +38,7 @@ campanha). Todas as páginas foram lidas nesta data; quando a fonte traz data ou
 | POEDB | https://poedb.tw/us/Developer_API | Sem data |
 | RD-2018 | https://www.reddit.com/r/pathofexiledev/comments/7xw0cl/ | 2018; só o trecho do buscador foi lido (Reddit bloqueou o scraping) |
 | OBS | Testes próprios: `GET /api/trade2/data/*`, `POST /api/trade2/search/poe2/Standard`, `GET /api/trade2/fetch/...`, `GET https://web.poecdn.com/api/currency-exchange/poe2`, `GET https://api.pathofexile.com/league?realm=poe2` | 2026-12-05 |
+| OBS-CX | Testes próprios da fase 1 da D10: `GET https://web.poecdn.com/api/currency-exchange/poe2/<id>` só das horas 13:00, 14:00 e 15:00 UTC de 2026-12-07 (poucos pedidos, sem varrer o histórico; a de 15:00 de novo às 16:06), com o UA do app; depois, as 24 horas que o app baixou no teste em dev | 2026-12-07 |
 
 ---
 
@@ -99,7 +100,7 @@ aceita `poe2`. A coluna "Uso no app" é minha proposta [INFERIDO].
 | `/league-account[/<realm>]/<league>` | GET | `account:league_accounts` | **Não** (PoE1 only) | — | D-REF |
 | `/guild[/<realm>]/stash/<league>[/...]` | GET | `account:guild:stashes` (só por pedido especial) | **Não** (PoE1 only) | — | D-REF, D-CHG |
 | `/public-stash-tabs[/<realm>]?id=` | GET | `service:psapi` | **Não** (PoE1 only) | — (não há stream de listagens para indexar preços do PoE2) | D-REF |
-| `https://web.poecdn.com/api/currency-exchange/poe2[/<id>]` | GET | **Nenhum** (público via CDN) | **Sim** | Economia: histórico por hora de volume, estoque e razões de cada par de moedas | D-REF, D-CHG (3.29.0) [OFICIAL-DOC]; resposta `200` confirmada (OBS) |
+| `https://web.poecdn.com/api/currency-exchange/poe2[/<id>]` | GET | **Nenhum** (público via CDN) | **Sim** | Economia: histórico por hora de volume, estoque e razões de cada par de moedas. **Usado na aba Economia (D10)** | D-REF, D-CHG (3.29.0) [OFICIAL-DOC]. **[OBSERVADO 2026-12-07]** (OBS-CX): `<id>` = unix do início da hora; hora fechada `200` (~1,6 MB, ~1.900 mercados), hora aberta `404`, digest publicado 3 a 5 min depois da hora (3:18, 4:13 e 5:09); sem `X-Rate-Limit-*` (ver §2) |
 | `/oauth/authorize`, `/oauth/token` (em `www.pathofexile.com`) | GET/POST | — | n/a | Login OAuth (PKCE) e refresh | D-AUTH [OFICIAL-DOC] |
 | `/oauth/token/revoke` | POST | `oauth:revoke` | n/a | Logout / revogar token | D-AUTH [OFICIAL-DOC] |
 | `/oauth/token/introspect` | POST | `oauth:introspect` | n/a | Checar token | D-AUTH [OFICIAL-DOC] |
@@ -247,6 +248,30 @@ A tabela-mestra traz paths, métodos e scopes. Abaixo, o formato resumido das re
   `{"next_change_id":1733515200,"markets":[]}` (2024-12-06 20:00 UTC, perto do lançamento do Early Access) com
   `Cache-Control: max-age=30354831`. Ou seja, as horas passadas são imutáveis e o app pode guardá-las em cache para sempre.
   [INFERIDO]
+  **[OBSERVADO 2026-12-07]** (OBS-CX, fase 1 da D10):
+  - **Semântica do id:** `GET .../poe2/<X>` com `X` = unix do início de uma hora devolve as trocas de `[X, X+1h)` com
+    `next_change_id = X+3600`. Pedido às 15:31 UTC: `X` = 13:00 UTC (duas horas antes) deu `200`, 1.886 mercados,
+    `next_change_id` = 14:00; `X` = 14:00 UTC (hora anterior) deu `200`, 1.927 mercados, `next_change_id` = 15:00;
+    `X` = 15:00 UTC (hora ainda aberta) deu **`404`** com `{"next_change_id":1796655600,"markets":[]}` (o próprio `X`) e
+    `Cache-Control: max-age=31536000`. Ou seja, o "fim do stream" da referência vem como 404, e esse 404 também diz para
+    guardar em cache por um ano; o cliente precisa pedir sem cache HTTP (`no-store`) ou nunca pedir a hora aberta.
+  - **Quando sai:** a hora de 13:00 tem `Expires` de 2027-12-07 14:04:13 e a de 14:00, 15:03:18. Se o `Expires` é a
+    publicação mais um ano [INFERIDO: o 404 recém-gerado tem `max-age` de exatamente um ano], elas saíram 4 min 13 s e
+    3 min 18 s depois de fechar. A hora mais nova se calcula pelo relógio (`hora_cheia(agora − margem) − 1 h`), sem andar
+    pelo histórico.
+  - **O 404 não fica preso:** a hora de 15:00, que deu 404 às 15:31, deu `200` às 16:06:46 (1.856 mercados,
+    `next_change_id` = 16:00, `Akamai-Cache-Status: Miss from child, Hit from parent`, `Expires` 2027-12-07 16:05:09, ou
+    seja, publicada 5 min 9 s depois de fechar). Apesar do `max-age` de um ano, o CDN não guardou o 404.
+  - **Tamanho:** 1,53 a 1,59 MB por hora (JSON, todas as ligas); com `Content-Encoding: gzip` a transferência foi de 89 KB. Na hora de 14:00:
+    Forbidden Rites 1.070 mercados, Runes of Aldur 532, Standard 262, HC Forbidden Rites 53, HC Runes of Aldur 7, Hardcore 1
+    e uma liga privada (PL) com 2. Cerca de 500 mercados por hora têm volume zero (só estoque). 545 a 582 itens distintos,
+    todos com caminho `Metadata/Items/...` (moedas, núcleos e ídolos, gemas, fragmentos, chaves).
+  - **Campos:** `market_id` = `"A|B"`; `market_pair` = `[A, B]` (a ordem não é alfabética); `volume_traded`,
+    `lowest_stock`, `highest_stock`, `lowest_ratio`, `highest_ratio` são objetos `{A: n, B: n}` com inteiros. As razões são
+    pares inteiros como no jogo (ex.: `{Divine: 1, Exalted: 477}`); mercado sem troca tem razão `0:0`. Não há preço médio.
+  - **Cabeçalhos:** `Cache-Control`/`Expires` (acima), `Akamai-Cache-Status`. **Nenhum `X-Rate-Limit-*` nem `Retry-After`.**
+  - **Nomes:** o digest não traz nome nem ícone. Todos os ids das duas horas têm nome no export `base_items` do RePoE
+    (REPOE); 8 deles não aparecem nos dados estáticos do trade [INFERIDO: itens novos]. Ver D10.
 - **Passive Skill Tree URL v7** (PoE2, desde 0.5.0): base64url de `uint32 version=7, uint8 class, uint8 ascendancy, uint16 n,
   data[n]`. Cada `data` é `uint16 node hash, uint16 flags, ?uint8 weapon set (flags&1), ?uint16 skill override hash (flags&2)`.
   Exemplo: `https://pathofexile2.com/game/passive-skill-tree/AAAABwoAAAXO9AAArTcAAjpP1-wAAjpPNGMAAjpPvEYAAA==` (D-REF).
@@ -453,7 +478,8 @@ Esta seção é análise minha [INFERIDO], apoiada nas seções anteriores.
 
 1. **Economia de moedas:** histórico por hora da Currency Exchange em `https://web.poecdn.com/api/currency-exchange/poe2/<id>`.
    O app (ou um backend nosso) pode varrer as horas passadas e guardá-las em cache para sempre, porque o conteúdo é imutável.
-   Não há dados da hora corrente, então o preço "ao vivo" exige outra fonte.
+   Não há dados da hora corrente, então o preço "ao vivo" exige outra fonte. **Feito na D10:** o app baixa sob demanda só as
+   últimas 24 horas, ao lado do poe.ninja.
 2. **Builds:** a árvore passiva oficial (`poe2-skilltree-export`), para renderizar e calcular caminhos, e o formato de URL v7,
    para gerar links do viewer oficial em `pathofexile2.com`. Atenção: o repositório não tem licença, então convém baixar em
    runtime ou no build sem redistribuir os assets, e não monetizar.
@@ -507,7 +533,9 @@ GGG reabrir. Até lá, o app precisa funcionar sem login.
 1. **Reabertura do cadastro OAuth:** não há data. O endereço de e-mail para pedidos não aparece na documentação atual (só um
    jogador o menciona, F-REG).
 2. **Path autenticado da Currency Exchange:** a referência atual documenta só a URL pública do CDN. Não encontrei o path em
-   `api.pathofexile.com` associado ao `service:cxapi`, nem se ele ainda funciona.
+   `api.pathofexile.com` associado ao `service:cxapi`, nem se ele ainda funciona. Também não sei se o CDN tem rate limit
+   (não manda `X-Rate-Limit-*`), por quanto tempo a GGG guarda o histórico ("we may ... remove old history entries") nem se o
+   atraso de publicação de 3 a 5 min (três horas observadas: 3:18, 4:13 e 5:09) vale sempre. O app espera 8 min.
 3. **Tipo `Character.realm`:** a referência lista só `pc`, `xbox` e `sony`, embora os endpoints aceitem `poe2`. Parece
    desatualização da documentação, mas não confirmei qual valor volta para personagens do PoE2.
 4. **Duração do token:** o texto diz 28 dias para confidential, mas o exemplo de resposta mostra `expires_in: 2592000` (30 dias).

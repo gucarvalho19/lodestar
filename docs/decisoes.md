@@ -44,6 +44,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `OAuth <clientId>/<versão> (contact: ...)`) desligada por feature flag e pedir cadastro quando reabrir. O MVP funciona sem login.
 - **Disponível já, sem cadastro:** histórico horário da Currency Exchange (`web.poecdn.com/api/currency-exchange/poe2`) e o
   export oficial da árvore passiva (`grindinggear/poe2-skilltree-export`, sem arquivo de licença: baixar, não redistribuir).
+  A Currency Exchange já é usada na aba Economia (D10).
 
 ## D6: Price check igual ao do Guia do Exilado (aceita, 2026-12-07)
 - **Decisão do usuário:** manter o price check do Guia como está: `api/trade2` com o login oficial dentro do app (D3), uma
@@ -134,3 +135,77 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Não feito (próximos passos):** filtros, ordenação e "refazer busca" da janela de preço (precisa de um canal novo
   main → renderer no `price-check` e de respeitar os limites do trade que o app já respeita); girar/espelhar o desenho dos
   layouts (hoje só por clique no renderer, sem canal vindo do main).
+
+## D10: Bolsa oficial da GGG (Currency Exchange) na aba Economia, sob demanda (implementada, 2026-12-07)
+- **O quê:** a aba Economia mostra, ao lado do preço do poe.ninja, o valor da Currency Exchange do jogo ("Bolsa oficial
+  (GGG)"), sem login. Na tabela é uma coluna; no painel do item, um bloco com o valor em Divine e em Exalted, o volume, o
+  estoque, a faixa de razões e a tendência das últimas 24 h. O rodapé diz "dados até HH:00, horário local". Quando a liga
+  não aparece na bolsa, a tela avisa, em vez de mostrar zero. Código em `main/src/economy/`:
+  - `cx-core.cjs`: parte pura, com as contas, a cópia compacta e os cabeçalhos de limite;
+  - `currency-exchange.cjs`: o cliente, com rede, disco e limites;
+  - `cx-ipc.cjs`: o canal `cx:get`, tipado em `ipc/types.ts` como `ExiladoCxApi`.
+
+  Na tela, `renderer/src/web/economy/economy-cx.state.ts` e `economy-cx-detail.component.*`. Testes em
+  `scripts/test-currency-exchange.mjs` (`npm run test:cx`).
+- **Fonte:** `GET https://web.poecdn.com/api/currency-exchange/poe2/<id>`, pública via CDN (D-REF e D-CHG em
+  `pesquisa/apis-oficiais-poe2.md`). O `id` é o unix do início da hora, e a resposta cobre `[id, id+1h)`. O que a fase 1
+  observou está na pesquisa, §2: cada hora tem cerca de 1,6 MB e 1.900 mercados, dos quais 1.070 da liga Forbidden Rites. A
+  hora aberta responde 404, e a hora fechada sai de 3 a 5 min depois (3:18, 4:13 e 5:09 nas três horas medidas).
+- **A hora mais nova sem varrer o histórico:** ela é calculada pelo relógio, `hourOf(agora − 8 min) − 1 h`, e nada é
+  descoberto pela rede. O relógio usado é o do servidor: o cliente lê o `Date` das respostas e corrige o seu se a diferença
+  passar de 60 s. O app nunca pede a URL sem `id` (que começa em 2024-12-06) nem anda pelo `next_change_id`.
+- **Fórmula:** preço em Divine do item X na hora = Σ volume(R) × valor(R) / Σ volume(X). A soma cobre todo mercado de X
+  contra uma moeda de referência R (Divine, Exalted ou Chaos) que teve trocas na hora. O valor das referências é este:
+  Divine vale 1. Exalted e Chaos saem da razão de volumes do mercado delas com Divine, ou do mercado entre as duas, se faltar
+  esse.
+  - **Por quê:** é o preço médio ponderado pelo volume (VWAP), isto é, todo o valor pago por X na hora dividido por todo o X
+    trocado. Uma troca pequena a preço fora da curva quase não move o número. O digest não traz preço médio, só
+    `lowest_ratio`/`highest_ratio`, que são as razões extremas da hora. Por isso essas razões aparecem como "faixa" (a do
+    mercado em que mais valor mudou de mãos), e não como preço.
+  - **Ficam de fora:** mercados entre dois itens sem referência, que são poucos e não têm como ser convertidos.
+  - **Na tela:** o valor aparece em Exalted até 1 Divine e em Divine acima disso. É o da hora mais nova em que o item teve
+    troca; quando essa não é a última hora, o painel avisa ("Última negociação na hora que terminou às HH:00").
+- **Cache:** uma cópia compacta de cada hora em `userData/currency-exchange/poe2-<id>.json`. Cada item aparece uma vez, e
+  cada mercado vira 12 números. Fica com cerca de 94 KB, contra 1,55 MB do digest original. A gravação é atômica (`.tmp` e
+  depois `rename`). O app guarda 48 h e no máximo 60 arquivos, e apaga o resto toda vez que lê a pasta, junto com `.tmp`
+  órfãos e arquivos inválidos. A série usa as últimas 24 h. O arquivo só tem ligas, ids de item e totais da hora, nada do
+  jogador.
+- **Sob demanda, e por quê:**
+  - **Quando busca:** só quando a aba pede, ao abrir a aba, ao trocar de liga ou no botão de atualizar. Não há timer.
+  - **Quanto baixa:** cada hora fechada é baixada uma vez, porque o digest não muda (`Cache-Control` de um ano). A primeira
+    visita baixa até 24 horas: a mais nova sozinha e depois as outras, 3 por vez. Daí em diante, cai para uma hora por hora
+    nova.
+  - **Quando a hora atrasa:** se a hora esperada ainda responde 404, o app só pergunta de novo depois de 5 min (60 s pelo
+    botão).
+  - **O motivo:** um laço em segundo plano gastaria rede e CDN da GGG mesmo com a aba fechada. Pedir só o que o
+    jogador vai ver é o uso mais leve. A GGG pede que o app fique longe dos limites (`pesquisa/apis-oficiais-poe2.md` §3),
+    e não há preço da hora corrente que justifique pedir mais vezes. [INFERIDO]
+  - **`no-store`:** a hora aberta nunca é pedida, mas o cliente usa `cache: 'no-store'` mesmo assim. O 404 vem com `max-age`
+    de um ano, e um cache HTTP guardaria essa "hora que não existe".
+- **Limites:**
+  - **Rate limit:** o cliente respeita `Retry-After` e `X-Rate-Limit-*`. O CDN não mandou nenhum desses cabeçalhos em
+    2026-12-07, mas a regra da GGG pede. Um 429 ou 5xx sem cabeçalho pausa os pedidos por 60 s.
+  - **Tempo e tamanho:** timeout de 20 s por hora e corpo de até 32 MB.
+  - **Sem rede:** o cliente para na primeira falha, em vez de tentar as 24 horas.
+  - **Host:** só `web.poecdn.com`.
+  - **User-Agent:** `APP_USER_AGENT` (`Lodestar/<versão> (+https://github.com/gucarvalho19/lodestar)`), nunca o de um
+    navegador. O formato `OAuth <clientId>/...` pressupõe um client registrado, que não temos (pesquisa, Incertezas 6).
+- **Nomes:** o digest só traz ids de base (`Metadata/Items/...`), e o `content/` do app não tem esses caminhos. Por isso
+  existe `main/src/economy/cx-items.json`, com 1.714 itens de moeda, omens, núcleos, gemas não lapidadas, fragmentos e
+  similares. A tabela é gerada do export `base_items` do RePoE para PoE2 (`npm run cx:data`, `dataParser/import-cx-items.mjs`),
+  não escrita à mão. O nome em inglês liga o item à linha do poe.ninja na aba. O código do RePoE é MIT, mas a licença dele
+  diz que os dados gerados são da GGG; seguimos a mesma prática dos outros dados de jogo que o Guia já versiona
+  (`dataParser/import-*.mjs`).
+  - **[OBSERVADO]** Nas horas de 13:00 e 14:00 UTC, todos os ids (545 e 582) tinham nome. Nas 24 horas que o app baixou
+    no teste em dev (2026-12-06 15:00 a 2026-12-07 14:00 UTC), só 3 não tinham: chaves de pináculo antigas negociadas na
+    Standard (classe `PinnacleKey_OLD` do RePoE), que entraram na tabela.
+  - **Sem item nos dados estáticos do trade:** 8 deles: Helbrym's Hide, Eonyr's Thunder, Raven's Reflection, Stoat Idol,
+    Panther Idol, Hawk Idol, The Triskelion Reforged e Shattered Triskelion. Itens que o poe.ninja não lista não ganham linha
+    própria.
+- **Atribuição:** não achei na documentação da GGG pedido de crédito para esses dados, além do aviso de não afiliação que o
+  app já mostra. O rótulo "Bolsa oficial (GGG)" nomeia a fonte. O RePoE (MIT) está no `NOTICE.md`.
+- **Não feito (próximos passos):**
+  - o conversor e as cotações da aba continuam só com o poe.ninja;
+  - item que só existe na bolsa não ganha linha;
+  - não há preço da hora corrente (a API não tem);
+  - a série não passa de 24 h.

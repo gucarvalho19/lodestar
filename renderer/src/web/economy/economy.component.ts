@@ -10,6 +10,7 @@ import { EconomyDetailComponent } from './economy-detail.component';
 import { EconomyQuotesComponent } from './economy-quotes.component';
 import { EconomySearchComponent } from './economy-search.component';
 import { EconomyTableComponent } from './economy-table.component';
+import { EconomyCxState } from './economy-cx.state';
 import { EconomyState, FAV_KEY, KINDS } from './economy.state';
 
 /**
@@ -19,7 +20,7 @@ import { EconomyState, FAV_KEY, KINDS } from './economy.state';
 @Component({
   selector: 'app-economy',
   imports: [TPipe, IconComponent, SelectComponent, SideNavComponent, PageHeadComponent, EconomyQuotesComponent, EconomySearchComponent, EconomyTableComponent, EconomyDetailComponent, EconomyConverterComponent],
-  providers: [EconomyState],
+  providers: [EconomyState, EconomyCxState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './economy.component.html',
   styleUrls: ['./shared.scss', './economy.component.scss'],
@@ -27,6 +28,16 @@ import { EconomyState, FAV_KEY, KINDS } from './economy.state';
 export class EconomyComponent implements OnInit {
   private i18n = inject(I18n);
   protected readonly state = inject(EconomyState);
+  /** Official exchange of GGG (created here so it loads with the tab). */
+  protected readonly cx = inject(EconomyCxState);
+
+  /** Footer line of the official exchange: hour of the data, or why there is none. */
+  protected readonly cxNote = computed(() => {
+    const d = this.cx.data();
+    if (d) return d.found ? this.i18n.t('eco.cx.source', { t: this.cx.until(d.hour) }) : this.i18n.t('eco.cx.noLeague');
+    if (this.cx.loading()) return this.i18n.t('eco.cx.loading');
+    return this.cx.error() ? this.i18n.t('eco.cx.error', { e: this.cx.error() }) : '';
+  });
 
   /** The oldest download among the categories listed on screen (a search lists all the loaded ones). */
   private readonly updated = computed<Date | null>(() => {
