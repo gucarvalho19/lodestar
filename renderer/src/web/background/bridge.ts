@@ -244,6 +244,7 @@ function browserFallback(): ExiladoBridge {
       whisper: () => {},
       logUnmatched: (list) => console.warn('waystone trade: mods sem id no site', list),
     },
+    cx: { get: async () => ({ ok: false, error: appOnly() }) },
     widgets: {
       sendState: () => {},
       onState: noop,

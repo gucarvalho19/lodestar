@@ -35,6 +35,7 @@ const hotkeys = require('./shortcuts/hotkeys.cjs');
 const pobIpc = require('./pob/pob-ipc.cjs');
 const lootfilterIpc = require('./lootfilter/lootfilter-ipc.cjs');
 const tradeIpc = require('./trade/trade-ipc.cjs');
+const cxIpc = require('./economy/cx-ipc.cjs');
 const tradeAuth = require('./trade/trade-auth.cjs');
 const compareWindow = require('./windowing/compare-window.cjs');
 const hudWindow = require('./windowing/hud-window.cjs');
@@ -108,6 +109,7 @@ function registerIpc() {
   priceWindow.registerPriceIpc();
   priceTipWindow.registerPriceTipIpc();
   tradeIpc.registerTradeIpc();
+  cxIpc.registerCxIpc();
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
   layoutWindow.registerLayoutIpc();
