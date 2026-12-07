@@ -10,7 +10,7 @@
   "about": [
     {
       "t": "p",
-      "text": "Find out what a Regex is and where it saves you time. Copy a few ready-made examples or build your own Regexes with Guia do Exilado."
+      "text": "Find out what a Regex is and where it saves you time. Copy a few ready-made examples or build your own Regexes with Lodestar."
     }
   ],
   "chapters": [
@@ -128,14 +128,14 @@
         {
           "t": "callout",
           "kind": "info",
-          "text": "The game changes item text from time to time. If a search stops working after a patch, it is better to build it again with Guia do Exilado (next chapter)."
+          "text": "The game changes item text from time to time. If a search stops working after a patch, it is better to build it again with Lodestar (next chapter)."
         }
       ]
     },
     {
       "id": "no-guia",
-      "title": "Let the Guide do it for you",
-      "intro": "You do not even need to memorize anything: Guia do Exilado builds the searches.",
+      "title": "Let Lodestar do it for you",
+      "intro": "You do not even need to memorize anything: Lodestar builds the searches.",
       "blocks": [
         {
           "t": "p",
@@ -148,7 +148,7 @@
         {
           "t": "callout",
           "kind": "good",
-          "text": "With the quick menu (F6), just choose the search: the Guide opens the search bar and pastes for you, and the vendor filters right away. Then just click the items to buy. Without F6, the Guide copies the Regex and you paste it with Ctrl+V."
+          "text": "With the quick menu (F6), just choose the search: Lodestar opens the search bar and pastes for you, and the vendor filters right away. Then just click the items to buy. Without F6, Lodestar copies the Regex and you paste it with Ctrl+V."
         }
       ]
     },
@@ -174,11 +174,11 @@
             ],
             [
               "The search is cut off",
-              "It got too big for the game: the Guide splits it into parts and you use one at a time"
+              "It got too big for the game: Lodestar splits it into parts and you use one at a time"
             ],
             [
               "It worked and stopped",
-              "A patch changed the text: generate the search again with the Guide"
+              "A patch changed the text: generate the search again with Lodestar"
             ]
           ]
         },

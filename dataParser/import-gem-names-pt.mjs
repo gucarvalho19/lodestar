@@ -7,9 +7,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { USER_AGENT } from './user-agent.mjs';
 
 const PAGES = ['Skill_Gems', 'Support_Gems', 'Spirit_Gems', 'Lineage_Supports'];
-const UA = { 'User-Agent': 'guia-do-exilado-data-import (open source)' };
+const UA = { 'User-Agent': USER_AGENT };
 // From the script's own folder, so running it from another folder still writes into the app's data.
 const OUT = path.resolve(import.meta.dirname, '..', 'renderer/public/data/gem-names-pt.json');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

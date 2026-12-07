@@ -7,11 +7,12 @@
 // Source credited in the app and in docs/NOTICE: PoE2DB (poe2db.tw). The weights are the game file ones the site publishes.
 import fs from 'node:fs';
 import path from 'node:path';
+import { USER_AGENT } from './user-agent.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const cacheDir = path.join(import.meta.dirname, '.cache-poe2db');
 const outDir = path.join(root, 'renderer', 'public', 'data', 'craft');
-const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
+const UA = USER_AGENT;
 
 /** Supported item classes: PoE2DB page slug, group and labels. `kind` helps choose the interface (armour, weapon...). */
 export const CLASSES = [

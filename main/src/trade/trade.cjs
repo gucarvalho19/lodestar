@@ -11,6 +11,7 @@ const { app, net } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const tradeAuth = require('./trade-auth.cjs');
+const { APP_USER_AGENT } = require('../app/user-agent.cjs');
 
 const GGG = 'https://www.pathofexile.com';
 const NINJA = 'https://poe.ninja';
@@ -125,9 +126,11 @@ class TradeClient {
     this.dataDir = path.join(app.getPath('userData'), 'price-data');
   }
 
+  /** Chromium's text without the Electron and package-name tokens, followed by the app's own name and version. */
   userAgent() {
-    const base = (app.userAgentFallback || '').replace(/\s+Electron\/\S+/i, '').replace(/\s+guia-do-exilado\/\S+/i, '');
-    return `${base} GuiaDoExilado/${app.getVersion()}`.trim();
+    const name = app.getName().replace(/\s+/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const base = (app.userAgentFallback || '').replace(/\s+Electron\/\S+/i, '').replace(new RegExp(`\\s+${name}/\\S+`, 'i'), '');
+    return `${base} ${APP_USER_AGENT}`.trim();
   }
 
   /** Is there a login session with the site's cookie? Local check, no request. */

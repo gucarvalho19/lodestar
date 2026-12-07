@@ -1,5 +1,5 @@
 {
-  "name": "guia-do-exilado",
+  "name": "lodestar",
   "version": "0.8.0",
   "scripts": {
     "ng": "ng",
@@ -78,21 +78,21 @@
     "msgpackr-extract": false,
     "@parcel/watcher": false
   },
-  "description": "Guia do Exilado — Act Tracker e Regex para Path of Exile 2 (pt-BR)",
+  "description": "Lodestar — app de apoio a Path of Exile 2 (pt-BR), fork do Guia do Exilado",
   "license": "MIT",
-  "author": "Guia do Exilado",
+  "author": "gucarvalho19",
   "main": "main/src/main.cjs",
   "build": {
-    "appId": "br.guiadoexilado.app",
-    "productName": "Guia do Exilado",
-    "copyright": "MIT — Guia do Exilado. Exile-UI (c) 2022 Lailloken.",
+    "appId": "io.github.gucarvalho19.lodestar",
+    "productName": "Lodestar",
+    "copyright": "MIT — Lodestar (c) 2026 gucarvalho19, fork do Guia do Exilado (c) 2026 Guia do Exilado contributors. Exile-UI (c) 2022 Lailloken.",
     "directories": {
       "output": "release",
       "buildResources": "build"
     },
     "files": [
       "main/src/**",
-      "dist/guia-do-exilado/browser/**",
+      "dist/lodestar/browser/**",
       "package.json",
       "LICENSE",
       "NOTICE.md"
@@ -128,7 +128,7 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
-      "shortcutName": "Guia do Exilado",
+      "shortcutName": "Lodestar",
       "artifactName": "${productName}-${version}-instalador.${ext}"
     },
     "portable": {

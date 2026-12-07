@@ -2,7 +2,7 @@
 /**
  * Splash screen, in a TRANSPARENT window (no background: only the banner and the glow). Two moments:
  *  1. Still: the banner with the compass rose, as soon as the app starts.
- *  2. When the app finishes loading (class "go"): the rose spins, the name "GUIA DO EXILADO" appears, the line draws itself
+ *  2. When the app finishes loading (class "go"): the rose spins, the name "LODESTAR" appears, the line draws itself
  *     and everything fades ("out") before the app opens.
  */
 const fs = require('node:fs');
@@ -63,7 +63,7 @@ body.out{animation:out .32s ease-in forwards}
 @keyframes title{from{opacity:0;transform:translateY(10px);letter-spacing:.5em}to{opacity:1;transform:none;letter-spacing:.2em}}
 @keyframes rule{to{transform:scaleX(1)}}
 @keyframes out{to{opacity:0}}
-</style></head><body><div class="glow"></div><div class="wrap">${BANNER}<div class="title">GUIA DO EXILADO</div><div class="rule"></div></div></body></html>`;
+</style></head><body><div class="glow"></div><div class="wrap">${BANNER}<div class="title">LODESTAR</div><div class="rule"></div></div></body></html>`;
 }
 
 module.exports = { splashHtml };

@@ -106,7 +106,7 @@
         {
           "t": "callout",
           "kind": "info",
-          "text": "Some quests give **permanent resistances**. You can see where to get each one in **Campaign > Rewards**, here in Guia do Exilado. Do not leave any behind."
+          "text": "Some quests give **permanent resistances**. You can see where to get each one in **Campaign > Rewards**, here in Lodestar. Do not leave any behind."
         }
       ]
     },
@@ -203,8 +203,8 @@
     },
     {
       "id": "no-guia",
-      "title": "Let the Guide do it for you",
-      "intro": "Guia do Exilado already brings all of this ready.",
+      "title": "Let Lodestar do it for you",
+      "intro": "Lodestar already brings all of this ready.",
       "blocks": [
         {
           "t": "p",
@@ -212,7 +212,7 @@
         },
         {
           "t": "p",
-          "text": "Mark the **star** on the ones you use most: they show up in the **quick menu (F6)** inside the game. Just press F6 near the vendor and choose: the Guide opens the search bar and pastes for you, and the vendor filters right away."
+          "text": "Mark the **star** on the ones you use most: they show up in the **quick menu (F6)** inside the game. Just press F6 near the vendor and choose: Lodestar opens the search bar and pastes for you, and the vendor filters right away."
         },
         {
           "t": "p",

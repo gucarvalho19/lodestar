@@ -1,5 +1,5 @@
 // Zone layout tracer, part 4 (entry point): analyses a reference layout image (Exile-UI, MIT) and redraws it in the
-// Guia do Exilado style, then scores how well our lines match the reference. Text written on the reference images is
+// app's style, then scores how well our lines match the reference. Text written on the reference images is
 // not traced: it comes from labels.json (pt and en) and the matching areas are skipped here.
 // Needs trace-core.js, trace-elements.js and trace-draw.js loaded first (globalThis.ZL).
 'use strict';

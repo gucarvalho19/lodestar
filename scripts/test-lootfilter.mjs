@@ -450,7 +450,7 @@ test('two backups in the same second do not overwrite each other', () => {
   try {
     const store = require('../main/src/lootfilter/filter-store.cjs');
     store.initStore(dir, () => {});
-    const local = path.join(dir, 'GuiaDoExilado.filter');
+    const local = path.join(dir, 'Lodestar.filter');
     fs.writeFileSync(local, 'one');
     store.backupLocal(local);
     // Same second, a couple of milliseconds later (two Applies are never closer than that).
@@ -469,7 +469,7 @@ test('repeated Applies with the same text keep the older backups', () => {
   try {
     const store = require('../main/src/lootfilter/filter-store.cjs');
     store.initStore(dir, () => {});
-    const local = path.join(dir, 'GuiaDoExilado.filter');
+    const local = path.join(dir, 'Lodestar.filter');
     fs.writeFileSync(local, 'player own filter');
     store.backupLocal(local);
     fs.writeFileSync(local, 'app output');

@@ -10,9 +10,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { USER_AGENT } from './user-agent.mjs';
 
 const URL_PAGE = 'https://poe2db.tw/us/Runeshape_Combinations';
-const UA = { 'User-Agent': 'guia-do-exilado-data-import (open source, github.com/zahduk/guia-do-exilado)' };
+const UA = { 'User-Agent': USER_AGENT };
 const OUT = path.join(import.meta.dirname, '..', 'renderer', 'public', 'data', 'runeshape-rewards.json');
 
 const decode = (s) =>

@@ -18,7 +18,7 @@ const path = require('path');
 const { tr } = require('../app/lang.cjs');
 
 const PAGE = `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Guia do Exilado - OBS</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Lodestar - OBS</title>
 <style>
   html, body { margin: 0; background: transparent; overflow: hidden; }
   #screen { position: fixed; left: 0; top: 0; }

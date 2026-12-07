@@ -4,10 +4,11 @@
 // The icons are game art (use cleared by the author, see docs/REGRAS.md). Already downloaded ones are not requested again.
 import fs from 'node:fs';
 import path from 'node:path';
+import { USER_AGENT } from './user-agent.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(root, 'renderer', 'public', 'icons', 'ninja');
-const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
+const UA = USER_AGENT;
 const KINDS = ['Currency', 'Fragments', 'Runes', 'SoulCores', 'Essences', 'Idols', 'UncutGems', 'LineageSupportGems', 'Abyss', 'Ritual', 'Expedition', 'Delirium', 'Breach'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = async (url) => {

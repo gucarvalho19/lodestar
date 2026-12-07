@@ -1,4 +1,4 @@
-// Zone layout tracer, part 3: draws the analysed layout as an SVG in the Guia do Exilado style (dark, copper,
+// Zone layout tracer, part 3: draws the analysed layout as an SVG in the app's style (dark, copper,
 // blue for the route, own icons). Text is not drawn here: labels are shown by the app in the player's language.
 'use strict';
 

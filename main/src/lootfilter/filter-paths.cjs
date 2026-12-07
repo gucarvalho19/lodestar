@@ -10,8 +10,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-/** Name of the filter the app writes (file `GuiaDoExilado.filter`, `/itemfilter GuiaDoExilado`). No spaces on purpose. */
-const LOCAL_NAME = 'GuiaDoExilado';
+/** Name of the filter the app writes (file `Lodestar.filter`, `/itemfilter Lodestar`). No spaces on purpose. */
+const LOCAL_NAME = 'Lodestar';
 const GAME_FOLDER = path.join('My Games', 'Path of Exile 2');
 const HEADER_LINES = 20;
 const MAX_FILTER_BYTES = 5 * 1024 * 1024;

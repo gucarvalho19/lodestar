@@ -18,7 +18,7 @@ function applyLang() {
   if (!tray) return;
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: tr('Abrir o Guia', 'Open the Guide'), click: () => mainWindow.showMain() },
+      { label: tr('Abrir o Lodestar', 'Open Lodestar'), click: () => mainWindow.showMain() },
       { type: 'separator' },
       {
         label: tr('Sair', 'Quit'),
@@ -36,7 +36,7 @@ function createTray() {
   let img = nativeImage.createFromPath(file);
   if (!img.isEmpty()) img = img.resize({ width: 16, height: 16, quality: 'best' });
   tray = new Tray(img);
-  tray.setToolTip('Guia do Exilado');
+  tray.setToolTip('Lodestar');
   applyLang();
   tray.on('click', () => {
     if (shared.mainWin?.isVisible() && !shared.mainWin.isMinimized()) mainWindow.hideMain();

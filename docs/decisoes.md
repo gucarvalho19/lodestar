@@ -65,7 +65,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   1. Updater (`main/src/app/updater.cjs`, `REPO = 'zahduk/guia-do-exilado'`): aponta para os releases do Guia. Um build nosso
      se substituiria pelo app original. Trocar para o nosso repositório ou desligar até existir um.
   2. `package.json`: `name` `guia-do-exilado`, `productName` `Guia do Exilado`, `appId` `br.guiadoexilado.app` (o instalador
-     colidiria com o Guia instalado), `author`.
+     colidiria com o Guia instalado), `author`. **Feito** na branch `feat/identidade-lodestar` (ver D8, "Como ficou").
   3. `.github/workflows/release.yml` e `twitch-status.yml`, Worker em `cloudflare/` (`guia-twitch-status.zahduk.workers.dev`):
      infraestrutura do autor original.
   4. Conteúdo com créditos do autor (`content/creators/zahduk.json`, guias e builds): manter os créditos; decidir o que fica.
@@ -83,3 +83,18 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   repositório público foi recriado a partir da v0.8.0 do Guia sem esses relatórios; o repositório privado antigo
   `mtpoe2-mvp` guarda o histórico anterior.
 - **Infra herdada do autor** (`twitch-status.yml`, `cloudflare/`): fica nos arquivos, com o workflow desligado no GitHub.
+- **Como ficou a identidade (branch `feat/identidade-lodestar`, 2026-12-07):**
+  - `package.json`: `name` `lodestar`, `productName` `Lodestar`, `appId` `io.github.gucarvalho19.lodestar`, `author`
+    `gucarvalho19`, versão 0.8.0. Instaladores: `Lodestar-<versão>-instalador.exe` e `Lodestar-<versão>-portatil.exe`;
+    build da interface em `dist/lodestar/browser`.
+  - Pasta de dados do Electron: `%APPDATA%\lodestar` (vem do `name`; o electron-builder não põe o `productName` no
+    `package.json` empacotado). Não há migração de `%APPDATA%\guia-do-exilado`: o Lodestar começa com as configurações padrão.
+  - Filtro de itens gravado como `Lodestar.filter` (`/itemfilter Lodestar`), para não sobrescrever o do Guia instalado.
+  - User-Agent `Lodestar/<versão> (+https://github.com/gucarvalho19/lodestar)` no pobb.in e nos scripts de `dataParser/`.
+    No trade sem login, a base do Chromium continua como no Guia (D6), com esse UA no lugar de `GuiaDoExilado/<versão>`.
+  - Créditos: LICENSE mantém o copyright do Guia e acrescenta o nosso; NOTICE.md lista o Guia como base do fork; o "Sobre"
+    mostra "Baseado no Guia do Exilado, de Zahduk" e o aviso da GGG em inglês, palavra por palavra.
+  - **Continuam com o Guia (pendente de decisão do usuário):** wiki (botão "Documentação"), Discord (suporte, bugs, ideias),
+    selo do canal do Zahduk (Twitch/YouTube, status via `guia-twitch-status.zahduk.workers.dev` e branch `status` do repo
+    dele) e a página de apoio (LivePix do Zahduk). Os textos dessas telas dizem que são do Guia do Exilado. O updater
+    (D7 item 1) e `scripts/publish-release.ps1` ficam para a tarefa B.
