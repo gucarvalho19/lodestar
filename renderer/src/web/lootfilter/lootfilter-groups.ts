@@ -1,33 +1,24 @@
-// Loot Filter tab: how the tiers of a generated filter (NeverSink/FilterBlade) are grouped and ordered on screen, in the
-// same order as the online filter editor (sections → groups → sub-groups). Only the screen order: the file the game reads
-// keeps its own order (the first block that fits an item wins there).
+// Screen order only: the file the game reads keeps its own order (the first matching block wins).
 import type { LootfilterTier, LootfilterView } from '../background/bridge';
 
-/** A titled part of a group (e.g. "Lineage gems" inside Gems); a group with one part shows no title. */
 interface FilterSubGroup {
   id: string;
-  /** i18n key of the title ('' for an unknown kind, shown by its technical name in `text`). */
+  // '' for an unknown kind, shown by its technical name.
   label: string;
   text?: string;
   tiers: LootfilterTier[];
 }
 
-/** Entry of the side menu. */
 export interface FilterGroup {
   id: string;
-  /** i18n key of the label. */
   label: string;
   icon: string;
-  /** i18n key of the side menu section. */
   section: string;
-  /** Full `$type` of every tier in the group (used by "Reset" of the group). */
   types: string[];
   subs: FilterSubGroup[];
-  /** Every tier of the group in screen order. */
   tiers: LootfilterTier[];
 }
 
-/** Groups in screen order, with their section, icon and sub-groups in screen order. */
 const GROUPS: { id: string; section: string; icon: string; subs: string[] }[] = [
   { id: 'currency', section: 'rewards', icon: 'coins', subs: ['main'] },
   { id: 'specialcur', section: 'rewards', icon: 'gift', subs: ['campaigncur', 'emotions', 'catalysts', 'omens', 'essences'] },
@@ -44,10 +35,7 @@ const GROUPS: { id: string; section: string; icon: string; subs: string[] }[] = 
   { id: 'misc', section: 'other', icon: 'list', subs: ['special', 'relics', 'technical'] },
 ];
 
-/**
- * Which group and sub-group each kind of tier goes to: `$type` equal to the key or starting with "key->". The first
- * rule that fits wins, so the more specific ones come first. Kinds not listed go to "Misc." with their own name.
- */
+// `$type` equal to the key or starting with "key->"; the first rule wins, so specific ones come first.
 const RULES: [string, string, string][] = [
   ['currency->leveling', 'specialcur', 'campaigncur'],
   ['currency->emotions', 'specialcur', 'emotions'],
@@ -106,16 +94,13 @@ const RULES: [string, string, string][] = [
   ['artifact', 'misc', 'special'],
 ];
 
-/** Group and sub-group of a kind of tier (unknown kinds: Misc., a part named after the kind). */
 function placeOf(type: string): { group: string; sub: string; unknown: boolean } {
   for (const [key, group, sub] of RULES) if (type === key || type.startsWith(key + '->')) return { group, sub, unknown: false };
   return { group: 'misc', sub: 'raw:' + type, unknown: true };
 }
 
-/** Label key of the group a tier belongs to. */
 export const groupLabelKey = (type: string) => `lf.cat.${placeOf(type).group}`;
 
-/** The side menu groups with their sub-groups, in the online editor's order (tiers in file order inside each part). */
 export function buildGroups(view: LootfilterView): FilterGroup[] {
   const parts = new Map<string, Map<string, FilterSubGroup>>();
   const types = new Map<string, Set<string>>();

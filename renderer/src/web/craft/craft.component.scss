@@ -26,7 +26,8 @@
 
 .cols {
   display: grid;
-  grid-template-columns: minmax(14rem, 0.85fr) minmax(17rem, 0.9fr) minmax(19rem, 1.25fr);
+  // Item and mod pool stop at their default-window width; a bigger window widens only the materials.
+  grid-template-columns: minmax(14rem, 1fr) minmax(17rem, 20rem) minmax(19rem, 27.5rem);
   gap: 10px;
   align-items: start;
 }
@@ -37,7 +38,6 @@
   }
 }
 
-/* icon that follows the mouse */
 .cursor {
   position: fixed;
   left: 0;
@@ -60,7 +60,6 @@
   object-fit: contain;
 }
 
-/* floating material tooltip (sticks to the mouse, does not touch the layout) */
 .tip {
   position: fixed;
   left: 0;

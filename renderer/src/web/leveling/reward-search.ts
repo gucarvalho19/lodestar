@@ -1,10 +1,8 @@
-/** Search of the permanent rewards: every word typed must appear, ignoring case and accents. */
-
 import { plainText as plain } from '../background/plain-text';
 
 export type RewardKind = 'passive' | 'spirit' | 'resist' | 'life' | 'mana' | 'choice' | 'other';
 
-/** Words that find a whole type of reward in either language, whatever the game language (never shown). */
+// Never shown: finds a whole type of reward in either language.
 export const KIND_WORDS: Record<RewardKind, string> = {
   passive: 'pontos passivos passive points',
   spirit: 'espirito spirit',
@@ -15,7 +13,7 @@ export const KIND_WORDS: Record<RewardKind, string> = {
   other: 'outros other',
 };
 
-/** "act 3", "ato 3": filters by act number, 1 to 6 (a lone digit would also match "+2", "30%"...). */
+// A lone digit would also match "+2", "30%".
 const ACT = /\b(?:ato|act)\s*([1-6])\b/;
 
 export function rewardMatcher(query: string): (act: number, texts: (string | undefined)[]) => boolean {

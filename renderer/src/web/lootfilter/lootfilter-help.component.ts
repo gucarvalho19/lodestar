@@ -1,5 +1,3 @@
-// Loot Filter tab: "How to use" page (first entry of the side menu): what the tab does, the steps, and that the sync
-// only goes one way (the online filter comes in; the player's changes stay in the Guide).
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';

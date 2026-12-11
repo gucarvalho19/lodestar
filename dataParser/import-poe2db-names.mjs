@@ -1,10 +1,4 @@
-/**
- * Generates renderer/public/data/names-pt.json (English → Portuguese) from the poe2db.tw /pt/ pages:
- * - item classes (Gloves → Luvas), bases (Sirenscale Gloves → ...), areas (The Riverbank → Margem do Rio).
- * One request at a time, with a pause, so the site is not overloaded. Credit in NOTICE.md.
- *
- * Usage: node dataParser/import-poe2db-names.mjs
- */
+// Usage: node dataParser/import-poe2db-names.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { USER_AGENT } from './user-agent.mjs';
@@ -60,7 +54,6 @@ for (const cat of CATEGORIES) {
   console.log(cat, '→', classes[slugToName(cat)], n, 'bases');
 }
 
-// Uniques: <a class="UniqueItem" href="/pt/Mageblood"><span class="uniqueName">Sangue Mágico</span>
 const uniques = {};
 const uhtml = await get('Unique_item');
 await sleep(600);
@@ -76,7 +69,7 @@ const areaData = JSON.parse(fs.readFileSync(path.resolve('renderer/public/data/a
 const slug = (name) => encodeURIComponent(name.replace(/ /g, '_')).replace(/%27/g, "'");
 for (const a of areaData.areas) {
   if (areas[a.name]) continue;
-  // On poe2db several areas start with "The" (e.g. The Bone Pits).
+  // Several areas start with "The" (e.g. The Bone Pits).
   for (const candidate of [a.name, 'The ' + a.name, a.name.replace(/^The /, '')]) {
     const html = await get(slug(candidate));
     await sleep(500);
@@ -89,7 +82,7 @@ for (const a of areaData.areas) {
 }
 console.log('áreas', Object.keys(areas).length, '/', areaData.areas.length);
 
-// Keeps what other scripts add (items, monsters) and the names of pages that failed this time.
+// Keeps entries added by other scripts and the names of pages that failed this time.
 const file = path.resolve('renderer/public/data/names-pt.json');
 const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 const out = {

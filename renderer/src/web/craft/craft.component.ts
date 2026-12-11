@@ -1,4 +1,3 @@
-// Craft workbench screen: puts the columns together. Shared state lives in craft.state.ts.
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnInit, effect, inject, viewChild } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
@@ -12,11 +11,6 @@ import { CraftSpendingComponent } from './craft-spending.component';
 import type { CraftSocket, Material, Omen } from './craft-types';
 import { CraftState, DEFAULT_SLUG } from './craft.state';
 
-/**
- * Craft workbench: pick a material (currency, essence, bone, alloy, flux, rune or omen), the icon starts following the mouse
- * and a click on the item applies the material, as in game. Shows the modifier pool with the chance of each one, the origin of each
- * modifier, the history and the spending (poe.ninja prices). Modifier data: PoE2DB (renderer/public/data/craft). All local.
- */
 @Component({
   selector: 'app-craft',
   imports: [TPipe, IconComponent, CraftMaterialsComponent, CraftSetupComponent, CraftItemComponent, CraftPoolComponent, CraftSpendingComponent],
@@ -34,7 +28,6 @@ export class CraftComponent implements OnInit {
   protected readonly tipEl = viewChild<ElementRef<HTMLElement>>('tip');
 
   constructor() {
-    // Keeps the workbench in the service on every change (survives switching tabs).
     effect(() => {
       const item = this.state.item();
       const session = {
@@ -50,7 +43,6 @@ export class CraftComponent implements OnInit {
       };
       if (this.state.restored && item) this.cd.session = session;
     });
-    // The icon that follows the mouse shows up the moment a material is chosen.
     effect(() => {
       this.state.sel();
       queueMicrotask(() => this.moveCursor());
@@ -62,7 +54,6 @@ export class CraftComponent implements OnInit {
     await this.cd.loadIndex();
     const s = this.cd.session;
     if (s?.item) {
-      // Restores the workbench as it was before leaving the tab.
       this.state.loading.set(true);
       try {
         const d = await this.cd.loadClass(s.slug);
@@ -134,7 +125,6 @@ export class CraftComponent implements OnInit {
     this.moveTip();
   }
 
-  /** Floating tooltip stuck to the mouse (flips to the other side near the window edge). */
   private moveTip(): void {
     const el = this.tipEl()?.nativeElement;
     if (!el) return;
@@ -152,7 +142,7 @@ export class CraftComponent implements OnInit {
     }
   }
 
-  /** Shift+click repeats a material; stop the browser from extending a text selection on that click. */
+  // Stops the browser from extending a text selection on Shift+click (repeat).
   protected onMouseDown(ev: MouseEvent): void {
     if (!ev.shiftKey) return;
     const tag = (ev.target as HTMLElement | null)?.tagName;

@@ -2,17 +2,15 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
 import { LogWatcherService } from '../background/log-watcher.service';
-import { CAMPAIGN_ACTS } from './campaign-acts';
+import { CAMPAIGN_ACTS, ENDGAME_ACT } from './campaign-acts';
 import { PersistedStateService } from './persisted-state.service';
 import type { FlatStep } from '../background/models';
 
 const MANUAL_GRACE_MS = 2000;
 const SYNC_LOOKAHEAD = 8;
+// Steps removed from the guide, mapped to where a saved run should resume (1.0: Una is summoned in The Grim Tangle).
+const REMOVED_STEPS: Record<string, string> = { 'a1-10': 'a1-11' };
 
-/**
- * GuideEngine — guide pages, conditions (league start / optionals),
- * automatic advance by the log areaID and persisted progress.
- */
 @Injectable({ providedIn: 'root' })
 export class GuideEngine {
   private data = inject(DataService);
@@ -22,16 +20,13 @@ export class GuideEngine {
 
   private readonly currentId = signal<string | null>(null);
   private lastManual = 0;
-  /** The last step was completed (there is no next step to move to). */
   private readonly ended = signal(false);
-  /** Allows going back to a previous act (opened the app or switched characters). */
+  // Only after opening the app or switching characters.
   private allowBackward = true;
-  /** After dying, the next area is just the respawn (town or checkpoint). */
   private respawnPending = 0;
-  /** Last area seen: the game regenerates the same area on "Respawn at checkpoint" and on reload. */
+  // The game regenerates the same area on "Respawn at checkpoint" and on reload.
   private lastAreaId: string | null = null;
 
-  /** Steps visible under the current settings. */
   readonly steps = computed<FlatStep[]>(() => {
     const g = this.cfg.config().guide;
     return this.data.allSteps().filter((s) => {
@@ -51,6 +46,12 @@ export class GuideEngine {
     // The current step was hidden by a filter: uses the next visible one in the original order.
     const all = this.data.allSteps();
     const pos = all.findIndex((s) => s.id === id);
+    // A step that no longer exists (guide update): resume at the start of its act, not of the campaign.
+    if (pos < 0) {
+      const act = Number(/^a(\d+)-/.exec(id)?.[1]);
+      const first = steps.findIndex((s) => s.act === act);
+      return Math.max(0, first);
+    }
     const visible = new Set(steps.map((s) => s.id));
     for (let k = pos + 1; k < all.length; k++) {
       if (visible.has(all[k].id)) return steps.findIndex((s) => s.id === all[k].id);
@@ -73,7 +74,8 @@ export class GuideEngine {
   }
 
   init(): void {
-    this.currentId.set(this.state.get().guide.stepId);
+    const saved = this.state.get().guide.stepId;
+    this.currentId.set((saved && REMOVED_STEPS[saved]) || saved);
     this.ended.set(!!this.state.get().guide.finished);
     this.log.area$.subscribe((ev) => this.onArea(ev.areaId, ev.initial));
     this.log.login$.subscribe(() => {
@@ -91,6 +93,7 @@ export class GuideEngine {
   }
 
   private setEnded(ended: boolean): void {
+    if (this.ended() === ended && !!this.state.get().guide.finished === ended) return;
     this.ended.set(ended);
     this.state.update((s) => (s.guide.finished = ended), true);
   }
@@ -123,7 +126,6 @@ export class GuideEngine {
     this.state.update((s) => (s.guide.stepId = step.id), true);
   }
 
-  /** Called for each area coming from the log (initial = recovered from history when the app opens). */
   private onArea(areaId: string, initial: boolean): void {
     const prevArea = this.lastAreaId;
     this.lastAreaId = areaId;
@@ -142,25 +144,31 @@ export class GuideEngine {
     const cur = this.current();
     if (!cur) return;
 
-    // Arrived at the destination of the last step, or went past its act (next act not in the guide yet, or the
-    // endgame town): the campaign is over. Also when the app opens there.
+    // At the last step's destination or past its act (no guide yet, or endgame town): campaign over.
     const reached = this.data.actOf(areaId);
     if (this.isLast() && (cur.target === areaId || (!!reached && reached > cur.act))) {
       this.setEnded(true);
       return;
     }
-
-    if (!initial && cur.target && cur.target === areaId) {
-      this.next(false);
+    // Endgame town with the guide in its last act: the rest was done without it. In an earlier act it is likely another character.
+    const steps = this.steps();
+    if (reached && reached >= ENDGAME_ACT && cur.act === steps[steps.length - 1].act) {
+      this.setIndex(steps.length - 1, false);
+      this.setEnded(true);
       return;
     }
 
-    // Character in another act (e.g. logged into one already in Act 3): jumps to that act.
-    // Backwards only when the app opens or after a login, so progress is not undone
-    // when the player takes a waypoint back to a previous act.
+    if (!initial && cur.target && cur.target === areaId) {
+      // Optional steps in other areas are passed over: the player went straight on with the main route.
+      let k = this.index() + 1;
+      while (k < steps.length - 1 && steps[k].tags?.includes('optional') && steps[k].area !== areaId) k++;
+      this.setIndex(k, false);
+      return;
+    }
+
+    // Backwards only on app open or after login, so a waypoint back to an earlier act does not undo progress.
     const act = this.data.actOf(areaId);
     if (act && act <= CAMPAIGN_ACTS && act !== cur.act && (act > cur.act || backward)) {
-      const steps = this.steps();
       let k = steps.findIndex((s) => s.act === act && s.area === areaId);
       if (k < 0) k = steps.findIndex((s) => s.act === act);
       if (k >= 0) this.setIndex(k, false);
@@ -176,10 +184,8 @@ export class GuideEngine {
     }
     if (initial) return;
 
-    // Syncs if the player skipped stages: looks ahead for a step that happens in this area.
-    // Towns/hideout are ignored, since the player returns to them all the time.
+    // Skipped stages: look ahead for a step in this area (towns are ignored, the player returns to them all the time).
     if (this.data.isTown(areaId) || cur.area === areaId) return;
-    const steps = this.steps();
     const start = this.index();
     for (let k = start + 1; k < Math.min(steps.length, start + 1 + SYNC_LOOKAHEAD); k++) {
       if (steps[k].area === areaId) {

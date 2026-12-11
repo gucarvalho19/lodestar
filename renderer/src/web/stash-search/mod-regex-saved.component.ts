@@ -8,7 +8,6 @@ import { ModRegexStore, type ModKind } from './mod-regex.store';
 import { SEARCH_LIMIT } from './regex';
 import { isModSel } from './saved-sel';
 
-/** Saved searches of one tablet, relic or base builder: filter, open, star, copy, customize (back to Create), rename and delete. */
 @Component({
   selector: 'app-mod-regex-saved',
   imports: [TPipe, IconComponent],
@@ -52,7 +51,7 @@ export class ModRegexSavedComponent {
     this.renaming.set(null);
   }
 
-  /** Opens Create with the choices that made the search (searches written by hand have none). */
+  // Searches written by hand have none.
   protected customize(s: SavedString): void {
     if (s.sel && isModSel(s.sel)) this.store.openSaved(this.kind(), s.sel, { id: s.id, name: s.name });
   }

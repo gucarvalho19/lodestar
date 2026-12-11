@@ -1,4 +1,3 @@
-// Quick search: the result and the copy button.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';

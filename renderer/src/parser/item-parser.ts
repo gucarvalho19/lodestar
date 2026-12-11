@@ -1,9 +1,3 @@
-/**
- * Reads the text PoE2 puts in the clipboard when an item is copied.
- * - Ctrl+C: basic text (no tiers).
- * - Ctrl+Alt+C: advanced text, with { Prefix Modifier "Name" (Tier: N) — Tags } headers and 45(40-49) ranges.
- */
-
 type Rarity = 'Normal' | 'Magic' | 'Rare' | 'Unique' | 'Currency' | 'Gem' | string;
 type ModKind = 'prefix' | 'suffix' | 'implicit' | 'unique' | 'rune' | 'enchant' | 'desecrated' | 'explicit';
 
@@ -19,18 +13,17 @@ type ModOrigin = 'crafted' | 'desecrated' | 'fractured' | 'essence' | 'corrupted
 
 export interface ItemMod {
   kind: ModKind;
-  /** Special origin of the modifier (crafted, desecrated, fractured...). */
   origin?: ModOrigin;
   name?: string;
   tier?: number;
   tags?: string;
   lines: ModPart[][];
-  /** Lines without the quality bonus (catalyst): base of the catalyst editor. Only exists when the game applied the bonus. */
+  // Lines without the quality bonus; only exists when the game applied the bonus.
   baseLines?: ModPart[][];
-  /** Quality bonus (%) already applied to the lines (current catalyst). */
   incr?: number;
-  /** Average roll quality (0..1) over the values with a range. */
+  // Average roll quality (0..1) over the values with a range.
   roll?: number;
+  rollLines?: number;
 }
 
 export interface ParsedItem {
@@ -46,12 +39,11 @@ export interface ParsedItem {
   sockets?: string;
   mods: ItemMod[];
   corrupted: boolean;
-  /** "Twice Corrupted": corrupted twice (also sets `corrupted`). */
   twiceCorrupted: boolean;
   sanctified: boolean;
   unidentified: boolean;
   mirrored: boolean;
-  /** "Foil Unique": unique with alternate art (its own price). */
+  // Unique with alternate art (its own price).
   foil: boolean;
   advanced: boolean;
   prefixes: number;
@@ -60,11 +52,6 @@ export interface ParsedItem {
 }
 
 const SEP = /^-{8}$/;
-/**
- * Modifier header of Ctrl+Alt+C, in any combination:
- * { Prefix Modifier "Name" (Tier: 1) — Tags }, { Crafted Suffix Modifier "of X" }, { Desecrated Prefix Modifier ... },
- * { Fractured Prefix Modifier ... }, { Implicit Modifier — Charm }, { Unique Modifier }...
- */
 const HEADER = /^\{\s*([A-Za-z ]*?)\s*Modifier(?:\s+"([^"]+)")?(?:\s*\((?:Tier|Rank):\s*(\d+)\))?(?:\s*—\s*(.+?))?\s*\}$/i;
 
 function headerKind(words: string): { kind: ModKind; origin: ModOrigin } {
@@ -73,33 +60,26 @@ function headerKind(words: string): { kind: ModKind; origin: ModOrigin } {
   const kind: ModKind = /prefix/.test(w) ? 'prefix' : /suffix/.test(w) ? 'suffix' : /implicit/.test(w) ? 'implicit' : /unique/.test(w) ? 'unique' : /rune/.test(w) ? 'rune' : /enchant/.test(w) ? 'enchant' : origin === 'desecrated' ? 'desecrated' : 'explicit';
   return { kind, origin };
 }
-/**
- * Header without the word "Modifier": { Corruption Enhancement — Life } (corruption enhancement) and { Enhancement }.
- * Both are of type "enchant" on the trade site (as in PoE Overlay II).
- */
+// Both are "enchant" on the trade site.
 const ENHANCEMENT = /^\{\s*(Corruption Enhancement|Enhancement)\s*(?:—\s*(.+?))?\s*\}$/i;
 
-const RANGE = /([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)/g;
+// "179(170-179)" or, when the roll has a single base value, "50(40)" (same as EE2: max = min).
+const RANGE = /([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)(?:[-–](-?\d+(?:\.\d+)?))?\)/g;
 
-/**
- * Quality that increases modifiers (e.g. "Caster Modifiers +40%"): Ctrl+Alt+C brings the value BEFORE the bonus and marks the
- * header with "— 40% Increased". The game (and the trade site) show the value after the bonus: 28 becomes 39, +3 becomes +4.
- * The tier range is scaled too; the roll position (bar) stays as it came.
- */
+// Ctrl+Alt+C brings the value BEFORE the quality bonus; the game and trade site show it after (28 -> 39). The roll bar stays as it came.
 function scaleByQuality(parts: ModPart[], tags: string | undefined): void {
   const m = /(\d+(?:\.\d+)?)%\s*Increased/i.exec(tags ?? '');
   if (!m) return;
   scaleParts(parts, parseFloat(m[1]));
 }
 
-/** Increases the numbers of a modifier line by `pct`% (rounding like the game). */
+// Rounds like the game.
 export function scaleParts(parts: ModPart[], pct: number): void {
   const k = 1 + pct / 100;
   const scale = (v: number, dp: number) => {
     const f = 10 ** dp;
     return Math.round(v * k * f) / f;
   };
-  // Line without a range ("+3 to Level of all Spell Skills"): the number is in the text itself.
   if (!parts.some((x) => x.value !== undefined)) {
     for (const p of parts) {
       if (p.text === undefined) continue;
@@ -129,7 +109,7 @@ function parseLine(line: string): { parts: ModPart[]; rolls: number[] } {
     if (m.index! > last) parts.push({ text: line.slice(last, m.index) });
     const value = parseFloat(m[1]);
     const min = parseFloat(m[2]);
-    const max = parseFloat(m[3]);
+    const max = m[3] === undefined ? min : parseFloat(m[3]);
     parts.push({ value, min, max, shown: m[1] });
     if (max !== min) rolls.push(Math.max(0, Math.min(1, (Math.abs(value) - Math.abs(min)) / (Math.abs(max) - Math.abs(min)))));
     last = m.index! + m[0].length;
@@ -138,7 +118,6 @@ function parseLine(line: string): { parts: ModPart[]; rolls: number[] } {
   return { parts, rolls };
 }
 
-/** "Legacy of Silver(Amethyst-Topaz)": the color range of the Mage's Legacy is not part of the modifier text. */
 const LEGACY_RANGE = /\s*\((?:[^\d()\s]+)-(?:[^\d()\s]+)\)/;
 
 function cleanSuffix(line: string): { text: string; kind?: ModKind } {
@@ -209,7 +188,6 @@ export function parseItem(raw: string): ParsedItem | null {
       }
       continue;
     }
-    // PoE2 single line format: "Requires: Level 55, 30 Str, 20 Int"
     if (first.startsWith('Requires: ')) {
       for (const part of first.slice(10).split(',')) {
         const lv = /Level (\d+)/.exec(part);
@@ -225,7 +203,6 @@ export function parseItem(raw: string): ParsedItem | null {
     }
     if (first.startsWith('Note: ')) continue;
 
-    // Advanced modifiers section (Ctrl+Alt+C)
     if (sec.some((l) => l.startsWith('{'))) {
       item.advanced = true;
       let cur: ItemMod | null = null;
@@ -244,14 +221,13 @@ export function parseItem(raw: string): ParsedItem | null {
           continue;
         }
         if (l.startsWith('{') && l.endsWith('}')) {
-          // Header in a format we do not know yet: keeps the text from leaking into the previous mod.
+          // Unknown header format: keeps the text from leaking into the previous mod.
           cur = { kind: 'explicit', lines: [] };
           item.mods.push(cur);
           continue;
         }
-        if (l.startsWith('(') && l.endsWith(')')) continue; // explanatory game text
+        if (l.startsWith('(') && l.endsWith(')')) continue;
         if (!cur) {
-          // Modifier line before any header: not discarded.
           cur = { kind: 'explicit', lines: [] };
           item.mods.push(cur);
         }
@@ -264,12 +240,16 @@ export function parseItem(raw: string): ParsedItem | null {
         }
         scaleByQuality(parts, cur.tags);
         cur.lines.push(parts);
-        if (rolls.length) cur.roll = ((cur.roll ?? 0) * (cur.lines.length - 1) + rolls.reduce((a, b) => a + b, 0) / rolls.length) / cur.lines.length;
+        if (rolls.length) {
+          // Averaged over the lines that have a range only: a fixed line must not pull the roll down.
+          const n = (cur.rollLines ?? 0) + 1;
+          cur.roll = ((cur.roll ?? 0) * (n - 1) + rolls.reduce((a, b) => a + b, 0) / rolls.length) / n;
+          cur.rollLines = n;
+        }
       }
       continue;
     }
 
-    // Properties (before Item Level): "Armour: 120 (augmented)"
     if (!afterItemLevel) {
       for (const l of sec) {
         const m = /^([^:]+):\s*(.+)$/.exec(l);
@@ -282,7 +262,6 @@ export function parseItem(raw: string): ParsedItem | null {
       continue;
     }
 
-    // Basic Ctrl+C: modifier lines without a header
     if (sec.every((l) => /\d|\(implicit\)|\(rune\)|\(enchant\)/.test(l))) {
       for (const l of sec) {
         const { text: t, kind } = cleanSuffix(l.replace(LEGACY_RANGE, ''));
@@ -300,15 +279,11 @@ export function parseItem(raw: string): ParsedItem | null {
   return item;
 }
 
-/**
- * Normal and unidentified items have a single name line, and it is the base. "Superior" (quality) and "Exceptional"
- * only show in the name, not in the base the trade site knows (like Exiled Exchange 2).
- */
+// "Superior" and "Exceptional" only show in the name, not in the base the trade site knows.
 function singleLineBase(name: string): string {
   return name.replace(/^(Superior|Exceptional) /, '').trim();
 }
 
-/** A magic item has a single name line ("Prefix Base of Suffix"): strips the affix names. */
 function magicBase(item: ParsedItem): string {
   let base = item.name;
   for (const m of item.mods) {
@@ -319,28 +294,21 @@ function magicBase(item: ParsedItem): string {
   return base.trim();
 }
 
-/** Classes whose poe2db page is split by the defense attribute (Body_Armours_str_int etc.). */
-const DEFENCE_CLASSES = /^(Body Armours|Helmets|Gloves|Boots|Shields)$/;
+const DEFENCE_CLASSES = /^(Body Armours|Helmets|Gloves|Boots|Shields|Tower Shields|Crest Shields|Targes)$/;
+// 1.0 shield classes still live on PoE2DB's Shields_<attr> pages.
+const SHIELD_CLASSES = /^(Tower Shields|Crest Shields|Targes)$/;
 
-/**
- * Classes whose modifiers are listed on the page of each base, and how that base appears in the item name.
- * A magic item copied without modifier headers keeps its affixes in the name, so only the base itself is taken.
- */
 const BASE_PAGES: [RegExp, RegExp][] = [
   [/^Tablets?$/, /[A-Za-z]+ Tablet\b/],
   [/^Relics?$/, /[A-Za-z]+ Relic\b/],
   [/^Jewels?$/, /(Time-Lost )?\b(Ruby|Emerald|Sapphire|Diamond)\b/],
 ];
 
-/**
- * poe2db modifier page for the item: "Body_Armours_dex", "Helmets_str_int", "Bows", "Overseer Tablet"...
- * The defense tells the attribute: Armour = str, Evasion = dex, Energy Shield = int.
- */
+// Armour = str, Evasion = dex, Energy Shield = int.
 export function modifiersPage(item: ParsedItem): string {
   const cls = item.itemClass.trim();
   if (!cls) return '';
   const pattern = BASE_PAGES.find(([c]) => c.test(cls))?.[1];
-  // A normal item has no separate base line: its name is the base.
   const base = pattern?.exec(item.base || item.name)?.[0];
   if (base) return base;
   if (!DEFENCE_CLASSES.test(cls)) return cls;
@@ -350,5 +318,6 @@ export function modifiersPage(item: ParsedItem): string {
     has(/^Evasion/i) ? 'dex' : '',
     has(/^Energy Shield/i) ? 'int' : '',
   ].filter(Boolean);
-  return attrs.length ? cls + '_' + attrs.join('_') : cls;
+  const page = SHIELD_CLASSES.test(cls) ? 'Shields' : cls;
+  return attrs.length ? page + '_' + attrs.join('_') : page;
 }

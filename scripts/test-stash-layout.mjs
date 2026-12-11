@@ -1,6 +1,4 @@
-// Checks the stash prices overlay: slot positions against Exile-UI's formulas (Init_stash in modules/stash-ninja.ahk)
-// at 1080p, 1440p and 2160p, the data file, and the price text/threshold rules.
-// Usage: npm run test:stash   (with the Exile-UI clone next to the project, every slot of every tab is compared too)
+// Usage: npm run test:stash (with the reference clone next to the project, every slot of every tab is compared too)
 import fs from 'node:fs';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
@@ -26,7 +24,6 @@ const slot = (tab, h, name, opts) => {
   return s ? [s.x, s.y, s.size] : null;
 };
 
-/* 1) A few slots worked out by hand from Exile-UI's formulas */
 // currency1: box h//20, gap Round(h/160). 1440p: box 72, gap 9.
 same(slot('currency1', 1440, 'orb of transmutation'), [49, 204, 72], '1440p transmutação');
 same(slot('currency1', 1440, 'greater orb of transmutation'), [130, 204, 72], '1440p segue a linha (49 + 72 + 9)');
@@ -43,17 +40,13 @@ same(slot('currency1', 2160, 'greater orb of transmutation'), [195, 306, 108], '
 // Folder: +47 reference pixels on y, x unchanged.
 same(slot('currency1', 1080, 'orb of transmutation', { inFolder: true }), [36, 188, 54], '1080p aba em pasta (Floor 188,25)');
 same(slot('currency1', 1440, 'orb of alchemy', { inFolder: true }), [319, 251, 72], '1440p pasta também no y que continua');
-// Essences: box h//24, gap Round(h/120). 1080p: box 45, gap 9.
-// x: 64/1440 formatted to 10 decimals (0.0444444444) times 1080 = 47.9999... → 47 (Exile-UI rounds the same way).
+// x: 64/1440 formatted to 10 decimals times 1080 = 47.9999... → 47.
 same(slot('essences', 1080, 'lesser essence of the body'), [47, 147, 45], '1080p essência menor (Floor 47,99 e 147,75)');
 same(slot('essences', 1080, 'essence of the body'), [101, 147, 45], '1080p essência segue a linha (47 + 45 + 9)');
-// Player offset only moves the drawing, never the row walk.
 same(slot('currency1', 1080, 'greater orb of transmutation', { offsetX: 3, offsetY: -2 }), [100, 151, 54], 'ajuste fino');
-// Rune tab buttons: size Round(h/20), same walk.
 const btn = sl.layoutTab(data.tabs.runes1, 1080).buttons;
 same(btn.map((b) => [b.tab, b.x, b.y, b.size]), [['runes1', 182, 132, 54], ['runes2', 244, 132, 54], ['soulcores', 306, 132, 54], ['idols', 368, 132, 54]], '1080p botões das sub-abas de runas');
 
-/* 2) Data file */
 const tabs = sl.tabIds(data);
 same(tabs.length, 12, 'abas do Exile-UI');
 for (const id of tabs) {
@@ -62,7 +55,6 @@ for (const id of tabs) {
   ok(t.slots[0].x && t.slots[0].y, `${id}: primeiro slot sem x/y`);
   ok(t.slots.every((s) => /^[a-z0-9-]+$/.test(s.ninjaId)), `${id}: id do poe.ninja estranho`);
   ok(t.types.length > 0, `${id}: sem tipo do poe.ninja`);
-  // Every slot stays inside a 16:9 game window and inside the stash's left part (Exile-UI: width h * 37/60).
   for (const h of [1080, 1440, 2160]) {
     const placed = sl.layoutTab(t, h).slots;
     ok(placed.every((s) => s.x >= 0 && s.y >= 0 && s.x + s.size <= Math.floor((h * 37) / 60) + s.size && s.y + s.size <= h), `${id} ${h}p: slot fora do baú`);
@@ -71,8 +63,7 @@ for (const id of tabs) {
 same(sl.validTab(data, 'nada'), 'currency1', 'aba que sumiu volta para a primeira');
 same(sl.validTab(data, 'essences'), 'essences', 'aba que existe');
 
-/* 3) Every slot of every tab against an independent copy of Exile-UI's loop, reading its own file */
-// EXILE_UI=<folder>, or a _referencia/Exile-UI folder next to the project (also from a git worktree inside it).
+// EXILE_UI=<folder>, or the reference folder next to the project.
 const findExileUi = () => {
   if (process.env.EXILE_UI) return process.env.EXILE_UI;
   for (let dir = root; ; dir = path.dirname(dir)) {
@@ -84,7 +75,6 @@ const findExileUi = () => {
 const rawFile = path.join(findExileUi(), 'data', 'global', '[stash-ninja] tabs 2.json');
 if (fs.existsSync(rawFile)) {
   const raw = JSON.parse(fs.readFileSync(rawFile, 'utf8'));
-  // vars.stash.tabs (PoE2): [box divisor, gap]; gap is written per height below.
   const TABS = { abyss: [20, (h) => Math.round(h / 90)], breach: [20, (h) => Math.round(h / 80)], currency1: [20, (h) => Math.round(h / 160)], delirium: [20, (h) => Math.round(h * (7 / 480))], essences: [24, (h) => Math.round(h / 120)], fragments: [20, (h) => Math.round(h / 80)], idols: [20, (h) => Math.round(h / 80)], ritual: [20, (h) => Math.round(h / 160)], runes1: [20, (h) => Math.round(h / 180)], runes2: [20, (h) => Math.round(h / 80)], expedition: [20, (h) => Math.round(h / 80)], soulcores: [20, (h) => Math.round(h / 80)] };
   let compared = 0;
   for (const h of [720, 1080, 1200, 1440, 1600, 2160]) {
@@ -113,7 +103,6 @@ if (fs.existsSync(rawFile)) {
   console.log(`(comparado com o Exile-UI: ${compared} posições)`);
 } else console.log('(Exile-UI não encontrado em _referencia: só as posições escritas à mão)');
 
-/* 4) Price text and the player's minimum */
 const rates = { exalted: 400, chaos: 30 };
 same(sl.formatPrice(1.5, rates, 'exalted', 'pt-BR'), { n: '1,5', unit: 'div' }, 'a partir de 0,8 div em Divine');
 same(sl.formatPrice(0.8, rates, 'exalted', 'en-US'), { n: '0.8', unit: 'div' }, 'limite de 0,8 div');

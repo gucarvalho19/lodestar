@@ -1,4 +1,3 @@
-// Progress strip per act and the timer.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { ACT_ROMAN } from './campaign-acts';
@@ -20,7 +19,6 @@ export class CampaignStripComponent {
   protected timer = inject(TimerService);
   protected readonly state = inject(CampaignState);
 
-  /** Progress strip per act (I to VI): how much of each act is done. */
   protected readonly strip = computed(() => {
     const all = this.guide.steps();
     const behind = this.state.stepsDone();
@@ -31,7 +29,6 @@ export class CampaignStripComponent {
     });
   });
 
-  /** Short act name on the strip: I to VI. */
   protected short(act: number): string {
     return ACT_ROMAN[act - 1] ?? String(act);
   }

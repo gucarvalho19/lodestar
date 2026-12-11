@@ -1,7 +1,7 @@
 @if (state.plan(); as p) {
   @if (stats().length && !state.collapsed()) {
     <div class="srs">
-      @for (s of stats(); track s.key + s.text) {
+      @for (s of stats(); track s.key + s.text + $index) {
         <div [class]="'sr k-' + (s.origin ?? s.tag)" [class.off]="!s.enabled" [class.hid]="s.hidden">
           <button class="rt" [class.on]="s.enabled" (click)="toggleStat(s)" [attr.aria-label]="game.filter(s)"></button>
           <span class="ri">
@@ -13,13 +13,15 @@
           </span>
           <div class="rx" (click)="toggleStat(s)">
             <div class="r1">
-              @for (g of segs(game.filter(s)); track $index) {
-                @if (g.b) {
-                  <b>{{ g.t }}</b>
-                } @else {
-                  {{ g.t }}
+              <span class="tx" [title]="game.filter(s)">
+                @for (g of segs(game.filter(s)); track $index) {
+                  @if (g.b) {
+                    <b>{{ g.t }}</b>
+                  } @else {
+                    {{ g.t }}
+                  }
                 }
-              }
+              </span>
               @if (s.tier != null) {
                 <span class="tier" [class]="'t-' + (s.tier > 3 ? 'low' : s.tier)">T{{ s.tier }}</span>
               }
@@ -56,8 +58,8 @@
           }
           @if (s.value !== null) {
             <span class="mm">
-            <span class="mn"><small>≥</small><app-num [inline]="true" [value]="s.min" [hint]="'price.numHint' | t" [placeholder]="'price.min' | t" [floor]="-9999" (valueChange)="setMin(s, $event === null ? '' : '' + $event)" /></span>
-            <span class="mn"><small>≤</small><app-num [inline]="true" [value]="s.max" [hint]="'price.numHint' | t" [placeholder]="'price.max' | t" [floor]="-9999" (valueChange)="setMax(s, $event === null ? '' : '' + $event)" /></span>
+              <app-num [inline]="true" [bare]="true" [value]="s.min" [hint]="'price.numHint' | t" [placeholder]="'price.min' | t" [floor]="-9999" (valueChange)="setMin(s, $event === null ? '' : '' + $event)" />
+              <app-num [inline]="true" [bare]="true" [value]="s.max" [hint]="'price.numHint' | t" [placeholder]="'price.max' | t" [floor]="-9999" (valueChange)="setMax(s, $event === null ? '' : '' + $event)" />
             </span>
           }
         </div>
@@ -65,22 +67,9 @@
     </div>
   }
 
-  @if (state.totalCount()) {
+  @if (hiddenCount()) {
     <div class="mrow">
-      @if (hiddenCount()) {
-        <button class="lnk" [class.on]="state.showHidden()" (click)="state.showHidden.set(!state.showHidden())">{{ 'price.hidden' | t }} ({{ hiddenCount() }})</button>
-      }
-      <span class="grow"></span>
-      @if (canQuality()) {
-        <span class="qed">
-          <span>{{ 'price.simQuality' | t }}</span>
-          <app-num [inline]="true" [value]="p.simQuality ?? p.itemQuality" [hint]="'price.numHint' | t" (valueChange)="setSimQuality($event)" />
-          <span>%</span>
-          @if (p.simQuality !== null) {
-            <button class="lnk" (click)="resetQuality()">{{ 'price.simReset' | t: { q: p.itemQuality } }}</button>
-          }
-        </span>
-      }
+      <button class="lnk" [class.on]="state.showHidden()" (click)="state.showHidden.set(!state.showHidden())">{{ 'price.hidden' | t }} ({{ hiddenCount() }})</button>
     </div>
   }
   @if (p.statsIgnored) {

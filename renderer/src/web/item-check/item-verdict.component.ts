@@ -1,4 +1,3 @@
-// Waystone: risk badge, item states, main numbers, modifiers to avoid and to find, active profiles.
 import { ChangeDetectionStrategy, Component, Input, computed, inject } from '@angular/core';
 import type { MapInfo } from '../../parser/map-parser';
 import { ConfigService } from '../background/config.service';
@@ -10,7 +9,7 @@ import { IconComponent } from '../ui/icon.component';
 import { ItemInfoState } from './item-info.state';
 import { ItemMapModsComponent } from './item-map-mods.component';
 
-/** Waystone properties shown as tiles, in order; the first four found are used. */
+// The first four found are used.
 const STAT_TILES: [prop: string, term: string][] = [
   ['Item Quantity', 'stat.quantity'],
   ['Item Rarity', 'stat.rarity'],
@@ -23,7 +22,6 @@ const STAT_TILES: [prop: string, term: string][] = [
 const MAX_TILES = 4;
 const SKULL_SLOTS = [1, 2, 3];
 
-/** Item state chips with the currency that causes them (same look as the price check cards). */
 const STATE_CHIPS: { key: 'corrupted' | 'sanctified'; icon: string }[] = [
   { key: 'corrupted', icon: 'Vaal Orb' },
   { key: 'sanctified', icon: 'Omen of Sanctification' },
@@ -51,12 +49,10 @@ export class ItemVerdictComponent {
     void this.icons.load();
   }
 
-  /** "Waystone", in the game language. */
   protected wayName(): string {
     return this.data.gameName('Waystone', 'items');
   }
 
-  /** Corrupted / sanctified chips present on this waystone. */
   protected readonly chips = computed(() => {
     const mp = this.state.mapInfo();
     if (!mp) return [];
@@ -67,7 +63,6 @@ export class ItemVerdictComponent {
     }));
   });
 
-  /** The main numbers, as tiles (quantity, rarity, waystones, monster effectiveness). */
   protected readonly stats = computed(() => {
     const mp = this.state.mapInfo();
     if (!mp) return [];
@@ -90,10 +85,9 @@ export class ItemVerdictComponent {
     return '★'.repeat(Math.max(0, Math.min(3, n)));
   }
 
-  /** Names of the active risk and farm profiles. */
   protected readonly profiles = computed(() => {
     const mi = this.cfg.config().mapInfo;
-    // The default risk profile is stored as 'Padrão': shown in the interface language.
+    // The default risk profile is stored as 'Padrão'.
     const risk = mi.profile || 'Padrão';
     return { risk: risk === 'Padrão' ? this.i18n.t('map.profile.default') : risk, farm: mi.farmProfile || 'Currency' };
   });

@@ -1,6 +1,3 @@
-// Checks the passive tree overlay: the diff between trees of a build (synthetic build file, no personal data), the
-// geometry on a small made-up tree and, when Path of Building 2 is installed on this computer, every node position and
-// connector of its real tree.json against PoB2's own formula (orbitAnglesByOrbit, sin/−cos, BuildConnector).
 // Usage: npm run test:tree
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +25,6 @@ const ok = (cond, msg) => {
 const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 const near = (a, b, msg, eps = 1e-6) => ok(Math.abs(a - b) <= eps, `${msg}: ${a} != ${b}`);
 
-/* Follow the drag: the drawing moves by the cursor delta only while a press that started on the game is held */
 {
   const { PAN_IDLE, PAN_DEAD_ZONE, panStep } = require(path.join(root, 'main/src/windowing/tree-pan.cjs'));
   const run = (inputs) => {
@@ -47,16 +43,14 @@ const near = (a, b, msg, eps = 1e-6) => ok(Math.abs(a - b) <= eps, `${msg}: ${a}
   same(run([{ down: true, x: 0, y: 0 }, { down: false, x: 0, y: 0 }]), [[0, 0, false], [0, 0, false]], 'clique parado não salva');
   same(run([{ down: true, x: 0, y: 0 }, { down: true, x: 4, y: 0 }, { down: true, x: 9, y: 0, active: false }, { down: true, x: 30, y: 0 }]), [[0, 0, false], [4, 0, false], [0, 0, true], [0, 0, false]], 'jogo perdeu o foco no meio: para e salva');
   same(run([{ down: false, x: 0, y: 0 }, { down: true, x: 3, y: 3 }, { down: true, x: 5, y: 8 }]), [[0, 0, false], [0, 0, false], [2, 5, false]], 'novo clique começa do ponto do clique');
-  // Dead zone: a click that wobbles a pixel or two (allocating a node) does not nudge the drawing.
+  // Dead zone: a click that wobbles a pixel or two does not nudge the drawing.
   same(run([{ down: true, x: 50, y: 50 }, { down: true, x: 52, y: 51 }, { down: true, x: 49, y: 52 }, { down: false, x: 49, y: 52 }]), [[0, 0, false], [0, 0, false], [0, 0, false], [0, 0, false]], 'clique com tremida pequena não move nem salva');
-  // Leaving the dead zone: the first move carries the whole way from the press point; after that, every pixel counts.
   same(run([{ down: true, x: 50, y: 50 }, { down: true, x: 52, y: 50 }, { down: true, x: 56, y: 53 }, { down: true, x: 57, y: 53 }, { down: true, x: 57, y: 54 }, { down: false, x: 57, y: 54 }]), [[0, 0, false], [0, 0, false], [6, 3, false], [1, 0, false], [0, 1, false], [0, 0, true]], 'saiu da zona morta: move tudo desde o clique, depois cada pixel');
   same(PAN_DEAD_ZONE, 4, 'zona morta de 4 px');
-  // Only the left button is read: right-button presses never reach panStep (down = left held), left+right pans as usual.
   same(run([{ down: false, x: 0, y: 0 }, { down: false, x: 40, y: 40 }]), [[0, 0, false], [0, 0, false]], 'botão direito sozinho não move');
 }
 
-/* Diff on the synthetic build: spec 1 = 100,200,300; spec 2 = 100..500 */
+// spec 1 = 100,200,300; spec 2 = 100..500
 const xml = fs.readFileSync(path.join(root, 'scripts/fixtures/pob2-build-sintetica.xml'), 'utf8');
 const specs = buildData.parseTreeSpecs(xml);
 same(specs.length, 2, 'duas árvores na build');
@@ -71,7 +65,7 @@ same(['kept,kept', 'kept,added', 'added,added', 'kept,removed', 'removed,added']
 const cls = [{ id: 2, startNode: 50459, ascendancies: [{ id: 'Deadeye', name: 'Deadeye' }, { id: 'Pathfinder', name: 'Pathfinder' }] }];
 same([diffMod.ascendancyOf(cls, 2, 2), diffMod.ascendancyOf(cls, 2, 0), diffMod.ascendancyOf(cls, 3, 1)], ['Pathfinder', null, null], 'ascensão da árvore');
 
-/* Geometry on a made-up tree: one group at (1000, 2000), orbit radii 0/100, 4 slots (0° up, 90° right...) */
+// One group at (1000, 2000), orbit radii 0/100, 4 slots (0° up, 90° right...).
 const toy = {
   constants: { orbitRadii: [0, 100, 200], skillsPerOrbit: [1, 4, 16] },
   groups: { 1: { x: 1000, y: 2000 }, 2: { x: 5000, y: 2000 } },
@@ -90,7 +84,6 @@ near(pos(2).x, 1000, 'slot 0 em cima (x)');
 near(pos(2).y, 1900, 'slot 0 em cima (y)');
 near(pos(3).x, 1100, 'slot 1 à direita (x)');
 near(pos(3).y, 2000, 'slot 1 à direita (y)');
-// 16-slot orbit: slot 2 = 45°, slot 8 = 180° (special table).
 near(pos(4).x, 5000 + 200 * Math.sin(Math.PI / 4), 'órbita de 16: 45° (x)');
 near(pos(5).y, 2200, 'órbita de 16: 180° embaixo');
 same(geo.nodePosition(toy, { id: 9, group: null, orbit: 0, orbitIndex: 0, connections: [] }), null, 'nó sem grupo');
@@ -102,7 +95,6 @@ same(arc.ccw, false, 'arco horário');
 const back = geo.connector(toy, toy.nodes[3], toy.nodes[2], 0);
 same(back.ccw, true, 'arco ao contrário: anti-horário');
 same(geo.connector(toy, toy.nodes[3], toy.nodes[4], 0).kind, 'line', 'grupos diferentes: linha');
-// Orbit 2 connection between two points 2·r·sin(67.5°) apart: an arc of radius 200 through both ends.
 const oc = geo.connector(toy, toy.nodes[4], toy.nodes[5], 2);
 same(oc.kind, 'arc', 'ligação com órbita: arco');
 for (const [p, label] of [[pos(4), 'início'], [pos(5), 'fim']]) near(Math.hypot(p.x - oc.cx, p.y - oc.cy), 200, `arco da ligação passa no ${label}`);
@@ -110,16 +102,19 @@ near(oc.cx + 200 * Math.cos(oc.start), pos(4).x, 'arco começa no primeiro nó')
 near(oc.cy + 200 * Math.sin(oc.end), pos(5).y, 'arco termina no segundo nó');
 ok(Math.abs(oc.end - oc.start) <= Math.PI + 1e-9, 'arco da ligação pelo lado curto');
 
-/* Scene: kept/new/removed nodes, lines, start marked, ascendancy apart */
 const sc = sceneMod.buildScene(toy, diffMod.diffSpecs([2, 3, 4], [2, 5, 6]), null, 1);
 same(sc.nodes.map((n) => `${n.id}:${n.state}:${n.kind}`).sort(), ['1:kept:start', '2:kept:normal', '3:added:notable', '4:added:normal', '5:removed:normal'], 'nós da cena');
-same(sc.edges.map((e) => e.state), ['removed', 'added', 'added'], 'linhas da cena (removidas primeiro)');
+same(sc.edges.map((e) => e.state), ['removed', 'kept', 'added', 'added'], 'linhas da cena (removidas primeiro, com a saída do início)');
+const noStart = sceneMod.buildScene(toy, diffMod.diffSpecs([2, 3, 4], [2, 5, 6]), null, null);
+same(noStart.edges.length, 3, 'sem início desenhado, nenhuma linha sai dele');
 same(sc.origin, { x: 1000, y: 2000 }, 'origem no início da classe');
 const asc = sceneMod.buildScene(toy, diffMod.diffSpecs([2, 6], [2]), 'Pathfinder', sceneMod.ascendancyStartOf(toy, 'Pathfinder'));
 same(asc.nodes.map((n) => `${n.id}:${n.state}`), ['6:added'], 'vista da ascensão só com a ascensão');
 same(sceneMod.buildScene(toy, diffMod.diffSpecs([2, 6], []), null, null).nodes.map((n) => n.id), [2], 'ascensão fora da árvore principal');
+const sets = sceneMod.buildScene(toy, diffMod.diffSpecs([2, 3, 4], [2, 5, 6]), null, 1, { set1: [3], set2: [4, 5] });
+same(sets.nodes.map((n) => `${n.id}:${n.set}`).sort(), ['1:0', '2:0', '3:1', '4:2', '5:0'], 'conjuntos de arma: 3 no 1, 4 no 2, removido sem conjunto');
+same(sets.edges.map((e) => `${e.state}:${e.set}`).sort(), ['added:1', 'added:1', 'kept:0', 'removed:0'], 'linhas de um ponto do conjunto levam a cor dele');
 
-/* Real tree.json of the PoB2 installed here (skipped without it) */
 const real = pob2.treeJson('', '0_5');
 if (!real.ok) {
   console.log(`(sem Path of Building 2 com a árvore 0_5 neste computador: ${real.code}; parte da árvore real pulada)`);
@@ -133,7 +128,7 @@ if (!real.ok) {
   else {
     const raw = JSON.parse(fs.readFileSync(path.join(progDir, 'TreeData', '0_5', 'tree.json'), 'utf8'));
     const k = raw.constants;
-    // PoB2 (Classes/PassiveTree.lua): angle = orbitAnglesByOrbit[o+1][oidx+1]; x = gx + sin(a)·r; y = gy − cos(a)·r.
+    // PoB2: angle = orbitAnglesByOrbit[o+1][oidx+1]; x = gx + sin(a)·r; y = gy − cos(a)·r.
     const pobPos = (n) => {
       const g = raw.groups[n.group - 1];
       const a = k.orbitAnglesByOrbit[n.orbit ?? 0][n.orbitIndex ?? 0];
@@ -155,7 +150,6 @@ if (!real.ok) {
     }
     ok(count > 4000, `árvore real com ${count} nós`);
     ok(worst < 1e-6, `posição igual à do PoB2 em todos os nós (maior diferença ${worst})`);
-    // A few fixed nodes, written out (class start of the Ranger/Huntress and one node per kind of orbit).
     const sample = [50459, ...Object.values(raw.nodes).filter((n) => n.group != null && n.orbit > 0).filter((_, i) => i % 997 === 0).map((n) => n.skill)];
     for (const id of sample) {
       const a = geo.nodePosition(t, t.nodes[id]);
@@ -163,7 +157,6 @@ if (!real.ok) {
       near(a.x, b.x, `nó ${id} x`);
       near(a.y, b.y, `nó ${id} y`);
     }
-    // Connectors: arc ends land on both nodes; arcs never go the long way.
     let arcs = 0;
     let lines = 0;
     for (const n of Object.values(t.nodes)) {
@@ -186,8 +179,6 @@ if (!real.ok) {
       }
     }
     ok(arcs > 500 && lines > 500, `ligações da árvore real: ${arcs} arcos, ${lines} linhas`);
-    // Classes: each class has a start node; each ascendancy with nodes has an ascendancy start (variants such as
-    // Abyssal Lich have no nodes of their own: the overlay then uses the ascendancy of the tree's nodes).
     for (const c of t.classes) {
       ok(c.startNode != null, `classe ${c.name} com início`);
       for (const a of c.ascendancies) {

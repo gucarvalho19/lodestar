@@ -1,17 +1,12 @@
-// Pure logic of the runeshape rewards panel (#/runes): reward rows with their poe.ninja price, the search, the quick
-// "3x Name" input and the comparison of the rewards the player picked. No Angular here: tested by `npm run test:runes`.
+// Pure logic, tested by `npm run test:runes`.
 import { plainText } from '../background/plain-text';
 
-/** A reward a runeshape combination can give (renderer/public/data/runeshape-rewards.json). */
 export interface RewardDef {
   name: string;
-  /** poe.ninja exchange category: Runes, Currency, UncutGems, Expedition. */
   cat: string;
-  /** Stack sizes seen in the combinations ("3x ..."). */
   qty: number[];
 }
 
-/** One priced line of poe.ninja (value in Divine). */
 export interface PriceLine {
   name: string;
   cat: string;
@@ -23,10 +18,10 @@ export interface RewardRow {
   name: string;
   cat: string;
   qty: number[];
-  /** Unit price in Divine, or null when poe.ninja has no price for it in this league. */
+  // Divine; null = no price in this league.
   div: number | null;
   image: string;
-  /** In the runeshape reward list (false = another item of the same poe.ninja categories, shown only in searches). */
+  // false = another item of the same categories, shown only in searches.
   known: boolean;
 }
 
@@ -37,25 +32,19 @@ export interface Pick {
 
 export interface PickTotal extends Pick {
   row: RewardRow | null;
-  /** Unit and total prices in Divine (null without a price). */
   unit: number | null;
   total: number | null;
 }
 
 export const MAX_QTY = 999;
-/** The in-game window lists a handful of rewards; more than this is never needed. */
 export const MAX_PICKS = 8;
 
-/** Whole quantity between 1 and MAX_QTY (anything else becomes 1). */
 export function clampQty(n: unknown): number {
   const v = Math.floor(Number(n));
   return Number.isFinite(v) && v >= 1 ? Math.min(v, MAX_QTY) : 1;
 }
 
-/**
- * Quick input typed by the player, as the game writes it: "3x Greater Orb of Augmentation", "3 x aug", "x3 aug",
- * "aug x3" or just "aug" (quantity 1). Returns the quantity and the text to search.
- */
+// As the game writes it: "3x Name", "3 x aug", "x3 aug", "aug x3" or "aug" (quantity 1).
 export function parseQuick(input: string): { qty: number; text: string } {
   const s = String(input ?? '').trim().replace(/\s+/g, ' ');
   const lead = /^(\d{1,3})\s*[x×*]?\s+(.*)$/i.exec(s) ?? /^(\d{1,3})[x×*](.*)$/i.exec(s) ?? /^[x×*]\s*(\d{1,3})\s+(.*)$/i.exec(s);
@@ -67,10 +56,7 @@ export function parseQuick(input: string): { qty: number; text: string } {
 
 const key = (cat: string, name: string): string => `${cat}\n${name.toLowerCase()}`;
 
-/**
- * Rows of the panel: every known reward (with its price when poe.ninja has one) and, after them, the other priced
- * items of the same categories (known: false), so a reward missing from the list can still be found by the search.
- */
+// Other priced items of the same categories follow (known: false), so a reward missing from the list can still be found.
 export function buildRows(defs: readonly RewardDef[], lines: readonly PriceLine[]): RewardRow[] {
   const priced = new Map<string, PriceLine>();
   for (const l of lines) if (Number.isFinite(l.div) && l.div > 0) priced.set(key(l.cat, l.name), l);
@@ -92,7 +78,6 @@ export function buildRows(defs: readonly RewardDef[], lines: readonly PriceLine[
   return rows;
 }
 
-/** Every word of the search is in the English name or in the name in the game language (no case, no accents). */
 function matches(row: RewardRow, query: string, gameName: (en: string) => string = (en) => en): boolean {
   const words = plainText(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
@@ -100,20 +85,14 @@ function matches(row: RewardRow, query: string, gameName: (en: string) => string
   return words.every((w) => hay.includes(w));
 }
 
-/**
- * What the list shows: without a search, only the known rewards; with one, every row that matches (known ones first).
- * Sorted by unit price, most expensive first; rows without a price go last, by name.
- */
+// Without a search only known rewards; most expensive first, unpriced last by name.
 export function visibleRows(rows: readonly RewardRow[], query: string, gameName?: (en: string) => string): RewardRow[] {
   const text = parseQuick(query).text;
   const list = text ? rows.filter((r) => matches(r, text, gameName)) : rows.filter((r) => r.known);
   return sortByUnit(list);
 }
 
-/**
- * Row that Enter adds from the quick input: the only match, the one whose whole name was typed, or the only known
- * reward among the matches. Anything else is ambiguous ("aug" = Orb, Greater or Perfect): null, the player clicks.
- */
+// Anything else is ambiguous ("aug" = Orb, Greater or Perfect): null, the player clicks.
 export function quickMatch(rows: readonly RewardRow[], query: string, gameName: (en: string) => string = (en) => en): RewardRow | null {
   const text = parseQuick(query).text;
   if (!text) return null;
@@ -136,7 +115,7 @@ function sortByUnit(rows: readonly RewardRow[]): RewardRow[] {
   });
 }
 
-/** Adds a reward to the comparison (already there: only its quantity changes). Oldest picks drop past MAX_PICKS. */
+// Oldest picks drop past MAX_PICKS.
 export function addPick(picks: readonly Pick[], name: string, qty: number): Pick[] {
   const q = clampQty(qty);
   if (picks.some((p) => p.name === name)) return picks.map((p) => (p.name === name ? { name, qty: q } : p));
@@ -151,7 +130,7 @@ export function removePick(picks: readonly Pick[], name: string): Pick[] {
   return picks.filter((p) => p.name !== name);
 }
 
-/** Unit and total price of each picked reward (known rows win over other items with the same name). */
+// Known rows win over other items with the same name.
 export function pickTotals(picks: readonly Pick[], rows: readonly RewardRow[]): PickTotal[] {
   const byName = new Map<string, RewardRow>();
   for (const r of rows) if (!byName.has(r.name) || (r.known && !byName.get(r.name)!.known)) byName.set(r.name, r);
@@ -162,17 +141,13 @@ export function pickTotals(picks: readonly Pick[], rows: readonly RewardRow[]): 
   });
 }
 
-/** Name of the most valuable pick (by total), or null when none has a price. */
 export function bestPick(totals: readonly PickTotal[]): string | null {
   let best: PickTotal | null = null;
   for (const t of totals) if (t.total !== null && (best === null || t.total > best.total!)) best = t;
   return best ? best.name : null;
 }
 
-/**
- * Divine → the player's core currency. `rates` are poe.ninja's (units of each currency per Divine).
- * Unknown rate: null (the panel then shows the price in Divine).
- */
+// `rates` = units of each currency per Divine; unknown rate = null (shown in Divine).
 export function toCore(div: number | null, rates: Readonly<Record<string, number>>, core: string): number | null {
   if (div === null || !Number.isFinite(div)) return null;
   if (core === 'divine') return div;
@@ -180,7 +155,7 @@ export function toCore(div: number | null, rates: Readonly<Record<string, number
   return Number.isFinite(rate) && rate > 0 ? div * rate : null;
 }
 
-/** Short price text: two significant digits under 0.01, one decimal under 100, whole numbers above. */
+// Two significant digits under 0.01, one decimal under 100, whole numbers above.
 export function formatAmount(n: number, locale: string): string {
   if (n > 0 && n < 0.01) return n.toLocaleString(locale, { maximumSignificantDigits: 2 });
   const r = n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;

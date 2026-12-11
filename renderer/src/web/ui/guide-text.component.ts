@@ -9,11 +9,10 @@ const KEYWORDS: [RegExp, string][] = [
   [/^checkpoints?$/i, 'checkpoint'],
   [/^(entrada|entrance)$/i, 'entrance'],
   [/^arena$/i, 'arena'],
-  // Quest NPCs (the minimap icon helps find who to look for)
   [/^(Renly|Una|Leitis|Finn|Zarka|Asala|Alva|Oswald|Dannig|Servi|Shambrin|Halani|Sekhema|Rhodri|Tujen|Hilda|Doryani)$/, 'npc'],
 ];
 
-/** Picture of an item next to the text: a bit taller than the drawn icons (the game art has empty margins). */
+// The game art has empty margins.
 const ITEM_SCALE = 1.4;
 
 interface TextPart {
@@ -22,7 +21,6 @@ interface TextPart {
   img?: string;
 }
 
-/** Guide text with icons before keywords (waypoint, portal, checkpoint) and the picture before item names (Final Letter...). */
 @Component({
   selector: 'app-guide-text',
   imports: [GameIconComponent],
@@ -33,7 +31,6 @@ interface TextPart {
 export class GuideTextComponent {
   readonly text = input('');
   readonly iconSize = input(16);
-  /** The text is already in the game language (campaign bonuses come localized). */
   readonly localized = input(false);
   private data = inject(DataService);
   protected readonly itemScale = ITEM_SCALE;
@@ -52,7 +49,6 @@ export class GuideTextComponent {
   });
 }
 
-/** Reward line: "Renly:" + items with icon. */
 @Component({
   selector: 'app-reward-line',
   imports: [GameIconComponent],
@@ -65,7 +61,6 @@ export class RewardLineComponent {
   readonly from = input<string | undefined>();
   readonly items = input<RewardItem[]>([]);
   readonly iconSize = input(16);
-  /** Icons only (the name shows on hover): for the HUD. */
   readonly compact = input(false);
   protected readonly itemScale = ITEM_SCALE;
   protected qty(label: string): string {

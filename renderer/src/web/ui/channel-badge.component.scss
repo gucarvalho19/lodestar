@@ -30,12 +30,10 @@ button {
   }
 }
 
-/* Discord: blue-violet, icon only */
 .dc {
   color: #7f8cf5;
 }
 
-/* Separator between the icons and live Twitch */
 .sep {
   width: 1px;
   height: 20px;
@@ -46,7 +44,6 @@ button {
   color: #ff4a3a;
 }
 
-/* Twitch: purple even with the stream offline */
 .tw {
   color: #9146ff;
   b {
@@ -56,7 +53,6 @@ button {
   }
 }
 
-/* Live: pulsing red dot and "Live · Come watch!" beside the symbol */
 .dot {
   position: relative;
   width: 9px;

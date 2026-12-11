@@ -1,21 +1,18 @@
-// Turns the trade site's listings into the rows of the price window. Pure functions (no Angular, no network).
 import { cleanMarkup, toTip } from './price-tip';
 import type { FetchedItem, ListingRow } from './price.models';
 
-/** What the row builder needs from the price service. */
 export interface ListingContext {
-  /** The player's account name (Settings), to mark their own listings. */
   accountName: string;
   league: string;
-  /** Interface language (dates in the player's language). */
   lang: string;
   currency(id: string): { text: string; image: string } | undefined;
   toDiv(id: string, amount: number): number | null;
 }
 
-/** "5 min ago", "3 h ago"... in the interface language. */
 export function timeAgo(iso: string, lang: string): string {
   const ms = Date.now() - new Date(iso).getTime();
+  // A listing without a valid date must not throw and hide every other result.
+  if (!Number.isFinite(ms)) return '';
   const rtf = new Intl.RelativeTimeFormat(lang === 'en' ? 'en' : 'pt-BR', { numeric: 'auto', style: 'short' });
   const min = Math.round(ms / 60000);
   if (min < 60) return rtf.format(-Math.max(min, 0), 'minute');
@@ -25,11 +22,17 @@ export function timeAgo(iso: string, lang: string): string {
   return rtf.format(-Math.floor(days / 30), 'month');
 }
 
+// Same as EE2: an invalid date shows nothing instead of "Invalid Date".
+export function fullDate(iso: string, lang: string): string {
+  const d = new Date(iso);
+  return Number.isFinite(d.getTime()) ? d.toLocaleString(lang === 'en' ? 'en-US' : 'pt-BR') : '';
+}
+
 export function sellerStatus(a: { online?: { status?: string } | null }): 'online' | 'afk' | 'offline' {
   return a.online ? (a.online.status === 'afk' ? 'afk' : 'online') : 'offline';
 }
 
-/** Whisper written by us when the site does not send its own (same text the site uses). */
+// Used when the site does not send its own (same text the site uses).
 function buildWhisper(r: FetchedItem, price: { amount: number; currency: string } | undefined, currencyText: string | undefined, league: string): string {
   const ign = r.listing.account.lastCharacterName;
   const name = r.item.name || r.item.typeLine || r.item.baseType;
@@ -54,7 +57,7 @@ export function toListingRows(items: FetchedItem[], ctx: ListingContext): Listin
       image: cur?.image ?? '',
       div: price ? ctx.toDiv(price.currency, price.amount) : null,
       ago: timeAgo(r.listing.indexed, ctx.lang),
-      agoFull: new Date(r.listing.indexed).toLocaleString(ctx.lang === 'en' ? 'en-US' : 'pt-BR'),
+      agoFull: fullDate(r.listing.indexed, ctx.lang),
       status: sellerStatus(r.listing.account),
       instant: r.listing.fee != null,
       account: r.listing.account.name,
@@ -70,11 +73,11 @@ export function toListingRows(items: FetchedItem[], ctx: ListingContext): Listin
       gone: !!r.gone,
       demand: !!r.listing.in_demand,
       whisper: typeof r.listing.whisper === 'string' && r.listing.whisper ? r.listing.whisper : buildWhisper(r, price, cur?.text, ctx.league),
+      hideoutToken: typeof r.listing.hideout_token === 'string' ? r.listing.hideout_token : '',
     };
   });
 }
 
-/** Merges repeated listings of the same seller at the same price. */
 export function groupListings(rows: ListingRow[]): ListingRow[] {
   const out: ListingRow[] = [];
   for (const r of rows) {

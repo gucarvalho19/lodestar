@@ -1,4 +1,3 @@
-// Guides tab: the library or the open guide. Shared state lives in guides.state.ts.
 import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
@@ -33,15 +32,13 @@ function blockText(b: GuideBlock): string {
       return b.label + ' ' + b.pattern + ' ' + (b.note ?? '');
     case 'image':
       return b.alt + ' ' + (b.caption ?? '');
+    case 'video':
+      return b.title + ' ' + (b.meta ?? '') + ' ' + b.label;
     default:
       return '';
   }
 }
 
-/**
- * Guides tab: library (search, categories, difficulty, favorites, read later, history) and reader with
- * chapters. The content lives in content/guides. Currency icons come from poe.ninja; without network, the guide works without them.
- */
 @Component({
   selector: 'app-guides',
   imports: [TPipe, IconComponent, PageHeadComponent, GuideFiltersComponent, GuideCardComponent, GuideTocComponent, GuideChapterComponent],
@@ -58,7 +55,6 @@ export class GuidesComponent {
   protected readonly youtubePath = YOUTUBE_PATH;
   protected readonly twitchPath = TWITCH_PATH;
 
-  /** Top tabs (one choice): Favorites, Read later, All, the categories and, at the right end, History. */
   protected readonly tabs = computed<PageHeadTab[]>(() => {
     const s = this.state.saved();
     const tab = (id: View, key: string, n: number, end = false): PageHeadTab => ({ id, label: key, text: `${this.i18n.t(key)} (${n})`, end });
@@ -78,7 +74,6 @@ export class GuidesComponent {
     this.state.cat.set(saved ? 'all' : (id as never));
   }
 
-  /** Searchable text of each guide (title, description, creator, chapters and content), without accents. */
   private readonly index = computed(
     () =>
       new Map<string, string>(
@@ -110,7 +105,6 @@ export class GuidesComponent {
     return view === 'recent' ? [...list].sort((a, b) => s.recent.indexOf(a.id) - s.recent.indexOf(b.id)) : list;
   });
 
-  /** Empty library text: search or level hide everything, or the list/category itself is empty. */
   protected readonly emptyKey = computed(() => {
     if (this.state.query().trim() || this.state.level() || this.state.creatorId()) return 'guides.empty';
     const view = this.state.view();
@@ -124,7 +118,7 @@ export class GuidesComponent {
     this.icons.load();
     effect(() => {
       const g = this.state.openId();
-      // Step 00 is not saved, so visiting it does not lose the chapter you stopped at
+      // Step 00 is not saved, so visiting it does not lose the chapter you stopped at.
       if (g && this.state.chapter() >= 0) {
         this.state.progress[g] = this.state.chapter();
         try {

@@ -1,4 +1,3 @@
-// Currencies and fragments: reference price from poe.ninja and related items.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { bridge } from '../../background/bridge';
 import { TPipe } from '../../i18n/i18n';
@@ -21,7 +20,7 @@ export class ExchangeHeaderComponent {
     void bridge.files.openExternal(url);
   }
 
-  /** Points of the 7 day sparkline (poe.ninja), in a 60x18 box. */
+  // 7-day sparkline in a 60x18 box.
   protected spark(data: number[] | undefined): string {
     if (!data || data.length < 2) return '';
     const min = Math.min(...data);

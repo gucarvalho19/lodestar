@@ -1,5 +1,3 @@
-// Checks the reading of gem setups and passive trees from a Path of Building 2 build (synthetic file, no personal data)
-// and, when Path of Building 2 is installed on this computer, the data read from it (tree, anoint recipes, gems).
 // Usage: npm run test:pob-data
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,7 +20,6 @@ const xml = fs.readFileSync(path.join(root, 'scripts/fixtures/pob2-build-sinteti
 ok(bd.isPobXml(xml), 'reconhece o XML do PoB2');
 ok(!bd.isPobXml('<html></html>'), 'recusa outro XML');
 
-/* Skill sets */
 const sets = bd.parseSkillSets(xml);
 same(sets.map((s) => [s.id, s.title, s.active, s.groups.length]), [[1, 'Early & mid', false, 1], [2, '', true, 2], [3, 'Empty', false, 0]], 'conjuntos');
 const g1 = sets[0].groups[0];
@@ -36,24 +33,20 @@ same(g2.slot, 'Weapon 1', 'slot do grupo');
 same(g2.gems.map((g) => [g.name, g.support, g.level, g.quality]), [['Tornado Shot', false, 19, 0], ["Garukhan's Resolve", true, 1, 0], ['Rapid Attacks II', true, null, 0]], 'gemas do grupo 2 (nome com apóstrofo, sem gemId, "nil")');
 same([sets[1].groups[1].enabled, sets[1].groups[1].source, sets[1].groups[1].gems.length], [false, 'Item:3:Some Unique', 0], 'grupo vazio vindo de item');
 
-// Old builds: <Skill> straight under <Skills> become set 1.
 const legacy = '<PathOfBuilding2><Skills><Skill enabled="true"><Gem nameSpec="Fireball" skillId="FireballPlayer" level="5"/></Skill></Skills></PathOfBuilding2>';
 same(bd.parseSkillSets(legacy).map((s) => [s.id, s.active, s.groups[0].gems[0].name]), [[1, true, 'Fireball']], 'build antiga sem SkillSet');
 same(bd.parseSkillSets('<PathOfBuilding2></PathOfBuilding2>'), [], 'build sem gemas');
 
-/* Tree specs */
 const specs = bd.parseTreeSpecs(xml);
 same(specs, [
   { id: 1, title: 'Leveling', active: false, treeVersion: '0_4', classId: 2, ascendClassId: 1, nodes: [100, 200, 300] },
-  { id: 2, title: '', active: true, treeVersion: '0_5', classId: 2, ascendClassId: 2, nodes: [100, 200, 300, 400, 500] },
+  { id: 2, title: '', active: true, treeVersion: '0_5', classId: 2, ascendClassId: 2, nodes: [100, 200, 300, 400, 500], set1: [400] },
 ], 'árvores');
 same(bd.parseTreeSpecs('<PathOfBuilding2/>'), [], 'build sem árvore');
 
-/* Header */
 same(bd.parseBuildMeta(xml), { className: 'Ranger', ascendClassName: 'Pathfinder', level: 90, targetVersion: '0_1' }, 'cabeçalho');
 same(Object.keys(bd.parseBuildData(xml)), ['meta', 'skillSets', 'treeSpecs'], 'parseBuildData');
 
-/* Gems.lua parser on a small sample (the real file is checked below when PoB2 is installed) */
 const lua = [
   'return {',
   '\t["Metadata/Items/Gems/SkillGemIceShot"] = {',
@@ -91,7 +84,7 @@ const gems = pob2.parseGemsLua(lua);
 same(gems['Ice Shot'], { support: false, attribute: 'dex', color: 'green', gemType: 'Attack', tags: ['attack'], tier: 9, maxLevel: 20, family: '', gameId: 'Metadata/Items/Gem/SkillGemIceShot' }, 'Gems.lua: gema de habilidade');
 same([gems.Fork.support, gems.Fork.attribute, gems.Fork.color, gems.Fork.family], [true, 'none', 'white', 'Fork'], 'Gems.lua: gema de suporte');
 
-/* Installed PoB2 (optional): only counts are printed, never paths */
+// Installed PoB2 (optional): only counts are printed, never paths
 const missing = pob2.treeJson('Z:/pasta-que-nao-existe');
 same([missing.ok, missing.code], [false, 'POB2_MISSING'], 'sem PoB2: erro amigável');
 const tree = pob2.treeJson('');

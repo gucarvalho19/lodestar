@@ -1,5 +1,4 @@
-// Shared state of the Loot Filter tab: the followed online filter, the tiers with the player's changes and the actions.
-// Everything about files and the game happens in the main process (main/src/lootfilter/); this only shows and asks.
+// Files and the game are handled in the main process (main/src/lootfilter/); this only shows and asks.
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
   bridge,
@@ -7,7 +6,10 @@ import {
   type LootfilterError,
   type LootfilterIntent,
   type LootfilterReply,
+  type LootfilterSound,
+  type LootfilterSoundPick,
   type LootfilterStatus,
+  type LootfilterStyle,
   type LootfilterTier,
   type LootfilterView,
 } from '../background/bridge';
@@ -20,15 +22,25 @@ import { LootfilterIconsService } from './lootfilter-icons.service';
 import { FilterGroup, buildGroups, groupLabelKey } from './lootfilter-groups';
 import { tierId, tierName } from './lootfilter-text';
 
-/** Side menu entry with the list of changes (the other entries are the filter groups). */
 export const CHANGES = 'changes';
-/** Side menu entry with the "How to use" page. */
 export const HELP = 'help';
 const TOAST_MS = 5000;
 const MIN_QUERY = 2;
 const MAX_HITS = 80;
+const SOUNDS_GAP_MS = 2000;
+// The game's 300 is loud; the preview stays below the app's other sounds.
+const PREVIEW_GAIN = 0.6;
+const VOLUME_MAX = 300;
 
-/** A base found by the search, with the tier that lists it. */
+interface LookSlot {
+  key: string;
+  intents: LootfilterIntent[];
+  saved: Promise<boolean>;
+}
+
+const lookKey = (intents: LootfilterIntent[]): string =>
+  intents.map((i) => `${i.type}|${i.target.type}|${i.target.tier}|${i.type === 'set-action' ? i.action : ''}`).join(';');
+
 export interface BaseHit {
   base: string;
   tier: LootfilterTier;
@@ -42,9 +54,7 @@ export class LootfilterState {
   private i18n = inject(I18n);
   private notice = inject(LootfilterNoticeService);
   private data = inject(DataService);
-  /** Item pictures (stored inside the app). */
   readonly icons = inject(LootfilterIconsService);
-  /** Bridge to the main process (a browser preview may put a stand-in here). */
   api: ExiladoLootfilterApi = bridge.lootfilter;
 
   readonly status = signal<LootfilterStatus | null>(null);
@@ -52,11 +62,16 @@ export class LootfilterState {
   readonly error = signal<LootfilterError | ''>('');
   readonly busy = signal(false);
   readonly loaded = signal(false);
-  /** Open side menu entry: a group id or CHANGES. */
   readonly open = signal('');
   readonly query = signal('');
   readonly toast = signal('');
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  readonly sounds = signal<{ game: boolean; custom: string[] }>({ game: false, custom: [] });
+  private soundsAt = 0;
+  private lookQueue: Promise<unknown> = Promise.resolve();
+  private readonly soundUrls = new Map<string, Promise<string>>();
+  private previewSeq = 0;
+  private playing: HTMLAudioElement | null = null;
 
   readonly groups = computed(() => {
     const v = this.view();
@@ -65,14 +80,12 @@ export class LootfilterState {
 
   readonly current = computed(() => this.groups().find((g) => g.id === this.open()) ?? null);
 
-  /** Tiers of each full `$type`, to offer where a base can be moved. */
   private readonly byType = computed(() => {
     const map = new Map<string, LootfilterTier[]>();
     for (const g of this.groups()) for (const t of g.tiers) map.set(t.type, [...(map.get(t.type) ?? []), t]);
     return map;
   });
 
-  /** "Move to…" choices of each tier (same list for every base of the tier), built once per view. */
   private readonly moveChoices = computed(() => {
     const hides = this.i18n.t('lf.hidesTag');
     const map = new Map<string, SelectOption[]>();
@@ -85,15 +98,14 @@ export class LootfilterState {
     return map;
   });
 
-  /** Typing at least a couple of letters shows the search results in place of the open group. */
   readonly searching = computed(() => this.query().trim().length >= MIN_QUERY);
 
-  /** Item name in the language chosen for the game (the filter itself always uses the English name). */
+  // The filter itself always uses the English name.
   displayName(base: string): string {
     return this.data.gameName(base);
   }
 
-  /** Bases whose name (English or Portuguese) has the searched text: one more than shown, to know there are more. */
+  // One more than shown, to know there are more.
   private readonly hits = computed<BaseHit[]>(() => {
     if (!this.searching()) return [];
     const q = fold(this.query().trim());
@@ -109,26 +121,34 @@ export class LootfilterState {
   });
 
   readonly shownHits = computed(() => this.hits().slice(0, MAX_HITS));
-  /** More results than shown: the list says so (the player refines the search). */
   readonly hitsCapped = computed(() => this.hits().length > MAX_HITS);
 
-  /** Changes that did not fit the current version of the online filter, by position in the list. */
   readonly unresolved = computed(() => new Map((this.view()?.unresolved ?? []).map((u) => [u.index, u.reason])));
 
-  /** Group name + tier name, for lists that mix groups. */
+  findTier(type: string, tier: string): LootfilterTier | null {
+    return this.byType().get(type)?.find((t) => t.tier === tier) ?? null;
+  }
+
+  // Set to have the list open and scroll to a tier.
+  readonly reveal = signal('');
+
+  revealTier(tier: LootfilterTier): void {
+    const group = this.groups().find((g) => g.tiers.some((t) => tierId(t) === tierId(tier)));
+    if (!group) return;
+    this.open.set(group.id);
+    this.reveal.set(tierId(tier));
+  }
+
   tierLabel(type: string, tier: string): string {
     return `${this.i18n.t(groupLabelKey(type))} › ${tierName(type, tier)}`;
   }
 
-  /**
-   * Other tiers of the same kind that list bases by name: where a base of `tier` can go. A tier without a list of names
-   * cannot take a base (adding one would narrow it); a tier the player emptied is off, and Your changes undoes that.
-   */
+  // A tier without a list of names cannot take a base (adding one would narrow it).
   moveTargets(tier: LootfilterTier): LootfilterTier[] {
     return (this.byType().get(tier.type) ?? []).filter((t) => tierId(t) !== tierId(tier) && t.editable && t.bases.length > 0);
   }
 
-  /** "Move to…" choices for the bases of `tier` (value = tier id); the same array while the view does not change. */
+  // The same array while the view does not change.
   moveOptions(tier: LootfilterTier): SelectOption[] {
     return this.moveChoices().get(tierId(tier)) ?? [];
   }
@@ -152,12 +172,102 @@ export class LootfilterState {
     return this.edit({ type: 'remove-base', target: { type: tier.type, tier: tier.tier }, base });
   }
 
-  /* ---------- drag and drop between tiers ---------- */
+  setSound(tier: LootfilterTier, sound: LootfilterSound | null): Promise<boolean> {
+    return this.setLook([{ type: 'set-sound', target: { type: tier.type, tier: tier.tier }, sound }]);
+  }
 
-  /** Item being dragged and the tier it comes from (null when nothing is dragged). */
+  // Queued so a control released while the previous one saves is not lost; true when the filter took the change.
+  setLook(intents: LootfilterIntent[]): Promise<boolean> {
+    const key = lookKey(intents);
+    // Arrow keys on a slider fire once per step: a waiting save of the same setting just takes the newer value.
+    const waiting = this.waitingLook;
+    if (waiting && waiting.key === key) {
+      waiting.intents = intents;
+      return waiting.saved;
+    }
+    const slot: LookSlot = { key, intents, saved: Promise.resolve(false) };
+    slot.saved = this.lookQueue.then(async () => {
+      if (this.waitingLook === slot) this.waitingLook = null;
+      if (!slot.intents.length || this.busy()) return false;
+      this.savingLook.set(true);
+      try {
+        await this.change(() => this.api.edit(slot.intents));
+      } finally {
+        this.savingLook.set(false);
+      }
+      return !this.error();
+    });
+    this.waitingLook = slot;
+    this.lookQueue = slot.saved.catch(() => false);
+    return slot.saved;
+  }
+  private waitingLook: LookSlot | null = null;
+
+  // The appearance controls stay usable while one of their own changes is saving (the next one queues).
+  readonly savingLook = signal(false);
+
+  // Kept only inside the app, not in the Windows clipboard.
+  readonly lookClipboard = signal<LootfilterStyle | null>(null);
+
+  copyLook(tier: LootfilterTier): void {
+    this.lookClipboard.set(tier.style);
+    this.say(this.i18n.t('lf.look.copied'));
+  }
+
+  resetLook(tier: LootfilterTier): Promise<void> {
+    return this.change(() => this.api.resetLook({ type: tier.type, tier: tier.tier }));
+  }
+
+  // Read again when a tier opens, so a sound file the player just dropped in the folder shows up.
+  async loadSounds(): Promise<void> {
+    if (Date.now() - this.soundsAt < SOUNDS_GAP_MS) return;
+    this.soundsAt = Date.now();
+    // A file the player replaced must not keep playing the old cached copy.
+    for (const [key, url] of this.soundUrls)
+      if (key.startsWith('c')) {
+        void url.then((u) => u && URL.revokeObjectURL(u));
+        this.soundUrls.delete(key);
+      }
+    const r = await this.api.sounds();
+    if (!isError(r)) this.sounds.set(r);
+  }
+
+  // Never kept on disk: the game's sounds are read from the installed game each time the tab is opened.
+  async preview(pick: LootfilterSoundPick, volume: number): Promise<void> {
+    const seq = ++this.previewSeq;
+    const key = pick.kind === 'game' ? `g${pick.id}` : `c${pick.file}`;
+    let url = this.soundUrls.get(key);
+    if (!url) {
+      url = this.fetchSound(pick);
+      this.soundUrls.set(key, url);
+    }
+    const src = await url;
+    if (!src) {
+      this.soundUrls.delete(key);
+      return;
+    }
+    // A slow first read must not cut off a sound picked after it.
+    if (seq !== this.previewSeq) return;
+    this.playing?.pause();
+    const audio = new Audio(src);
+    audio.volume = Math.max(0, Math.min(1, (volume / VOLUME_MAX) * PREVIEW_GAIN));
+    this.playing = audio;
+    audio.play().catch((err: unknown) => {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) this.say(this.i18n.t('lf.err.sound-failed'));
+    });
+  }
+
+  private async fetchSound(pick: LootfilterSoundPick): Promise<string> {
+    const r = await this.api.sound(pick);
+    if (isError(r)) {
+      this.say(this.i18n.t('lf.err.' + (r ? r.error : 'unexpected')));
+      return '';
+    }
+    return URL.createObjectURL(new Blob([r.data as BlobPart], { type: r.mime }));
+  }
+
   readonly dragging = signal<{ base: string; from: LootfilterTier } | null>(null);
 
-  /** Ids of the tiers that accept the dragged item (same kind of tier, with a list of names). */
   readonly dropTargets = computed(() => {
     const d = this.dragging();
     return new Set(d ? this.moveTargets(d.from).map(tierId) : []);
@@ -167,7 +277,6 @@ export class LootfilterState {
     return this.dropTargets().has(tierId(tier));
   }
 
-  /** Dropping the dragged item on a tier moves it there (same rules as "Move to…"). */
   dropOn(tier: LootfilterTier): Promise<void> {
     const d = this.dragging();
     // Checked before the drag ends: the accepted tiers come from the dragged item.
@@ -177,9 +286,6 @@ export class LootfilterState {
     return this.moveBase(d.from, d.base, tierId(tier));
   }
 
-  /* ---------- per group: changes, reset, add ---------- */
-
-  /** How many changes each group has (by its categories). */
   readonly groupChanges = computed(() => {
     const counts = new Map<string, number>();
     const groupOfType = new Map<string, string>();
@@ -196,10 +302,7 @@ export class LootfilterState {
     await this.change(() => this.api.reset(group.types));
   }
 
-  /**
-   * Item names the filter knows, per kind of tier (full `$type`; lowercase without accents → name as written). Only these can be added:
-   * a typo would break the filter in the game, and an item of another kind would never match the tier.
-   */
+  // Only known names can be added: a typo would break the filter in the game.
   private readonly knownBases = computed(() => {
     const byType = new Map<string, Map<string, string>>();
     for (const g of this.groups())
@@ -207,7 +310,6 @@ export class LootfilterState {
         const map = byType.get(t.type) ?? new Map<string, string>();
         for (const b of t.bases) {
           map.set(fold(b), b);
-          // The Portuguese name also finds the item (the filter gets the English one).
           const pt = this.data.ptName(b);
           if (pt) map.set(fold(pt), b);
         }
@@ -216,7 +318,6 @@ export class LootfilterState {
     return byType;
   });
 
-  /** "Add item" suggestions for a kind of tier, in alphabetical order (built once per view). */
   private readonly namesByType = computed(() => {
     const collator = new Intl.Collator('en', { sensitivity: 'base' });
     return new Map(
@@ -228,36 +329,40 @@ export class LootfilterState {
     return this.namesByType().get(type) ?? [];
   }
 
-  /** The name as the filter writes it for this kind of tier, or '' when it does not know it. */
   knownBase(type: string, name: string): string {
     return this.knownBases().get(type)?.get(fold(name.trim())) ?? '';
   }
 
-  /** Adds a known item; one already in another tier of the same kind is moved instead (never listed twice). */
-  addBase(tier: LootfilterTier, name: string): Promise<void> {
+  // Never listed twice: one already in another tier is moved instead.
+  // false when refused: the typed name stays in the box.
+  async addBase(tier: LootfilterTier, name: string): Promise<boolean> {
     const base = this.knownBase(tier.type, name);
-    if (!base || tier.bases.includes(base)) return Promise.resolve();
+    if (!base || tier.bases.includes(base)) return true;
     const holder = (this.byType().get(tier.type) ?? []).find((t) => t.enabled && tierId(t) !== tierId(tier) && t.bases.includes(base));
-    // A tier the app cannot edit keeps the item: a move would only become a change that never applies.
+    // A tier the app cannot edit keeps the item: a move would never apply.
     if (holder && !holder.editable) {
       this.say(this.i18n.t('lf.addLocked'));
-      return Promise.resolve();
+      return false;
     }
-    if (holder) return this.moveBase(holder, base, tierId(tier));
-    return this.edit({ type: 'add-base', target: { type: tier.type, tier: tier.tier }, base });
+    if (holder) await this.moveBase(holder, base, tierId(tier));
+    else await this.edit({ type: 'add-base', target: { type: tier.type, tier: tier.tier }, base });
+    return true;
   }
 
-  /** Taking the only item out of a tier switches the tier off (an empty list would catch every item): asked first. */
+  // An empty list would catch every item, so taking the last one switches the tier off (asked first).
   private lastBaseOk(tier: LootfilterTier): boolean {
     return tier.bases.length > 1 || confirm(this.i18n.t('lf.lastBaseConfirm'));
   }
 
   constructor() {
-    // A new version of the online filter while the tab is open: its tiers and the banner are read again.
     const unsub = bridge.lootfilter.onUpdate((s) => {
       if (s?.updateAvailable !== this.status()?.updateAvailable && this.loaded()) void this.refresh();
     });
-    inject(DestroyRef).onDestroy(unsub);
+    inject(DestroyRef).onDestroy(() => {
+      unsub();
+      this.playing?.pause();
+      for (const url of this.soundUrls.values()) void url.then((u) => u && URL.revokeObjectURL(u));
+    });
   }
 
   async start(): Promise<void> {
@@ -266,7 +371,6 @@ export class LootfilterState {
     this.loaded.set(true);
   }
 
-  /** Reads the game folder again (new online filters, a new version of the followed one). */
   async refresh(): Promise<void> {
     await this.run(async () => {
       const status = await this.api.status();
@@ -312,7 +416,7 @@ export class LootfilterState {
     await this.change(() => this.api.reset());
   }
 
-  /** Writes the filter with the changes and asks the game to load it (one chat message). */
+  // One chat message.
   async apply(): Promise<void> {
     await this.run(async () => {
       const r = await this.api.apply();
@@ -323,7 +427,7 @@ export class LootfilterState {
     });
   }
 
-  /** Asks the game for the newest version of the online filter (one chat message). */
+  // One chat message.
   async fetchUpdate(): Promise<void> {
     await this.run(async () => {
       const r = await this.api.fetchUpdate();
@@ -332,7 +436,6 @@ export class LootfilterState {
     });
   }
 
-  /** New status for the tab and for the dot on the top menu. */
   private setStatus(status: LootfilterStatus): void {
     this.status.set(status);
     this.notice.set(status.updateAvailable);
@@ -350,7 +453,6 @@ export class LootfilterState {
     if (!isError(status)) this.setStatus(status);
   }
 
-  /** A change to the list of changes: the tiers and the status (pending, count) come back updated. */
   private async change(call: () => Promise<LootfilterReply<LootfilterView>>): Promise<void> {
     await this.run(async () => {
       const view = await call();
@@ -363,7 +465,6 @@ export class LootfilterState {
   private async run(job: () => Promise<void>): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
-    // An old error goes away with the next action.
     this.error.set('');
     try {
       await job();

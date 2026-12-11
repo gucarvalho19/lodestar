@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Visual tests without the game (GDE_SNAPSHOT_* environment variables, see docs/ARQUITETURA.md).
- */
 const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
@@ -28,7 +25,6 @@ function runSnapshot() {
       await new Promise((r) => setTimeout(r, Number(process.env.GDE_SNAPSHOT_PRICE_WAIT || 9000)));
     }
     if (process.env.GDE_SNAPSHOT_TIP && shared.priceWin) {
-      // Visual test of the listing preview: simulates the mouse over a list row.
       const tip = fs.readFileSync(process.env.GDE_SNAPSHOT_TIP, 'utf8');
       await shared.priceWin.webContents.executeJavaScript(`window.exilado.price.tip(${tip}, 260)`);
       await new Promise((r) => setTimeout(r, 1500));
@@ -43,7 +39,6 @@ function runSnapshot() {
       await new Promise((r) => setTimeout(r, 1500));
     }
     if (process.env.GDE_SNAPSHOT_REGEX) {
-      // Visual test of the quick regex menu (GDE_SNAPSHOT_REGEX=list|sub).
       if (!shared.regexWin) regexMenu.createRegexWindow();
       await overlays.whenOverlayReady(shared.regexWin, '.menu');
       regexMenu.markRegexShown();

@@ -1,8 +1,4 @@
 'use strict';
-/**
- * Tells the player when config.json or state.json could not be read or saved (instead of losing settings silently).
- * Problems found before the interface language is known wait for ready().
- */
 const { dialog } = require('electron');
 const path = require('node:path');
 const { tr } = require('../app/lang.cjs');

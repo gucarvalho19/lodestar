@@ -1,11 +1,5 @@
-/**
- * Pure geometry of the PoB2 passive tree (tree.json from the player's Path of Building 2), in tree units.
- * Same math as PoB2 (Classes/PassiveTree.lua: node position and BuildConnector) and Exile-UI
- * (Leveltracker_PobSkilltree): a node sits on an orbit around its group, angle 0 = straight up, clockwise.
- * No DOM here: the overlay draws what this returns and scripts/test-tree-geometry.mjs checks it.
- */
+// Same math as PoB2 (PassiveTree.lua): a node sits on an orbit around its group, angle 0 = straight up, clockwise.
 
-/** Minimal node shape (Pob2TreeNode has more fields; only these are needed here). */
 export interface GeoNode {
   id: number;
   group: number | null;
@@ -32,12 +26,12 @@ export interface Point {
   y: number;
 }
 
-/** Straight connector, or an arc of a circle (canvas convention: angles from +x, y down, `ccw` = anticlockwise). */
+// Canvas convention: angles from +x, y down, `ccw` = anticlockwise.
 export type Segment =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
   | { kind: 'arc'; cx: number; cy: number; r: number; start: number; end: number; ccw: boolean };
 
-/** Orbits with 16 and 40 slots are not evenly spaced (every 30/45 and every 10/45 degrees), as in PoB and Exile-UI. */
+// Orbits with 16 and 40 slots are not evenly spaced.
 const ANGLES_16 = [0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330];
 const ANGLES_40 = [
   0, 10, 20, 30, 40, 45, 50, 60, 70, 80, 90, 100, 110, 120, 130, 135, 140, 150, 160, 170, 180, 190, 200, 210, 220, 225, 230, 240, 250, 260,
@@ -45,7 +39,7 @@ const ANGLES_40 = [
 ];
 const DEG = Math.PI / 180;
 
-/** Angle of a slot on an orbit, in radians (0 = up, clockwise). `table` = tree.json's orbitAnglesByOrbit row when it has one. */
+// 0 = up, clockwise; `table` = tree.json's orbitAnglesByOrbit row when it has one.
 function orbitAngle(skillsPerOrbit: number, index: number, table?: readonly number[]): number {
   if (table && Number.isFinite(table[index])) return table[index];
   if (skillsPerOrbit === 16) return (ANGLES_16[index] ?? 0) * DEG;
@@ -53,7 +47,6 @@ function orbitAngle(skillsPerOrbit: number, index: number, table?: readonly numb
   return skillsPerOrbit > 0 ? ((2 * Math.PI) / skillsPerOrbit) * index : 0;
 }
 
-/** Where a node sits (tree units), or null when it has no group (nothing to draw). */
 export function nodePosition(tree: GeoTree, node: GeoNode | undefined): Point | null {
   if (!node || node.group == null) return null;
   const g = tree.groups[String(node.group)];
@@ -61,11 +54,11 @@ export function nodePosition(tree: GeoTree, node: GeoNode | undefined): Point | 
   const k = tree.constants;
   const r = k.orbitRadii[node.orbit] ?? 0;
   const a = orbitAngle(k.skillsPerOrbit[node.orbit] ?? 0, node.orbitIndex, k.orbitAnglesByOrbit?.[node.orbit]);
-  // PoB2: x = group.x + sin(angle)·r, y = group.y − cos(angle)·r (Exile-UI writes it as cos/sin of angle − 90°).
+  // x = group.x + sin(angle)·r, y = group.y − cos(angle)·r.
   return { x: g.x + Math.sin(a) * r, y: g.y - Math.cos(a) * r };
 }
 
-/** Shortest signed turn from angle a to angle b, in (−π, π]. */
+// Shortest signed turn, in (−π, π].
 function turn(a: number, b: number): number {
   let d = (b - a) % (2 * Math.PI);
   if (d > Math.PI) d -= 2 * Math.PI;
@@ -79,11 +72,7 @@ function arcBetween(cx: number, cy: number, r: number, p1: Point, p2: Point): Se
   return { kind: 'arc', cx, cy, r, start, end: start + d, ccw: d < 0 };
 }
 
-/**
- * Connector from `from` to `to` as PoB2 builds it: a connection with an orbit is an arc of that orbit's radius (the
- * sign picks the side of the centre); two nodes on the same orbit of the same group follow the orbit; else a line.
- * Arcs always take the short way round (≤ 180°).
- */
+// PoB2 rules: an arc of the connection's orbit (sign = side), same-orbit nodes follow the orbit, else a line; arcs ≤ 180°.
 export function connector(tree: GeoTree, from: GeoNode, to: GeoNode, connOrbit: number): Segment | null {
   const p1 = nodePosition(tree, from);
   const p2 = nodePosition(tree, to);
@@ -110,7 +99,7 @@ export function connector(tree: GeoTree, from: GeoNode, to: GeoNode, connOrbit: 
 
 export type NodeKind = 'normal' | 'notable' | 'keystone' | 'start' | 'jewel';
 
-/** Drawing size of each kind, in tree units (Exile-UI: normal 40, notable 60, keystone/class start 100; lines 10). */
+// Tree units.
 export const NODE_RADIUS: Readonly<Record<NodeKind, number>> = { normal: 40, notable: 60, jewel: 60, keystone: 100, start: 100 };
 export const LINE_WIDTH = 10;
 
@@ -122,7 +111,6 @@ export function nodeKind(node: GeoNode): NodeKind {
   return 'normal';
 }
 
-/** Ascendancy nodes only show in the ascendancy view, and only those of the build's ascendancy. */
 export function visibleIn(node: GeoNode, ascendancy: string | null): boolean {
   if (node.onlyImage) return false;
   return ascendancy ? node.ascendancy === ascendancy : !node.ascendancy;

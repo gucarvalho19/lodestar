@@ -123,7 +123,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
      do jogo (o teste confere o código de `rec-actions.cjs`);
   2. defesa em profundidade: enquanto um comando remoto roda, e em tudo o que ele dispara (timers e promises, via
      `AsyncLocalStorage`), as funções de input do `win32.cjs` (`sendKeyTap`, `sendCtrlTap`, `sendChatPaste`,
-     `sendAdvancedCopy`, `copyItemForPrice`, `focusGameWindow`, `restoreForeground`) recusam e registram
+     `sendAdvancedCopy`, `copyItemForPrice`, `copyItemAfterRelease`, `focusGameWindow`, `restoreForeground`) recusam e registram
      `modo gravação: input ao jogo recusado` no `debug.log`. O teste confere que toda função do `win32.cjs` que chama
      `keybd_event` ou `SetForegroundWindow` está na lista. Teclas e cliques do jogador (eventos do Electron) não têm esse
      contexto e passam normalmente, mesmo durante um comando.
@@ -134,3 +134,28 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Não feito (próximos passos):** filtros, ordenação e "refazer busca" da janela de preço (precisa de um canal novo
   main → renderer no `price-check` e de respeitar os limites do trade que o app já respeita); girar/espelhar o desenho dos
   layouts (hoje só por clique no renderer, sem canal vindo do main).
+
+## D10: Sincronização com o Guia v0.8.4 após o histórico reescrito (feita, 2026-12-11)
+- **Observado:** em 2026-12-07 o upstream (`zahduk/guia-do-exilado`) reescreveu o histórico. O commit raiz novo, `34ee4f8`
+  ("Limpando repo..."), substitui o v0.8.0 antigo (`42e2ca2`, base do fork), sem ancestral comum; a tag `v0.8.0` foi movida
+  para ele. Depois vieram 32 commits até a v0.8.4 (`2c615e0`, 2026-12-10). A limpeza tirou sobretudo comentários
+  (`git diff --stat 42e2ca2 34ee4f8`: 496 arquivos, +2.086/−6.283).
+- **Como foi feito:** um commit de ponte com a árvore de `upstream/main` e dois pais (`42e2ca2` e `upstream/main`). O merge
+  da ponte na `main` usa `42e2ca2` como base, ou seja, um merge de três vias de verdade. Como `upstream/main` passa a ser
+  ancestral da `main`, os próximos `git merge upstream/main` voltam a funcionar normalmente.
+- **Conflitos (21 arquivos):** quase todos eram comentários que nós tínhamos renomeado para Lodestar e o upstream apagou.
+  Prevalece o código do upstream, com a identidade Lodestar (D8) e o modo de gravação (D9) mantidos. O `package.json` fica
+  `lodestar` 0.8.4.
+- **Ajustes em código novo do upstream:** User-Agent do Lodestar no import de builds (`main/src/follow/import-net.cjs`) e
+  nos importadores novos do `dataParser` (antes `Mozilla/5.0 (compatible; guia-do-exilado-import ...)`, que se passava por
+  navegador). Também: nome Lodestar na ajuda nova (`renderer/src/web/help/`), no guia `divines-comeco-da-liga`, no resumo
+  da campanha e no `SEGURANCA.md`; caminho `dist/lodestar` e `%APPDATA%\lodestar` em código e testes. A função nova
+  `copyItemAfterRelease` (manda Ctrl+C ao jogo) entrou na trava do modo de gravação.
+- **Ficou como está (pendências de D7):** aba Comunidade ("Conheça quem faz parte do Guia do Exilado"), links de Discord,
+  wiki e LivePix na ajuda nova, updater e `publish-release.ps1`.
+- **Testes:** `npm run build`, `check:ipc` e `check:i18n` passam, e 48 dos 53 `test:*` também. Os 5 que falham
+  (`test:lang`, `test:travel`, `test:item-parser`, `test:price-filters`, `test:trade-query`) falham igual no
+  `upstream/main` puro: dependem de `docs/EXEMPLOS_ITENS.md` ou de dados locais que o Guia não publica, e o
+  `test:travel` quebra em `trade.cjs:390`.
+- **Para buscar novidades:** `git fetch --no-tags upstream && git merge upstream/main`. Sem `--no-tags` o fetch é recusado,
+  porque a tag local `v0.8.0` (antiga) conflita com a reescrita.

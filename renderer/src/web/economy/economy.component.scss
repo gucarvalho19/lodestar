@@ -1,5 +1,6 @@
 :host {
   display: block;
+  height: 100%;
 }
 
 .eco {
@@ -41,4 +42,21 @@
   margin-right: 6px;
   border-radius: 50%;
   background: #7bd88f;
+}
+
+// Currency view: the table and the detail scroll on their own; search, quotes and footer stay put.
+@media (min-width: 901px) {
+  .eco.split {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .eco.split .main {
+    flex: 1 1 auto;
+    // A very short window still shows some rows; the page scrolls the rest.
+    min-height: 12rem;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
 }

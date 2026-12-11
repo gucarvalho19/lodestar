@@ -1,4 +1,3 @@
-// Criteria column: dangerous modifiers (skulls).
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';

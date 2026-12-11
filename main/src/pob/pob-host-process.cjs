@@ -1,8 +1,5 @@
 'use strict';
-/**
- * Isolated child process (Electron utilityProcess or Node child_process.fork)
- * hosting the native LuaJIT 5.1 engine via koffi + lua51.dll over structured IPC.
- */
+/** Child process hosting the LuaJIT engine (koffi + lua51.dll) over IPC. */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -298,7 +295,7 @@ const HANDLERS = {
   },
 };
 
-/** Adds PoB's own full stat comparison to each evaluated slot. Optional: a failure here never fails the evaluation. */
+/** Optional: a failure here never fails the evaluation. */
 function attachPobLines(host, result, itemRaw) {
   if (!itemRaw || !Array.isArray(result?.slots)) return;
   for (const entry of result.slots) {

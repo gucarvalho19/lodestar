@@ -1,0 +1,29 @@
+// Usage: npm run test:hotkeys
+const { assignHotkey, hotkeyGroup } = await import('../renderer/src/web/ui/hotkey-swap.ts');
+
+let errors = 0;
+let checked = 0;
+function same(got, want, label) {
+  checked++;
+  const a = JSON.stringify(got);
+  const b = JSON.stringify(want);
+  if (a !== b) {
+    errors++;
+    console.log(`ERRO: ${label}: ${a} != ${b}`);
+  }
+}
+
+const keys = { passiveTree: 'Alt+T', followBuild: 'Alt+B', omnikey: 'Capslock', treeNext: 'E', treePrev: 'Q', gemSetNext: 'E', gemSetPrev: 'Q', hideout: '' };
+same(assignHotkey(keys, 'passiveTree', 'Alt+B'), { followBuild: 'Alt+T', passiveTree: 'Alt+B' }, 'atalho já usado: os dois trocam');
+same(assignHotkey(keys, 'passiveTree', 'Alt+K'), { passiveTree: 'Alt+K' }, 'atalho livre: só muda o escolhido');
+same(assignHotkey(keys, 'passiveTree', 'Alt+T'), { passiveTree: 'Alt+T' }, 'mesmo atalho de novo: nada muda');
+same(assignHotkey(keys, 'hideout', 'Alt+B'), { followBuild: '', hideout: 'Alt+B' }, 'sem atalho antes: o outro fica sem');
+same(assignHotkey(keys, 'followBuild', 'CapsLock'), { omnikey: 'Alt+B', followBuild: 'CapsLock' }, 'Caps Lock sem diferença de maiúscula');
+same(assignHotkey(keys, 'treePrev', 'E'), { treeNext: 'Q', treePrev: 'E' }, 'teclas da árvore trocam entre si');
+same(assignHotkey(keys, 'treePrev', 'E').gemSetNext, undefined, 'teclas das gemas não mexem nas da árvore');
+same(assignHotkey(keys, 'passiveTree', ''), { passiveTree: '' }, 'apagar o atalho não mexe nos outros');
+same(assignHotkey({ a: 'F5', b: 'F5', c: 'F6' }, 'c', 'F5'), { a: 'F6', b: '', c: 'F5' }, 'dois já repetidos: só o primeiro recebe a tecla antiga');
+same([hotkeyGroup('passiveTree'), hotkeyGroup('treeZoomIn'), hotkeyGroup('gemSetPrev')], ['global', 'tree', 'gem'], 'grupos');
+
+console.log(errors ? `\n${errors} de ${checked} conferências falharam.` : `atalhos: ${checked} conferências OK`);
+process.exit(errors ? 1 : 0);

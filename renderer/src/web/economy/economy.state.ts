@@ -1,4 +1,3 @@
-// Shared state of the Economy tab: league, loaded prices, favorites and the open item.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
@@ -7,7 +6,7 @@ import { IconsService } from '../background/icons.service';
 import { I18n } from '../i18n/i18n';
 import { SelectOption } from '../ui/select.component';
 
-/** poe.ninja categories with exchange (the same as the price check). slug = part of the site address. */
+// slug = part of the site address.
 export const KINDS: { id: string; label: string; slug: string; icon: string }[] = [
   { id: 'Currency', label: 'eco.kind.Currency', slug: 'currency', icon: 'coins' },
   { id: 'Fragments', label: 'eco.kind.Fragments', slug: 'fragments', icon: 'layers' },
@@ -32,10 +31,9 @@ export interface Row {
   div: number;
   ex: number | null;
   change: number | null;
-  /** Price in Divine on each of the last 7 days (derived from poe.ninja's change). */
+  // Derived from the daily change.
   series: number[];
   detailsId: string;
-  /** Favorite with no price in this league (poe.ninja does not list it). */
   noPrice?: boolean;
 }
 
@@ -44,7 +42,7 @@ export type SortKey = 'name' | 'div' | 'ex' | 'change';
 export interface Fav {
   k: string;
   id: string;
-  /** Item name, kept so a favorite with no price can still be listed. */
+  // Kept so a favorite with no price can still be listed.
   n?: string;
 }
 
@@ -61,11 +59,9 @@ export class EconomyState {
 
   readonly league = signal('');
   readonly mode = signal<'currency' | 'converter'>('currency');
-  /** Text in the search: the table lists every loaded category. */
   readonly searching = computed(() => this.filter().trim().length > 0);
   readonly leagues = signal<{ id: string; text: string }[]>([]);
 
-  /** 'fav' or the id of a category. */
   readonly view = signal<string>(this.loadFavs().length ? 'fav' : 'Currency');
 
   readonly filter = signal('');
@@ -76,14 +72,11 @@ export class EconomyState {
   readonly selected = signal<{ kind: string; id: string } | null>(null);
   readonly favs = signal<Fav[]>(this.loadFavs());
 
-  /** Data already loaded in this league, by category. */
   readonly data = signal<Record<string, Row[]>>({});
 
   private rates: Record<string, number> = {};
 
-  /** When each loaded category was downloaded. */
   readonly times = signal<Record<string, number>>({});
-  /** Per category: items poe.ninja knows but has no price for in this league. */
   readonly unpriced = signal<Record<string, Record<string, { name: string; image: string }>>>({});
 
   readonly currencyRows = computed(() => this.data()['Currency'] ?? []);
@@ -102,7 +95,6 @@ export class EconomyState {
     return out;
   });
 
-  /** Options of the selectors (league and converter). */
   readonly leagueOptions = computed<SelectOption[]>(() => this.leagues().map((l) => ({ value: l.id, label: l.text })));
 
   readonly detail = computed<Row | null>(() => {
@@ -130,7 +122,7 @@ export class EconomyState {
     }
   }
 
-  /** Loads the categories needed for the current screen (and Currency, for cards and converter). */
+  // Currency is always loaded (cards and converter).
   private async loadView(force = false): Promise<void> {
     this.busy.set(true);
     this.error.set('');
@@ -138,7 +130,7 @@ export class EconomyState {
       const need = new Set<string>(['Currency']);
       if (this.view() === 'fav') this.favs().forEach((f) => need.add(f.k));
       else need.add(this.view());
-      // Always asks again: the answer comes from memory unless the prices are old.
+      // The answer comes from memory unless the prices are old.
       await Promise.all([...need].map((k) => this.loadKind(k, force)));
     } catch (e) {
       this.error.set(e instanceof Error ? e.message : String(e));
@@ -172,20 +164,19 @@ export class EconomyState {
     this.times.update((t) => ({ ...t, [kind]: at }));
   }
 
-  /** poe.ninja gives the accumulated change of each day; converts it back into the price in Divine. */
+  // The source gives the accumulated change of each day; converted back into the price in Divine.
   private series(now: number, total: number | null, spark: number[]): number[] {
     if (!spark.length || total === null || total <= -100) return [];
     const base = now / (1 + total / 100);
     return spark.map((p) => base * (1 + p / 100));
   }
 
-  /** Refresh button: downloads again everything on screen. If it fails, the old prices stay. */
+  // If it fails, the old prices stay.
   async refresh(): Promise<void> {
     if (!this.leagues().length) return this.start();
     this.busy.set(true);
     const l = await bridge.price.leagues(true);
     if (l.ok) this.leagues.set(l.data.list);
-    // Categories that are loaded but not on screen are dropped; they are asked again when opened.
     const need = new Set<string>(['Currency', ...(this.view() === 'fav' ? this.favs().map((f) => f.k) : [this.view()])]);
     this.data.update((d) => Object.fromEntries(Object.entries(d).filter(([k]) => need.has(k))));
     this.times.update((t) => Object.fromEntries(Object.entries(t).filter(([k]) => need.has(k))));
@@ -198,15 +189,13 @@ export class EconomyState {
     this.data.set({});
     this.times.set({});
     this.selected.set(null);
-    this.loadingAll = ''; // a load for the old league must not block the new one
+    this.loadingAll = '';
     await this.loadView();
     await this.loadAllForSearch();
   }
 
-  /** League whose categories are all being loaded for the search ('' = none). */
   loadingAll = '';
 
-  /** With text in the search, loads the missing categories so the search looks in all of them. */
   async loadAllForSearch(): Promise<void> {
     if (!this.filter().trim()) return;
     const league = this.league();
@@ -237,16 +226,12 @@ export class EconomyState {
     this.favs.update((l) => (this.isFav(r) ? l.filter((f) => !(f.k === r.kind && f.id === r.id)) : [...l, { k: r.kind, id: r.id, n: r.name }]));
   }
 
-  /**
-   * Favorites list: the priced rows, plus a "no price" row for a favorite poe.ninja does not list
-   * in this league or whose category failed to load (otherwise it would count in the menu but never show up).
-   */
+  // A favorite with no price (unlisted, or its category failed) still gets a row, or it would count in the menu but never show.
   favRows(): Row[] {
     const all = this.data();
     const out: Row[] = [];
     for (const f of this.favs()) {
       const list = all[f.k];
-      // Category still loading: wait. Loading over and still missing (download failed): list it without price.
       if (!list && this.busy()) continue;
       const row = list?.find((r) => r.id === f.id);
       if (row) {
@@ -261,23 +246,20 @@ export class EconomyState {
     return out;
   }
 
-  /** Local picture of a currency (empty while the icons are not loaded). */
   orbIcon(name: string): string {
     return this.icons.get(name);
   }
 
-  /** Category name in the game language (official English or PoE2DB Portuguese). */
   kindLabel(kind: string): string {
     return this.game.term('kind.' + kind);
   }
 
-  /** Item name in the game language (English, or official PoE2DB Portuguese when there is one). */
   nm(name: string): string {
     return this.game.gameName(name);
   }
 
   fmt(n: number): string {
-    // Tiny prices keep two significant digits ("0.0039"), so they never show up as 0.
+    // Tiny prices keep two significant digits so they never show as 0.
     if (n > 0 && n < 0.01) return n.toLocaleString(this.i18n.locale(), { maximumSignificantDigits: 2 });
     const r = n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
     return r.toLocaleString(this.i18n.locale());
@@ -285,7 +267,9 @@ export class EconomyState {
 
   private loadFavs(): Fav[] {
     try {
-      return JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]') as Fav[];
+      // A damaged value must not stop the tab from opening.
+      const raw: unknown = JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]');
+      return Array.isArray(raw) ? (raw.filter((f) => f && typeof f === 'object') as Fav[]) : [];
     } catch {
       return [];
     }

@@ -3,10 +3,7 @@ import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { ZoneLayoutsViewComponent } from './zone-layouts-view.component';
 
-/**
- * Zone layouts in the main window (Campaign tab): the same drawings as the Alt+L overlay, in a dialog. The choice is
- * not saved here (there is no map seed outside the game); turning and flipping are. Closes with ESC or by clicking outside.
- */
+// The choice is not saved here (no map seed outside the game); turning and flipping are.
 @Component({
   selector: 'app-zone-layouts-dialog',
   imports: [TPipe, IconComponent, ZoneLayoutsViewComponent],
@@ -91,9 +88,7 @@ import { ZoneLayoutsViewComponent } from './zone-layouts-view.component';
 })
 export class ZoneLayoutsDialogComponent implements AfterViewInit, OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** Area id of the guide step (raw, e.g. g1_2). */
   readonly areaId = input.required<string>();
-  /** Area name already in the game language. */
   readonly areaName = input('');
   readonly closed = output<void>();
 
@@ -101,7 +96,6 @@ export class ZoneLayoutsDialogComponent implements AfterViewInit, OnDestroy {
   private readonly closeBtn = viewChild<ElementRef<HTMLButtonElement>>('closeBtn');
   protected readonly canGoBack = computed(() => (this.view()?.path().length ?? 0) > 0);
 
-  /** Element that had focus before opening (the "View layouts" link); it gets focus back on close. */
   private readonly opener = document.activeElement as HTMLElement | null;
 
   ngAfterViewInit(): void {
@@ -119,7 +113,7 @@ export class ZoneLayoutsDialogComponent implements AfterViewInit, OnDestroy {
     this.closed.emit();
   }
 
-  /** Keeps Tab inside the dialog (aria-modal alone does not stop focus from reaching the page behind). */
+  // aria-modal alone does not stop focus from reaching the page behind.
   @HostListener('keydown.tab', ['$event'])
   @HostListener('keydown.shift.tab', ['$event'])
   onTab(ev: Event): void {

@@ -7,19 +7,17 @@ import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SettingsState } from './settings.state';
+import { FollowService } from '../builds/follow/follow.service';
 import { ToolsService } from '../tools/tools.service';
 import { SettingsAppearanceComponent } from './settings-appearance.component';
 import { SettingsBehaviorComponent } from './settings-behavior.component';
 
-/** Overlay blocks that open and close (one per overlay shown over the game). */
-// Phase 1 overlays: each sets its own block id in its slot (e.g. `type GemsBlock = 'gems';`) and adds it to `blocks`.
 // --- slot: gems ---
 type GemsBlock = 'gems';
 
 // --- slot: tree ---
 import { treeSettingsActions, type TreeSettingsActions } from '../passive-tree/tree-settings';
 type TreeBlock = 'tree';
-/** The passive tree block carries its own Settings actions (Restore, opacity): this component has no method for them. */
 interface Block {
   treeActions?: TreeSettingsActions;
 }
@@ -27,7 +25,6 @@ interface Block {
 // --- slot: stash ---
 type StashBlock = 'stash';
 import { StashSettings } from '../stash-prices/stash-settings';
-/** The stash block carries its own controls (merged into Block below, so the shared component code stays untouched). */
 interface Block {
   ctl?: StashSettings;
 }
@@ -35,7 +32,10 @@ interface Block {
 // --- slot: runes ---
 type RunesBlock = 'runes';
 
-type BlockId = 'hud' | 'layouts' | 'item' | 'map' | 'compare' | 'price' | 'alarm' | 'note' | GemsBlock | TreeBlock | StashBlock | RunesBlock;
+// --- slot: follow ---
+type FollowBlock = 'follow';
+
+type BlockId = 'hud' | 'layouts' | 'item' | 'map' | 'compare' | 'price' | 'alarm' | 'note' | GemsBlock | TreeBlock | StashBlock | RunesBlock | FollowBlock;
 interface Block {
   id: BlockId;
   icon: string;
@@ -45,8 +45,9 @@ interface Block {
 const SIZE_MIN = OVERLAY_SIZE_MIN;
 const SIZE_MAX = OVERLAY_SIZE_MAX;
 const RESTORED_MS = 1800;
+// Test delay (5 s) plus the time the notice stays (8 s).
+const NOTICE_TEST_MS = 13_000;
 
-/** Settings › General and interface: language and scale, app behavior, then everything shown over the game in one expandable block per overlay. */
 @Component({
   selector: 'app-settings-overlays',
   imports: [TPipe, IconComponent, SelectComponent, NgTemplateOutlet, SettingsAppearanceComponent, SettingsBehaviorComponent],
@@ -59,8 +60,17 @@ export class SettingsOverlaysComponent {
   protected readonly state = inject(SettingsState);
   private cfg = inject(ConfigService);
   private i18n = inject(I18n);
-  /** Alarm overlay switch (Tools › Alarms keeps it in its own storage; sound and volume stay in the Alarms tab). */
   protected readonly tools = inject(ToolsService);
+  private follow = inject(FollowService);
+  // Result of "Testar aviso": waiting for the notice, or no followed build.
+  protected readonly noticeTest = signal<'' | 'wait' | 'none'>('');
+
+  protected testNotice(): void {
+    const state = this.follow.testNotice() ? 'wait' : 'none';
+    this.noticeTest.set(state);
+    // Back to the normal hint once the notice had time to show and leave.
+    setTimeout(() => this.noticeTest.update((k) => (k === state ? '' : k)), state === 'wait' ? NOTICE_TEST_MS : RESTORED_MS);
+  }
 
   protected readonly scaleMin = OVERLAY_SCALE_MIN;
   protected readonly scaleMax = OVERLAY_SCALE_MAX;
@@ -88,8 +98,10 @@ export class SettingsOverlaysComponent {
 
     // --- slot: runes ---
     runes: { id: 'runes', icon: 'coins', title: 'runesov.title' },
+
+    // --- slot: follow ---
+    follow: { id: 'follow', icon: 'swords', title: 'set.follow.title' },
   };
-  /** Open blocks (all start closed; the player opens the ones they want to change). */
   private readonly open = signal<ReadonlySet<BlockId>>(new Set());
 
   protected isOpen(id: BlockId): boolean {
@@ -106,12 +118,10 @@ export class SettingsOverlaysComponent {
     });
   }
 
-  /** Key that opens a quick menu (Settings › Hotkeys), or a dash when it is turned off. */
   protected keyName(k: 'regexMenu' | 'macroMenu'): string {
     return this.state.c().hotkeys[k] || '—';
   }
 
-  /** Overlay whose Restore button shows the confirmation for a moment. */
   protected readonly restored = signal<string>('');
 
   protected readonly posOptions = computed<SelectOption[]>(() => [
@@ -124,7 +134,7 @@ export class SettingsOverlaysComponent {
     { value: 'bar', label: this.i18n.t('settings.hudLayout.bar') },
   ]);
 
-  /** Act tracker look: the tall panel or the horizontal bar (the main process resizes the window). */
+  // The main process resizes the window.
   protected setLayout(layout: HudLayout): void {
     this.cfg.patch('hud', { layout: layout === 'bar' ? 'bar' : 'panel' });
   }
@@ -138,7 +148,6 @@ export class SettingsOverlaysComponent {
     return this.state.c().hud.sizes?.[kind] ?? 1;
   }
 
-  /** Own size of one overlay, on top of the general size (kept between SIZE_MIN and SIZE_MAX). */
   protected setSize(kind: OverlaySizeKind, v: number | string): void {
     const value = Math.max(SIZE_MIN, Math.min(SIZE_MAX, Number(v) || 1));
     const sizes = { ...this.state.c().hud.sizes, [kind]: value };
@@ -157,12 +166,12 @@ export class SettingsOverlaysComponent {
     this.cfg.patch('pob', { overlayPosition });
   }
 
-  /** Puts the HUD, the alarm, the note or a game overlay back where it starts. */
-  protected resetPosition(kind: 'hud' | 'alarm' | 'note' | 'layouts' | 'gems' | 'runes'): void {
+  protected resetPosition(kind: 'hud' | 'alarm' | 'note' | 'layouts' | 'gems' | 'runes' | 'follow'): void {
     if (kind === 'hud') bridge.hud.resetPosition();
     else if (kind === 'layouts') bridge.layouts.resetPosition();
     else if (kind === 'gems') bridge.gems.resetPosition();
     else if (kind === 'runes') bridge.runes.resetPosition();
+    else if (kind === 'follow') bridge.follow.resetPosition();
     else bridge.widgets.resetPosition(kind);
     this.restored.set(kind);
     setTimeout(() => this.restored.update((k) => (k === kind ? '' : k)), RESTORED_MS);

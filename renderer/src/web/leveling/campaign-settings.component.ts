@@ -3,7 +3,6 @@ import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';
 import { SETTINGS_PANEL_STYLES } from '../ui/settings-panel.styles';
 
-/** Campaign settings: guide and timer (the HUD is in Settings › Overlays, the hotkeys in Settings › Hotkeys). */
 @Component({
   selector: 'app-campaign-settings',
   imports: [TPipe],

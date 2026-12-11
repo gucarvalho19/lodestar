@@ -3,10 +3,6 @@ import { ChannelService, DISCORD_URL, TWITCH_URL, YOUTUBE_URL } from '../backgro
 import { DISCORD_PATH, TWITCH_PATH, YOUTUBE_PATH } from './brand-paths';
 import { I18n, TPipe } from '../i18n/i18n';
 
-/**
- * Channel badge in the footer: Discord, YouTube and Twitch as icons.
- * When live on Twitch, it shows "Live · Come watch!". Support the project lives in Settings.
- */
 @Component({
   selector: 'app-channel-badge',
   imports: [TPipe],

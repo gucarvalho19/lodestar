@@ -3,7 +3,6 @@
   <p>{{ 'set.price.sub' | t }}</p>
 </header>
 
-<!-- General: on/off, trade site account and the player's own account name -->
 <h3 class="set-group">{{ 'set.price.g.general' | t }}</h3>
 
 <label class="set-row">
@@ -49,7 +48,6 @@
   </div>
 </div>
 
-<!-- Search preferences -->
 <h3 class="set-group gap">{{ 'set.price.g.search' | t }}</h3>
 
 <div class="set-row">
@@ -68,7 +66,7 @@
     <span class="d">{{ 'set.price.private.d' | t }}</span>
   </div>
   <div class="set-ctrl">
-    <input class="text" [ngModel]="privateLeague()" (change)="patchPrice({ league: $any($event.target).value.trim() })" placeholder="My League (PL12345)" />
+    <input class="text" [ngModel]="privateLeague()" (change)="patchPrice({ league: $any($event.target).value.trim() })" [placeholder]="'set.price.private.ph' | t" />
   </div>
 </div>
 
@@ -90,7 +88,6 @@
   <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().price.defaultAll" (change)="state.patchBool('price', 'defaultAll', $event)" /></div>
 </label>
 
-<!-- How results are shown -->
 <h3 class="set-group gap">{{ 'set.price.g.results' | t }}</h3>
 
 <div class="set-row">
