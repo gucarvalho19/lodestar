@@ -167,11 +167,11 @@
   line-height: 1;
 }
 
-/* Families of tiers sit side by side and wrap, so a wide column fills its rows. */
+/* One fixed column grid: tier families span their own cells, so every icon lines up with the rows above. */
 .mats .grid {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 3rem);
+  grid-auto-flow: row dense;
   gap: 8px;
   padding: 0;
   max-height: none;
@@ -189,10 +189,19 @@
   width: 3rem;
 }
 
+.mats .mat img {
+  width: 100%;
+  height: 100%;
+}
+
+
+
 .mats .tiers {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 3rem;
   gap: 8px;
-  margin-right: 10px;
+  margin-top: 0;
 }
 
 .mats .tiers .tl {
@@ -212,4 +221,33 @@
 
 .mats .tiers .mat.dim {
   opacity: 0.4;
+}
+
+/* A narrow window still fits a four-tier family (L/N/G/P) in one row. */
+.mats {
+  container-type: inline-size;
+}
+
+@container (max-width: 13.75rem) {
+  .mats .grid {
+    grid-template-columns: repeat(auto-fill, 2.6rem);
+  }
+
+  .mats .grid > .mat,
+  .mats .tiers .mat {
+    width: 2.6rem;
+  }
+
+  .mats .tiers {
+    grid-auto-columns: 2.6rem;
+  }
+}
+
+/* Fewer than five columns: a five-tier family takes whole rows and wraps on the same columns. */
+@container (max-width: 17rem) {
+  .mats .tiers.big {
+    grid-column: 1 / -1 !important;
+    display: flex;
+    flex-wrap: wrap;
+  }
 }
