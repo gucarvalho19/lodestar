@@ -24,7 +24,7 @@
           @for (o of sec.omens; track o.id) {
             <button class="mat" [class.on]="omenOn(o)" (click)="chooseOmen(o)" (mouseenter)="state.hoverOmen.set(o)" (mouseleave)="state.hoverOmen.set(null)" [attr.aria-label]="state.shown(o.name)">
               @if (state.icon(o.name)) {
-                <img [src]="state.icon(o.name)" [alt]="o.name" draggable="false" />
+                <img [appTrimmedIcon]="state.icon(o.name)" [alt]="o.name" draggable="false" />
               } @else {
                 <app-icon name="spark" [size]="22" />
               }
@@ -34,11 +34,11 @@
           @for (g of sec.groups; track g.key) {
             @let m = g.list[0];
             @if (g.list.length > 1) {
-              <div class="tiers">
+              <div class="tiers" [class.big]="g.list.length > 4" [style.grid-column]="'span ' + g.list.length">
                 @for (t of g.list; track t.id) {
                   <button class="mat" [class.on]="state.sel()?.id === t.id" [class.dim]="state.blocked().has(t.id)" (click)="choose(t, $event)" (mouseenter)="state.hover.set(t)" (mouseleave)="state.hover.set(null)" [attr.aria-label]="state.shown(t.name)">
                     @if (state.matIcon(t)) {
-                      <img [src]="state.matIcon(t)" [alt]="t.name" draggable="false" />
+                      <img [appTrimmedIcon]="state.matIcon(t)" [alt]="t.name" draggable="false" />
                     } @else {
                       <app-icon name="gem" [size]="20" />
                     }
@@ -49,7 +49,7 @@
             } @else {
               <button class="mat" [class.on]="groupSelected(g)" [class.dim]="groupBlocked(g)" (click)="chooseGroup(g, $event)" (mouseenter)="state.hover.set(m)" (mouseleave)="state.hover.set(null)" [attr.aria-label]="state.shown(m.name)">
                 @if (groupIcon(g)) {
-                  <img [src]="groupIcon(g)" [alt]="m.name" draggable="false" />
+                  <img [appTrimmedIcon]="groupIcon(g)" [alt]="m.name" draggable="false" />
                 } @else {
                   <app-icon name="gem" [size]="20" />
                 }

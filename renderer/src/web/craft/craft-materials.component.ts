@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { TrimmedIconDirective } from './trimmed-icon.directive';
 import { CraftDataService } from './craft-data.service';
 import { CURRENCIES, FLUXES, OMENS, essenceType, maxSockets } from './craft-engine';
 import type { Material, Omen } from './craft-types';
@@ -11,7 +12,7 @@ type MatTab = 'currencies' | 'essences' | 'desecrate' | 'alloys' | 'fluxes' | 's
 @Component({
   selector: 'app-craft-materials',
   host: { style: 'display: contents' },
-  imports: [TPipe, IconComponent],
+  imports: [TPipe, IconComponent, TrimmedIconDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './craft-materials.component.html',
   styleUrls: ['./shared.scss', './craft-materials.component.scss'],

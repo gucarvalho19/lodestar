@@ -1,6 +1,6 @@
 {
   "name": "lodestar",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "scripts": {
     "ng": "ng",
     "content": "node dataParser/build-content.mjs",
