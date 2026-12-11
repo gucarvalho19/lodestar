@@ -8,7 +8,7 @@ import { collector, requireMain } from './fixtures/test-harness.mjs';
 const { ok, same, throwsNot, done } = collector('atualização');
 
 const electron = { app: { getVersion: () => '0.8.3', isPackaged: false, getPath: () => os.tmpdir(), quit: () => undefined } };
-const { Updater } = requireMain('app/updater.cjs', { electron, real: ['app/lang.cjs'] });
+const { Updater } = requireMain('app/updater.cjs', { electron, real: ['app/lang.cjs', 'app/user-agent.cjs'] });
 
 let reply = null;
 let fetched = [];
@@ -84,7 +84,7 @@ for (const tag of ['', null, undefined, 'latest', 'nightly', 'abc.def.ghi', 'v',
   same(st.notes.length, 4000, 'status: notas cortadas em 4000');
   same(events[0].state, 'checking', 'status: avisa que está conferindo');
   ok(typeof st.checkedAt === 'number', 'status: hora da conferência');
-  same(fetched.at(-1), 'https://api.github.com/repos/zahduk/guia-do-exilado/releases/latest', 'status: consulta só o repositório do app');
+  same(fetched.at(-1), 'https://api.github.com/repos/gucarvalho19/lodestar/releases/latest', 'status: consulta só o repositório do app');
 }
 {
   const { st } = await check('0.8.3', '0.8.4', { body: null });
@@ -120,11 +120,11 @@ for (const tag of ['', null, undefined, 'latest', 'nightly', 'abc.def.ghi', 'v',
 {
   process.env.GDE_FAKE_VERSION = '0.8.3';
   const up = new Updater(() => undefined);
-  up.release = { assets: [{ name: 'Guia-0.8.4-portatil.exe' }, { name: 'Guia-0.8.4-instalador.exe' }, { name: 'notes.txt' }] };
+  up.release = { tag_name: 'v0.8.4', assets: [{ name: 'Lodestar-0.8.4-portatil.exe' }, { name: 'Lodestar-0.8.4-instalador.exe' }, { name: 'notes.txt' }] };
   up.kind = 'installed';
-  same(up.pickAsset()?.name, 'Guia-0.8.4-instalador.exe', 'instalado pega o instalador');
+  same(up.pickAsset()?.name, 'Lodestar-0.8.4-instalador.exe', 'instalado pega o instalador');
   up.kind = 'portable';
-  same(up.pickAsset()?.name, 'Guia-0.8.4-portatil.exe', 'portátil pega o portátil');
+  same(up.pickAsset()?.name, 'Lodestar-0.8.4-portatil.exe', 'portátil pega o portátil');
   up.release = { assets: null };
   same(up.pickAsset(), undefined, 'release sem arquivos');
   up.release = null;

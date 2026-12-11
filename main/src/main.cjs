@@ -70,6 +70,7 @@ const tradeLiveIpc = require('./trade/trade-live-ipc.cjs');
 if (app.isPackaged) {
   delete process.env.GDE_SNAPSHOT_DIR;
   delete process.env.GDE_FAKE_ELEVATED;
+  delete process.env.GDE_FAKE_VERSION;
 }
 
 // Development/tests: separate data folder (does not touch the real settings).
