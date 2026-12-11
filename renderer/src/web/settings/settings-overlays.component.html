@@ -19,7 +19,6 @@
   </div>
 </div>
 
-<!-- One overlay's own size, on top of the general size -->
 <ng-template #sizeRow let-k>
   <div class="set-row">
     <div class="set-label">
@@ -33,7 +32,6 @@
   </div>
 </ng-template>
 
-<!-- Back to the starting place on the screen -->
 <ng-template #posRow let-k>
   <div class="set-row">
     <div class="set-label">
@@ -43,7 +41,6 @@
   </div>
 </ng-template>
 
-<!-- Expandable block: one per overlay -->
 <ng-template #blockHead let-b>
   <button class="ov-head" [attr.aria-expanded]="isOpen(b.id)" (click)="toggle(b.id)">
     <app-icon class="ov-ic" [name]="b.icon" [size]="18" />
@@ -52,7 +49,6 @@
   </button>
 </ng-template>
 
-<!-- Campaign HUD -->
 <section class="ov-block" [class.open]="isOpen('hud')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.hud }" />
   @if (isOpen('hud')) {
@@ -101,7 +97,6 @@
   }
 </section>
 
-<!-- Item info -->
 <section class="ov-block" [class.open]="isOpen('item')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.item }" />
   @if (isOpen('item')) {
@@ -116,7 +111,6 @@
   }
 </section>
 
-<!-- Waystone -->
 <section class="ov-block" [class.open]="isOpen('map')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.map }" />
   @if (isOpen('map')) {
@@ -131,7 +125,6 @@
   }
 </section>
 
-<!-- Zone layouts (opened by their key) -->
 <section class="ov-block" [class.open]="isOpen('layouts')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.layouts }" />
   @if (isOpen('layouts')) {
@@ -151,9 +144,7 @@
   }
 </section>
 
-<!-- Phase 1 overlays: one ov-block per feature, each only inside its own slot -->
 <!-- slot: gems -->
-<!-- Build gems (omnikey on a gem or an uncut gem) -->
 <section class="ov-block" [class.open]="isOpen('gems')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.gems }" />
   @if (isOpen('gems')) {
@@ -174,7 +165,6 @@
 </section>
 
 <!-- slot: tree -->
-<!-- PoB2 passive tree (opened by its key) -->
 <section class="ov-block" [class.open]="isOpen('tree')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.tree }" />
   @if (isOpen('tree')) {
@@ -218,7 +208,6 @@
 </section>
 
 <!-- slot: stash -->
-<!-- Stash prices (held key) -->
 @if (blocks.stash.ctl; as st) {
   <section class="ov-block" [class.open]="isOpen('stash')">
     <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.stash }" />
@@ -312,7 +301,52 @@
   }
 </section>
 
-<!-- PoB2 card -->
+<!-- slot: follow -->
+<section class="ov-block" [class.open]="isOpen('follow')">
+  <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.follow }" />
+  @if (isOpen('follow')) {
+    <div class="ov-body">
+      <label class="set-row">
+        <div class="set-label">
+          <span class="t">{{ 'set.follow.show' | t }}</span>
+          <span class="d">{{ 'set.hk.followBuild.d' | t }}</span>
+        </div>
+        <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().follow.enabled" (change)="state.patchBool('follow', 'enabled', $event)" /></div>
+      </label>
+      <div class="sub" [class.off]="!state.c().follow.enabled">
+        <ng-container *ngTemplateOutlet="sizeRow; context: { $implicit: 'follow' }" />
+        <ng-container *ngTemplateOutlet="posRow; context: { $implicit: 'follow' }" />
+        <label class="set-row">
+          <div class="set-label">
+            <span class="t">{{ 'set.follow.notify' | t }}</span>
+            <span class="d">{{ 'set.follow.notify.d' | t }}</span>
+          </div>
+          <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().follow.notify" (change)="state.patchBool('follow', 'notify', $event)" /></div>
+        </label>
+        <div class="set-row" [class.off]="!state.c().follow.notify">
+          <div class="set-label">
+            <span class="t">{{ 'set.follow.noticeSize' | t }}</span>
+          </div>
+          <div class="set-ctrl">
+            <input type="range" [min]="sizeMin" [max]="sizeMax" step="0.05" [value]="size('notice')" [attr.aria-label]="'set.follow.noticeSize' | t" (change)="setSize('notice', $any($event.target).value)" />
+            <span class="val">{{ (size('notice') * 100).toFixed(0) }}%</span>
+            <button class="icon-btn" [title]="'set.reset' | t" [attr.aria-label]="'set.reset' | t" (click)="setSize('notice', 1)"><app-icon name="reset" [size]="17" /></button>
+          </div>
+        </div>
+        <div class="set-row" [class.off]="!state.c().follow.notify">
+          <div class="set-label">
+            <span class="t">{{ 'set.follow.test' | t }}</span>
+            <span class="d">{{ (noticeTest() === 'wait' ? 'set.follow.testWait' : noticeTest() === 'none' ? 'set.follow.testNone' : 'set.follow.test.d') | t }}</span>
+          </div>
+          <div class="set-ctrl">
+            <button class="btn small" [disabled]="!state.c().follow.notify" (click)="testNotice()">{{ 'set.follow.testBtn' | t }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+</section>
+
 <section class="ov-block" [class.open]="isOpen('compare')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.compare }" />
   @if (isOpen('compare')) {
@@ -338,7 +372,6 @@
   }
 </section>
 
-<!-- Price check -->
 <section class="ov-block" [class.open]="isOpen('price')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.price }" />
   @if (isOpen('price')) {
@@ -348,7 +381,6 @@
   }
 </section>
 
-<!-- Alarms -->
 <section class="ov-block" [class.open]="isOpen('alarm')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.alarm }" />
   @if (isOpen('alarm')) {
@@ -367,7 +399,6 @@
   }
 </section>
 
-<!-- Notes -->
 <section class="ov-block" [class.open]="isOpen('note')">
   <ng-container *ngTemplateOutlet="blockHead; context: { $implicit: blocks.note }" />
   @if (isOpen('note')) {

@@ -1,4 +1,3 @@
-// The empty plan of any item, and the item filters of equipment, uniques and waystones (name, base, rarity, tier).
 import type { PricePlan } from './interfaces';
 import { CLASS_TO_CATEGORY, augCategoryOf, baseRuneSockets } from './item-classes';
 import { nf } from './util';
@@ -31,7 +30,7 @@ export function createBasePlan(item: ParsedItem): PricePlan {
       quality: nf(item.quality),
       gemLevel: nf(null),
       tier: nf(null),
-      // Like EE2: the filter turns on if the item has more sockets than normal for the class, or if it is corrupted (can no longer change).
+      // On if the item has more sockets than normal for the class, or is corrupted (can no longer change).
       sockets: nf(socketCount || null, socketCount > baseRuneSockets(item.itemClass) || (item.corrupted && socketCount > 0)),
       gemSockets: nf(null),
       reqLevel: { enabled: false, min: null, max: item.levelReq ?? null },
@@ -57,14 +56,15 @@ export function createBasePlan(item: ParsedItem): PricePlan {
   return base;
 }
 
-/** Fills the item filters. The result has mode "unsupported" when the site cannot search the item. */
+// Mode "unsupported" when the site cannot search the item.
 export function createItemPlan(item: ParsedItem, data: PriceDataService, base: PricePlan): PricePlan {
   const rarity = item.rarity;
   const prop = (label: string) => item.properties.find((p) => p.label === label)?.value;
 
   const isUnique = rarity === 'Unique';
   const isWaystone = base.category === 'map.waystone';
-  const tier = Number(/(\d+)/.exec(prop('Waystone Tier') ?? '')?.[1]) || null;
+  // Current game text only has the tier in the base ("Waystone (Tier 16)"), like EE2 reads it from the base.
+  const tier = Number(/(\d+)/.exec(prop('Waystone Tier') ?? '')?.[1]) || Number(/\(Tier (\d+)\)/.exec(item.base || item.name)?.[1]) || null;
   const plan: PricePlan = { ...base };
   if (item.unidentified) {
     plan.filters.byBase = true;
@@ -93,15 +93,14 @@ export function createItemPlan(item: ParsedItem, data: PriceDataService, base: P
     plan.filters.mirrored = 'any';
     plan.filters.sanctified = 'any';
   }
-  // Magic jewel (to adorn): only magic ones enter the comparison (EE2).
+  // Magic jewel: only magic ones enter the comparison.
   if (item.itemClass === 'Jewels' && rarity === 'Magic') plan.filters.rarity = { enabled: true, value: 'magic' };
-  // Normal: the exact rarity comes already on (only it accepts a Chance Orb, as in Exiled Exchange 2).
+  // Normal: exact rarity on (only normal accepts a Chance Orb).
   if (rarity === 'Normal' && !isWaystone) plan.filters.rarity.enabled = true;
   plan.canToggleBase = !!plan.baseType && !!plan.category && !isUnique && !isWaystone && !item.unidentified;
   if (isUnique) plan.fixedLabel = plan.baseType ?? '';
   if (!plan.canToggleBase && !plan.fixedLabel) plan.fixedLabel = plan.baseType ?? plan.categoryLabel;
-  // Corrupted, mirrored and sanctified start off (any); the player turns on whichever chip they want.
-  // "Corrupted" already includes the twice corrupted ones: there is no separate filter for them.
+  // "Corrupted" already includes twice corrupted: there is no separate filter.
   plan.filters.corrupted = 'any';
   plan.filters.twiceCorrupted = 'any';
 

@@ -5,7 +5,8 @@ HUD e overlays por cima do jogo, price check, economia, regex de busca, crafting
 filtro de itens e guias.
 
 O Lodestar é um **fork do [Guia do Exilado](https://github.com/zahduk/guia-do-exilado)** (MIT), de Zahduk, a partir da
-v0.8.0 (`42e2ca2`). O histórico do projeto original foi mantido e o remoto `upstream` aponta para ele. O plano é
+v0.8.0 (`42e2ca2`), sincronizado com a v0.8.4. O upstream reescreveu o histórico em 2026-12; um commit de ponte liga
+as duas linhas, e o remoto `upstream` continua apontando para ele. O plano é
 estendê-lo com o que falta em relação ao PoE2 MultiTool, sem copiar código ou dados do MultiTool (ver `CLAUDE.md`).
 
 Status: em desenvolvimento. Ainda não há release do Lodestar.

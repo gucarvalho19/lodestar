@@ -3,7 +3,6 @@
     @if (!collapsed()) {
       <span class="side-title">{{ title() | t }}</span>
     }
-    <!-- Hides the labels to give the page more room (remembered for every tab) -->
     <button class="side-toggle" (click)="toggle()" [title]="(collapsed() ? 'nav.side.expand' : 'nav.side.collapse') | t" [attr.aria-label]="(collapsed() ? 'nav.side.expand' : 'nav.side.collapse') | t" [attr.aria-expanded]="!collapsed()">
       <app-icon [name]="collapsed() ? 'chevronRight' : 'chevronLeft'" [size]="16" [stroke]="1.8" />
     </button>

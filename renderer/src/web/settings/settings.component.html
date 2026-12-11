@@ -1,5 +1,4 @@
 <div class="page">
-  <!-- Sections menu -->
   <nav class="side">
     <label class="search">
       <app-icon name="search" [size]="16" />
@@ -24,11 +23,14 @@
       <app-icon [name]="support.icon" [size]="18" />
       <span>{{ 'set.nav.support' | t }}</span>
     </button>
+    <button class="side-item" [class.on]="state.section() === community.id" (click)="state.go(community.id)">
+      <app-icon [name]="community.icon" [size]="18" />
+      <span>{{ 'set.nav.community' | t }}</span>
+    </button>
   </nav>
 
   <div class="body" #body>
     @if (state.searching()) {
-      <!-- Search: every section one under the other, only the matching rows (settings-search.ts hides the rest) -->
       @for (s of sections; track s.id) {
         <section class="sr-sec" data-sr-sec>
           <button class="sr-name" data-sr-name (click)="state.go(s.id)">
@@ -75,5 +77,6 @@
     @case ('version') { <app-settings-version /> }
     @case ('about') { <app-settings-about /> }
     @case ('support') { <app-settings-support /> }
+    @case ('community') { <app-settings-community /> }
   }
 </ng-template>

@@ -1,4 +1,3 @@
-/* Top-level page (own tab): same padding as the other pages. */
 :host {
   display: flex;
   flex-direction: column;
@@ -6,7 +5,6 @@
   padding: var(--space-lg) var(--page-x) var(--space-xl);
 }
 
-/* Title on the left, Path of Building 2 status on the right. */
 .hdr {
   display: flex;
   align-items: center;
@@ -30,7 +28,6 @@
   }
 }
 
-/* The four pages, as big cards with a short line under each name (the window is never narrower than 1200px). */
 .nav {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -151,6 +148,22 @@
   }
 }
 
+.nopob-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--copper-dim);
+  background: rgba(201, 138, 82, 0.1);
+  color: var(--text);
+  font-size: var(--fs-sm);
+
+  span {
+    flex: 1;
+  }
+}
+
 .err-banner {
   display: flex;
   align-items: center;
@@ -172,7 +185,6 @@
   }
 }
 
-/* Two columns: builds on the left, comparison on the right. */
 .cols {
   display: grid;
   grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr);
@@ -191,7 +203,6 @@
   min-width: 0;
 }
 
-/* Cards and titles as in Tools › Alarms and Trades. */
 .card {
   display: flex;
   flex-direction: column;
@@ -239,7 +250,6 @@ h2 {
   }
 }
 
-/* Saved builds */
 .prof-list {
   display: flex;
   flex-direction: column;
@@ -315,6 +325,17 @@ h2 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+
+    .following {
+      margin-left: 6px;
+      padding: 0 6px;
+      border-radius: 999px;
+      border: 1px solid var(--copper-dim);
+      color: var(--copper-2);
+      font-size: var(--fs-xs);
+      font-weight: 500;
+      vertical-align: middle;
+    }
   }
 
   .pmeta {
@@ -426,7 +447,6 @@ h2 {
   }
 }
 
-/* "Before importing": the one thing to do in PoB first. */
 .skill-hint {
   display: flex;
   flex-direction: column;
@@ -459,7 +479,6 @@ h2 {
   gap: 6px;
 }
 
-/* Build sheet: the build as an RPG character page. */
 .sheet {
   gap: var(--space-md);
 }
@@ -550,7 +569,6 @@ h2 {
   color: var(--copper-2);
 }
 
-/* Build stats as a compact list. */
 .kv {
   margin: 0;
   display: flex;

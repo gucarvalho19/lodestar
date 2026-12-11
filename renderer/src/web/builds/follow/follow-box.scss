@@ -1,0 +1,31 @@
+// Shared by the Seguindo panels: each panel's host is one box.
+:host {
+  display: block;
+  min-width: 0;
+  padding: var(--space-md);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.bx-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  h3 {
+    font-family: var(--font-title);
+    font-size: var(--fs-md);
+    color: var(--copper-2);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  span {
+    flex: none;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+}

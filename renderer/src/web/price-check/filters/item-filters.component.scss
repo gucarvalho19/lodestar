@@ -41,69 +41,6 @@
   gap: 5px;
 }
 
-.fgrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 16px;
-  padding: 3px 2px 5px;
-  border-bottom: 1px solid #2a2118;
-  margin-bottom: 4px;
-}
-
-.fr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 24px;
-  min-width: 0;
-}
-
-.fl {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.fl.tg-l {
-  cursor: pointer;
-}
-
-.fr.off .fl {
-  opacity: 0.65;
-}
-
-.fv {
-  display: inline-flex;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.fv.static {
-  cursor: default;
-}
-
-.fv i {
-  font-style: normal;
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.fn {
-  display: inline-flex;
-  gap: 4px;
-}
-
 .mhead {
   display: flex;
   align-items: center;
@@ -116,14 +53,14 @@
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .mhead .mc {
   font-weight: 400;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -137,45 +74,184 @@
   transform: rotate(180deg);
 }
 
-.cp.grn.on {
-  border-color: #2e4a33;
-  background: #122016;
-  color: #7bd88f;
-}
-
-.cp .ico.s {
-  width: 16px;
-  height: 16px;
-}
-
-.srow {
-  border-bottom: 1px solid #2a2118;
-  margin-bottom: 4px;
-  display: flex;
-  justify-content: flex-start;
-  padding: 2px 0 6px;
-  flex-wrap: nowrap;
-  gap: 3px;
-}
-
-.srow .cp {
-  flex: 1 1 0;
+.fc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  justify-content: center;
-  padding: 2px 4px;
-  gap: 3px;
-  font-size: 11px;
-  overflow: hidden;
+  padding: 3px 8px;
+  border: 1px solid #3a3027;
+  border-radius: 6px;
+  background: #1b150f;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.fc.static {
+  cursor: default;
+}
+
+// Long names drop the "Category" word so the name itself fits.
+.fc.long .fl {
+  display: none;
+}
+
+.fc .fv {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.srow .cp .ico.s {
-  width: 14px;
-  height: 14px;
+.fc .chev {
   flex: none;
+  color: var(--muted);
 }
 
-.srow .cp.red.on {
+.fl {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.fl.tg-l {
+  cursor: pointer;
+}
+
+// Three-state flag: dim = any, copper ring = yes, dim with a red X = no.
+.fi {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid #3a3027;
+  border-radius: 6px;
+  background: #1b150f;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.fi img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.fi.s-any img {
+  opacity: 0.45;
+  filter: grayscale(0.7);
+}
+
+.fi.s-yes {
+  border-color: #d6803a;
+  background: #2a1c12;
+}
+
+.fi.s-no {
   border-color: #8a3a32;
+  background: #2a1210;
+}
+
+.fi.s-no img {
+  opacity: 0.35;
+  filter: grayscale(0.8);
+}
+
+.fi.s-no::before,
+.fi.s-no::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: calc(50% - 1px);
+  height: 2.5px;
+  border-radius: 2px;
+  background: #e5483c;
+  transform: rotate(45deg);
+}
+
+.fi.s-no::after {
+  transform: rotate(-45deg);
+}
+
+.fgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid #2a2118;
+  margin-bottom: 4px;
+}
+
+.fr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 1px 3px 1px 7px;
+  border: 1px solid #2f261e;
+  border-radius: 6px;
+  background: #16110d;
+}
+
+// On chips get the same copper edge as the enabled mods; off chips fade out.
+.fr:not(.off):not(.fb),
+.fb.on {
+  border-color: #d6803a;
+  background: #2a1c12;
+  box-shadow: inset 3px 0 0 #d6803a;
+}
+
+.fr:not(.off):not(.fb) .fl,
+.fb.on .fl {
+  color: #f4ebde;
+}
+
+.fr.off .fl,
+.fb:not(.on) .fl {
+  opacity: 0.5;
+}
+
+.fr.off .fn,
+.fb:not(.on) .fv {
+  opacity: 0.55;
+}
+
+.fr .fl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fn {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.fb {
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fb .fv {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.flags {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
 }

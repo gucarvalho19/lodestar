@@ -1,0 +1,205 @@
+<div class="live">
+  <header class="top">
+    <div class="ttl">
+      <app-icon name="bell" [size]="20" />
+      <h2>{{ 'live.title' | t }}</h2>
+      <span class="help" [title]="('live.hint' | t) + '\n\n' + ('live.rules' | t: { key: key() })" tabindex="0" [attr.aria-label]="'live.hint' | t">
+        <app-icon name="help" [size]="15" />
+      </span>
+    </div>
+    <div class="acct">
+      @if (authBusy()) {
+        <span class="muted">{{ 'set.price.login.waiting' | t }}</span>
+      } @else if (auth()?.loggedIn) {
+        <span class="good">
+          <app-icon name="check" [size]="14" />
+          {{ auth()?.account ? ('set.price.login.onAs' | t: { name: auth()!.account }) : ('set.price.login.on' | t) }}
+        </span>
+        <button class="btn small ghost" (click)="logout()">{{ 'set.price.login.logout' | t }}</button>
+      } @else {
+        <span class="muted">{{ 'live.account' | t }}</span>
+        <button class="btn small primary" (click)="login()">{{ 'set.price.login.login' | t }}</button>
+      }
+    </div>
+  </header>
+
+  <section class="card add">
+    <div class="sec-head">
+      <h3><app-icon name="search" [size]="15" /> {{ 'live.addTitle' | t }}</h3>
+      <span class="chip">{{ 'live.count' | t: { n: st().searches.length, max: st().max } }}</span>
+    </div>
+    <div class="form">
+      <input class="link" type="text" [placeholder]="'live.linkPh' | t" [ngModel]="url()" (ngModelChange)="url.set($event)" (keydown.enter)="add()" />
+      <input class="name" type="text" maxlength="60" [placeholder]="'live.namePh' | t" [ngModel]="name()" (ngModelChange)="name.set($event)" (keydown.enter)="add()" />
+      <button class="btn primary" [disabled]="!!busy() || full() || !url().trim()" (click)="add()">
+        <app-icon name="plus" [size]="15" /> {{ 'live.add' | t }}
+      </button>
+    </div>
+    @if (error()) {
+      <p class="bad small">{{ error() }}</p>
+    } @else if (!auth()?.loggedIn && !authBusy()) {
+      <p class="muted small"><app-icon name="info" [size]="13" /> {{ 'live.loginHint' | t }}</p>
+    } @else {
+      <p class="muted small"><app-icon name="info" [size]="13" /> {{ 'live.fromPriceHint' | t }}</p>
+    }
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <div class="sec-head">
+        <h3>{{ 'live.mine' | t }}</h3>
+        @if (activeN()) {
+          <span class="on-n"><i></i> {{ 'live.activeN' | t: { n: activeN() } }}</span>
+        }
+      </div>
+      @for (s of st().searches; track s.id) {
+        <article class="srch" [attr.data-status]="s.status" [class.ending]="ending(s)">
+          <div class="s-top">
+            <span class="dot"></span>
+            <b class="s-name">{{ s.name || s.league }}</b>
+            <span class="s-state">{{ (s.status === 'paused' ? 'live.status.paused' : 'live.status.' + s.status) | t }}</span>
+          </div>
+          <div class="s-meta">
+            <span>
+              <app-icon name="clock" [size]="13" />
+              @if (s.status !== 'paused' && s.expiresAt) {
+                {{ 'live.left' | t: { t: clock(left(s.expiresAt)) } }}
+              } @else {
+                {{ 'live.why.' + (s.reason || 'time') | t }}
+              }
+            </span>
+            <span>{{ 'live.foundN' | t: { n: s.found } }}</span>
+          </div>
+          <div class="bar"><span [style.width.%]="progress(s)"></span></div>
+          <div class="s-foot">
+            @if (s.maxPrice) {
+              <span class="max" [title]="s.maxPrice.text || s.maxPrice.currency">
+                {{ 'live.upTo' | t }}
+                @if (s.maxPrice.image) {
+                  <img class="cur" [src]="s.maxPrice.image" [alt]="s.maxPrice.text || s.maxPrice.currency" />
+                }
+                <b>{{ s.maxPrice.amount }}</b>
+                @if (!s.maxPrice.image) {
+                  <small>{{ s.maxPrice.currency }}</small>
+                }
+              </span>
+            } @else {
+              <span class="max muted">{{ 'live.noMax' | t }}</span>
+            }
+            <span class="grow"></span>
+            <button class="btn small" [class.primary]="s.status === 'paused' || ending(s)" [disabled]="busy() === s.id" (click)="renew(s)" [title]="'live.renewHint' | t">
+              <app-icon name="reset" [size]="14" /> {{ 'live.renew' | t }}
+            </button>
+            <button class="ic" (click)="openSite(s.url)" [title]="'live.site' | t" [attr.aria-label]="'live.site' | t">
+              <app-icon name="external" [size]="16" />
+            </button>
+            <button class="ic del" (click)="remove(s)" [title]="'live.remove' | t" [attr.aria-label]="'live.remove' | t">
+              <app-icon name="trash" [size]="16" />
+            </button>
+          </div>
+          @if (note()?.key === s.id) {
+            <p class="bad small">{{ note()!.text }}</p>
+          }
+        </article>
+      } @empty {
+        <p class="empty">{{ 'live.empty' | t }}</p>
+      }
+    </section>
+
+    <section class="card">
+      <div class="sec-head">
+        <h3>{{ 'live.found' | t }}</h3>
+        @if (st().found.length) {
+          <button class="link-btn" (click)="clear()">{{ 'live.clear' | t }}</button>
+        }
+      </div>
+      @if (st().found.length) {
+        <div class="filter">
+          <select [ngModel]="filterId()" (ngModelChange)="filter.set($event)">
+            <option value="">{{ 'live.allSearches' | t }}</option>
+            @for (s of st().searches; track s.id) {
+              <option [value]="s.id">{{ s.name || s.league }}</option>
+            }
+          </select>
+          <span class="muted small">{{ 'live.listingsN' | t: { n: shown().length } }}</span>
+        </div>
+      }
+      @for (f of shown(); track f.key) {
+        <article class="find">
+          <div class="f-top">
+            <span class="thumb" [attr.data-rarity]="f.rarity">
+              @if (f.icon) {
+                <img [src]="f.icon" alt="" />
+              } @else {
+                <app-icon name="gem" [size]="18" />
+              }
+            </span>
+            <div class="f-main">
+              <b class="item" [attr.data-rarity]="f.rarity">{{ f.name ? f.name + ' ' + f.typeLine : f.typeLine }}</b>
+              <span class="muted small">{{ f.searchName }} · {{ ago(f.at) }}</span>
+              <span class="small seller" [class.instant]="f.canTravel" [class.online]="!f.canTravel && f.online">
+                {{ (f.canTravel ? 'live.instant' : f.online ? 'live.online' : 'live.offline') | t }}
+              </span>
+            </div>
+            <span class="price" [title]="f.price?.text ?? ''">
+              @if (f.price) {
+                <b>{{ f.price.amount }}</b>
+                @if (f.price.image) {
+                  <img class="cur" [src]="f.price.image" [alt]="f.price.text" />
+                } @else {
+                  <small>{{ f.price.currency }}</small>
+                }
+              } @else {
+                —
+              }
+            </span>
+          </div>
+          <div class="f-acts">
+            @if (siteOf(f); as url) {
+              <button class="link-btn" (click)="openSite(url)">{{ 'live.openTrade' | t }} <app-icon name="external" [size]="13" /></button>
+            }
+            <span class="grow"></span>
+            @if (note()?.key === f.key) {
+              <span class="small" [class.bad]="note()!.bad" [class.good]="!note()!.bad">{{ note()!.text }}</span>
+            }
+            @if (f.canTravel) {
+              @if (left(f.tokenExp) > 0 || !f.tokenExp) {
+                <button class="btn small primary" [disabled]="busy() === f.key" (click)="travel(f)" [title]="'live.travelHint' | t">
+                  <app-icon name="house" [size]="14" /> {{ 'live.travel' | t }}
+                  @if (f.tokenExp) {
+                    <span class="timer">{{ clock(left(f.tokenExp)) }}</span>
+                  }
+                </button>
+              } @else {
+                <span class="muted small"><app-icon name="clock" [size]="13" /> {{ 'live.expiredShort' | t }}</span>
+              }
+            }
+            @if (f.canWhisper) {
+              <button class="btn small" [disabled]="busy() === f.key" (click)="whisper(f)" [title]="'live.whisperHint' | t">
+                <app-icon name="chat" [size]="14" /> {{ 'live.whisper' | t }}
+              </button>
+            }
+          </div>
+        </article>
+      }
+      <p class="empty" [class.waiting]="activeN()">{{ (st().found.length ? 'live.waiting' : 'live.foundEmpty') | t }}</p>
+    </section>
+  </div>
+
+  <section class="card prefs">
+    <div class="sec-head">
+      <h3><app-icon name="sliders" [size]="15" /> {{ 'live.prefs' | t }}</h3>
+      <span class="muted small">{{ 'live.hotkey' | t: { key: key() } }}</span>
+    </div>
+    <div class="opts">
+      <label class="chk"><input type="checkbox" [checked]="live()?.card !== false" (change)="setCard($any($event.target).checked)" /> {{ 'live.optCard' | t }}</label>
+      <label class="chk"><input type="checkbox" [checked]="live()?.sound !== false" (change)="setSound($any($event.target).checked)" /> {{ 'live.optSound' | t }}</label>
+      <span class="grow"></span>
+      <label class="vol">
+        {{ 'live.volume' | t }}
+        <input type="range" min="0" max="1" step="0.05" [disabled]="live()?.sound === false" [value]="live()?.volume ?? 0.6" (change)="setVolume(+$any($event.target).value)" />
+      </label>
+      <button class="link-btn" [disabled]="live()?.sound === false" (click)="testSound()"><app-icon name="play" [size]="13" /> {{ 'live.testSound' | t }}</button>
+    </div>
+  </section>
+</div>

@@ -1,10 +1,4 @@
-/**
- * Converts the Exile-UI area data (MIT, (c) 2022 Lailloken)
- * into the app's format. The source data in turn
- * derives from Path of Building and poedb (see NOTICE.md).
- *
- * Usage: node dataParser/import-exileui-data.mjs "<Exile-UI folder>"
- */
+// Usage: node dataParser/import-exileui-data.mjs "<source folder>"
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -18,7 +12,6 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const areasRaw = JSON.parse(fs.readFileSync(path.join(src, 'data/english/[leveltracker] areas 2.json'), 'utf8'));
 
-// Official names (in English, as shown in the client) where the source abbreviates.
 const NAME_OVERRIDES = {
   g1_1: 'The Riverbank',
   g1_4: 'The Grelwood',
@@ -48,10 +41,7 @@ function titleCase(s) {
     .replace(/'S\b/g, "'s");
 }
 
-/**
- * Act of each list in the source, in order: acts 1 to 4, the three old interludes (left the game, so skipped: null)
- * and the endgame (8). Check this order when the source adds acts 5 and 6.
- */
+// Interludes left the game (null). Check this order when the source adds acts 5 and 6.
 const ACT_IDS = [1, 2, 3, 4, null, null, null, 8];
 const areas = [];
 areasRaw.forEach((list, i) => {

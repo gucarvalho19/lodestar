@@ -1,12 +1,5 @@
 'use strict';
-/**
- * Manager for the native Node.js + koffi + lua51.dll PoB2 host process.
- *
- * Forks `pob-host-process.cjs` via Electron `utilityProcess.fork` (safe with
- * `electronFuses.runAsNode: false`) or Node `child_process.fork`, with a
- * serialized request queue, per-operation timeouts, automatic restart on crash,
- * and managed XML storage for builds imported via Base64 or pobb.in link.
- */
+/** Manages the PoB2 host process (utilityProcess.fork works with the runAsNode fuse off). */
 const { fork } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,11 +23,6 @@ const HEAVY_METHODS = new Set([
 const STDERR_TAIL_LIMIT = 50;
 
 class PobWorker {
-  /**
-   * @param {string} userDataDir base userData directory
-   * @param {(...args: any[]) => void} [log] optional logger
-   * @param {(status: object) => void} [onStatus] status change callback
-   */
   constructor(userDataDir, log = () => {}, onStatus = () => {}) {
     this.userDataDir = String(userDataDir || '');
     this.log = typeof log === 'function' ? log : () => {};
@@ -219,10 +207,7 @@ class PobWorker {
     }
   }
 
-  /**
-   * Queues an IPC call to the PoB2 Lua host. Never rejects: always resolves with
-   * `{ ok: true, data }` or `{ ok: false, error, code, details }`.
-   */
+  /** Never rejects: resolves with { ok: true, data } or { ok: false, error, code, details }. */
   request(method, params = {}, timeoutMs) {
     const run = async () => {
       const effectiveTimeout = timeoutMs || (HEAVY_METHODS.has(method) ? HEAVY_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);

@@ -1,6 +1,6 @@
 @use '../ui/overlay-type' as type;
 
-// Stash prices overlay: covers the game window; only the tags and the strip are drawn, the rest is see-through.
+// Only the tags and the strip are drawn, the rest is see-through.
 :host {
   display: block;
 }
@@ -21,7 +21,6 @@
   transform-origin: 0 0;
 }
 
-// Browser sample: a dark screen with the slot outlines, to see where the tags land.
 .demo .frame {
   background: #0d0b09;
   outline: 1px solid var(--line-2);
@@ -33,7 +32,6 @@
   border-radius: 3px;
 }
 
-// One price, at the bottom of its stash box (Exile-UI places it the same way).
 .tag {
   position: absolute;
   box-sizing: border-box;
@@ -43,7 +41,7 @@
   border-radius: 3px;
   background: rgba(14, 12, 10, 0.86);
   color: var(--copper-2);
-  // Own cap: never more than ~30% of the stash box (--cell, set per tag), so the tag does not cover the item icon.
+  // At most ~30% of the stash box (--cell), so the tag does not cover the item icon.
   font-size: min(var(--fs-sm), calc(var(--cell, 999px) * 0.3));
   line-height: 1.25;
   font-weight: 600;
@@ -74,9 +72,7 @@
   gap: 4px;
 }
 
-// Tab switcher, same family and height as the price check and Upgrader top bars (one line, title type).
-// The only part that takes the mouse (the main process releases it only over this strip). It never moves the tags.
-// --k: the strip is 25% larger than the price check bar (author's request: easier to read over the stash).
+// The only part that takes the mouse. --k: 25% larger than the price check bar, easier to read over the stash.
 .strip {
   --k: 1.25;
   pointer-events: auto;
@@ -86,7 +82,7 @@
   align-items: center;
   gap: 2px;
   max-width: calc(1300px * var(--k));
-  // Price check top bar height (24 px buttons + 2 px padding + border) times --k.
+  // Price check bar height (24 px buttons + 2 px padding + border) times --k.
   min-height: calc(30px * var(--k));
   box-sizing: border-box;
   padding: calc(2px * var(--k)) calc(8px * var(--k));

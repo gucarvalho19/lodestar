@@ -1,4 +1,3 @@
-<!-- Tiers of one group as blocks; an opened block shows its items as cards that can be dragged to another tier -->
 <p class="hint">{{ 'lf.hint' | t }}</p>
 
 <div class="tiers">
@@ -9,6 +8,7 @@
   @for (t of s.tiers; track tierId(t)) {
     <section
       class="tier"
+      [attr.data-tier]="tierId(t)"
       [class.open]="isOpen(t)"
       [class.off]="!t.enabled"
       [class.is-hidden]="t.visibility === 'Hide'"
@@ -63,6 +63,8 @@
             }
             @if (t.style.sound; as s) {
               <span class="mark sound" [title]="'lf.sound' | t: { n: s.id }"><app-icon name="bell" [size]="13" />{{ s.id }}</span>
+            } @else if (t.style.customSound; as c) {
+              <span class="mark sound" [title]="'lf.snd.custom' | t: { file: c.file }"><app-icon name="bell" [size]="13" />♪</span>
             }
           </span>
 
@@ -117,13 +119,20 @@
                 [attr.aria-label]="'lf.addItem' | t"
               />
               <button class="btn small" (click)="add(t)" [disabled]="state.busy() || !canAdd(t)">{{ 'lf.add' | t }}</button>
-              <!-- Items of this kind of tier only -->
               <datalist [id]="listId(t)">
                 @for (n of state.baseNamesFor(t.type); track n) {
                   <option [value]="n"></option>
                 }
               </datalist>
             </div>
+          }
+
+          @if (t.enabled && t.overrides) {
+            <app-lootfilter-overrides [tier]="t" />
+          }
+
+          @if (t.editable && t.enabled) {
+            <app-lootfilter-look [tier]="t" />
           }
 
           @if (t.thresholds.length) {

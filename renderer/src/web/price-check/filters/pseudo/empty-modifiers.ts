@@ -1,7 +1,7 @@
 import type { StatFilter } from '../interfaces';
 import type { ParsedItem } from '../../../../parser/item-parser';
 
-/** Empty affixes (EE2): "has N empty affixes" for items that can still receive mods; checked only in the "Item base" preset. */
+// "has N empty affixes" for items that can still get mods; checked only in the "Item base" preset.
 export function emptyModifierFilter(item: ParsedItem, stats: StatFilter[], isWaystone: boolean, baseMode: boolean): StatFilter | null {
   if (isWaystone || item.corrupted || item.mirrored || item.sanctified || item.unidentified) return null;
   if (item.rarity !== 'Rare' && item.rarity !== 'Magic') return null;

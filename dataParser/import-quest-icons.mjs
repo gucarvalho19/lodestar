@@ -1,11 +1,4 @@
-// Downloads from PoE2DB the art of every item the campaign shows, so the player recognises it in the inventory:
-//  - quest items the permanent bonuses ask to take, hand in or use (`items` in renderer/public/data/campaign-bonuses.json);
-//  - other quest items named in the campaign texts (Final Letter, Una's Lute, the clan relics...), from the PoE2DB quest item list;
-//  - quest rewards (uncut gems, charms, amulets, runes...) from data/guide.json and data/quests.json.
-// Pictures go to renderer/public/icons/quest/<Slug>.webp and the names that have one to renderer/public/data/item-icons.json.
-// Also adds the official Portuguese name to names-pt.json (items) when it is missing.
-// Usage: node dataParser/import-quest-icons.mjs   (npm run icons:quest)
-// Requests one page per item, 1.2 s apart; what was already downloaded is not requested again.
+// Usage: npm run icons:quest
 import fs from 'node:fs';
 import path from 'node:path';
 import { USER_AGENT } from './user-agent.mjs';
@@ -20,7 +13,7 @@ const ART = /^https:\/\/cdn\.poe2db\.tw\/image\/Art\/2DItems\/[^"'\s)]+\.webp$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(questDir, { recursive: true });
 
-// Same rule as renderer/src/web/background/item-icons.ts (itemSlug).
+// Same rule as itemSlug in renderer/src/web/background/item-icons.ts.
 const slug = (n) => n.replace(/['’]/g, '').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_|_$/g, '');
 const readJson = (...p) => JSON.parse(fs.readFileSync(path.join(dataDir, ...p), 'utf8'));
 const get = async (url) => {
@@ -29,7 +22,6 @@ const get = async (url) => {
   return res;
 };
 
-// Reward names as rewards.service.ts reads them ("100 Gold, Uncut Skill Gem (Level 5)" → Gold, Uncut Skill Gem).
 const rewardNames = (items) =>
   String(items ?? '')
     .split(',')
@@ -41,14 +33,14 @@ const rewardNames = (items) =>
         .trim(),
     )
     .filter(Boolean);
-// Generic rewards (no single item to show) and permanent stats: they keep the drawn icon.
+// Generic rewards and permanent stats keep the drawn icon.
 const NO_ART = /^\+|\[|Passive|Respec|Resistance|^Weapons?$|^Flasks?$|^Ring$|^Waystone$/i;
 
 const guide = readJson('guide.json');
 const bonuses = readJson('campaign-bonuses.json').bonuses;
 const quests = readJson('quests.json').quests;
 
-const wanted = new Map(); // English name → art URL when already known (quest item list)
+const wanted = new Map();
 const want = (name, art) => {
   if (name && !NO_ART.test(name) && !wanted.get(name)) wanted.set(name, art);
 };
@@ -63,8 +55,11 @@ for (const a of guide.acts)
     }
   }
 for (const q of quests) rewardNames(q.reward).forEach((n) => want(n));
+for (const r of readJson('league-rewards.json').rewards) {
+  rewardNames(r.items).forEach((n) => want(n));
+  want(r.art);
+}
 
-// Quest items named anywhere in the campaign texts (both languages).
 const texts = ['guide.json', 'campaign-bonuses.json', 'en/guide.json', 'en/campaign-bonuses.json']
   .map((f) => fs.readFileSync(path.join(dataDir, f), 'utf8'))
   .join('\n');
@@ -90,7 +85,6 @@ for (const [name, known] of wanted) {
     if (!fs.existsSync(dest)) {
       let art = known;
       if (!art) {
-        // The page's preview image is the item's own art.
         const html = await (await get(`https://poe2db.tw/us/${s}`)).text();
         art = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
         await sleep(1200);

@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Tray icon (next to the clock) and interface language of the main process.
- */
 const { app, Menu, nativeImage, Tray } = require('electron');
 const { setLang, tr } = require('../app/lang.cjs');
 const path = require('node:path');
@@ -11,7 +8,7 @@ const mainWindow = require('./main-window.cjs');
 
 let tray = null;
 
-/** Interface language in the main process (tray and messages): config.ui.lang, or the Windows language on first launch. */
+// config.ui.lang, or the Windows language on first launch.
 function applyLang() {
   const l = shared.config?.ui?.lang || (String(app.getLocale()).toLowerCase().startsWith('pt') ? 'pt-BR' : 'en');
   setLang(l);

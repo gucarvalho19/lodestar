@@ -66,7 +66,6 @@ h2 {
   padding: var(--space-md) 0;
 }
 
-/* Emotion stock */
 .emotions {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
@@ -198,7 +197,6 @@ h2 {
   }
 }
 
-/* Results */
 .search {
   width: 100%;
   padding: var(--space-sm) var(--space-lg);

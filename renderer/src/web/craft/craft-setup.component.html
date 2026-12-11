@@ -2,6 +2,10 @@
   <h3>{{ 'craft.config' | t }}</h3>
   <div class="pickers">
     <label class="pk">
+      <span>{{ 'craft.cat' | t }}</span>
+      <app-select [options]="categoryOptions()" [sort]="false" [value]="category()" (valueChange)="pickCategory($any($event))" />
+    </label>
+    <label class="pk">
       <span>{{ 'craft.class' | t }}</span>
       <app-select [options]="classOptions()" [value]="state.slug()" (valueChange)="state.pickClass($any($event))" />
     </label>

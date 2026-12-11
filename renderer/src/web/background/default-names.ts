@@ -1,9 +1,6 @@
 import type { AppConfig, UiLang } from './models';
 
-/**
- * Names of the items the app creates by itself (starting macros and searches, ready-made alarms). They are saved in the player's config,
- * so when the interface language changes only the ones still with the original name are translated (what the player renamed stays).
- */
+// Saved in the config, so on language change only names still original are translated.
 type Pair = { pt: string; en: string };
 
 const MACROS: Record<string, Pair> = {
@@ -22,7 +19,7 @@ const SEEDS: Record<string, Pair> = {
 
 const CATEGORY: Pair = { pt: 'Vendedor', en: 'Vendor' };
 
-/** Categories the app gives to saved searches (tablets and relics follow the game names, not the interface). */
+// Tablets and relics follow the game names, not the interface.
 const CATEGORIES: Pair[] = [CATEGORY, { pt: 'Biblioteca', en: 'Library' }, { pt: 'Mapas', en: 'Maps' }, { pt: 'Bases de itens', en: 'Item bases' }];
 
 export const ALARM_PRESETS: Record<string, Pair> = {
@@ -34,19 +31,16 @@ export const ALARM_PRESETS: Record<string, Pair> = {
 
 const code = (l: UiLang): 'pt' | 'en' => (l === 'en' ? 'en' : 'pt');
 
-/** Initial language on 1st launch: the Windows one (Portuguese if pt-*, otherwise English). */
 export function osLang(): UiLang {
   const l = typeof navigator !== 'undefined' ? String(navigator.language || '').toLowerCase() : '';
   return l.startsWith('pt') ? 'pt-BR' : 'en';
 }
 
-/** Translates the text if it is still the original name (in any language) of the ready-made item. */
 export function swapName(text: string, pair: Pair | undefined, to: UiLang): string {
   if (!pair) return text;
   return text === pair.pt || text === pair.en ? pair[code(to)] : text;
 }
 
-/** Returns the config with the ready-made names (macros, starting searches) in language `to`. */
 export function translateDefaults(cfg: AppConfig, to: UiLang): AppConfig {
   return {
     ...cfg,
@@ -62,6 +56,5 @@ export function translateDefaults(cfg: AppConfig, to: UiLang): AppConfig {
   };
 }
 
-/** Starting vendor search items in language `to` (SEED_STRINGS of ConfigService). */
 export const seedName = (id: string, to: UiLang, fallback: string): string => (SEEDS[id] ? SEEDS[id][code(to)] : fallback);
 export const vendorCategory = (to: UiLang): string => CATEGORY[code(to)];

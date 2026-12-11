@@ -1,4 +1,3 @@
-/* Lodestar — dark theme with copper/orange, serif typography. */
 :root {
   --bg: #181613;
   --bg-2: #1c1916;
@@ -12,7 +11,6 @@
   --ember: #ff9b4a;
   --text: #e4ded3;
   --text-2: #cdc4b5;
-  /* Secondary text: light enough to read on the dark background (before #8f8170). */
   --muted: #a89f90;
   --title: #f1ebe0;
   --blue: #9cc0f0;
@@ -22,17 +20,14 @@
   --warn: #f0a04b;
   --danger: #ec6a5a;
   --radius: 10px;
-  /* Side margin of the pages. */
   --page-x: clamp(16px, 2.2vw, 40px);
-  /* COMMON SPACING (rem: follows the text size). Gaps, paddings and row heights of every tab use these. */
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
   --space-md: 0.75rem;
   --space-lg: 1.25rem;
   --space-xl: 2rem;
-  /* Height of a list row / button-sized control. */
   --row-h: 2.5rem;
-  /* SINGLE text scale of the app (use only these tokens): caption, secondary, body, emphasis, subtitle, section title, page title, large numbers. */
+  // Single text scale of the app: use only these tokens.
   --fs-xs: 0.85rem;
   --fs-sm: 0.95rem;
   --fs-md: 1.05rem;
@@ -44,8 +39,7 @@
   --font-title: 'Cinzel', 'Trajan Pro', Georgia, serif;
   --font-body: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
-  /* Background of every overlay over the game (price check, item, map, Upgrader, HUD, alarm, note, F3/F6 menus): the main window's warm gradient
-     (shell.component.scss) in card size, a bit lighter so text reads over the game. The price tooltip keeps the game's black on purpose. */
+  // The price tooltip keeps the game's black on purpose.
   --overlay-bg:
     radial-gradient(130% 55% at 85% 0%, rgba(150, 92, 48, 0.22), transparent 70%),
     radial-gradient(120% 50% at 0% 100%, rgba(78, 52, 32, 0.34), transparent 70%),
@@ -57,9 +51,9 @@
   box-sizing: border-box;
 }
 
-/* Main window: text follows the window width (~15.5px in the default window, up to 20px maximized). */
 html:not(:has(body.hud-mode)) {
-  font-size: clamp(13px, calc(7px + 0.65vw), 20px);
+  // Fixed: a bigger window shows more content instead of scaling it up ("App size" in Settings zooms).
+  font-size: 15.5px;
 }
 html:not(:has(body.hud-mode)) body {
   font-size: 1rem;
@@ -249,7 +243,6 @@ textarea {
   }
 }
 
-/* Switch (with text beside: .switch; alone inside a settings row: input.toggle) */
 .switch {
   display: flex;
   align-items: center;
@@ -291,7 +284,6 @@ input.toggle {
     }
 }
 
-/* Select with its own arrow */
 select {
   appearance: none;
   cursor: pointer;
@@ -316,14 +308,11 @@ input[type='range'] {
   cursor: pointer;
 }
 
-/* Settings search (settings-search.ts): what does not match is hidden; the section's own header gives way to the search result title. */
 .sr-hide,
 [data-sr-content] .set-head {
   display: none !important;
 }
 
-/* ===== Settings screens pattern (app Settings and "Settings" of each tab) =====
-   Row = title + short description on the left, control on the right. */
 .set-head {
   padding-bottom: 14px;
   margin-bottom: 2px;
@@ -496,10 +485,8 @@ code {
   color: #ead6bb;
 }
 
-/* Tab with a side menu (app-side-nav) + the open page: Regex, Tools, Economy. */
 .side-shell {
   display: grid;
-  /* The menu sets its own width (it can be collapsed to icons) */
   grid-template-columns: auto minmax(0, 1fr);
   height: 100%;
 }
@@ -511,7 +498,6 @@ code {
   overflow-y: auto;
 }
 
-/* Search field in a page header (app-page-head actions): Guides, Builds. */
 .head-search {
   width: clamp(12rem, 24vw, 22rem);
   padding: var(--space-sm) var(--space-lg);
@@ -519,7 +505,6 @@ code {
   font-size: var(--fs-md);
 }
 
-/* Underlined tabs (page header, Campaign). The line under the active tab sits on the container's bottom border. */
 .tabs-line {
   display: flex;
   flex-wrap: wrap;

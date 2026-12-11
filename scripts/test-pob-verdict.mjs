@@ -1,6 +1,4 @@
-// Checks the PoB2 comparer verdict (main/src/pob/pob-verdict.cjs) against ExileLens's rule, with scores worked out by
-// hand from its BALANCED profile: 50 = same as equipped, damage weighs 0.35/12%, EHP 0.25/10%, times 1.35 and 50.
-// Usage: npm run test:verdict
+// 50 = same as equipped; BALANCED: damage weighs 0.35/12%, EHP 0.25/10%, times 1.35 and 50. Usage: npm run test:verdict
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 

@@ -3,7 +3,6 @@
   height: 100%;
 }
 
-/* Side menu + section content (row pattern in styles.scss: .set-*) */
 .page {
   display: grid;
   grid-template-columns: 17rem minmax(0, 1fr);
@@ -90,7 +89,7 @@
 }
 
 .side-sep {
-  /* A long menu shrinks its children: without flex: none the 1px line collapses to 0. */
+  // Without flex: none the 1px line collapses to 0 in a long menu.
   flex: none;
   height: 1px;
   margin: 14px 4px;
@@ -110,7 +109,6 @@
   min-width: 0;
 }
 
-/* Search results: one block per section with a match, its name opens the section. */
 .sr-sec + .sr-sec {
   margin-top: var(--space-xl);
 }

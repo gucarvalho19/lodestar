@@ -1,4 +1,3 @@
-// Waystone: full modifier list; a click changes the rating.
 import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
 import type { MapInfo } from '../../parser/map-parser';
 import { TPipe } from '../i18n/i18n';

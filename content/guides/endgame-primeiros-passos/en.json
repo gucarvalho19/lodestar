@@ -57,7 +57,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "Almost all Atlas tree points come from the **Precursor Fortress**. So head straight for it."
+          "text": "Atlas tree points come from the **maps with an icon inside the Precursor Fortress** and from **quest objectives**. So head straight for it."
         },
         {
           "t": "h",
@@ -77,7 +77,7 @@
         },
         {
           "t": "p",
-          "text": "Each map you complete inside the Fortress gives one Atlas tree point."
+          "text": "Each map **with an icon** inside the Fortress gives Atlas tree points. The full tree needs **75 points** and the game gives a lot more than that, so many of these maps are optional."
         },
         {
           "t": "callout",
@@ -181,16 +181,16 @@
         },
         {
           "t": "p",
-          "text": "Exit through the **top of the Fortress** and go to the **Matriarch Hall** and the **Patriarch Hall**. They show up on the Atlas, outside the Fortress, as special maps. Complete both to get a new **Origin Cradle** and a new **Origin Spark**."
+          "text": "Exit through the **top of the Fortress** and go to the **Matriarch Hall** and the **Patriarch Hall**. They show up on the Atlas, outside the Fortress, as special maps. Complete both to get a new **Origin Cradle** and a new **Origin Spark**. **Careful:** the Matriarch Hall and the Patriarch Hall fail if you die, and then you can't run them again."
         },
         {
           "t": "p",
-          "text": "Build another **Origin Core** and defeat the **Arbiter of Divinity** again. With this second win, the Fortress is complete and all Atlas tree points are unlocked."
+          "text": "Build another **Origin Core** and defeat the **Arbiter of Divinity** again to finish the Fortress. Any points still missing come from the icon maps you haven't done yet."
         },
         {
           "t": "callout",
           "kind": "good",
-          "text": "**How to confirm:** the game shows a message saying the Fortress is complete and the Atlas points are unlocked. If you didn't get this message, the win was probably the story one."
+          "text": "**Check in game:** the way to earn Atlas points changed in 1.0. If something looks different, follow what the game shows."
         },
         {
           "t": "callout",
@@ -304,11 +304,11 @@
         },
         {
           "t": "h",
-          "text": "Reforging Bench"
+          "text": "Forgemaster's Bench"
         },
         {
           "t": "p",
-          "text": "The **Reforging Bench**, unlocked in Act 3 of the campaign, trades **three Waystones of the same tier** for **one of a higher tier**. Waystones bought from Doryani also work at the bench."
+          "text": "The **Forgemaster's Bench** (formerly the Reforging Bench), unlocked in Act 3 of the campaign, trades **three Waystones of the same tier** for **one of a higher tier**. Waystones bought from Doryani also work at the bench."
         },
         {
           "t": "callout",

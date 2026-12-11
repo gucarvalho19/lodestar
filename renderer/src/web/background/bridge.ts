@@ -1,10 +1,12 @@
 // Access to window.exilado, with a fallback for running in a plain browser. Types: ipc/types.ts.
 import type { ExiladoBridge } from '../../../../ipc/types';
 import type { AppConfig } from './models';
+import type { FollowBuild } from '../../../../ipc/models';
+import { demoFollowBuild } from '../builds/follow/follow-demo';
+import { demoLiveCard, demoLiveState } from '../live-search/live-demo';
 
 export type * from '../../../../ipc/types';
 
-/** Browser implementation (ng serve without Electron) to develop the interface. */
 function browserFallback(): ExiladoBridge {
   const noop = () => () => {};
   const read = <T>(k: string): T | null => {
@@ -48,8 +50,9 @@ function browserFallback(): ExiladoBridge {
     env: { onUpdate: noop },
     clipboard: { write: async (t) => (await navigator.clipboard?.writeText(t), true) },
     files: {
-      saveCsv: async (name) => name,
+      saveExport: async (name) => name,
       openExports: async () => '',
+      openItemLog: async () => false,
       openExternal: async (url) => (window.open(url, '_blank'), true),
     },
     channel: { get: async () => null, refresh: async () => null, onStatus: noop },
@@ -89,7 +92,7 @@ function browserFallback(): ExiladoBridge {
       interactive: () => {},
       craftOfExile: () => {},
     },
-    compare: { onState: noop, size: () => {}, close: () => {}, pin: () => {}, dragStart: () => {}, dragEnd: () => {}, openFromItem: () => {} },
+    compare: { onState: noop, size: () => {}, close: () => {}, pin: () => {}, dragStart: () => {}, dragEnd: () => {}, openFromItem: () => {}, translated: () => {} },
     pob: {
       status: async () => ({ state: 'idle', running: false, pid: null, pobPath: '', buildPath: '', lastError: '' }),
       onStatus: noop,
@@ -105,21 +108,19 @@ function browserFallback(): ExiladoBridge {
       deleteXml: async () => false,
       buildData: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
     },
-    // The player's PoB2 install is only reachable from the app.
     pob2: {
       tree: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
       anoints: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
       gems: async () => ({ ok: false, error: appOnly(), code: 'APP_ONLY' }),
     },
 
-    // Phase 1 features: browser fallbacks, each filled only by its own feature.
     // --- slot: anoints ---
     anoints: {
       searchInGame: async () => ({ ok: false, reason: 'app-only' as const }),
     },
 
     // --- slot: gems ---
-    // Browser test only: #/gems?demo=1 (gem setup) or #/gems?demo=1&mode=uncut&type=spirit (gemcutting), with sample data.
+    // Browser test: #/gems?demo=1 or #/gems?demo=1&mode=uncut&type=spirit.
     gems: {
       onShow: (cb) => {
         const q = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -143,7 +144,7 @@ function browserFallback(): ExiladoBridge {
     },
 
     // --- slot: tree ---
-    // Browser test only (#/tree?demo=1): the page fills the window and the keys come from the page itself.
+    // Browser test: #/tree?demo=1.
     tree: {
       onShow: (cb) => {
         const fire = () => cb({ zoom: 1, gameHeight: window.innerHeight });
@@ -160,7 +161,6 @@ function browserFallback(): ExiladoBridge {
         window.addEventListener('keydown', fn);
         return () => window.removeEventListener('keydown', fn);
       },
-      // No game to follow in the browser: the drawing moves only by the toolbar's handle.
       onPan: () => () => {},
       setRects: () => {},
       saveView: () => {},
@@ -169,7 +169,7 @@ function browserFallback(): ExiladoBridge {
     },
 
     // --- slot: stash ---
-    // Browser test only: #/stash-prices?demo=1 draws sample prices over a 1920x1080 frame.
+    // Browser test: #/stash-prices?demo=1 draws sample prices over a 1920x1080 frame.
     stash: {
       onShow: (cb) => {
         if (/[?&]demo=1/.test(location.hash)) setTimeout(() => cb({ clientW: 1920, clientH: 1080, game: false }), 0);
@@ -180,7 +180,7 @@ function browserFallback(): ExiladoBridge {
     },
 
     // --- slot: runes ---
-    // Browser test: #/runes opens once by itself (#/runes?demo=1 uses sample prices, see runes-overlay.component).
+    // Browser test: #/runes?demo=1 uses sample prices.
     runes: {
       onShow: (cb) => {
         setTimeout(() => cb(null), 0);
@@ -196,7 +196,92 @@ function browserFallback(): ExiladoBridge {
       blur: () => {},
     },
 
-    // The loot filter lives in the game folder: in the browser there is none.
+    // --- slot: follow ---
+    // Browser test: #/follow?demo=1 and #/notice?demo=1 use sample data (follow-demo.ts).
+    // Minha build follows the sample build until "Stop following"; any import brings it back, one starting with "error" fails.
+    follow: ((): ExiladoBridge['follow'] => {
+      const OFF = 'gde-follow-demo-off';
+      const en = () => (read<AppConfig>('gde-config')?.ui?.lang ?? navigator.language).startsWith('en');
+      // A real imported build saved in 'gde-follow-demo-build' replaces the sample (checking site imports in the browser).
+      const sample = () => read<FollowBuild>('gde-follow-demo-build') ?? demoFollowBuild(en());
+      let build: FollowBuild | null = read<boolean>(OFF) ? null : sample();
+      const IMPORT_DELAY_MS = 700;
+      return {
+        import: async (input) => {
+          await new Promise((r) => setTimeout(r, IMPORT_DELAY_MS));
+          if (/^erro/i.test(input.trim())) return { ok: false as const, code: 'not-found' as const, error: 'browser' };
+          localStorage.removeItem(OFF);
+          build = sample();
+          return { ok: true as const, data: build };
+        },
+        active: async () => ({ ok: true as const, data: build }),
+        refresh: async () => {
+          await new Promise((r) => setTimeout(r, IMPORT_DELAY_MS));
+          if (!build) return { ok: false as const, code: 'not-found' as const, error: 'browser' };
+          return { ok: true as const, data: { build, changed: false } };
+        },
+        setStageLevel: async (stageId, level) => {
+          if (!build) return { ok: false as const, code: 'unsupported' as const, error: 'browser' };
+          build = { ...build, stages: build.stages.map((st) => (st.id === stageId ? { ...st, userLevel: level } : st)) };
+          return { ok: true as const, data: build };
+        },
+        setStageSkip: async (stageId, skipped) => {
+          if (!build) return { ok: false as const, code: 'unsupported' as const, error: 'browser' };
+          build = { ...build, stages: build.stages.map((st) => (st.id === stageId ? { ...st, skipped } : st)) };
+          return { ok: true as const, data: build };
+        },
+        fromProfile: async () => ({ ok: false as const, code: 'unsupported' as const, error: 'browser' }),
+        stop: async () => {
+          build = null;
+          write(OFF, true);
+        },
+        onChanged: () => () => {},
+        publish: () => {},
+        notify: () => {},
+        onViewed: () => () => {},
+        onState: () => () => {},
+        size: () => {},
+        close: () => {},
+        dragStart: () => {},
+        dragEnd: () => {},
+        pin: () => {},
+        resetPosition: () => {},
+        onNotice: () => () => {},
+        noticeSize: () => {},
+      };
+    })(),
+
+    // --- slot: live ---
+    // Browser test: #/ferramentas?tab=live&demo=1 and #/live-card?demo=1 (add &panel=1 for the list) use sample data (live-demo.ts).
+    live: ((): ExiladoBridge['live'] => {
+      const demo = () => /[?&]demo=1/.test(location.hash);
+      const empty = { searches: [], found: [], max: 3, runMs: 30 * 60 * 1000, warnMs: 2 * 60 * 1000 };
+      const state = async () => ({ ok: true as const, data: demo() ? demoLiveState() : empty });
+      const fail = async () => ({ ok: false as const, error: appOnly() });
+      return {
+        state,
+        addLink: fail,
+        addQuery: fail,
+        renew: state,
+        remove: state,
+        clearFound: state,
+        travel: fail,
+        whisper: fail,
+        dismiss: () => {},
+        openTab: () => {},
+        onState: noop,
+        onCard: (cb) => {
+          if (demo()) setTimeout(() => cb(demoLiveCard(/[?&]panel=1/.test(location.hash))), 0);
+          return () => {};
+        },
+        size: () => {},
+        close: () => {},
+        dragStart: () => {},
+        dragEnd: () => {},
+        pin: () => {},
+      };
+    })(),
+
     lootfilter: {
       status: async () => ({ error: 'no-game-folder' as const }),
       pickFolder: async () => ({ error: 'no-game-folder' as const }),
@@ -204,9 +289,12 @@ function browserFallback(): ExiladoBridge {
       view: async () => ({ error: 'no-game-folder' as const }),
       edit: async () => ({ error: 'no-game-folder' as const }),
       undo: async () => ({ error: 'no-game-folder' as const }),
+      resetLook: async () => ({ error: 'no-game-folder' as const }),
       reset: async () => ({ error: 'no-game-folder' as const }),
       apply: async () => ({ error: 'no-game-folder' as const }),
       fetchUpdate: async () => ({ error: 'no-game-folder' as const }),
+      sounds: async () => ({ game: false, custom: [] }),
+      sound: async () => ({ error: 'no-game-sounds' as const }),
       onUpdate: noop,
     },
     pobTrader: {
@@ -242,7 +330,8 @@ function browserFallback(): ExiladoBridge {
       login: async () => ({ ok: false, error: appOnly() }),
       logout: async () => ({ ok: false, error: appOnly() }),
       whisper: () => {},
-      logUnmatched: (list) => console.warn('waystone trade: mods sem id no site', list),
+      travel: async () => ({ ok: false, error: appOnly() }),
+      logUnmatched: (list) => console.warn('trade: linhas sem id no site', list),
     },
     widgets: {
       sendState: () => {},

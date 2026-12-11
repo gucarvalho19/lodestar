@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, model, sig
 import type { CompareMetricRow, ComparePresentation, CompareSlotEntry, PobEvaluateData } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { isPtItemText } from '../../parser/item-lang';
+import { readItemText } from './item-text';
 import { itemTitle, rowDelta, rowLabel, rowValues, slotLabel, stripBase, warningText } from './compare-text';
 import { type RowGroup, type Tone, compactRows, headlineRow, isChanged, isResLow, pobLines, rowGroup, rowTone, summaryText } from './compare-view';
 
@@ -25,7 +27,6 @@ interface ResView {
   low: boolean;
 }
 
-/** ExileLens's public verdicts and their colours. */
 const VERDICT_TONE: Record<string, 'good' | 'mid' | 'bad'> = {
   MEANINGFUL_UPGRADE: 'good',
   MINOR_UPGRADE: 'good',
@@ -39,19 +40,12 @@ const VERDICT_TONE: Record<string, 'good' | 'mid' | 'bad'> = {
 
 const GROUP_ORDER: RowGroup[] = ['offense', 'defense', 'utility'];
 
-/** Icons of the game card: section titles, resistance tiles and the verdict arrow. */
 const GROUP_ICON: Record<string, string> = { offense: 'swords', defense: 'shield', utility: 'drop', res: 'circleCheck', pob: 'list' };
 const RES_ICON: Record<string, string> = { fire: 'flame', cold: 'snowflake', lightning: 'bolt', chaos: 'skull' };
 const VERDICT_ICON: Record<string, string> = { good: 'trendUp', mid: 'minus', bad: 'trendDown' };
-/** Tools tab: the two numbers shown next to the verdict. */
 const KEY_METRICS = ['primary_offense', 'ehp'];
-/** Row drawn a bit stronger in the full view: the build's main damage. */
 const HEADLINE_KEY = 'primary_offense';
 
-/**
- * Result of one item comparison, shared by the game card ('overlay': short, with "see full comparison")
- * and the Tools tab ('panel': full table and PoB's own lines).
- */
 @Component({
   selector: 'app-compare-result',
   imports: [TPipe, IconComponent],
@@ -65,9 +59,10 @@ export class CompareResultComponent {
 
   readonly data = input.required<PobEvaluateData>();
   readonly mode = input<'overlay' | 'panel'>('overlay');
-  /** PoB slot shown; empty = the recommended one. */
+  // The copied text: a Portuguese copy keeps its own name (PoB2 only knows the English one).
+  readonly raw = input('');
+  // Empty = the recommended slot.
   readonly selected = model('');
-  /** Overlay only: full comparison open. */
   readonly expanded = model(false);
   protected readonly pobOpen = signal(false);
 
@@ -86,6 +81,9 @@ export class CompareResultComponent {
   );
 
   protected readonly title = computed(() => {
+    const raw = this.raw();
+    const copied = raw && isPtItemText(raw) ? readItemText(raw) : null;
+    if (copied?.name) return { name: copied.name, base: copied.base };
     const p = this.pres();
     return p ? itemTitle(p) : { name: '', base: '' };
   });
@@ -107,7 +105,7 @@ export class CompareResultComponent {
   protected readonly resIcon = RES_ICON;
   protected readonly headlineKey = HEADLINE_KEY;
 
-  /** ExileLens's 0-100 score as a bare number ("Score: 26/100"; 50 = same as the equipped item); null when PoB gave none. */
+  // 50 = same as the equipped item; null when PoB gave none.
   protected readonly scoreValue = computed(() => {
     const s = this.pres()?.score;
     return typeof s === 'number' && Number.isFinite(s) ? Math.round(s) : null;
@@ -118,11 +116,9 @@ export class CompareResultComponent {
     if (!p) return '';
     const name = p.compared_against?.name || p.baseline_line || '';
     if (!name) return this.i18n.t('compare.emptySlot');
-    // Rares come as "Name, Base": the name alone is enough here.
     return stripBase(name, p.compared_against?.base_type || '');
   });
 
-  /** Big number in the verdict; null when nothing really changed. */
   protected readonly headlineView = computed(() => {
     const p = this.pres();
     const row = p ? headlineRow(p) : null;
@@ -132,27 +128,22 @@ export class CompareResultComponent {
 
   private readonly rows = computed<CompareMetricRow[]>(() => this.pres()?.rows ?? []);
 
-  /** Overlay, closed: what matters for this kind of item. */
   protected readonly shortRows = computed<RowView[]>(() =>
     compactRows(this.rows(), this.activeSlot()?.pob_slot ?? '').map((r) => this.view(r)),
   );
 
-  /** Every row, ordered damage → defence → utility. */
   protected readonly allRows = computed<RowView[]>(() => this.sorted(this.rows()).map((r) => this.view(r)));
 
-  /** Tools tab: damage and effective life, the two numbers next to the verdict. */
   protected readonly keyMetrics = computed<RowView[]>(() =>
     KEY_METRICS.map((k) => this.rows().find((r) => r.key === k))
       .filter((r): r is CompareMetricRow => !!r)
       .map((r) => this.view(r)),
   );
 
-  /** Tools tab: every other row that changed (resistances included), damage → defence → utility. */
   protected readonly otherRows = computed<RowView[]>(() =>
     this.sorted(this.rows().filter((r) => !KEY_METRICS.includes(r.key) && isChanged(r))).map((r) => this.view(r)),
   );
 
-  /** Overlay, open: rows by group (resistances go to their own tiles). */
   protected readonly groups = computed(() =>
     GROUP_ORDER.map((g) => ({
       id: g,
@@ -188,7 +179,6 @@ export class CompareResultComponent {
 
   protected readonly lines = computed(() => pobLines(this.pres()?.pob_lines, this.i18n.locale()));
 
-  /** Overlay: is there anything beyond the short view? */
   protected readonly hasMore = computed(
     () => this.allRows().length > this.shortRows().length || this.lines().length > 0 || this.resists().length > 0,
   );
@@ -201,7 +191,7 @@ export class CompareResultComponent {
     return warningText(this.i18n, w);
   }
 
-  /** Change in points (crit, resistances) is written "p.p.", so it is not read as a percent change. */
+  // Points (crit, resistances) are written "p.p." so they are not read as a percent change.
   private pointUnit(): string {
     return this.i18n.t('compare.pp');
   }

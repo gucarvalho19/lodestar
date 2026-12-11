@@ -4,10 +4,6 @@ import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 
-/**
- * Quick regex menu (game overlay): appears when the key (F6) is pressed, next to the mouse, and shows the
- * favorite searches; pick with the mouse, arrows + Enter or numbers 1–9. Same look as the macro menu.
- */
 @Component({
   selector: 'app-quick-regex',
   imports: [TPipe, IconComponent],
@@ -22,7 +18,6 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
 
   protected readonly items = signal<QuickRegexItem[]>([]);
   protected readonly sel = signal(0);
-  /** Search with more than one variation: chooses which one to copy. */
   protected readonly sub = signal<QuickRegexItem | null>(null);
   protected readonly key = computed(() => this.cfg.config().hotkeys.regexMenu || '');
   private subs: (() => void)[] = [];
@@ -55,7 +50,6 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
     this.ro?.disconnect();
   }
 
-  /** On-screen list: the searches or, in the submenu, the variations of the chosen search. */
   protected rows = computed(() => {
     const s = this.sub();
     return s ? s.variants.map((v, i) => ({ id: s.id + ':' + i, name: v, variant: i })) : this.items().map((it, i) => ({ id: it.id, name: it.name, variant: i }));
@@ -84,7 +78,6 @@ export class QuickRegexComponent implements AfterViewInit, OnDestroy {
     } else bridge.regex.pick(it.id, 0);
   }
 
-  /** Icon by a word of the search name (boots, resistances, life...). */
   protected icon(name: string): string {
     const n = name.toLowerCase();
     if (/bota|boot|moviment|movement|speed/.test(n)) return 'steps';

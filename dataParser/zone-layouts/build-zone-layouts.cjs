@@ -1,8 +1,4 @@
-// Draws our own zone layout images (SVG, in the app's style) from the Exile-UI reference layouts (MIT, credited in
-// NOTICE.md) and checks each one against its reference (share of lines that match).
 // Usage: npx electron dataParser/zone-layouts/build-zone-layouts.cjs "<folder with the 'zones 2' images>"
-// Output: renderer/public/layouts/<areaId>/<variant>.svg, renderer/public/data/zone-layouts.json and a check report in
-// docs/wireframes/layouts/relatorio/ (local only).
 'use strict';
 
 const fs = require('fs');
@@ -13,18 +9,15 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const OUT_DIR = path.join(ROOT, 'renderer', 'public', 'layouts');
 const INDEX_FILE = path.join(ROOT, 'renderer', 'public', 'data', 'zone-layouts.json');
 const REPORT_DIR = path.join(ROOT, 'docs', 'wireframes', 'layouts', 'relatorio');
-// Interludes (p1_*, p2_*, p3_*) left the game: their layouts are not drawn.
+// Interludes (p1_*, p2_*, p3_*) left the game.
 const SKIP_AREA = /^p\d+_/;
 const FILE_RE = /^([a-z0-9_]+) ([0-9xy_]+)\.jpg$/i;
 const MIN_RECALL = 0.95;
 const MAX_UNKNOWN_PX = 150;
 const LABELS_FILE = path.join(__dirname, 'labels.json');
-// Browser scripts, in load order (name = global to expose to later calls).
 const SCRIPTS = [['trace-core.js'], ['trace-elements.js'], ['trace-draw.js'], ['layout-trace.js', 'LayoutTrace'], ['trace-runner.js', 'TraceRunner']];
 
-// Text written on the reference images, transcribed by hand in English and Portuguese:
-// { "<area> <variant>": [{ "box": [x0, y0, x1, y1], "en": "...", "pt": "...", "tone": "white|cyan|grey|green|yellow" }] }
-// Each entry is a list of labels or { labels, hide, icons }; returns { key: { labels, hide, icons } }.
+// { "<area> <variant>": [{ "box": [x0, y0, x1, y1], "en", "pt", "tone" }] }, transcribed by hand from the reference images.
 function readLabels() {
   if (!fs.existsSync(LABELS_FILE)) return {};
   const raw = JSON.parse(fs.readFileSync(LABELS_FILE, 'utf8'));
@@ -60,7 +53,6 @@ function areaNames() {
   }
 }
 
-// Portuguese game names (PoE2DB), for the preview only: the app picks the name by the game language.
 let namesPt = null;
 function ptName(name) {
   if (!namesPt) {
@@ -85,11 +77,8 @@ function writeReport(rows) {
     const pct = v => `${(v / 6).toFixed(2)}%`;
     const unknownBoxes = r.unknown.map(([x0, y0, x1, y1]) => `<i class="unk" style="left:${pct(x0)};top:${pct(y0)};width:${pct(x1 - x0)};height:${pct(y1 - y0)}"></i>`).join('');
     const labelDivs = r.labels.map(l => {
-      // Game names in the Portuguese preview (the app uses the game language).
       const text = l.pt.replace(/\[\[(.+?)\]\]/g, (m, name) => ptName(name));
-      // Same height as the original text; centred lines stay centred; a longer translation may use the free width.
       const h = l.box[3] - l.box[1], cx = (l.box[0] + l.box[2]) / 2, len = text.replace(/[{}]/g, '').length;
-      // Legend lines start in the text column next to the boxes; other lines near the middle are centred.
       const legendColumn = l.box[0] >= 115 && l.box[0] <= 140;
       const centred = l.align ? l.align === 'center' : !legendColumn && Math.abs(cx - 300) < 40;
       const room = centred ? 2 * Math.min(cx, 600 - cx) - 16 : 592 - l.box[0];
@@ -137,7 +126,7 @@ async function main() {
   const labels = readLabels();
 
   fs.rmSync(OUT_DIR, { recursive: true, force: true });
-  // Empty the report folders (not the folder itself: a shell or the preview server may be using it).
+  // Empties the subfolders only: a shell or the preview server may be using the folder.
   for (const sub of ['ov', 'ref']) fs.rmSync(path.join(REPORT_DIR, sub), { recursive: true, force: true });
   fs.mkdirSync(path.join(REPORT_DIR, 'ov'), { recursive: true });
   fs.mkdirSync(path.join(REPORT_DIR, 'ref'), { recursive: true });

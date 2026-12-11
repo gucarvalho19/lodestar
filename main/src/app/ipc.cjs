@@ -1,12 +1,10 @@
 'use strict';
-/**
- * General messages from the interface: settings, state, clipboard, exported files, links, live badge and updates.
- */
 const path = require('node:path');
 const { app, ipcMain, clipboard, shell } = require('electron');
 const fs = require('node:fs');
 const shared = require('./shared.cjs');
 const { tr } = require('./lang.cjs');
+const { itemLogFile } = require('./item-log.cjs');
 const { applyZoom, hudSize, appZoom } = require('../windowing/zoom.cjs');
 const logSession = require('../host-files/log-session.cjs');
 const obsMirror = require('../server/obs-mirror.cjs');
@@ -30,6 +28,12 @@ const stashWindow = require('../windowing/stash-window.cjs');
 // --- slot: runes ---
 const runesWindow = require('../windowing/runes-window.cjs');
 
+// --- slot: follow ---
+const followWindow = require('../windowing/follow-window.cjs');
+
+// --- slot: live ---
+const liveWindow = require('../windowing/live-window.cjs');
+
 // --- slot: anoints ---
 const anointsIpc = require('../anoints/anoints-ipc.cjs');
 
@@ -41,17 +45,12 @@ function registerAppIpc() {
   ipcMain.handle('config:get', () => shared.config);
   ipcMain.handle('config:set', (e, next) => {
     const prev = shared.config;
-    // Only accepts a plain object (a null or a string coming from a UI bug must not wipe the settings).
     if (!next || typeof next !== 'object' || Array.isArray(next)) return false;
-    // The HUD position is saved here (when the drag ends) and the UI does not receive this change: without this, the next setting changed
-    // in the UI restored the old position and the HUD jumped back on the next launch.
+    // The HUD position is saved by the main process on drag end; the UI's copy must not restore the old one.
     if (prev?.hud?.pos && next.hud && typeof next.hud === 'object') {
-      next.hud = { ...next.hud, pos: prev.hud.pos, posH: prev.hud.posH, posV: prev.hud.posV };
+      next.hud = { ...next.hud, pos: prev.hud.pos, posH: prev.hud.posH, posW: prev.hud.posW, posV: prev.hud.posV };
     }
-    // Same for the zone layouts: only the main process moves and pins them (drag, thumbtack and Restore); a copy of the
-    // config the UI took before the drag ended must not put the old place back.
     if (next.layouts && typeof next.layouts === 'object') next.layouts = { ...next.layouts, pos: prev?.layouts?.pos ?? null, pinned: prev?.layouts?.pinned === true };
-    // Phase 1 overlays moved only by the main process keep their saved place the same way (one line per slot).
     // --- slot: gems ---
     if (next.gems && typeof next.gems === 'object') next.gems = { ...next.gems, pos: prev?.gems?.pos ?? null, pinned: prev?.gems?.pinned === true };
 
@@ -63,20 +62,23 @@ function registerAppIpc() {
     // --- slot: runes ---
     if (next.runes && typeof next.runes === 'object') next.runes = { ...next.runes, pos: prev?.runes?.pos ?? null, pinned: prev?.runes?.pinned === true };
 
+    // --- slot: follow ---
+    if (next.follow && typeof next.follow === 'object') next.follow = { ...next.follow, activeId: prev?.follow?.activeId ?? '', pos: prev?.follow?.pos ?? null, pinned: prev?.follow?.pinned === true };
+
+    // --- slot: live ---
+    if (next.live && typeof next.live === 'object') next.live = { ...next.live, pos: prev?.live?.pos ?? null, pinned: prev?.live?.pinned === true };
+
     // --- slot: anoints ---
-    // The omnikey saves the emotion count here; a save the UI built just before that count arrived keeps the new one.
-    // A stock the player changed on purpose differs from that old copy and is kept as sent.
+    // A save built just before the omnikey count arrived keeps the new count.
     if (next.anoints && typeof next.anoints === 'object' && anointsIpc.staleStock(next.anoints.stock)) {
       next.anoints = { ...next.anoints, stock: prev?.anoints?.stock ?? {} };
     }
 
     shared.config = next;
-    // A failed write is reported to the player by the store; the app keeps working with the new settings.
     shared.configStore.write(shared.config);
     if (prev?.ui?.lang !== shared.config?.ui?.lang) trayMenu.applyLang();
-    if (prev?.log?.file !== shared.config?.log?.file || prev?.log?.character !== shared.config?.log?.character) logSession.startWatcher();
-    // Turning a feature with a key on or off registers the keys again.
-    const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);
+    if (prev?.log?.file !== shared.config?.log?.file || prev?.log?.character !== shared.config?.log?.character) void logSession.startWatcher();
+    const switched = ['price', 'pob', 'layouts', 'gems', 'tree', 'stash', 'runes', 'follow'].some((k) => prev?.[k]?.enabled !== shared.config?.[k]?.enabled);
     if (switched || JSON.stringify(prev?.hotkeys) !== JSON.stringify(shared.config?.hotkeys) || prev?.itemInfo?.omnikey !== shared.config?.itemInfo?.omnikey) hotkeys.registerHotkeys();
     clipboardWatch.startClipboardWatch();
     const layoutChanged = (prev?.hud?.layout || 'panel') !== (shared.config?.hud?.layout || 'panel');
@@ -84,7 +86,6 @@ function registerAppIpc() {
       for (const w of overlays.overlayWindows()) applyZoom(w);
       widgets.resizeWidgets();
       layoutWindow.resizeLayoutWindow();
-      // Phase 1 overlays with their own size (hud.sizes.<kind>) resize here, one line per slot.
       // --- slot: gems ---
       gemsWindow.resizeGemsWindow();
 
@@ -97,11 +98,16 @@ function registerAppIpc() {
       // --- slot: runes ---
       runesWindow.resizeRunesWindow();
 
+      // --- slot: follow ---
+      followWindow.resizeFollowWindow();
+
+      // --- slot: live ---
+      liveWindow.resizeLiveWindow();
+
       if (shared.hudWin) {
         const b = shared.hudWin.getBounds();
         const size = hudSize();
-        // A new layout keeps the HUD centered where it was (the bar is much wider than the panel); the bottom edge stays put.
-        // Any new size is kept inside the screen (a bigger bar or size up to 200% would run off the right edge).
+        // Keep the HUD centered on a layout change and inside the screen.
         const x = hudWindow.clampHudX(layoutChanged ? b.x + Math.round((b.width - size.width) / 2) : b.x, size.width, b);
         shared.hudWin.setBounds({ x, y: b.y + b.height - size.height, ...size });
         hudWindow.saveHudPosition();
@@ -123,19 +129,27 @@ function registerAppIpc() {
     await clipboard.writeText(String(text ?? ''));
     return true;
   });
-  ipcMain.handle('csv:save', (_e, { fileName, content }) => {
+  ipcMain.handle('export:save', (_e, { fileName, content }) => {
     const dir = exportsDir();
     fs.mkdirSync(dir, { recursive: true });
     let safe = String(fileName || 'campanhas-poe2.csv').replace(/[\\/:*?"<>|]/g, '_').replace(/^\.+/, '');
-    if (!safe || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(safe)) safe = 'campanhas-poe2.csv';
+    if (!/\.(csv|json)$/i.test(safe) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(safe)) safe = 'campanhas-poe2.csv';
     const file = path.join(dir, safe);
     if (path.dirname(file) !== dir) throw new Error(tr('Nome de arquivo inválido', 'Invalid file name'));
-    fs.writeFileSync(file, '\ufeff' + String(content ?? ''), 'utf8'); // BOM so Excel opens it as UTF-8
+    // BOM only for CSV, so Excel opens it as UTF-8; JSON readers reject it.
+    const bom = /\.csv$/i.test(safe) ? '\ufeff' : '';
+    fs.writeFileSync(file, bom + String(content ?? ''), 'utf8');
     return file;
   });
   ipcMain.handle('shell:openExports', () => {
     fs.mkdirSync(exportsDir(), { recursive: true });
     return shell.openPath(exportsDir());
+  });
+  ipcMain.handle('shell:openItemLog', () => {
+    const file = itemLogFile();
+    if (fs.existsSync(file)) shell.showItemInFolder(file);
+    else void shell.openPath(path.dirname(file));
+    return true;
   });
   ipcMain.handle('shell:openExternal', (_e, url) => {
     if (typeof url === 'string' && /^https:\/\//.test(url)) shell.openExternal(url);

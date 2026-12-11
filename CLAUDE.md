@@ -49,7 +49,8 @@ Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o
 - Windows 11, Git Bash + PowerShell 7.
 - Git: branch `main`; `origin` = https://github.com/gucarvalho19/lodestar; `upstream` =
   https://github.com/zahduk/guia-do-exilado, só leitura (push bloqueado). Para trazer novidades do Guia:
-  `git fetch upstream && git merge upstream/main`. Pergunte antes de push na `main`, de reescrever histórico ou de mexer
+  `git fetch --no-tags upstream && git merge upstream/main` (o upstream reescreveu o histórico em 2026-12; ver
+  `docs/decisoes.md` D10). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
   nos workflows. Trabalho que altera código: uma branch e um worktree do Orca por tarefa, merge na `main` só com aprovação.
   O workflow agendado "Twitch status" herdado do Guia fica desligado no GitHub (`gh workflow enable` reativa).
 - Dev: o Angular CLI exige **Node >= 24.15** (ou 22.22.3). Se o Node padrão for mais velho, use um Node novo (ex.: o 24.21.0

@@ -1,9 +1,4 @@
-/**
- * Short labels (pt-BR) and default ratings of the map modifiers, by ID.
- * Ratings: 0 neutral · 1 easy · 2 caution · 3 dangerous · 4 avoid.
- * The default ratings are only a starting point: each player adjusts them on the Maps page
- * (or by clicking the modifier in the map panel).
- */
+// Ratings: 0 neutral · 1 easy · 2 caution · 3 dangerous · 4 avoid (only a starting point; players adjust them).
 export const MAP_MOD_LABELS: Record<string, string> = {
   '000': 'mods desconhecidos',
   '001': 'quantidade de itens (mod antigo)',
@@ -86,19 +81,13 @@ export const MAP_MOD_DEFAULT_RANKS: Record<string, number> = {
 
 export const MAP_MOD_TYPES = ['props', 'player', 'monsters', 'bosses', 'area'] as const;
 
-/**
- * Mods that roll on current version waystones (poe2db, Waystones). The others come from old
- * versions (via Exile-UI) and are hidden by default on the Maps page.
- * Each current mod brings extra lines ("#% more Waystones found", "#% more Rarity...") that add
- * to the waystone properties (Item Rarity, Monster Pack Size...).
- */
+// Mods that roll on current waystones (the others are old, hidden by default); their extra lines add to the waystone properties.
 export const CURRENT_WAYSTONE_MODS = new Set([
   '013', '026', '027', '028', '029', '030', '031', '032', '033', '034', '035', '036', '037', '038', '039',
   '040', '041', '042', '043', '044', '045', '046', '047', '048', '049', '050', '051', '052', '053', '054',
   '055', '056', '057', '058', '059',
 ]);
 
-/** Waystone properties treated as interest items (star + minimum value). */
 export const MAP_PROP_MODS: { id: string; key: string }[] = [
   { id: 'p-rarity', key: 'rarity' },
   { id: 'p-quantity', key: 'quantity' },

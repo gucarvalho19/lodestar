@@ -38,20 +38,20 @@
       <div class="banner info">
         <app-icon name="check" [size]="16" />
         <span class="b-txt">{{ detectedNotice() }}</span>
-        <button class="x-btn" (click)="detectedNotice.set('')" aria-label="close">×</button>
+        <button class="x-btn" (click)="detectedNotice.set('')" [attr.aria-label]="'widget.close' | t">×</button>
       </div>
     }
     @if (itemNotice()) {
       <div class="banner warn">
         <app-icon name="info" [size]="16" />
         <span class="b-txt">{{ itemNotice() }}</span>
-        <button class="x-btn" (click)="itemNotice.set('')" aria-label="close">×</button>
+        <button class="x-btn" (click)="itemNotice.set('')" [attr.aria-label]="'widget.close' | t">×</button>
       </div>
     }
     @if (error()) {
       <div class="banner bad">
         <span class="b-txt">{{ error() }}</span>
-        <button class="x-btn" (click)="error.set('')" aria-label="close">×</button>
+        <button class="x-btn" (click)="error.set('')" [attr.aria-label]="'widget.close' | t">×</button>
       </div>
     }
 
@@ -88,7 +88,6 @@
         {{ 'pob.up.adv' | t }}
         <app-icon name="chevronDown" [size]="14" class="chev" />
       </button>
-      <!-- What the search looks for, in one line ("Damage 1 · EHP 0.5"). -->
       <span class="w-sum">{{ weightsSummary() }}</span>
       <button class="btn primary big" [disabled]="searching() || loadingMeta() || !activeSlot()" (click)="runSearch()">
         @if (searching()) {
@@ -137,7 +136,7 @@
               <span class="lbl">{{ 'pob.up.o.minWeight' | t }}</span>
               <input type="number" min="0" step="0.1" [placeholder]="'pob.up.o.auto' | t" [ngModel]="minWeight()" (ngModelChange)="minWeight.set(numOrNull($event))" />
             </label>
-            <div class="field">
+            <div class="field" [title]="'pob.up.o.maxLevel.d' | t">
               <span class="lbl">{{ 'pob.up.o.maxLevel' | t }}</span>
               <div class="pair">
                 <input type="number" min="1" max="100" [placeholder]="'pob.up.noLimit' | t" [ngModel]="maxLevel()" (ngModelChange)="maxLevel.set(numOrNull($event))" [attr.aria-label]="'pob.up.o.maxLevel' | t" />
@@ -320,7 +319,9 @@
                 @if (item.card.explicit_mods.length) {
                   <div class="i-sec mods">
                     @for (m of item.card.explicit_mods; track $index) {
-                      <div class="mod" [class.fractured]="m.fractured" [class.desecrated]="m.desecrated" [class.crafted]="m.crafted">{{ m.text }}</div>
+                      <div class="mod" [class.fractured]="m.fractured" [class.desecrated]="m.desecrated" [class.crafted]="m.crafted">
+                        {{ m.text }}@if (m.tier) {<span class="tier" [class.s]="m.tier.startsWith('S')">{{ m.tier }}</span>}
+                      </div>
                     }
                   </div>
                 }
@@ -346,6 +347,9 @@
                     <app-icon name="arrowRight" [size]="15" /> {{ 'pob.up.openListing' | t }}
                   }
                 </button>
+                @if (canTravel(item)) {
+                  <button class="btn travel" [disabled]="travelling()" (click)="travel(item)"><app-icon name="house" [size]="15" /> {{ 'price.travel' | t }}</button>
+                }
                 <div class="sub-acts">
                   @if (item.whisper) {
                     <button class="btn small" (click)="copyWhisper(item)"><app-icon name="chat" [size]="14" /> {{ 'pob.up.whisper' | t }}</button>
@@ -404,7 +408,6 @@
   }
 }
 
-<!-- Price currency: its icon when the app has one, else its name. -->
 <ng-template #curTpl let-pr>
   @if (pr.img) {
     <img class="cur-ic" [src]="pr.img" [alt]="pr.name" [title]="pr.name" />

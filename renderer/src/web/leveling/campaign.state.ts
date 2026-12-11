@@ -1,4 +1,3 @@
-// Shared state of the Campaign tab: the open view, the act being looked at and the timer actions.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { DataService } from '../background/data.service';
 import type { FlatStep } from '../background/models';
@@ -19,30 +18,27 @@ export class CampaignState {
   readonly legend = signal(false);
   readonly toast = signal('');
 
-  /** Act shown in the tabs (follows the current step, but the user can peek at others). */
   readonly viewAct = signal(1);
 
-  /** Art pieces that do not exist in renderer/public/art (falls back to the SVG scene). */
+  // Falls back to the SVG scene.
   readonly artMissing = signal<ReadonlySet<string>>(new Set());
 
   areaName(id?: string): string {
     return this.data.areaName(id);
   }
 
-  /** Important rewards of the step (disappears when there is none). */
   rewardList(s: FlatStep) {
     return this.rewards.forStep(s);
   }
 
-  /** How many steps are behind: the current one only counts once the campaign is finished. */
+  // The current step only counts once the campaign is finished.
   readonly stepsDone = computed(() => this.guide.index() + (this.guide.finished() ? 1 : 0));
 
-  /** Step in town (where there is a vendor). */
   isTown(s: FlatStep): boolean {
     return s.kind === 'town' || /town/i.test(s.area ?? '');
   }
 
-  /** After jumping to a step: the list may be showing another act, and its effect only reacts when the current act changes. */
+  // The list may show another act, and its effect only reacts when the current act changes.
   showCurrentAct(): void {
     this.viewAct.set(this.guide.currentAct());
   }
@@ -57,8 +53,7 @@ export class CampaignState {
       const done = steps.filter((s) => all.indexOf(s) < behind).length;
       const secs = act <= TIMER_ACTS ? (run?.acts[act - 1] ?? 0) : 0;
       const rec = act <= TIMER_ACTS ? (best?.acts[act - 1] ?? 0) : 0;
-      // The act being played is still open: comparing it now would always look ahead. It only counts once it is
-      // over, or once it is already slower than the record (that cannot get better).
+      // The live act only counts once over or already slower than the record (earlier it would always look ahead).
       const live = !!run && !run.finished && act === this.timer.currentAct();
       const comparable = secs > 0 && rec > 0 && (!live || secs > rec);
       return {
@@ -79,7 +74,7 @@ export class CampaignState {
     });
   });
 
-  /** Best finished campaign (shortest total time), if any. Only runs made with the same last act are comparable. */
+  // Only runs with the same last act are comparable.
   readonly best = computed(() => {
     const last = this.timer.lastAct();
     const done = this.timer.history().filter((r) => r.finished && (r.lastAct ?? last) === last);
@@ -87,7 +82,6 @@ export class CampaignState {
     return done.reduce((a, b) => (a.acts.reduce((x, y) => x + y, 0) <= b.acts.reduce((x, y) => x + y, 0) ? a : b));
   });
 
-  /** Height (%) of the chart bars: scaled by the longest time shown. */
   readonly bars = computed(() => {
     const rows = this.perfActs().filter((a) => a.secs > 0 || a.rec > 0);
     const max = Math.max(1, ...rows.flatMap((a) => [a.secs, a.rec]));

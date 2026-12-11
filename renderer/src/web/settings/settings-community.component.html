@@ -1,0 +1,62 @@
+<header class="set-head">
+  <h2>{{ 'set.nav.community' | t }}</h2>
+  <p>{{ 'community.sub' | t }}</p>
+</header>
+
+<section class="cm-hero" [attr.aria-label]="'community.creatorRole' | t">
+  <app-emblem class="cm-emblem" />
+  <div class="cm-who">
+    <span class="cm-chip"><app-icon name="star" [size]="12" />{{ 'community.creatorRole' | t }}</span>
+    <h3>Zahduk</h3>
+    <p class="cm-bio">{{ 'community.creatorBio' | t }}</p>
+    <div class="cm-links">
+      @for (l of links; track l.label) {
+        <button [class]="'cm-link ' + l.kind" (click)="open(l.url)">
+          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="l.path" /></svg>
+          {{ l.label }}
+          <app-icon name="external" [size]="13" />
+        </button>
+      }
+    </div>
+  </div>
+</section>
+
+<section class="cm-partners">
+  <div class="cm-title">
+    <h3>{{ 'community.partnersTitle' | t }}</h3>
+  </div>
+  <p class="cm-sub">{{ 'community.partnersSub' | t }}</p>
+  <ul class="cm-grid">
+    @for (p of partners; track p.name) {
+      <li class="cm-card">
+        <div class="cm-card-top">
+          <span class="cm-ini" aria-hidden="true">{{ initial(p) }}</span>
+          <div class="cm-card-who">
+            <span class="cm-name">{{ p.name }}</span>
+            <span class="cm-tag">{{ 'community.partnerTag' | t }}</span>
+          </div>
+        </div>
+        <div class="cm-card-links">
+          @for (l of p.links; track l.url) {
+            <button [class]="'cm-visit ' + l.kind" [title]="'community.visitTip' | t: { name: p.name }" (click)="open(l.url)">
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="brand[l.kind].path" /></svg>
+              {{ brand[l.kind].label }}
+            </button>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+</section>
+
+<section class="cm-join">
+  <app-icon name="users" [size]="22" />
+  <div>
+    <strong>{{ 'community.joinTitle' | t }}</strong>
+    <p>{{ 'community.joinText' | t }}</p>
+  </div>
+  <button class="cm-link discord" (click)="open(discordUrl)">
+    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="discordPath" /></svg>
+    {{ 'community.joinBtn' | t }}
+  </button>
+</section>

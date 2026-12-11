@@ -11,7 +11,6 @@
     @for (item of nav; track item.path) {
       <a [routerLink]="item.path" routerLinkActive="active" class="nav-item">
         {{ item.label | t }}
-        <!-- Loot Filter: the followed online filter has a version the game does not have yet -->
         @if (item.path === '/filtro' && lootfilterNotice.updateAvailable()) {
           <span class="nav-dot" [title]="'lf.updateDot' | t" [attr.aria-label]="'lf.updateDot' | t"></span>
         }
@@ -19,14 +18,13 @@
     }
   </nav>
 
-  <!-- Help and Settings: next to the window buttons (minimize, maximize, close) -->
   <div class="tools">
     @if (problem()) {
       <button type="button" class="tool alert" (click)="openProblem()" [title]="problem()! | t" [attr.aria-label]="problem()! | t">!</button>
     }
-    <button type="button" class="tool" [class.active]="help.open()" (click)="help.toggle()" [title]="'help.btn' | t" [attr.aria-label]="'help.btn' | t">
+    <a class="tool" routerLink="/ajuda" routerLinkActive="active" [title]="'nav.help' | t" [attr.aria-label]="'nav.help' | t">
       <app-icon name="help" [size]="20" />
-    </button>
+    </a>
     <a class="tool" routerLink="/configuracoes" routerLinkActive="active" [title]="'nav.settings' | t" [attr.aria-label]="'nav.settings' | t">
       <app-icon name="gear" [size]="20" />
     </a>
@@ -85,8 +83,8 @@
     }
   }
 
+  <app-partner-badge />
   <app-channel-badge />
 </footer>
 
-<app-help-dialog />
 <app-intro />

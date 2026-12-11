@@ -2,10 +2,6 @@ import { AfterViewInit, Directive, ElementRef, OnDestroy, inject, signal } from 
 import { bridge } from '../background/bridge';
 import type { WidgetCommand, WidgetKind, WidgetSnapshot } from '../background/models';
 
-/**
- * Base of the small overlays (alarm and pinned notes): receives the state from the main window,
- * reports the card height (the window adjusts) and drags by the handle.
- */
 @Directive()
 export abstract class WidgetBase implements AfterViewInit, OnDestroy {
   protected abstract readonly kind: WidgetKind;

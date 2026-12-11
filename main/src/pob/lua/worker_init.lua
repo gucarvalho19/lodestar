@@ -1,4 +1,4 @@
--- Persistent worker entrypoint. Loaded once by the Python host after HeadlessWrapper boot.
+-- Persistent worker entrypoint, loaded once after HeadlessWrapper boot.
 
 local original_require = require
 assert(POE2VALUE_HEADLESS_WRAPPER, "POE2VALUE_HEADLESS_WRAPPER is required")

@@ -1,0 +1,18 @@
+<button type="button" class="video" (click)="open()">
+  <span class="thumb">
+    <img [src]="b.thumb" alt="" loading="lazy" />
+    <span class="play" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path [attr.d]="youtubePath" /></svg>
+    </span>
+  </span>
+  <span class="info">
+    <span class="title">{{ b.title }}</span>
+    @if (b.meta) {
+      <span class="meta">{{ b.meta }}</span>
+    }
+    <span class="cta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="youtubePath" /></svg>
+      {{ b.label }} ↗
+    </span>
+  </span>
+</button>

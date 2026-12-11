@@ -37,6 +37,7 @@
     } @else if (state.hoverOmen(); as om) {
       <b>{{ state.shown(om.name) }}</b>
       <p>{{ omenDesc(om) }}</p>
+      <p class="sm price">{{ priceOf(om.name) }}</p>
     }
   </div>
   <div #cursor class="cursor" [class.on]="state.sel() && !state.overMats()">

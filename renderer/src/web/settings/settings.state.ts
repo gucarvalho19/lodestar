@@ -1,9 +1,8 @@
-// Shared state of the Settings screen: the open section and what every section uses.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 
-export type Section = 'interface' | 'game' | 'hotkeys' | 'campaign' | 'regex' | 'price' | 'obs' | 'version' | 'about' | 'support';
+export type Section = 'interface' | 'game' | 'hotkeys' | 'campaign' | 'regex' | 'price' | 'obs' | 'version' | 'about' | 'support' | 'community';
 const SECTION_KEY = 'gde.settings.section';
 
 export const SECTIONS: { id: Section; icon: string }[] = [
@@ -18,7 +17,7 @@ export const SECTIONS: { id: Section; icon: string }[] = [
   { id: 'about', icon: 'info' },
 ];
 
-/** Sections that moved: the PoB2 folder now lives in Integrations, Appearance, Overlays and Behavior became General and interface (old links and the remembered section still work). */
+// Old section ids (links and the remembered section) still work.
 export function sectionAlias(id: string | null | undefined): Section | null {
   if (!id) return null;
   if (id === 'pob') return 'game';
@@ -26,24 +25,22 @@ export function sectionAlias(id: string | null | undefined): Section | null {
   return id as Section;
 }
 
-/** "Support the project" sits apart from the other sections, at the bottom of the menu. */
 export const SUPPORT_SECTION: { id: Section; icon: string } = { id: 'support', icon: 'coffee' };
+export const COMMUNITY_SECTION: { id: Section; icon: string } = { id: 'community', icon: 'users' };
 
 @Injectable()
 export class SettingsState {
   private cfg = inject(ConfigService);
 
   readonly section = signal<Section>(this.savedSection());
-  /** Text typed in the settings search; while not empty, every section is shown with only the matching rows. */
   readonly query = signal('');
-  /** Searching only when there is more than blank space in the box. */
   readonly searching = computed(() => this.query().trim().length > 0);
 
   c() {
     return this.cfg.config();
   }
 
-  patchBool(section: 'updates' | 'window' | 'hud' | 'itemInfo' | 'mapInfo' | 'price' | 'pob' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes', key: string, ev: Event): void {
+  patchBool(section: 'updates' | 'window' | 'hud' | 'itemInfo' | 'mapInfo' | 'price' | 'pob' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes' | 'follow', key: string, ev: Event): void {
     this.cfg.patch(section, { [key]: (ev.target as HTMLInputElement).checked } as never);
   }
 
@@ -64,7 +61,7 @@ export class SettingsState {
   private savedSection(): Section {
     try {
       const v = sectionAlias(/[?&]s=([a-z]+)/.exec(location.hash)?.[1] ?? localStorage.getItem(SECTION_KEY));
-      if (v && (v === SUPPORT_SECTION.id || SECTIONS.some((s) => s.id === v))) return v;
+      if (v && (v === SUPPORT_SECTION.id || v === COMMUNITY_SECTION.id || SECTIONS.some((s) => s.id === v))) return v;
     } catch {
       /* ignore */
     }

@@ -5,17 +5,12 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed,
 export interface SelectOption {
   value: string | number;
   label: string;
-  /** Optional small picture before the label (e.g. a currency). */
   image?: string;
 }
 
 const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 
-/**
- * App select box (in place of the browser <select>): dark panel in the Guide style,
- * search when the list has more than 4 options, options in alphabetical order (turn off with [sort]="false" for lists with their own order, such as levels),
- * keyboard (arrows, Enter, Esc, letters) and closes on outside click. [compact] = small pill (e.g. inside a title), [icon] = app icon before the label.
- */
+// Search field with more than 4 options; options sorted unless [sort]="false".
 @Component({
   selector: 'app-select',
   imports: [TPipe, IconComponent],
@@ -209,15 +204,11 @@ export class SelectComponent {
 
   readonly options = input<SelectOption[]>([]);
   readonly value = input<string | number | null>(null);
-  /** Alphabetical order (default). Use false when the list has its own order (levels, 1 → 2 → 3). */
   readonly sort = input(true);
   readonly placeholder = input('');
   readonly disabled = input(false);
-  /** Small pill version (for a title bar). */
   readonly compact = input(false);
-  /** App icon name shown before the label. */
   readonly icon = input('');
-  /** Accessible name when there is no visible label next to the box (e.g. the compact pill). */
   readonly label = input('');
   readonly valueChange = output<string | number>();
 
@@ -230,7 +221,6 @@ export class SelectComponent {
     return this.sort() ? o.sort((a, b) => collator.compare(a.label, b.label)) : o;
   });
   protected readonly query = signal('');
-  /** Lists with more than 4 options get the search field. */
   protected readonly searchable = computed(() => this.sorted().length > 4);
   protected readonly shown = computed(() => {
     const q = this.query().trim().toLowerCase();
@@ -281,7 +271,6 @@ export class SelectComponent {
     this.focusButton();
   }
 
-  /** Returns focus to the button (the search had taken focus to the search field). */
   private focusButton(): void {
     (this.host.nativeElement as HTMLElement).querySelector<HTMLElement>('button.sel')?.focus();
   }

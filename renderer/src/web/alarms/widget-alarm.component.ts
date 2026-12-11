@@ -4,7 +4,6 @@ import type { WidgetKind } from '../background/models';
 import { IconComponent } from '../ui/icon.component';
 import { WidgetBase } from '../tools/widget-base';
 
-/** Alarm overlay: name, time left and buttons (pause, restart, remove); when it rings, "5 more min" and Dismiss. Drag by the handle; the X closes. */
 @Component({
   selector: 'app-widget-alarm',
   imports: [TPipe, IconComponent],

@@ -1,4 +1,3 @@
-// Item column: the item, the material in hand, actions, reveal and history.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -25,7 +24,6 @@ export class CraftItemComponent {
     this.state.repeat.set(Math.max(1, Math.min(500, Math.round(Number(v)) || 1)));
   }
 
-  /** Copies the item in the game text format (paste into other tools). */
   protected async copyItem(): Promise<void> {
     const v = this.state.view();
     const it = this.state.item();
@@ -39,7 +37,8 @@ export class CraftItemComponent {
       lines.push('--------');
       for (const m of it.mods) lines.push(m.unrevealed ? '(unrevealed desecrated modifier)' : modText(m, 'en') + (m.fractured ? ' (fractured)' : ''));
     }
-    await bridge.clipboard.write(lines.join('\n')).catch(() => false);
-    this.state.say(this.i18n.t('craft.copied'), 'ok');
+    const ok = await bridge.clipboard.write(lines.join('\n')).catch(() => false);
+    if (ok) this.state.say(this.i18n.t('craft.copied'), 'ok');
+    else this.state.say(this.i18n.t('regex.copyFail'), 'err');
   }
 }

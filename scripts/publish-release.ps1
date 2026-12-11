@@ -2,7 +2,7 @@
 # Usage: .\scripts\publish-release.ps1 -Tag v<version in package.json> -NotesFile path\notes.md
 # Uses the GitHub credential already stored by Git Credential Manager (does not print the token).
 # The published names (Lodestar-<version>-portatil.exe / -instalador.exe) are the only ones the app updater accepts
-# (main/src/app/updater.cjs); npm run test:updater checks that this script, package.json and the updater agree.
+# (main/src/app/updater.cjs); npm run test:updater-lodestar checks that this script, package.json and the updater agree.
 param(
   [Parameter(Mandatory = $true)][string]$Tag,
   [Parameter(Mandatory = $true)][string]$NotesFile,

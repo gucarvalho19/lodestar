@@ -1,6 +1,3 @@
-// Zone layout tracer, part 4 (entry point): analyses a reference layout image (Exile-UI, MIT) and redraws it in the
-// app's style, then scores how well our lines match the reference. Text written on the reference images is
-// not traced: it comes from labels.json (pt and en) and the matching areas are skipped here.
 // Needs trace-core.js, trace-elements.js and trace-draw.js loaded first (globalThis.ZL).
 'use strict';
 
@@ -14,7 +11,6 @@ const LayoutTrace = (() => {
       for (let x = Math.max(0, x0 - pad); x <= Math.min(SIZE - 1, x1 + pad); x++) blocked[y * SIZE + x] = 1;
   }
 
-  // A wall path is "dim" (grey grid, faint outline) when its pixels are darker than the usual white walls.
   function isDim(pts, data) {
     let sum = 0, n = 0;
     for (const [x, y] of pts) {
@@ -28,7 +24,6 @@ const LayoutTrace = (() => {
     return n > 0 && sum / n < 150;
   }
 
-  // Stroke thickness of each wall piece (area / skeleton length), per pixel: thin outlines vs thick grid edges.
   function thicknessMap(mask) {
     const parts = ZL.components(i => mask[i] === 1, 1);
     const owner = new Int32Array(N).fill(-1);
@@ -40,7 +35,6 @@ const LayoutTrace = (() => {
     return out;
   }
 
-  // Colours of the written text, by label tone.
   const TONE_TEST = {
     white: (r, g, b) => Math.min(r, g, b) > 150 && Math.max(r, g, b) - Math.min(r, g, b) < 60,
     grey: (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b) < 40 && (r + g + b) / 3 > 90,
@@ -49,7 +43,6 @@ const LayoutTrace = (() => {
     yellow: (r, g, b) => r > 170 && g > 170 && b < 120,
   };
 
-  // Shrinks a hand-placed label box to the text pixels of its colours (the box only needs to be close).
   function snapLabel(data, label) {
     const tests = [TONE_TEST[label.tone] || TONE_TEST.white, TONE_TEST[label.hl] || TONE_TEST.cyan];
     let x0 = SIZE, y0 = SIZE, x1 = -1, y1 = -1, n = 0;
@@ -65,7 +58,6 @@ const LayoutTrace = (() => {
 
   function analyze(data, { labels = [], hide = [], icons = [] } = {}) {
     const fam = ZL.familyMap(data);
-    // The reference images have a thin white frame on the border; text, photos and odd game icons are left out.
     const blocked = new Uint8Array(N);
     blockRect(blocked, 0, 0, SIZE - 1, FRAME - 1); blockRect(blocked, 0, SIZE - FRAME, SIZE - 1, SIZE - 1);
     blockRect(blocked, 0, 0, FRAME - 1, SIZE - 1); blockRect(blocked, SIZE - FRAME, 0, SIZE - 1, SIZE - 1);
@@ -82,7 +74,6 @@ const LayoutTrace = (() => {
       const f = fam[i];
       if (f === F.WHITE || f === F.GREY) { wallMask[i] = 1; refMask[i] = 1; } else if (colourMasks.has(f)) { colourMasks.get(f)[i] = 1; refMask[i] = 1; }
     }
-    // Thick strokes and dots are lines too: they count in the match score.
     el.strokeParts.forEach(s => s.part.px.forEach(i => { refMask[i] = 1; }));
     el.dots.forEach(d => d.px.forEach(i => { refMask[i] = 1; }));
     const width = thicknessMap(wallMask);
@@ -99,7 +90,7 @@ const LayoutTrace = (() => {
     };
   }
 
-  // recall = share of the reference lines covered by ours; precision = share of ours that lies on the reference.
+  // recall = share of the reference lines we cover; precision = share of ours on the reference.
   function score(refMask, oursMask, tol = 3) {
     const refD = ZL.dilate(refMask, tol, true), oursD = ZL.dilate(oursMask, tol, true);
     let ref = 0, refHit = 0, ours = 0, oursHit = 0;
@@ -107,7 +98,6 @@ const LayoutTrace = (() => {
       if (refMask[i]) { ref++; if (oursD[i]) refHit++; }
       if (oursMask[i]) { ours++; if (refD[i]) oursHit++; }
     }
-    // A layout with (almost) no lines, only icons and text, matches by definition.
     return { recall: ref >= 60 ? refHit / ref : 1, precision: ours ? oursHit / ours : 1 };
   }
 

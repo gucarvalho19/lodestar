@@ -1,7 +1,4 @@
-// Checks the Portuguese item reading both ways against items copied in the game (scripts/fixtures/itens-pt.txt):
-// each modifier is read in English and, shown back in Portuguese (game language), comes out as the game wrote it.
-// Uses the trade lists the app saved on this computer (price-data in the app folder): open a Portuguese price check
-// once in the app before running. Usage: npm run test:lang
+// Needs the trade lists the app saved: open a Portuguese price check once before running. Usage: npm run test:lang
 import fs from 'node:fs';
 import path from 'node:path';
 import { registerHooks } from 'node:module';
@@ -40,7 +37,6 @@ const fail = (msg) => {
   console.log('ERRO: ' + msg);
 };
 
-/** Mod line without what the price window does not show: the origin in parentheses and "unscalable". */
 const bare = (line) =>
   line
     .replace(/ㅤ/g, '')
@@ -61,7 +57,6 @@ for (const raw of items) {
     fail(`não leu o item: ${ptLines[2]}`);
     continue;
   }
-  // Every modifier line the parser kept, shown back in Portuguese, must be one of the item's own lines.
   const own = new Set(ptLines.map(bare));
   for (const mod of parsed.mods) {
     for (const parts of mod.lines) {
@@ -72,13 +67,12 @@ for (const raw of items) {
         notRead.push(text);
         continue;
       }
-      // Same English text for two ids with different Portuguese wording: the app picks by the trade id, this test cannot.
+      // Same English text for two ids with different Portuguese wording: the app picks by trade id, this test cannot.
       if (!own.has(bare(back)) && !SAME_TEXT.has(text)) fail(`"${text}" voltou como "${back}"`);
     }
   }
 }
 
-// Texts the app builds itself (pseudo mods, properties).
 const cases = [
   ['+38% total Elemental Resistance', 'pseudo.pseudo_total_elemental_resistance', '+38% total de Resistências Elementais'],
   ['+55 total maximum Life', 'pseudo.pseudo_total_life', '+55 total de Vida máxima'],

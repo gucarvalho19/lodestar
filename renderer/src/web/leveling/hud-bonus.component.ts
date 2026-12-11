@@ -5,11 +5,6 @@ import type { HudQuestItem, HudSnapshot, QuestVerb } from '../background/models'
 
 type HudBonus = HudSnapshot['bonuses'][number];
 
-/**
- * Permanent bonus line of the act tracker. With quest items: each picture before its name, in order, and what to do
- * ("Hand in Final Letter → Use Book of Specialisation → +2 passive points"), so the player knows what to look for in
- * the inventory. Without one: gift icon and the bonus.
- */
 @Component({
   selector: 'app-hud-bonus',
   imports: [TPipe, IconComponent],
@@ -97,7 +92,6 @@ export class HudBonusComponent {
   readonly bonus = input.required<HudBonus>();
   readonly iconSize = input(19);
 
-  /** Items in order, with the same verb in a row grouped ("Place Kabala Clan Relic + Sun Clan Relic"). */
   protected readonly steps = computed(() => {
     const out: { verb: QuestVerb; items: HudQuestItem[] }[] = [];
     for (const it of this.bonus().items ?? []) {
@@ -108,7 +102,6 @@ export class HudBonusComponent {
     return out;
   });
 
-  /** The reward after the arrow, unless it is the item itself ("Take Sun Clan Relic"). */
   protected readonly showGain = computed(() => {
     const b = this.bonus();
     return b.items?.[b.items.length - 1]?.name !== b.title;

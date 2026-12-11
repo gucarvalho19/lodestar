@@ -1,10 +1,4 @@
 'use strict';
-/**
- * Splash screen, in a TRANSPARENT window (no background: only the banner and the glow). Two moments:
- *  1. Still: the banner with the compass rose, as soon as the app starts.
- *  2. When the app finishes loading (class "go"): the rose spins, the name "LODESTAR" appears, the line draws itself
- *     and everything fades ("out") before the app opens.
- */
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -36,7 +30,7 @@ const BANNER = `
   </g>
 </svg>`;
 
-/** Splash page. Without the "go" class it is the still frame (portable); with "go", the name animation. */
+// Without "go" it is the still frame; with "go", the name animation.
 function splashHtml(o = {}) {
   const W = o.width ?? 520;
   const H = o.height ?? 330;

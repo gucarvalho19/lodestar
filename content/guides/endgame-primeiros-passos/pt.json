@@ -60,7 +60,7 @@
       "blocks": [
         {
           "t": "p",
-          "text": "Quase todos os pontos da árvore do Atlas vêm da **Precursor Fortress**. Por isso, vá direto para ela."
+          "text": "Os pontos da árvore do Atlas vêm dos **mapas com ícone dentro da Precursor Fortress** e dos **objetivos de missão**. Por isso, vá direto para ela."
         },
         {
           "t": "h",
@@ -80,7 +80,7 @@
         },
         {
           "t": "p",
-          "text": "Cada mapa que você completa dentro da Fortress dá um ponto da árvore do Atlas."
+          "text": "Cada mapa **com ícone** dentro da Fortress dá ponto da árvore do Atlas. A árvore completa pede **75 pontos** e o jogo dá bem mais do que isso, então boa parte desses mapas é opcional."
         },
         {
           "t": "callout",
@@ -184,16 +184,16 @@
         },
         {
           "t": "p",
-          "text": "Saia pela **parte de cima da Fortress** e vá até o **Matriarch Hall** e o **Patriarch Hall**. Eles aparecem no Atlas, fora da Fortress, como mapas especiais. Complete os dois para pegar um novo **Origin Cradle** e um novo **Origin Spark**."
+          "text": "Saia pela **parte de cima da Fortress** e vá até o **Matriarch Hall** e o **Patriarch Hall**. Eles aparecem no Atlas, fora da Fortress, como mapas especiais. Complete os dois para pegar um novo **Origin Cradle** e um novo **Origin Spark**. **Cuidado:** o Matriarch Hall e o Patriarch Hall falham se você morrer, e aí não dá para repetir."
         },
         {
           "t": "p",
-          "text": "Monte outro **Origin Core** e derrote o **Arbiter of Divinity** de novo. Com essa segunda vitória, a Fortress fica completa e todos os pontos da árvore do Atlas ficam liberados."
+          "text": "Monte outro **Origin Core** e derrote o **Arbiter of Divinity** de novo para fechar a Fortress. Os pontos que faltarem você pega nos mapas com ícone que ainda não fez."
         },
         {
           "t": "callout",
           "kind": "good",
-          "text": "**Como confirmar:** o jogo mostra um aviso dizendo que a Fortress foi completa e que os pontos do Atlas foram liberados. Se o aviso não apareceu, a vitória provavelmente foi a da história."
+          "text": "**Confira no jogo:** a forma de ganhar pontos do Atlas mudou na 1.0. Se algo estiver diferente, siga o que o jogo mostrar."
         },
         {
           "t": "callout",
@@ -307,11 +307,11 @@
         },
         {
           "t": "h",
-          "text": "Reforging Bench"
+          "text": "Forgemaster's Bench"
         },
         {
           "t": "p",
-          "text": "O **Reforging Bench**, liberado no Act 3 da campanha, troca **três Waystones do mesmo tier** por **uma de tier maior**. Waystones compradas do Doryani também servem na bancada."
+          "text": "O **Forgemaster's Bench** (antes chamado Reforging Bench), liberado no Act 3 da campanha, troca **três Waystones do mesmo tier** por **uma de tier maior**. Waystones compradas do Doryani também servem na bancada."
         },
         {
           "t": "callout",

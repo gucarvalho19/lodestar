@@ -1,4 +1,3 @@
-/* Every card has the same size: title and text always take 2 lines, the footer sits at the bottom */
 .g-card {
   display: flex;
   flex-direction: column;
@@ -127,7 +126,6 @@
   color: var(--copper-2);
 }
 
-/* Creator line, same look as the Builds cards */
 .g-card .g-by {
   display: flex;
   align-items: center;

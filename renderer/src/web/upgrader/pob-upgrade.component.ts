@@ -1,5 +1,5 @@
-// PoB2 Comparator → "Find upgrade": weighted search on the trade site (PoB2's own method), every listing simulated on the build.
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, output, signal } from '@angular/core';
+import { tradeSiteUrl, travelSpent } from '../background/trade-site';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -19,10 +19,9 @@ import { DEFAULT_WEIGHTS, MAX_PAGES, PobUpgradeStore } from './pob-upgrade.store
 import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 
-/** Required and blocked mods, each (same limit as PoB2). */
+// Same limit as PoB2.
 const MAX_CONSTRAINTS = 5;
 const NOTICE_MS = 2200;
-/** Icons of the groups of PoB lines in "Impact on the build". */
 const GROUP_ICON: Record<string, string> = { offense: 'swords', defense: 'shield', cost: 'drop' };
 
 @Component({
@@ -33,12 +32,11 @@ const GROUP_ICON: Record<string, string> = { offense: 'swords', defense: 'shield
   styleUrl: './pob-upgrade.component.scss',
 })
 export class PobUpgradeComponent implements OnInit, OnDestroy {
-  /** Raw text of a listing to test in "Test copied item". */
   readonly testItem = output<string>();
   protected readonly maxConstraints = MAX_CONSTRAINTS;
   protected readonly groupIcon = GROUP_ICON;
 
-  /** The search lives in a service, so it stays when the sub-tab or the tab changes. */
+  // Lives in a service, so the search stays when the sub-tab or the tab changes.
   private readonly store = inject(PobUpgradeStore);
   protected readonly pob = inject(PobService);
   protected readonly trade = inject(WaystoneTradeService);
@@ -58,7 +56,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
   protected readonly error = this.store.error;
   protected readonly notice = signal('');
 
-  /** Copied item used in place of the equipped one (only in memory, the build file is never changed). */
+  // Memory only: the build file is never changed.
   protected readonly tempBaselineRaw = this.store.tempBaselineRaw;
   protected readonly tempBaselineLabel = this.store.tempBaselineLabel;
   protected readonly itemNotice = this.store.itemNotice;
@@ -134,7 +132,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     (['statValue', 'statValuePrice', 'price', 'dps', 'ehp', 'weight'] as const).map((v) => ({ value: v, label: this.i18n.t('pob.up.sort.' + v) })),
   );
 
-  /** Every currency of the trade site, named in the game language; empty = the site's default (any currency). */
+  // Empty = the site's default (any currency).
   protected readonly currencyOptions = computed<SelectOption[]>(() => [
     { value: '', label: this.i18n.t('pob.up.anyCurrency') },
     ...this.trade.currencies().map((c) => ({ value: c.id, label: this.data.gameName(c.text), image: this.trade.currencyImage(c) })),
@@ -154,7 +152,6 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     return (this.meta()?.power_stats ?? []).filter((s) => !used.has(s.stat)).map((s) => ({ value: s.stat, label: this.statLabel(s.stat, s.label) }));
   });
 
-  /** Mods of the slot for the required/blocked picker (the select has its own search box). */
   protected readonly modOptions = computed<SelectOption[]>(() =>
     this.slotMods().map((m) => ({ value: m.id, label: m.mod_type !== 'Explicit' ? `${m.text} (${this.modTypeLabel(m.mod_type)})` : m.text })),
   );
@@ -171,7 +168,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
       case 'price':
         return list.sort((a, b) => (a.price_div ?? Infinity) - (b.price_div ?? Infinity) || b.stat_value - a.stat_value);
       case 'statValuePrice': {
-        // PoB2's "value for money": a small penalty per order of magnitude of the price (in Divine Orbs).
+        // PoB2's "value for money": a small penalty per order of magnitude of the price in Divine.
         const score = (x: PobTraderResultItem) => (x.price_div && x.price_div > 0 ? x.stat_value - 0.1 * Math.log10(Math.max(x.price_div, 1e-4)) : x.stat_value - 10);
         return list.sort((a, b) => score(b) - score(a));
       }
@@ -185,13 +182,11 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     return list.find((x) => x.id === this.selectedId()) ?? list[0] ?? null;
   });
 
-  /** PoB's lines for the selected listing, split into damage, defence and costs. */
   protected readonly activeGroups = computed(() => {
     const item = this.active();
     return item ? groupPobLines(pobLines(item.compare_lines, this.i18n.locale())) : [];
   });
 
-  /** Verdict tone of the selected listing from its weighted score. */
   protected readonly activeTone = computed(() => {
     const s = this.active()?.score_percent ?? 0;
     if (s > 0.05) return 'good';
@@ -207,7 +202,6 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     return this.i18n.t('pob.up.prog.weights');
   });
 
-  /** 0–1 for the progress bar: weights, search, then the listing pages. */
   protected readonly progressRatio = computed(() => {
     const p = this.progress();
     if (!p) return 0;
@@ -246,13 +240,10 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     clearTimeout(this.noticeTimer);
   }
 
-  // ---- labels ----
-
   protected slotName(s: PobTraderSlotInfo | null): string {
     return s ? slotLabel(this.i18n, s.label || s.slot_name) : '';
   }
 
-  /** PoB2 stat names (English) in the interface language when there is a translation. */
   protected statLabel(stat: string, fallback: string): string {
     const key = 'pob.up.stat.' + stat;
     const t = this.i18n.t(key);
@@ -279,10 +270,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     return Number.isFinite(v) ? v.toLocaleString(this.i18n.locale(), { maximumFractionDigits: digits }) : '0';
   }
 
-  /**
-   * Message for a failed call. The PoB2 engine answers in English, so known codes get the interface text;
-   * messages from the trade site (TRADER_ERROR) are already in the interface language.
-   */
+  // The PoB2 engine answers in English, so known codes get the interface text; TRADER_ERROR messages are already localized.
   private errorText(res: { error: string; code?: string }): string {
     const code = res.code || '';
     if (code === 'TRADER_ERROR') return res.error;
@@ -297,7 +285,6 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     this.error.set(this.errorText({ error: err instanceof Error ? err.message : String(err) }));
   }
 
-  /** Price as amount + currency icon (the name, in the game language, when the app has no icon for it). */
   protected pricePart(it: PobTraderResultItem): { amount: string; img: string; name: string } | null {
     if (it.price_amount === null || !it.price_currency) return null;
     const cur = this.trade.currencies().find((c) => c.id === it.price_currency);
@@ -308,14 +295,11 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     };
   }
 
-  /** The weights the search uses, in one line ("Damage 1 · EHP 0.5"). */
   protected readonly weightsSummary = computed(() =>
     this.statWeights()
       .map((w) => `${this.statLabel(w.stat, w.label)} ${this.fmtNum(w.weightMult)}`)
       .join(' · '),
   );
-
-  // ---- login ----
 
   private async loadAuth(force: boolean): Promise<void> {
     const r = await bridge.price.authStatus(force).catch(() => null);
@@ -334,8 +318,6 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
       this.authBusy.set(false);
     }
   }
-
-  // ---- build data ----
 
   private profileKey(): string {
     const p = this.pob.activeProfile();
@@ -358,13 +340,24 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     if (!this.pob.activeProfile()?.xmlPath) return;
     this.loadingMeta.set(true);
     this.error.set('');
+    const forKey = this.profileKey();
     try {
       const res = await bridge.pobTrader.getMeta(this.buildOpts());
+      // Another build was chosen while this one loaded: its own request fills the screen.
+      if (forKey !== this.profileKey()) return;
       if (!res.ok) {
         this.error.set(this.errorText(res));
         return;
       }
       this.meta.set(res.data);
+      // Per build, not per item set/tree/loadout: switching those keeps what the player typed.
+      const buildKey = forKey.split('|').slice(0, 2).join('|');
+      if (this.store.maxLevelFor !== buildKey) {
+        this.store.maxLevelFor = buildKey;
+        const lvl = res.data.build_meta?.level;
+        // Without a limit the search brings items the character cannot equip yet.
+        this.maxLevel.set(lvl && lvl > 0 ? lvl : null);
+      }
       const cur = this.activeSlot();
       if (!cur?.supported) {
         const supported = res.data.slots.filter((s) => s.supported);
@@ -401,11 +394,11 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
         baselineItemRaw: baseline || undefined,
       })
       .catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+    if (key !== this.store.lastModsKey) return;
     if (res.ok) this.slotMods.set(res.data.mods);
     else this.store.lastModsKey = '';
   }
 
-  /** "Find upgrade" on the item card: finds the item's slot, uses it as the reference and searches right away. */
   private async handleIncomingItem(raw: string): Promise<void> {
     this.error.set('');
     this.itemNotice.set('');
@@ -455,8 +448,6 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     await this.runSearch();
   }
 
-  // ---- controls ----
-
   protected clearTempBaseline(): void {
     this.tempBaselineRaw.set('');
     this.tempBaselineLabel.set('');
@@ -497,7 +488,9 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
   }
 
   protected setPages(v: unknown): void {
-    this.fetchPages.set(Math.max(1, Math.min(MAX_PAGES, Math.round(Number(v)) || MAX_PAGES)));
+    const n = Math.round(Number(v));
+    // Only an empty or invalid box means "all pages"; 0 is clamped to 1.
+    this.fetchPages.set(Math.max(1, Math.min(MAX_PAGES, Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : MAX_PAGES)));
   }
 
   protected numOrNull(v: unknown): number | null {
@@ -544,8 +537,6 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     (kind === 'required' ? this.requiredMods : this.blockedMods).update((list) => list.filter((m) => m.id !== id));
   }
 
-  // ---- search ----
-
   protected async runSearch(): Promise<void> {
     const slot = this.activeSlot();
     if (!this.pob.activeProfile()?.xmlPath || !slot || this.searching()) return;
@@ -582,7 +573,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     const slot = this.activeSlot();
     const url = this.pasteUrl().trim();
     if (!this.pob.activeProfile()?.xmlPath || !slot || !url || this.searching()) return;
-    if (!/^https:\/\/(www\.)?pathofexile\.com\/trade2\/search\//i.test(url)) {
+    if (!/^https:\/\/(www\.|br\.)?pathofexile\.com\/trade2\/search\//i.test(url)) {
       this.error.set(this.i18n.t('pob.up.url.invalid'));
       return;
     }
@@ -626,11 +617,30 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
     }
   }
 
-  // ---- result actions ----
-
   protected openListing(it: PobTraderResultItem): void {
     const url = it.exact_search_url || this.result()?.fullTradeUrl;
-    if (url) void bridge.files.openExternal(url);
+    if (url) void bridge.files.openExternal(tradeSiteUrl(url, this.data.namesMode()));
+  }
+
+  protected readonly travelling = signal(false);
+  private readonly usedTravel = signal<ReadonlySet<string>>(new Set());
+
+  protected canTravel(it: PobTraderResultItem): boolean {
+    return !!it.hideout_token && !this.usedTravel().has(it.hideout_token);
+  }
+
+  // Same as the trade site's "Travel to Hideout": one request per click; the token is dropped after it, so a dead one never goes back.
+  protected async travel(it: PobTraderResultItem): Promise<void> {
+    const token = it.hideout_token;
+    if (!token || this.travelling() || this.usedTravel().has(token)) return;
+    this.travelling.set(true);
+    try {
+      const r = await bridge.price.travel(token);
+      if (travelSpent(r)) this.usedTravel.update((s) => new Set([...s, token]));
+      this.flash(r.ok && r.data.success ? this.i18n.t('price.travelOk') : this.i18n.t('price.travelFail', { why: r.ok ? '' : r.error }));
+    } finally {
+      this.travelling.set(false);
+    }
   }
 
   protected copyWhisper(it: PobTraderResultItem): void {
@@ -647,7 +657,7 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
 
   protected openFullSearch(): void {
     const url = this.result()?.fullTradeUrl;
-    if (url) void bridge.files.openExternal(url);
+    if (url) void bridge.files.openExternal(tradeSiteUrl(url, this.data.namesMode()));
   }
 
   protected copyFullSearch(): void {

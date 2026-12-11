@@ -11,9 +11,8 @@ const SEED_STRINGS: SavedString[] = [
 ];
 
 /** Config format version; goes up when a default changes and needs migration. */
-const CONFIG_VERSION = 16;
+const CONFIG_VERSION = 18;
 
-/** Default "App text size" (Settings › Appearance). */
 export const APP_SCALE_DEFAULT = 1;
 
 const DEFAULT_CONFIG: AppConfig = {
@@ -21,10 +20,10 @@ const DEFAULT_CONFIG: AppConfig = {
   log: { file: null, character: '' },
   guide: { showOptionals: true, autoAdvance: true },
   timer: { enabled: true, autoStart: true },
-  hud: { enabled: true, locked: true, onlyWithGame: true, opacity: 0.94, showTimers: true, hideOutsideCampaign: true, scale: 1, sizes: { hud: 1, alarm: 1, note: 1, price: 1, compare: 1, layouts: 1, gems: 1, tree: 1, stash: 1, runes: 1 }, layout: 'panel' },
-  hotkeys: { prev: '', next: '', pause: '', toggleHud: '', omnikey: 'Capslock', hideout: 'F5', macroMenu: 'F3', regexMenu: 'F6', priceCheck: 'Ctrl+D', priceLocked: 'Ctrl+Alt+D', pobCompare: 'Ctrl+Shift+C', zoneLayouts: 'Alt+L', passiveTree: 'Alt+T', stashPrices: 'F7', runeshape: 'Alt+R', gemSetPrev: 'Q', gemSetNext: 'E', treePrev: 'Q', treeNext: 'E', treeZoomIn: '=', treeZoomOut: '-', treeUp: 'Up', treeDown: 'Down', treeLeft: 'Left', treeRight: 'Right' },
+  hud: { enabled: true, locked: true, onlyWithGame: true, opacity: 0.94, showTimers: true, hideOutsideCampaign: true, scale: 1, sizes: { hud: 1, alarm: 1, note: 1, price: 1, compare: 1, layouts: 1, gems: 1, tree: 1, stash: 1, runes: 1, follow: 1, notice: 1, live: 1 }, layout: 'panel' },
+  hotkeys: { prev: '', next: '', pause: '', toggleHud: '', omnikey: 'Capslock', hideout: 'F5', macroMenu: 'F3', regexMenu: 'F6', priceCheck: 'Ctrl+D', priceLocked: 'Ctrl+Alt+D', pobCompare: 'Ctrl+Shift+C', zoneLayouts: 'Alt+L', passiveTree: 'Alt+T', stashPrices: 'F7', runeshape: 'Alt+R', followBuild: 'Alt+B', liveSearch: 'F8', gemSetPrev: 'Q', gemSetNext: 'E', treePrev: 'Q', treeNext: 'E', treeZoomIn: '=', treeZoomOut: '-', treeUp: 'Up', treeDown: 'Down', treeLeft: 'Left', treeRight: 'Right' },
   layouts: { enabled: true, pos: null, pinned: false },
-  // New sections and keys need no migration: merge() fills them in on old configs.
+  // New sections and keys need no migration: merge() fills them in.
   // --- slot: anoints ---
   anoints: { stock: {}, reforge: false, sortDesc: false },
 
@@ -39,9 +38,12 @@ const DEFAULT_CONFIG: AppConfig = {
 
   // --- slot: runes ---
   runes: { enabled: true, pos: null, pinned: false },
+  // --- slot: follow ---
+  follow: { enabled: true, activeId: '', notify: true, pos: null, pinned: false },
+  // --- slot: live ---
+  live: { card: true, sound: true, volume: 0.6, pos: null, pinned: false },
 
   price: { enabled: true, league: '', statRange: 10, exact: true, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', defaultAll: false },
-  // Optional: off until the player adds a Path of Building build.
   pob: { enabled: false, pobPath: '', activeProfileId: '', profiles: [], overlayPosition: 'cursor' },
   macros: {
     items: [
@@ -62,21 +64,31 @@ const DEFAULT_CONFIG: AppConfig = {
   regex: { saved: [], seeded: false, quick: { onlyFavorites: true, closeAfter: true, remember: true } },
 };
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+// A null default (positions, log file) takes any value; finite numbers only, since NaN breaks the sliders.
+function sameType(base: unknown, v: unknown): boolean {
+  if (base === null || base === undefined) return true;
+  if (Array.isArray(base)) return Array.isArray(v);
+  if (typeof base === 'number') return typeof v === 'number' && Number.isFinite(v);
+  return typeof v === typeof base;
+}
+
+// A hand-edited file can hold anything: a value with the wrong type falls back to the default instead of crashing later.
 function merge<T>(base: T, over: unknown): T {
-  if (!over || typeof over !== 'object' || Array.isArray(base)) return (over as T) ?? base;
-  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
-  for (const [k, v] of Object.entries(over as Record<string, unknown>)) {
-    const b = (base as Record<string, unknown>)[k];
-    out[k] = b && typeof b === 'object' && !Array.isArray(b) ? merge(b, v) : v;
-  }
+  if (!isPlainObject(base)) return sameType(base, over) ? (over as T) : base;
+  if (!isPlainObject(over)) return base;
+  const out: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(over)) out[k] = k in base ? merge(base[k], v) : v;
   return out as T;
 }
 
-/** General overlay size allowed in Settings (1 = default for the screen resolution). */
 export const OVERLAY_SCALE_MIN = 0.6;
 export const OVERLAY_SCALE_MAX = 2;
 
-/** One overlay's own size allowed in Settings › Overlays (same limits as main/src/windowing/zoom.cjs). */
+// Same limits as main/src/windowing/zoom.cjs.
 export const OVERLAY_SIZE_MIN = 0.6;
 export const OVERLAY_SIZE_MAX = 2;
 
@@ -88,14 +100,27 @@ export function clampOverlayScale(v: number): number {
   return Math.max(OVERLAY_SCALE_MIN, Math.min(OVERLAY_SCALE_MAX, Number.isFinite(v) && v > 0 ? v : 1));
 }
 
-/**
- * Defaults completed with what was saved. The farm stars are the player's own list: the saved one replaces the default,
- * otherwise a star the profile does not have would come back from the default.
- */
+// Overlay 100% grew by `factor`: adjusted sizes keep their look; the general or the own size, never both.
+function rescaleOverlays(cfg: AppConfig, factor: number): AppConfig {
+  const rescale = (v: number) => Math.round((v / factor) * 20) / 20;
+  const oldScale = Number(cfg.hud?.scale ?? 1);
+  const sizes: Record<string, number> = { ...(cfg.hud?.sizes ?? {}) };
+  let scale = Number.isFinite(oldScale) && oldScale > 0 ? oldScale : 1;
+  if (scale !== 1) scale = clampOverlayScale(rescale(scale));
+  else {
+    for (const [k, old] of Object.entries(sizes)) {
+      const n = Number(old);
+      if (Number.isFinite(n) && n > 0 && n !== 1) sizes[k] = clampOverlaySize(rescale(n));
+    }
+  }
+  return { ...cfg, hud: { ...cfg.hud, scale, sizes: sizes as AppConfig['hud']['sizes'] } };
+}
+
+// The farm stars are the player's own list: the saved one replaces the default instead of merging.
 function withDefaults(stored: unknown): AppConfig {
   const cfg = merge(structuredClone(DEFAULT_CONFIG), stored ?? {});
-  const interest = (stored as Partial<AppConfig> | null | undefined)?.mapInfo?.interest;
-  return interest ? { ...cfg, mapInfo: { ...cfg.mapInfo, interest: { ...interest } } } : cfg;
+  const interest = isPlainObject(stored) && isPlainObject(stored['mapInfo']) ? stored['mapInfo']['interest'] : undefined;
+  return isPlainObject(interest) ? { ...cfg, mapInfo: { ...cfg.mapInfo, interest: { ...(interest as Record<string, number>) } } } : cfg;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -107,35 +132,34 @@ export class ConfigService {
     const stored = await bridge.config.get();
     let cfg = withDefaults(stored);
     if (!stored?.ui?.lang) {
-      // 1st launch (or old config without a language): follows the Windows language; whoever already used the app in Portuguese stays in Portuguese.
+      // 1st launch follows the Windows language; old configs without a language stay in Portuguese.
       const first = !stored || Object.keys(stored).length === 0;
       cfg = { ...cfg, ui: { ...cfg.ui, lang: first ? osLang() : 'pt-BR' } };
       cfg = translateDefaults(cfg, cfg.ui.lang);
     }
     if ((cfg.version ?? 1) < 2) {
-      // v2: omnikey is now on by default, on CapsLock (Exile-UI default).
+      // v2: omnikey on by default, on CapsLock.
       cfg = { ...cfg, version: 2, hotkeys: { ...cfg.hotkeys, omnikey: cfg.hotkeys.omnikey || 'Capslock' }, itemInfo: { ...cfg.itemInfo, omnikey: true } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 3) {
-      // v3: the "English + Portuguese" option was removed; it becomes English only (as in the game client).
+      // v3: the "English + Portuguese" option was removed.
       const gn = (cfg.ui?.gameNames as string) === 'pt' ? 'pt' : 'en';
       cfg = { ...cfg, version: 3, ui: { ...cfg.ui, gameNames: gn } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 4) {
-      // v4: default hotkeys F5 (hideout) and F3 (macro menu), without erasing what the player already chose.
+      // v4: default hotkeys F5 (hideout) and F3 (macro menu), keeping the player's choices.
       cfg = { ...cfg, version: 4, hotkeys: { ...cfg.hotkeys, hideout: cfg.hotkeys.hideout || 'F5', macroMenu: cfg.hotkeys.macroMenu || 'F3' } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 5) {
-      // v5: farm interest per mod; starts with the "Currency" template (quantity, rarity, pack size).
+      // v5: farm interest per mod, starting with the Currency template.
       cfg = { ...cfg, version: 5, mapInfo: { ...cfg.mapInfo, interest: { '001': 2, '002': 2, '005': 2 }, farmProfile: 'Currency' } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 6) {
-      // v6: rarity, quantity, pack size and waystones are waystone properties (current game version),
-      // not mods. Stars on the old mods move to the properties; a minimum without a star gets 1.
+      // v6: rarity, quantity, pack size and waystones are waystone properties, not mods.
       const move: Record<string, string> = { '002': 'p-rarity', '001': 'p-quantity', '005': 'p-pack', '202': 'p-waystones' };
       const fix = (interest: Record<string, number> = {}, mins: Record<string, number> = {}) => {
         const out = { ...interest };
@@ -149,7 +173,7 @@ export class ConfigService {
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 7) {
-      // v7: interest now has 3 stars (before: 1 = nice to have, 2 = priority) → 2 and 3 stars.
+      // v7: interest has 3 stars (old 1 and 2 become 2 and 3).
       const up = (r: Record<string, number> = {}) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v > 0 ? Math.min(3, v + 1) : v]));
       const mi = cfg.mapInfo;
       const farmProfiles = Object.fromEntries(Object.entries(mi.farmProfiles ?? {}).map(([n, p]) => [n, { ...p, interest: up(p.interest) }]));
@@ -157,53 +181,51 @@ export class ConfigService {
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 8) {
-      // v8: overlay size 100% is now what used to be 80% (the current look stays the same: old scale ÷ 0.8).
+      // v8: overlay 100% = old 80% (old scale ÷ 0.8).
       const old = cfg.hud?.scale ?? 1;
       const scale = Math.max(0.6, Math.min(1.6, Math.round((old / 0.8) * 20) / 20));
       cfg = { ...cfg, version: 8, hud: { ...cfg.hud, scale } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 9) {
-      // v9: 100% is again what used to be 80%. Untouched sizes (100%) take the new, smaller default;
-      // sizes the player adjusted keep the same look (old scale ÷ 0.8).
+      // v9: 100% = old 80% again; adjusted sizes keep their look (÷ 0.8).
       const old = cfg.hud?.scale ?? 1;
       const scale = old === 1 ? 1 : clampOverlayScale(Math.round((old / 0.8) * 20) / 20);
       cfg = { ...cfg, version: 9, hud: { ...cfg.hud, scale } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 10) {
-      // v10: the app is more compact and the default text size is 100% (was 110%). Untouched sizes take the new default.
+      // v10: default text size 100% (was 110%).
       const appScale = cfg.ui.appScale === undefined || cfg.ui.appScale === 1.1 ? APP_SCALE_DEFAULT : cfg.ui.appScale;
       cfg = { ...cfg, version: 10, ui: { ...cfg.ui, appScale } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 11) {
-      // v11: PoB2 comparison hotkey, without taking a key the player already uses for something else.
-      // Never Shift+letter alone: it would swallow that capital letter while typing in the game chat.
+      // v11: PoB2 hotkey; never Shift+letter alone, it would swallow that capital in the game chat.
       const used = new Set(
         Object.entries(cfg.hotkeys)
           .filter(([k]) => k !== 'pobCompare')
           .map(([, v]) => String(v || '').trim().toLowerCase())
           .filter(Boolean),
       );
-      const pobCompare = ['Ctrl+Shift+C', 'Ctrl+Alt+C'].find((k) => !used.has(k.toLowerCase())) ?? '';
+      // Never Ctrl+Alt+C: the omnikey sends it to copy the item.
+      const pobCompare = used.has('ctrl+shift+c') ? '' : 'Ctrl+Shift+C';
       cfg = { ...cfg, version: 11, hotkeys: { ...cfg.hotkeys, pobCompare } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 12) {
-      // v12: overlay size 100% is now what used to be 90%. Untouched sizes (100%) take the new, smaller default;
-      // sizes the player adjusted keep the same look (old scale ÷ 0.9).
+      // v12: overlay 100% = old 90%; adjusted sizes keep their look (÷ 0.9).
       const old = cfg.hud?.scale ?? 1;
       const scale = old === 1 ? 1 : clampOverlayScale(Math.round((old / 0.9) * 20) / 20);
       cfg = { ...cfg, version: 12, hud: { ...cfg.hud, scale } };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 13) {
-      // v13: stash prices key is F7 (was Alt+S: PoE2 reads keys through raw input, so the held S walked the character).
-      // Only the old default changes; any other key the player chose stays. F7 already taken by another key: F8.
+      // v13: stash prices on F7 (held Alt+S walked the character: PoE2 reads raw input); F8 if F7 is taken.
+      // liveSearch only exists from v17 on (its F8 here is the default merge filled in); v17 moves it on a clash.
       const used = new Set(
         Object.entries(cfg.hotkeys)
-          .filter(([k]) => k !== 'stashPrices')
+          .filter(([k]) => k !== 'stashPrices' && k !== 'liveSearch')
           .map(([, v]) => String(v || '').trim().toLowerCase()),
       );
       const free = ['F7', 'F8'].find((k) => !used.has(k.toLowerCase())) ?? 'Alt+S';
@@ -212,16 +234,14 @@ export class ConfigService {
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 14) {
-      // v14: stash prices are fixed over the slots again (test builds let the strip drag the tags up to 120 px and pin
-      // them). The tags go back to their place (fine offset 0/0) and the old pin flag is dropped.
+      // v14: stash prices fixed over the slots again; drop the old offsets and pin flag.
       const stash: Record<string, unknown> = { ...cfg.stash, offsetX: 0, offsetY: 0 };
       delete stash['pinned'];
       cfg = { ...cfg, version: 14, stash: stash as AppConfig['stash'] };
       await bridge.config.set(cfg);
     }
     if ((cfg.version ?? 1) < 15) {
-      // v15: zone layouts, gems and runes lost the 0.9 card zoom (their text now matches the price window). Untouched
-      // sizes (100%) take the new, larger default; sizes the player adjusted keep the same look (old size × 0.9).
+      // v15: layouts, gems and runes lost the 0.9 card zoom; adjusted sizes keep their look (× 0.9).
       const sizes: Record<string, number> = { ...(cfg.hud?.sizes ?? {}) };
       for (const k of ['layouts', 'gems', 'runes']) {
         const old = Number(sizes[k]);
@@ -230,22 +250,31 @@ export class ConfigService {
       cfg = { ...cfg, version: 15, hud: { ...cfg.hud, sizes: sizes as AppConfig['hud']['sizes'] } };
       await bridge.config.set(cfg);
     }
+    let overlaysRescaled = false;
     if ((cfg.version ?? 1) < 16) {
-      // v16: every overlay's 100% is now the old 110% (main/src/windowing/zoom.cjs BASE_SCALE). Untouched sizes take the
-      // new, larger default; a size the player adjusted keeps its look (÷ 1.1): the general size if it was changed,
-      // otherwise each overlay's own size that was changed (never both, or the look would shrink twice).
-      const rescale = (v: number) => Math.round((v / 1.1) * 20) / 20;
-      const oldScale = Number(cfg.hud?.scale ?? 1);
-      const sizes: Record<string, number> = { ...(cfg.hud?.sizes ?? {}) };
-      let scale = Number.isFinite(oldScale) && oldScale > 0 ? oldScale : 1;
-      if (scale !== 1) scale = clampOverlayScale(rescale(scale));
-      else {
-        for (const [k, old] of Object.entries(sizes)) {
-          const n = Number(old);
-          if (Number.isFinite(n) && n > 0 && n !== 1) sizes[k] = clampOverlaySize(rescale(n));
-        }
-      }
-      cfg = { ...cfg, version: 16, hud: { ...cfg.hud, scale, sizes: sizes as AppConfig['hud']['sizes'] } };
+      // v16: overlay 100% = old 110% (zoom.cjs BASE_SCALE). Also does v18's ×1.1 in one step, so the 0.05 rounding happens once.
+      cfg = { ...rescaleOverlays(cfg, 1.21), version: 16 };
+      overlaysRescaled = true;
+      await bridge.config.set(cfg);
+    }
+    if ((cfg.version ?? 1) < 17) {
+      // v17: live search list off Alt+W (the W walked the character, as Alt+S did in v13); F8, or F9 if taken.
+      const used = new Set(
+        Object.entries(cfg.hotkeys)
+          .filter(([k]) => k !== 'liveSearch')
+          .map(([, v]) => String(v || '').trim().toLowerCase())
+          .filter(Boolean),
+      );
+      const free = ['F8', 'F9'].find((k) => !used.has(k.toLowerCase())) ?? '';
+      // The defaults already filled in F8 here, so a clash with another key (stash prices moved to F8 in v13) also moves it.
+      const cur = String(cfg.hotkeys.liveSearch || '').trim();
+      const liveSearch = !cur || cur === 'Alt+W' || used.has(cur.toLowerCase()) ? free : cur;
+      cfg = { ...cfg, version: 17, hotkeys: { ...cfg.hotkeys, liveSearch } };
+      await bridge.config.set(cfg);
+    }
+    if ((cfg.version ?? 1) < 18) {
+      // v18: overlay 100% = old 110% again.
+      cfg = { ...(overlaysRescaled ? cfg : rescaleOverlays(cfg, 1.1)), version: 18 };
       await bridge.config.set(cfg);
     }
     if (!cfg.regex.seeded) {
@@ -254,11 +283,9 @@ export class ConfigService {
       cfg = { ...cfg, regex: { ...cfg.regex, saved: [...seeds, ...cfg.regex.saved], seeded: true } };
       await bridge.config.set(cfg);
     }
-    // Saves the new defaults (e.g. macros) so the main process sees them too.
     if (JSON.stringify(stored ?? {}) !== JSON.stringify(cfg)) await bridge.config.set(cfg);
     this.config.set(cfg);
     this.loaded.set(true);
-    // Changes made by the main process (e.g. show/hide HUD hotkey).
     bridge.config.onChanged((c) => this.config.set(withDefaults(c)));
   }
 
