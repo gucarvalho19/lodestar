@@ -1,8 +1,4 @@
-/**
- * Writes the official quest rewards (renderer/public/data/quests.json) into renderer/public/data/guide.json.
- * The map below says on which guide step each reward is received.
- * Usage: node dataParser/apply-quest-rewards.mjs
- */
+// Usage: node dataParser/apply-quest-rewards.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -16,7 +12,6 @@ const find = (act, name, includes) => {
   return q;
 };
 
-/** step → [{ act, quest, from?, includes? }] (main quest reward) */
 const MAIN = {
   'a1-02': [{ act: 'Act 1', quest: 'Reaching Clearfell', from: 'Renly' }],
   'a1-08': [{ act: 'Act 1', quest: 'Secrets in the Dark', from: 'Renly' }],
@@ -38,7 +33,6 @@ const MAIN = {
   'a4-22': [{ act: 'Act 4', quest: 'Dark Mists', includes: 'Tome' }],
 };
 
-/** Optional quest rewards: they go into the text of the matching optional. */
 const OPTIONAL = {
   'a1-05': { match: /Devourer/, act: 'Act 1', quest: 'Treacherous Ground', from: 'Renly' },
   'a3-03': { match: /Venom/, act: 'Act 3', quest: 'The Slithering Dead' },
@@ -52,7 +46,6 @@ let n = 0;
 for (const act of guide.acts) {
   for (const s of act.steps) {
     if (MAIN[s.id]) {
-      // Rewards written by hand on the step (boss bonuses) stay, after the quest ones.
       const byHand = (s.rewards || []).filter((r) => !MAIN[s.id].some((m) => m.quest === r.quest));
       s.rewards = MAIN[s.id].map((m) => {
         const q = find(m.act, m.quest, m.includes);
@@ -66,7 +59,7 @@ for (const act of guide.acts) {
       const q = find(o.act, o.quest);
       const reward = { quest: q.name, items: q.reward, ...(o.from ? { from: o.from } : {}) };
       s.optionals = (s.optionals || []).map((x) => (typeof x === 'string' ? { text: x } : x));
-      // Running the script again updates the optional already there instead of adding another.
+      // Idempotent: updates the existing optional instead of adding another.
       const hit = s.optionals.find((x) => (o.match ? o.match.test(x.text) : x.text === o.add));
       if (hit) hit.reward = reward;
       else if (o.add) s.optionals.push({ text: o.add, reward });
@@ -75,7 +68,6 @@ for (const act of guide.acts) {
     }
   }
 }
-// Optionals with nothing besides the text become plain text again (the others keep their area, items and English text).
 for (const act of guide.acts)
   for (const s of act.steps)
     if (s.optionals) s.optionals = s.optionals.map((x) => (typeof x === 'object' && Object.keys(x).join() === 'text' ? x.text : x));

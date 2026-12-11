@@ -1,13 +1,11 @@
-// Loot Filter tab: descriptions of the player's changes, tier names, the look of a tier in the game and item class icons.
 import type { LootfilterIntent, LootfilterStyle } from '../background/bridge';
 
-/** App icon for an item without a picture, from the item class of its tier. */
 const CLASS_ICONS: [RegExp, string][] = [
   [/body armour/i, 'armour'],
   [/helmet/i, 'helmet'],
   [/glove/i, 'glove'],
   [/boot/i, 'boot'],
-  [/buckler|shield/i, 'buckler'],
+  [/buckler|shield|targe/i, 'buckler'],
   [/foci|focus/i, 'focus'],
   [/quiver/i, 'quiver'],
   [/wand/i, 'wand'],
@@ -40,16 +38,43 @@ export function classIcon(classes: readonly string[]): string {
   return 'bag';
 }
 
-/** Same tier, as a stable string (track by, selection). */
 export const tierId = (t: { type: string; tier: string }) => `${t.type}|${t.tier}`;
 
-/** Readable name of a tier: the part of its `$type` after the category, then the tier itself. */
 export function tierName(type: string, tier: string): string {
   const sub = type.split('->').slice(1).join(' › ');
   return sub ? `${sub} › ${tier}` : tier;
 }
 
-/** i18n key and parameters that describe a change of the player (the tier names are filled in by the caller). */
+function lookChangeKey(action: string, values: string[]): string {
+  switch (action) {
+    case 'SetTextColor':
+      return 'lf.chg.textColor';
+    case 'SetBorderColor':
+      return 'lf.chg.borderColor';
+    case 'SetBackgroundColor':
+      return 'lf.chg.backgroundColor';
+    case 'SetFontSize':
+      return values.length ? 'lf.chg.fontSize' : 'lf.chg.look';
+    case 'PlayEffect':
+      return !values.length || values[0] === 'None' ? 'lf.chg.beamOff' : 'lf.chg.beam';
+    case 'MinimapIcon':
+      return !values.length || values[0] === '-1' ? 'lf.chg.iconOff' : 'lf.chg.icon';
+    default:
+      return 'lf.chg.look';
+  }
+}
+
+// A condition of an earlier rule, as a sentence key. The campaign ends at area level 64.
+export function situationOf(w: { key: string; op: string; value: number }): { key: string; n: number } {
+  const upTo = w.op === '<=' || w.op === '<';
+  const from = w.op === '>=' || w.op === '>';
+  const not = w.op === '!=' || w.op === '!';
+  const n = w.op === '<' ? w.value - 1 : w.op === '>' ? w.value + 1 : w.value;
+  const side = upTo ? 'UpTo' : from ? 'From' : not ? 'Not' : 'Exact';
+  if (w.key === 'StackSize') return { key: 'lf.ov.stack' + side, n };
+  return { key: upTo && n === 64 ? 'lf.ov.campaign' : 'lf.ov.area' + side, n };
+}
+
 export function describeIntent(i: LootfilterIntent): { key: string; params: Record<string, string> } {
   switch (i.type) {
     case 'set-visibility':
@@ -65,14 +90,25 @@ export function describeIntent(i: LootfilterIntent): { key: string; params: Reco
     case 'set-threshold':
       return { key: 'lf.chg.threshold', params: { cond: i.condition, op: i.operator, value: String(i.value) } };
     case 'set-action':
-      return { key: 'lf.chg.look', params: {} };
+      return { key: lookChangeKey(i.action, i.values), params: { value: i.values[0] ?? '' } };
+    case 'set-sound':
+      if (!i.sound) return { key: 'lf.chg.soundOff', params: {} };
+      return i.sound.kind === 'game'
+        ? { key: 'lf.chg.soundGame', params: { n: String(i.sound.id), vol: String(i.sound.volume) } }
+        : { key: 'lf.chg.soundCustom', params: { file: i.sound.file, vol: String(i.sound.volume) } };
   }
 }
+
+export const GAME_SOUNDS = Array.from({ length: 16 }, (_, i) => i + 1);
+// Only the sounds the community already knows by name; the others are just "Sound N".
+export const NAMED_SOUNDS = new Set([1, 2, 3, 5, 6]);
+// Same three steps as the Exile-UI volume buttons; the game goes up to 300.
+export const VOLUMES = [100, 200, 300] as const;
+export const DEFAULT_VOLUME = 300;
 
 const rgba = (c: number[] | undefined, fallback: string) =>
   c && c.length >= 3 ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c.length > 3 ? (c[3] / 255).toFixed(2) : 1})` : fallback;
 
-/** Colors of the tier label as the game draws it (text, background, border). */
 export function lookOf(style: LootfilterStyle): Record<string, string> {
   return {
     color: rgba(style.text, '#c8c8c8'),
@@ -81,7 +117,7 @@ export function lookOf(style: LootfilterStyle): Record<string, string> {
   };
 }
 
-/** Text size class for the game font size (the game goes from 18 to 45); the app only uses its own text sizes. */
+// The game goes from 18 to 45; the app only uses its own text sizes.
 export function sizeClass(style: LootfilterStyle): string {
   const s = style.fontSize ?? 32;
   if (s <= 24) return 'fs-xs';
@@ -91,7 +127,6 @@ export function sizeClass(style: LootfilterStyle): string {
   return 'fs-xl';
 }
 
-/** Colors the game uses for minimap icons and light beams. */
 export const GAME_COLORS: Record<string, string> = {
   Red: '#ff4a3d',
   Green: '#55d66b',
@@ -106,7 +141,6 @@ export const GAME_COLORS: Record<string, string> = {
   Purple: '#b26bff',
 };
 
-/** Glyph for each minimap icon shape. */
 export const MINIMAP_SHAPES: Record<string, string> = {
   Circle: '●',
   Diamond: '◆',

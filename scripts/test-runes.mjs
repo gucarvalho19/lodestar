@@ -1,5 +1,3 @@
-// Checks the runeshape rewards panel: the pure logic (quick "3x Name" input, rows, search, sorting, comparison, totals)
-// and the reward list (renderer/public/data/runeshape-rewards.json is well formed).
 // Usage: npm run test:runes
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +18,6 @@ const ok = (cond, msg) => {
 };
 const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 
-// Quick input, as the game writes the rows.
 same(rn.parseQuick('3x Greater Orb of Augmentation'), { qty: 3, text: 'Greater Orb of Augmentation' }, '3x Nome');
 same(rn.parseQuick('  3 x  aug '), { qty: 3, text: 'aug' }, '3 x nome');
 same(rn.parseQuick('10xchaos'), { qty: 10, text: 'chaos' }, '10xnome');
@@ -33,7 +30,6 @@ same(rn.parseQuick('0x chaos'), { qty: 1, text: 'chaos' }, 'quantidade zero vira
 same(rn.parseQuick(''), { qty: 1, text: '' }, 'vazio');
 same([rn.clampQty(5000), rn.clampQty(-2), rn.clampQty('7'), rn.clampQty(2.9), rn.clampQty(NaN)], [rn.MAX_QTY, 1, 7, 2, 1], 'limites da quantidade');
 
-// Rows: known rewards with or without price, then other priced items of the same categories.
 const defs = [
   { name: 'Greater Orb of Augmentation', cat: 'Currency', qty: [1, 3] },
   { name: 'Warding Rune of Nourishment', cat: 'Runes', qty: [1] },
@@ -58,9 +54,7 @@ same(rows.map((r) => [r.name, r.div, r.known]), [
   ['Divine Orb', 1, false],
 ], 'linhas: conhecidas, sem repetir, extras só das mesmas categorias e com preço');
 
-// List without search: known rewards only, by unit price, no price last.
 same(rn.visibleRows(rows, '').map((r) => r.name), ['Uncut Skill Gem (Level 19)', 'Warding Rune of Reinforcement', 'Greater Orb of Augmentation', 'Warding Rune of Nourishment'], 'lista sem busca');
-// Search: every word, no accents, other items too, quantity prefix ignored.
 same(rn.visibleRows(rows, 'warding NOUR').map((r) => r.name), ['Warding Rune of Nourishment'], 'busca por palavras');
 same(rn.visibleRows(rows, 'divine').map((r) => r.name), ['Divine Orb'], 'busca acha item fora da lista');
 same(rn.visibleRows(rows, '3x aug').map((r) => r.name), ['Greater Orb of Augmentation'], 'busca com quantidade');
@@ -69,7 +63,6 @@ same(rn.visibleRows(rows, 'orbe aumento', pt).map((r) => r.name), ['Greater Orb 
 same(rn.visibleRows(rows, 'órbe AUMÊNTO', pt).map((r) => r.name), ['Greater Orb of Augmentation'], 'busca sem acento');
 same(rn.visibleRows(rows, 'nada disso').length, 0, 'busca sem resultado');
 
-// Enter in the quick input: only a clear match is added.
 const qm = (q, gn) => rn.quickMatch(rows, q, gn)?.name ?? null;
 same(qm('3x warding reinf'), 'Warding Rune of Reinforcement', 'enter: uma só');
 same(qm('warding rune'), null, 'enter: ambígua');
@@ -81,7 +74,6 @@ same(qm('3x'), null, 'enter: só quantidade');
 const two = rn.buildRows([{ name: 'Rune of Reach', cat: 'Runes', qty: [1] }], [{ name: 'Rune of Reach', cat: 'Runes', div: 1, image: '' }, { name: 'Greater Rune of Reach', cat: 'Runes', div: 2, image: '' }]);
 same(rn.quickMatch(two, 'reach')?.name ?? null, 'Rune of Reach', 'enter: só uma conhecida entre as achadas');
 
-// Comparison: "3x Greater Orb of Augmentation" against "1x Warding Rune of Reinforcement".
 let picks = rn.addPick([], 'Greater Orb of Augmentation', 3);
 picks = rn.addPick(picks, 'Warding Rune of Reinforcement', 1);
 picks = rn.addPick(picks, 'Warding Rune of Nourishment', 1);
@@ -107,12 +99,10 @@ rn.addPick(frozen, 'B', 1);
 rn.setPickQty(frozen, 'A', 5);
 same(frozen, [{ name: 'A', qty: 1 }], 'não muda a lista original');
 
-// Core currency.
 const rates = { exalted: 400, chaos: 25 };
 same([rn.toCore(0.5, rates, 'exalted'), rn.toCore(0.5, rates, 'chaos'), rn.toCore(0.5, rates, 'divine'), rn.toCore(0.5, {}, 'exalted'), rn.toCore(null, rates, 'exalted')], [200, 12.5, 0.5, null, null], 'moeda principal');
 same([rn.formatAmount(0.0039, 'en-US'), rn.formatAmount(3.456, 'en-US'), rn.formatAmount(12.34, 'en-US'), rn.formatAmount(1234.5, 'pt-BR')], ['0.0039', '3.46', '12.3', '1.235'], 'formato do preço');
 
-// Reward list data.
 const file = path.join(root, 'renderer/public/data/runeshape-rewards.json');
 const data = JSON.parse(fs.readFileSync(file, 'utf8'));
 const CATS = new Set(['Runes', 'Currency', 'UncutGems', 'Expedition']);

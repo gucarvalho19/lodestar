@@ -1,9 +1,5 @@
 'use strict';
-/**
- * Closes a non-focusable overlay menu when the player clicks outside it. The menus never take focus (the click goes
- * to the game), so Electron's blur never fires: the mouse buttons are read while the menu is open, like the
- * comparison card does.
- */
+// The menus never take focus (the click goes to the game), so blur never fires: the mouse buttons are polled instead.
 const { screen } = require('electron');
 const { isKeyDown } = require('../app/win32.cjs');
 
@@ -13,11 +9,6 @@ const GRACE_MS = 300;
 const VK_LBUTTON = 0x01;
 const VK_RBUTTON = 0x02;
 
-/**
- * Starts watching. Returns a function that stops the watch.
- * @param {() => import('electron').BrowserWindow | null} getWin the menu window
- * @param {() => void} onOutside called once, on the first click outside the window
- */
 function watchClickOutside(getWin, onOutside) {
   const startedAt = Date.now();
   // A button already held when the menu opened only counts after it is released.

@@ -1,0 +1,310 @@
+{
+  "id": "divines-comeco-da-liga",
+  "title": "Divines early in the league",
+  "category": "economia",
+  "level": "iniciante",
+  "readMin": 8,
+  "desc": "The tips I use every league start to make Divines, without relying on a farming strategy.",
+  "cover": "video.webp",
+  "creator": "chibattv",
+  "about": [
+    {
+      "t": "p",
+      "text": "What's up, everyone! These are the tips that made me the most money early in the league, with no farming strategy involved. If you start the league ahead of inflation, your profit grows really fast. Nothing here is guaranteed, it's what worked for me."
+    }
+  ],
+  "chapters": [
+    {
+      "id": "currency-exchange",
+      "title": "Currency Exchange: buy low, sell high",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "In my hideout I talk to **Ange** and open the **Currency Exchange**. On the left goes what I want, on the right what I have. You can favourite the trades you use the most."
+        },
+        {
+          "t": "p",
+          "text": "Hold **Ctrl** and left click to swap the sides. Now you see both prices: what people ask to sell and what they pay to buy. Look at the gap: in the video, Divine cost 450 Exalted to buy and people were paying only 352."
+        },
+        {
+          "t": "image",
+          "src": "spread.svg",
+          "alt": "Divine Orb price in Exalted: sellers ask 450, buyers pay 352, and my order sits at 430.",
+          "caption": "Red: sellers. Blue: buyers. Orange: my order."
+        },
+        {
+          "t": "p",
+          "text": "I put my order in the middle, like 430. It's still way above 352, so someone sells to me soon. Then I resell higher."
+        }
+      ]
+    },
+    {
+      "id": "onde-procurar-margem",
+      "title": "Where to look for a margin",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "This works with almost every currency in the game, not just Divine. I test item by item until I find a good gap between buying and selling. In the video, Chaos was 25 on one side and 47 on the other."
+        },
+        {
+          "t": "p",
+          "text": "Early in the league the gap is usually 10% to 20%. Sounds small, but it's profit on every trade."
+        },
+        {
+          "t": "callout",
+          "kind": "info",
+          "text": "Every trade costs gold, so your gold limits how many trades you can make. For me it's the best way to spend gold: in PoE2 you either spend it at the NPC or here."
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "At the end of a league the gap gets huge. Early on it's much smaller."
+        }
+      ]
+    },
+    {
+      "id": "exalted-em-divine",
+      "title": "Exalted to Divine before bed",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "Early in the league everyone drops Exalted, so it only goes down. Divine is the opposite: the first ones are worth 5, 10, 15 Exalted, by day two they're 30, by day three 50."
+        },
+        {
+          "t": "p",
+          "text": "So I have a rule: every time I'll be away from the game for hours (sleep, work), I turn all my Exalted into Divine. I went to bed with Divine at 15 Exalted and woke up with it worth 30. If I want my Exalted back, I buy them and end up with way more than I had."
+        },
+        {
+          "t": "image",
+          "src": "ladder.svg",
+          "alt": "Ladder: Exalted Orb, then Divine Orb, then Abyss materials.",
+          "caption": "Exalted → Divine → Abyss materials."
+        },
+        {
+          "t": "p",
+          "text": "On stream, people came back the next day saying \"Chiba, I turned 15 Divines into 20\". Someone with more money turned 100 into 150."
+        }
+      ]
+    },
+    {
+      "id": "materiais-de-abyss",
+      "title": "Abyss materials: the next step",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "With spare Divines, I go one step higher and trade them for Abyss materials worth more than a Divine. Nobody uses them early on, because they're for the most expensive crafts in the game (an expensive base, lots of Divines to roll). So they take a while to go up, but they do. Last league Preserved Cranium went over 30 Divines."
+        },
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Ancient Jawbone",
+              "name": "Ancient Jawbone",
+              "desc": ""
+            },
+            {
+              "cur": "Omen of Light",
+              "name": "Omen of Light",
+              "desc": ""
+            },
+            {
+              "cur": "Preserved Cranium",
+              "name": "Preserved Cranium",
+              "desc": ""
+            }
+          ]
+        },
+        {
+          "t": "p",
+          "text": "That's how I made a mirror in three days in the Forbidden Rites event. By my second day of the event I was already turning everything into Omen of Light and Preserved Cranium."
+        },
+        {
+          "t": "p",
+          "text": "You can buy them to stock up, or buy today and sell tomorrow for more."
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "After 5 or 6 days of league, prices can start to drop. Check the market before converting, it's at your own risk."
+        }
+      ]
+    },
+    {
+      "id": "itens-do-chao",
+      "title": "Ground items: pick up rings and amulets",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "Lots of people leave white items on the ground or don't even pick them up, and that's money thrown away. These items drop in any map, whatever mechanic you're farming."
+        },
+        {
+          "t": "p",
+          "text": "Everyone wants rings and amulets, whatever the build, and they take a single slot. Weapons take 3 or 4 slots (8 if two-handed) and only sell to people using that weapon. To not waste time picking up loot, I grab every amulet."
+        }
+      ]
+    },
+    {
+      "id": "amuletos",
+      "title": "Amulets: Spirit and skill level",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "Early in the league, everyone wants an amulet with **Spirit** or **+# to Level of all … Skills**. It can have no resistances or attributes and any base works. It doesn't even need both."
+        },
+        {
+          "t": "p",
+          "text": "And the best part: both mods reach their top tier even on low level items (Spirit from level 54, +2 skill level from 41). Running T5, T8, T10 maps you already have a chance."
+        },
+        {
+          "t": "callout",
+          "kind": "good",
+          "text": "On day one or two of the league, one of these amulets sells for 2 or 3 Divines, even with +1. If it's +3, you hit the jackpot. On a **Gold Amulet** it's worth even more, because the rarity crowd pays more."
+        }
+      ]
+    },
+    {
+      "id": "passo-a-passo",
+      "title": "Step by step on an amulet",
+      "blocks": [
+        {
+          "t": "flow",
+          "before": {
+            "name": "Gold Amulet",
+            "rarity": "normal",
+            "mods": [],
+            "empty": "No modifiers"
+          },
+          "cur": "Orb of Transmutation",
+          "curName": "Transmutation",
+          "after": {
+            "name": "Gold Amulet",
+            "rarity": "magic",
+            "mods": [
+              "+1 to Level of all Projectile Skills"
+            ]
+          },
+          "note": "First an **Orb of Transmutation**."
+        },
+        {
+          "t": "flow",
+          "before": {
+            "name": "Gold Amulet",
+            "rarity": "magic",
+            "mods": [
+              "+1 to Level of all Projectile Skills"
+            ],
+            "empty": ""
+          },
+          "cur": "Orb of Augmentation",
+          "curName": "Augmentation",
+          "after": {
+            "name": "Gold Amulet",
+            "rarity": "magic",
+            "mods": [
+              "+44 to Spirit",
+              "+1 to Level of all Projectile Skills"
+            ]
+          },
+          "note": "Then an **Orb of Augmentation**. That gives the item one prefix and one suffix."
+        },
+        {
+          "t": "p",
+          "text": "No Spirit and no skill level? Use an **Orb of Alchemy**, if it's cheap. It rerolls everything and makes the item rare with 4 mods. Got a good mod? Then **don't** use the Alchemy, or you lose it."
+        },
+        {
+          "t": "p",
+          "text": "Still bad? Take it to the **Forgemaster's Bench**: 3 items of the same rarity become 1 new one, and that one might be good."
+        },
+        {
+          "t": "callout",
+          "kind": "good",
+          "text": "If you know crafting, finish the items worth it. If you don't, sell it as it is, that's already great."
+        }
+      ]
+    },
+    {
+      "id": "armas-e-orbs",
+      "title": "Weapons and Greater orbs",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "On weapons, what makes the base expensive is **% increased Physical Damage** (or elemental damage). It's a prefix. T1 only rolls on item level 82+ and T2 on 75+, which is what drops in T15 maps. If the prefix is something else, forget it. For suffixes, skill level or crit is the best."
+        },
+        {
+          "t": "p",
+          "text": "And use **Greater** orbs: they aren't expensive, they drop a lot early on and they cut the low tiers. The **Perfect** ones are the expensive ones."
+        },
+        {
+          "t": "cur",
+          "items": [
+            {
+              "cur": "Orb of Transmutation",
+              "name": "Regular",
+              "desc": "Any tier."
+            },
+            {
+              "cur": "Greater Orb of Transmutation",
+              "name": "Greater",
+              "desc": "Mods level 44+."
+            },
+            {
+              "cur": "Perfect Orb of Transmutation",
+              "name": "Perfect",
+              "desc": "Mods level 70+, almost always T1 or T2."
+            }
+          ]
+        },
+        {
+          "t": "p",
+          "text": "As you progress, use the Greater ones on magic bases, mainly **Gold Ring** and **Gold Amulet**, the most expensive ones."
+        }
+      ]
+    },
+    {
+      "id": "aneis-e-raridade",
+      "title": "Rings and rarity",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "On rings, what sells is flat damage (**Adds # to # Physical/Fire/Cold/Lightning Damage to Attacks**) as a prefix and resistances as suffixes. Rarity sells too, and there's always someone obsessed with rarity."
+        },
+        {
+          "t": "p",
+          "text": "To see every mod a ring can roll, in Guia do Exilado just hover the item and press **CapsLock** › **Modifiers**. PoE2DB opens with every mod of that base."
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "For your own character, don't focus on rarity in the first days. Get strong and tanky first, then think about it."
+        }
+      ]
+    },
+    {
+      "id": "preco-unicos-services",
+      "title": "Price check, uniques and services",
+      "blocks": [
+        {
+          "t": "p",
+          "text": "Don't know what it's worth? Price check it. In Guia do Exilado that's **Ctrl+D**. This matters most for uniques: there are hundreds, some are worth a fortune and others nothing. Early in the league uniques are worth a lot, because nobody has good rares yet. Then they go down, except a few that only go up."
+        },
+        {
+          "t": "p",
+          "text": "Last one: what makes the most money in all of PoE is services. On **TFT**, the biggest trade Discord, people sell everything: boss carries, all 8 ascendancy points, challenges, campaign by act, hosted maps and bulk buying (buying 300 maps from one person, paying 10% to 20% extra)."
+        },
+        {
+          "t": "callout",
+          "kind": "warn",
+          "text": "Only offer what your build can handle. Nothing's worse than paying for a service and watching the guy die to the boss."
+        },
+        {
+          "t": "video",
+          "url": "https://www.youtube.com/watch?v=L9HZgdE-FEE",
+          "thumb": "video.webp",
+          "title": "How to get rich early in the league in Path of Exile 2",
+          "meta": "Want all the details? The full video is on my channel (in Portuguese) · 35 min",
+          "label": "Watch on YouTube"
+        }
+      ]
+    }
+  ]
+}

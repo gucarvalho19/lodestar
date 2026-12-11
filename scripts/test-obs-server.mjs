@@ -1,6 +1,3 @@
-// Checks the local OBS server (main/src/server/obs-server.cjs): key and Host checks, what the event stream sends
-// (version, window positions with order, corners and background, hidden and closed windows) and that the old
-// "redraw each screen" path (shim, overlay data, per-overlay links, PNG images) is gone.
 // Usage: npm run test:obs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -29,7 +26,6 @@ const KEY = 'chave-de-teste-123';
 const PORT = 47000 + Math.floor(Math.random() * 900);
 const config = { obs: { enabled: true, key: KEY, port: PORT } };
 
-/** GET on the test server; returns status and body (stream requests stop after `waitMs`). */
 function get(urlPath, { host = `127.0.0.1:${PORT}`, waitMs = 0 } = {}) {
   return new Promise((resolve, reject) => {
     const req = http.get({ host: '127.0.0.1', port: PORT, path: urlPath, headers: { host } }, (res) => {
@@ -43,14 +39,12 @@ function get(urlPath, { host = `127.0.0.1:${PORT}`, waitMs = 0 } = {}) {
   });
 }
 
-/** Server-sent events in a stream body: [{ event, data }]. */
 const events = (body) =>
   body
     .split('\n\n')
     .filter((b) => b.startsWith('event:'))
     .map((b) => ({ event: /^event: (.*)$/m.exec(b)[1], data: JSON.parse(/^data: (.*)$/m.exec(b)[1]) }));
 
-// A tiny app folder, like dist/guia-do-exilado/browser.
 const appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gde-obs-'));
 fs.writeFileSync(path.join(appDir, 'index.html'), '<html><head><base href="/"></head><body></body></html>');
 fs.writeFileSync(path.join(appDir, 'font.woff2'), 'x');
@@ -88,7 +82,7 @@ await test('fluxo manda a versão e cada janela com ordem, canto e fundo', async
   server.setLayer('w9', { x: 0, y: 0, w: 100, h: 50 }, 2, { round: 0, bg: '' });
   server.hideLayer('w9');
   const ev = events((await get(`/obs-api/events?key=${KEY}`, { waitMs: 300 })).body);
-  assert.deepEqual(ev[0], { event: 'ver', data: 10 });
+  assert.deepEqual(ev[0], { event: 'ver', data: 11 });
   const main = ev.find((e) => e.event === 'layer' && e.data.name === 'main').data;
   assert.deepEqual(main, { name: 'main', x: 10, y: 20, w: 1320, h: 822, z: 1, round: 8, bg: '#181613' });
   const item = ev.find((e) => e.event === 'layer' && e.data.name === 'w7').data;

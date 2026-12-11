@@ -1,4 +1,3 @@
-// Library: card of one guide.
 import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { TWITCH_PATH, YOUTUBE_PATH } from '../ui/brand-paths';
@@ -23,13 +22,11 @@ export class GuideCardComponent {
   protected open(g: Guide): void {
     this.state.openId.set(g.id);
     const stopped = this.state.progress[g.id] ?? 0;
-    // A finished guide opens from the start again; one read halfway continues where it stopped.
     const resume = stopped > 0 && !this.isDone(g.id);
     this.state.chapter.set(resume ? Math.min(stopped, g.chapters.length - 1) : -1);
     this.state.saved.update((s) => ({ ...s, recent: [g.id, ...s.recent.filter((i) => i !== g.id)].slice(0, 20) }));
   }
 
-  /** There is a saved chapter beyond the first one ("Continue" badge). */
   protected started(id: string): boolean {
     return (this.state.progress[id] ?? 0) > 0 && !this.isDone(id);
   }

@@ -2,7 +2,7 @@
   <div class="drow">
     @if (p.mode === 'search') {
       <div class="dd">
-        <button class="dd-b" (click)="toggleDd('currency')" [title]="'price.currencyLabel' | t">{{ 'price.currency.' + (p.filters.currency || 'any') | t }} <i>⌄</i></button>
+        <button class="dd-b" (click)="toggleDd('currency')" [title]="'price.currencyLabel' | t">{{ 'price.currency.' + (p.filters.currency || 'any') | t }} <svg class="chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         @if (state.dd() === 'currency') {
           <div class="dd-l">
             @for (c of currencyOptions; track c) {
@@ -13,7 +13,7 @@
       </div>
     }
     <div class="dd">
-      <button class="dd-b" (click)="toggleDd('listing')" [title]="'price.listing' | t">{{ 'price.listing.' + state.listing() | t }} <i>⌄</i></button>
+      <button class="dd-b" (click)="toggleDd('listing')" [title]="'price.listing' | t">{{ 'price.listing.' + state.listing() | t }} <svg class="chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
       @if (state.dd() === 'listing') {
         <div class="dd-l">
           @for (l of listings; track l) {
@@ -24,7 +24,7 @@
     </div>
     @if (p.mode === 'search') {
       <div class="dd">
-        <button class="dd-b" (click)="toggleDd('listed')" [title]="'price.listedLabel' | t">{{ 'price.listed.' + (p.filters.listed || 'any') | t }} <i>⌄</i></button>
+        <button class="dd-b" (click)="toggleDd('listed')" [title]="'price.listedLabel' | t">{{ 'price.listed.' + (p.filters.listed || 'any') | t }} <svg class="chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         @if (state.dd() === 'listed') {
           <div class="dd-l">
             @for (l of listedOptions; track l) {

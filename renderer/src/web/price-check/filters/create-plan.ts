@@ -1,4 +1,3 @@
-// Entry point of the price search: reads the item and picks which kind of plan to create.
 import type { PricePlan, PricePreset } from './interfaces';
 import { canonicalClass } from './item-classes';
 import { createExchangePlan } from './create-exchange-plan';
@@ -19,7 +18,7 @@ export function buildPlan(rawItem: ParsedItem, data: PriceDataService, range: nu
 
   const plan = createItemPlan(item, data, base);
   if (plan.mode === 'unsupported') return plan;
-  // As in Exiled Exchange 2, no mod comes checked: only the pseudo mods and the important properties.
+  // No mod comes checked: only the pseudo mods and important properties.
   const { stats, unmatched } = createStatFilters(item, data, range, plan.isWaystone);
   return applyPreset(item, plan, stats, unmatched, range, preset);
 }

@@ -28,19 +28,11 @@ import { ANOINT_SAMPLES } from './anoint-samples';
 type ChipMode = 'must' | 'any' | 'exclude';
 const CHIP_MODES: readonly ChipMode[] = ['must', 'any', 'exclude'];
 
-/** Notables shown at first and added by each "Show more". */
 const PAGE = 40;
-/** Keyword chips shown before "more keywords". */
 const CHIPS_SHOWN = 30;
 const TOAST_MS = 2600;
-/** Second click on "Reset" must come within this time. */
 const RESET_CONFIRM_MS = 3000;
 
-/**
- * Tools › Anoints (Exile-UI Enchant Finder): the player's emotions (typed, or read with the omnikey on a stack in the game),
- * the notables they pay for, keyword filters and a click that pastes the notable's search in the game.
- * Recipes come from the player's own Path of Building 2 install.
- */
 @Component({
   selector: 'app-anoints',
   imports: [FormsModule, TPipe, IconComponent],
@@ -58,7 +50,6 @@ export class AnointsComponent {
   protected readonly emotions = EMOTIONS;
   protected readonly loading = signal(true);
   protected readonly error = signal('');
-  /** Browser preview: sample recipes, the app reads the player's PoB2. */
   protected readonly preview = signal(false);
   private readonly recipes = signal<readonly AnointData[]>([]);
 
@@ -81,9 +72,8 @@ export class AnointsComponent {
   private resetTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly dictionary = computed(() => buildDictionary(this.recipes()));
-  /** Everything the stock pays for (before the filters). */
   protected readonly affordable = computed(() => affordableAnoints(this.recipes(), this.stock(), this.reforge(), this.sortDesc()));
-  /** Keyword filters and hidden notables (the base of the chips, like Exile-UI: text search and "any" do not change them). */
+  // Text search and "any" do not change the chips.
   private readonly keywordBase = computed(() => {
     const f = this.filter();
     const hide = this.hidden();
@@ -97,7 +87,6 @@ export class AnointsComponent {
   protected readonly visible = computed(() => this.results().slice(0, this.shown()));
   protected readonly chips = computed(() => keywordChips(this.keywordBase().map((r) => r.anoint.stats), this.dictionary(), this.filter()));
   protected readonly chipsShown = computed(() => (this.allChips() ? this.chips() : this.chips().slice(0, CHIPS_SHOWN)));
-  /** Chosen keywords by kind, only the kinds that have some. */
   protected readonly chosenGroups = computed(() => {
     const f = this.filter();
     return CHIP_MODES.map((kind) => ({ kind, words: f[kind] })).filter((g) => g.words.length > 0);
@@ -131,8 +120,6 @@ export class AnointsComponent {
       this.loading.set(false);
     }
   }
-
-  /* ---------- Emotions ---------- */
 
   protected emotionName(e: string): string {
     return this.data.gameName(EMOTION_ITEMS[e] ?? e, 'items');
@@ -177,9 +164,7 @@ export class AnointsComponent {
     this.shown.set(PAGE);
   }
 
-  /* ---------- Keywords and list ---------- */
-
-  /** Click on a free keyword: adds it as the chosen kind. Right click always excludes. */
+  // Right click always excludes.
   protected pickChip(word: string, ev?: MouseEvent): void {
     ev?.preventDefault();
     const kind: ChipMode = ev?.type === 'contextmenu' ? 'exclude' : this.mode();
@@ -221,7 +206,6 @@ export class AnointsComponent {
     return this.i18n.t(n === 1 ? 'anoints.reforgeOne' : 'anoints.reforgeMany', { n });
   }
 
-  /** One click = the notable's search pasted in the game (Ctrl+F, Ctrl+V), like the quick regex menu. */
   protected async searchInGame(r: AnointResult): Promise<void> {
     const text = anointSearch(r.anoint.name);
     if (!text) return;

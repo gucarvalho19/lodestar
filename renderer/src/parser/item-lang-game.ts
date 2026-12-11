@@ -1,21 +1,13 @@
-/**
- * The other way round of item-lang.ts: game text the price window builds in English (modifier filters, pseudo mods,
- * properties, currency names) shown in Portuguese when the game language is Portuguese. Uses the same lists as the
- * item translation (trade site in both languages). Whatever has no Portuguese version stays in English.
- */
+// Reverse of item-lang.ts: English game text shown in Portuguese when the game language is Portuguese.
 import { LABELS, statKey, templateRegex, type PtDicts, type StatTexts } from './item-lang';
 
 export interface GameDicts {
-  /** Normalized English text → modifier texts (Portuguese and English) of the same id. */
   stats: Map<string, { pt: string; en: string }[]>;
   byId?: StatTexts;
-  /** English → Portuguese names of the trade lists (currencies, runes, gems, items). */
   names: Map<string, string>;
-  /** English → Portuguese property labels ("Armour" → "Armadura"). */
   labels: Map<string, string>;
 }
 
-/** Labels of the app's own filters that the item does not bring as a "Key: value" line. */
 const EXTRA_LABELS: Record<string, string> = {
   'Total DPS': 'DPS Total',
   'Elemental DPS': 'DPS Elemental',
@@ -28,8 +20,7 @@ const EXTRA_LABELS: Record<string, string> = {
 };
 
 export function buildGameDicts(d: PtDicts): GameDicts {
-  // Pseudo mods share some English texts with real modifiers ("#% increased Movement Speed"): a text without a trade
-  // id is a modifier of the item, so the pseudo wording goes last.
+  // Pseudo mods share some English texts with real modifiers: a text without a trade id is an item modifier, so pseudo wording goes last.
   const pseudo = new Set<string>();
   for (const [id, text] of d.byId?.pt ?? []) if (id.startsWith('pseudo.')) pseudo.add(text);
   const stats = new Map<string, { pt: string; en: string }[]>();
@@ -65,10 +56,6 @@ function cachedRegex(template: string): RegExp {
   return re;
 }
 
-/**
- * Puts the numbers of an English text (filled from the template `en`) into the Portuguese template `pt`.
- * Null when the text is not that template or the two templates do not have the same number of "#".
- */
 function fillTemplate(en: string, pt: string, text: string): string | null {
   const m = cachedRegex(en).exec(text.replace(/ㅤ/g, '').replace(/\s+/g, ' ').trim());
   if (!m) return null;
@@ -79,16 +66,22 @@ function fillTemplate(en: string, pt: string, text: string): string | null {
     const v = values[i++] ?? '#';
     return /^[+-]/.test(v) ? v : sign + v;
   });
-  // The site writes some texts in the singular ("Tem # espaço de patuá"); with more than one, the game uses the plural.
-  return values.length === 1 && Math.abs(parseFloat(values[0])) > 1 ? done.replace(/\bespaço de patuá/, 'espaços de patuá') : done;
+  // The site writes some texts in the singular; with more than one the game uses the plural.
+  if (values.length === 1 && Math.abs(parseFloat(values[0])) > 1) return done.replace(/\bespaço de patuá/, 'espaços de patuá');
+  // And with 1 the game uses the singular where the site has the plural ("1 flecha adicional"); mirror of item-lang.ts.
+  if (values.length !== 1 || values[0] !== '1') return done;
+  const m1 = /(^|\s)1 (\p{L}+)(?: (\p{L}+))?$/u.exec(done);
+  const words = m1 ? [m1[2], m1[3]].filter((w): w is string => !!w) : [];
+  // Only the plain endings (-as, -os, -ais); other plurals are left as the site writes them.
+  if (!m1 || !words.every((w) => /(?:[ao]s|ais)$/.test(w) && w !== 'mais')) return done;
+  const singular = (w: string) => (w.endsWith('ais') ? w.slice(0, -3) + 'al' : w.slice(0, -1));
+  return done.slice(0, m1.index) + `${m1[1]}1 ${words.map(singular).join(' ')}`;
 }
 
-/** Modifier or pseudo mod text in Portuguese: first by the trade id, then by the text itself. */
 export function gameStat(text: string, tradeId: string | undefined, g: GameDicts): string {
   const en = tradeId ? g.byId?.en.get(tradeId) : undefined;
   const pt = tradeId ? g.byId?.pt.get(tradeId) : undefined;
   if (en && pt) {
-    // Multi-line modifier: the filter holds one of its lines.
     const el = en.split('\n');
     const pl = pt.split('\n');
     if (el.length === pl.length) {
@@ -102,7 +95,7 @@ export function gameStat(text: string, tradeId: string | undefined, g: GameDicts
     const done = fillTemplate(c.en, c.pt, text);
     if (done) return done;
   }
-  // "50% reduced Projectile Range": the site only has the "increased" text of it.
+  // The site only has the "increased" text.
   if (/\breduced\b/.test(text)) {
     const inc = gameStat(text.replace(/\breduced\b/, 'increased'), undefined, g);
     if (inc !== text.replace(/\breduced\b/, 'increased')) return inc.replace(/\baumentad([oa]s?)\b/, 'reduzid$1');
@@ -110,7 +103,6 @@ export function gameStat(text: string, tradeId: string | undefined, g: GameDicts
   return text;
 }
 
-/** "Armour: 147" → "Armadura: 147". */
 export function gameProp(text: string, g: GameDicts): string {
   const m = /^([^:]+):\s*(.*)$/.exec(text);
   const label = m ? g.labels.get(m[1].trim()) : undefined;

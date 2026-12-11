@@ -4,17 +4,12 @@ import { IconsService } from '../background/icons.service';
 
 const CDN = 'https://web.poecdn.com';
 
-/**
- * Currency icons for the guides, from poe.ninja (same source as Economy). Without network or outside the app,
- * the guides still work, just without the images.
- */
 @Injectable({ providedIn: 'root' })
 export class GuideIconsService {
   private readonly map = signal<Record<string, string>>({});
   private started = false;
   private readonly local = inject(IconsService);
 
-  /** Icon by English name (or '' if there is none). */
   icon(name: string): string {
     return this.local.get(name) || (this.map()[name.toLowerCase()] ?? '');
   }

@@ -21,10 +21,7 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-/**
- * Trades (inspired by Exile-UI's Vaal Street, without reading the screen): ratio calculator between two
- * offers and a diary of purchases and sales filled in by you. Does not touch the game or the trade site.
- */
+// Does not read the screen or touch the game or the trade site.
 @Component({
   selector: 'app-trades',
   imports: [TPipe, FormsModule, IconComponent, SelectComponent],
@@ -288,7 +285,6 @@ export class TradesComponent {
     { value: 'buy', label: this.i18n.t('trades.bought') },
   ]);
 
-  // Calculator
   protected readonly give = signal(0);
   protected readonly get = signal(0);
   protected readonly mGive = signal(0);
@@ -296,7 +292,7 @@ export class TradesComponent {
 
   protected readonly perOne = computed(() => (this.give() > 0 && this.get() > 0 ? (this.get() / this.give()).toFixed(2) : '—'));
   protected readonly inverse = computed(() => (this.give() > 0 && this.get() > 0 ? (this.give() / this.get()).toFixed(2) : '—'));
-  /** How much better (+) or worse (−) your offer is than the reference, in %, per unit you receive. */
+  // %, per unit you receive.
   protected readonly diff = computed<number | null>(() => {
     if (!(this.give() > 0 && this.get() > 0 && this.mGive() > 0 && this.mGet() > 0)) return null;
     const mine = this.get() / this.give();
@@ -304,14 +300,12 @@ export class TradesComponent {
     return Math.round(((mine - market) / market) * 1000) / 10;
   });
 
-  // Diary
   protected readonly kind = signal<'buy' | 'sell'>('sell');
   protected readonly what = signal('');
   protected readonly qty = signal(1);
   protected readonly currency = signal('Divine');
   protected readonly trades = signal<Trade[]>(this.load());
 
-  /** Balance per currency: sales (+) minus purchases (−). */
   protected readonly balance = computed(() => {
     const m = new Map<string, number>();
     for (const t of this.trades()) m.set(t.currency, (m.get(t.currency) ?? 0) + (t.kind === 'sell' ? t.qty : -t.qty));

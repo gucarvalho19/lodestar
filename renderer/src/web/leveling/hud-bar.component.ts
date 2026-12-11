@@ -8,10 +8,6 @@ import { hudKindIcon, hudTitleParts } from './hud-text';
 
 export type HudCommand = 'prev' | 'next' | 'openRoute' | 'close';
 
-/**
- * Act tracker as a wide, short bar (Settings › Overlays › HUD › Layout): act and area on the left, the objective
- * and bonuses on the first row, rewards, optionals, notes and destination on the second, timer and step arrows on the right.
- */
 @Component({
   selector: 'app-hud-bar',
   imports: [TPipe, IconComponent, GuideTextComponent, RewardLineComponent, HudBonusComponent],

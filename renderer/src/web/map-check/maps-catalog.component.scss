@@ -65,7 +65,6 @@
   overflow-y: auto;
 }
 
-/* Columns: modifier, avoid (skulls or minimum), find (stars), neutral, overlay eye */
 .cat-head,
 .cat-list .crit {
   display: grid;
@@ -104,7 +103,6 @@
   }
 }
 
-/* Neutral: lit dot when the modifier has no skulls and no stars */
 .neu {
   width: 16px;
   height: 16px;

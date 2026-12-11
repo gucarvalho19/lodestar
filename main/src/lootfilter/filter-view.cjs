@@ -1,11 +1,6 @@
 'use strict';
-/**
- * What the Loot Filter tab shows: the tagged tiers grouped by category (first part of `$type`), in file order,
- * with their bases, editable thresholds and look (colors, size, sound, effect, minimap icon).
- *
- * Pure module.
- */
 const { THRESHOLD_KEYS } = require('./filter-intents.cjs');
+const { overridesFor } = require('./filter-overrides.cjs');
 
 const numbers = (values) => values.map(Number).filter((n) => Number.isFinite(n));
 
@@ -19,22 +14,27 @@ function styleOf(block) {
     else if (a.key === 'SetFontSize') style.fontSize = Number(v[0]);
     else if (a.key === 'PlayAlertSound' || a.key === 'PlayAlertSoundPositional')
       style.sound = { id: Number(v[0]), volume: v[1] === undefined ? null : Number(v[1]) };
-    else if (a.key === 'CustomAlertSound' || a.key === 'CustomAlertSoundOptional') style.customSound = true;
-    else if (a.key === 'PlayEffect') style.effect = { color: v[0], temp: v[1] === 'Temp' };
-    else if (a.key === 'MinimapIcon') style.minimap = { size: Number(v[0]), color: v[1], shape: v[2] };
+    else if (a.key === 'CustomAlertSound' || a.key === 'CustomAlertSoundOptional')
+      style.customSound = {
+        file: String(v[0] || ''),
+        volume: v[1] === undefined ? null : Number(v[1]),
+        ...(a.key === 'CustomAlertSoundOptional' ? { optional: true } : {}),
+      };
+    else if (a.key === 'PlayEffect' && v[0] !== 'None') style.effect = { color: v[0], temp: v[1] === 'Temp' };
+    else if (a.key === 'MinimapIcon' && v[0] !== '-1') style.minimap = { size: Number(v[0]), color: v[1], shape: v[2] };
   }
   return style;
 }
 
-function tierOf(block, order) {
+function tierOf(block, order, overrides) {
   return {
+    ...(overrides.length ? { overrides } : {}),
     order,
     type: block.tag.type,
     tier: block.tag.tier,
     visibility: block.visibility,
     enabled: block.enabled,
     editable: !block.fragile,
-    // Each name once (a filter may list the same base twice in one tier).
     bases: [...new Set(block.conditions.filter((c) => c.key === 'BaseType').flatMap((c) => c.values))],
     exactBases: block.conditions.some((c) => c.key === 'BaseType' && c.op === '=='),
     classes: block.conditions.filter((c) => c.key === 'Class').flatMap((c) => c.values),
@@ -46,10 +46,10 @@ function tierOf(block, order) {
   };
 }
 
-/** @returns {{ categories: { id: string, tiers: object[] }[], untagged: number }} */
 function buildView(filter) {
   const byId = new Map();
   let untagged = 0;
+  const overrides = overridesFor(filter.blocks);
   filter.blocks.forEach((block, order) => {
     if (!block.tag) {
       untagged++;
@@ -57,7 +57,7 @@ function buildView(filter) {
     }
     const id = block.tag.type.split('->')[0];
     if (!byId.has(id)) byId.set(id, { id, tiers: [] });
-    byId.get(id).tiers.push(tierOf(block, order));
+    byId.get(id).tiers.push(tierOf(block, order, overrides[order]));
   });
   return { categories: [...byId.values()], untagged };
 }

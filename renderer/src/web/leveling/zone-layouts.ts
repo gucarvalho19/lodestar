@@ -1,12 +1,8 @@
-/**
- * Zone layouts (our drawings in public/layouts, made by dataParser/zone-layouts from the Exile-UI images): which
- * drawings to offer for an area, the remembered choice and the text written on a drawing. Pure functions (tested by
- * scripts/test-zone-layouts.mjs).
- */
+// Pure functions (tested by scripts/test-zone-layouts.mjs).
 
 type LabelTone = 'white' | 'grey' | 'cyan' | 'green' | 'yellow';
 
-/** Text written on a drawing; box in the 600 px drawing; {..} = highlighted part; [[Name]] = official game name. */
+// Box in the 600 px drawing; {..} = highlighted part; [[Name]] = official game name.
 export interface LayoutLabel {
   box: [number, number, number, number];
   tone?: LabelTone;
@@ -25,7 +21,7 @@ export interface LayoutIndex {
   areas: Record<string, AreaLayouts>;
 }
 
-/** How a label is placed on a tile: percentages of the tile, font size in cqw (tile width = 100cqw). */
+// Percentages of the tile; font size in cqw (tile width = 100cqw).
 export interface LabelView {
   left: number;
   top: number;
@@ -41,7 +37,7 @@ const SIZE = 600;
 const GLYPH_EM = 0.56;
 const LEGEND_COLUMN: [number, number] = [115, 140];
 
-/** Area id as the drawings use it: lower case; the log's odd ids ("c_g2_9_2_") lose the prefix and the last "_". */
+// The log's odd ids ("c_g2_9_2_") lose the prefix and the last "_".
 export function normalizeAreaId(id: string | null | undefined): string {
   return String(id || '')
     .trim()
@@ -50,12 +46,12 @@ export function normalizeAreaId(id: string | null | undefined): string {
     .replace(/_+$/, '');
 }
 
-/** Numbers first (1, 2, 10), then letters (x = other layouts, y = generic). */
+// Numbers first (1, 2, 10), then letters (x = other layouts, y = generic).
 function compareVariants(a: string, b: string): number {
   return a.localeCompare(b, 'en', { numeric: true });
 }
 
-/** Options under a node: '' = first level ('1', '2', 'x'); '1' → '1_1', '1_2'... */
+// '' = first level ('1', '2', 'x'); '1' → '1_1', '1_2'...
 export function childrenOf(variants: readonly string[], parent: string): string[] {
   const depth = parent ? parent.split('_').length : 0;
   return variants
@@ -63,41 +59,34 @@ export function childrenOf(variants: readonly string[], parent: string): string[
     .sort(compareVariants);
 }
 
-/** Level of a variant ('1' = 1, '1_2' = 2). */
 function depthOf(id: string): number {
   return id ? id.split('_').length : 0;
 }
 
-/** Legend/notes drawings are only "x" parts ('x', 'x_x'...): they explain a whole level, whatever was chosen above. */
+// Legend drawings are "x" parts only: they explain a whole level.
 export function isLegend(id: string): boolean {
   return !!id && id.split('_').every((p) => p === 'x');
 }
 
-/** The legend of a level, if the area has one. */
 function legendAt(variants: readonly string[], depth: number): string | null {
   return variants.find((v) => isLegend(v) && depthOf(v) === depth) ?? null;
 }
 
-/**
- * Drawings to show under a choice: the options to click (one level down) and the legend of that level; when the
- * choice has nothing under it, the choice itself (shown alone) and the legend of its own level.
- */
+// When the choice has nothing under it: the choice itself plus its own level's legend.
 export function viewOf(variants: readonly string[], node: string): { options: string[]; legend: string | null; leaf: boolean } {
   const options = childrenOf(variants, node).filter((v) => !isLegend(v));
-  // A single option with nothing under it is already the final drawing: shown as such (nothing left to click).
   const onlyFinal = options.length === 1 && childrenOf(variants, options[0]).every(isLegend);
   if (onlyFinal) return { options, legend: legendAt(variants, depthOf(options[0])), leaf: true };
   if (options.length || !node) return { options, legend: legendAt(variants, depthOf(node) + 1), leaf: false };
   return { options: [node], legend: legendAt(variants, depthOf(node)), leaf: true };
 }
 
-/** The last part of a variant id ('1_2' → '2'): what the tile shows as its number. */
 export function variantNumber(id: string): string {
   const parts = id.split('_');
   return parts[parts.length - 1];
 }
 
-/** A remembered path is used only if every step still exists in the data (the drawings may change in an update). */
+// The drawings may change in an update.
 export function validPath(variants: readonly string[], path: readonly string[]): string[] {
   const out: string[] = [];
   let parent = '';
@@ -109,19 +98,18 @@ export function validPath(variants: readonly string[], path: readonly string[]):
   return out;
 }
 
-/** Key of a remembered choice: the same area with the same seed is the same map. */
+// Same area with the same seed is the same map.
 export function pickKey(areaId: string, seed: string): string {
   return `${normalizeAreaId(areaId)}|${seed || ''}`;
 }
 
-/** Keeps only the newest entries of a map of choices (the order of insertion is the age). */
+// Insertion order is the age.
 export function trimOldest<T>(map: Record<string, T>, max: number): Record<string, T> {
   const keys = Object.keys(map);
   if (keys.length <= max) return map;
   return Object.fromEntries(keys.slice(keys.length - max).map((k) => [k, map[k]]));
 }
 
-/** Splits "a {b} c" into parts; {..} is the highlighted part. */
 export function splitHighlight(text: string): { text: string; hl: boolean }[] {
   const parts: { text: string; hl: boolean }[] = [];
   const re = /\{(.+?)\}/g;
@@ -135,11 +123,7 @@ export function splitHighlight(text: string): { text: string; hl: boolean }[] {
   return parts;
 }
 
-/**
- * Where and how big a label is drawn: same height as the original text; lines in the legend column stay left-aligned,
- * other lines near the middle stay centred; a longer translation shrinks to the free width.
- * gameName turns [[Name]] into the name in the game language.
- */
+// Same height as the original; legend lines stay left, middle lines centred; a longer translation shrinks to fit.
 export function labelView(label: LayoutLabel, lang: 'pt' | 'en', gameName: (en: string) => string): LabelView {
   const raw = lang === 'pt' ? label.pt : label.en;
   const text = raw.replace(/\[\[(.+?)\]\]/g, (_m, name: string) => gameName(name));
@@ -162,13 +146,12 @@ export function labelView(label: LayoutLabel, lang: 'pt' | 'en', gameName: (en: 
   };
 }
 
-/** Image transform of one drawing: quarter turns (0–3) and a horizontal flip. */
 export interface Turn {
   r: number;
   f: boolean;
 }
 
-/** A saved turn as a valid one (the config file can be edited by hand): bad values mean no turn. */
+// The config file can be edited by hand: bad values mean no turn.
 export function asTurn(t: unknown): Turn {
   const v = (t ?? {}) as Partial<Record<keyof Turn, unknown>>;
   const r = Number.isInteger(v.r) ? (((v.r as number) % 4) + 4) % 4 : 0;

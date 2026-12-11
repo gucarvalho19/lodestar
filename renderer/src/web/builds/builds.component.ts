@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { bridge } from '../background/bridge';
 import { TWITCH_PATH, YOUTUBE_PATH } from '../ui/brand-paths';
 import { BuildsService, type BuildEntry, type BuildPurpose, type ContentLang } from './builds.service';
@@ -7,9 +8,13 @@ import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 import { PageHeadComponent, PageHeadTab } from '../ui/page-head.component';
 import { plainText } from '../background/plain-text';
+import { FollowImportStore } from './follow/follow-import.store';
+import { FollowService } from './follow/follow.service';
 
 
-/** Icon of each class (approximate, just to help spot it at a glance). */
+// Links the app can read into stages (videos cannot).
+const FOLLOWABLE = new Set(['mobalytics', 'maxroll', 'pob']);
+
 const CLASS_ICON: Record<string, string> = {
   Ranger: 'target',
   Warrior: 'swords',
@@ -19,12 +24,10 @@ const CLASS_ICON: Record<string, string> = {
   Monk: 'dumbbell',
   Huntress: 'hood',
   Druid: 'drop',
+  Duelist: 'sword',
+  Shadow: 'dagger',
 };
 
-/**
- * Builds tab: library of content creator builds (search, class, ascendancy, purpose, language and favorites) and a
- * details page with the creator's links. Does not teach how to make the build: takes the player to the content of whoever made it.
- */
 @Component({
   selector: 'app-builds',
   imports: [TPipe, IconComponent, PageHeadComponent],
@@ -36,15 +39,16 @@ export class BuildsComponent {
   private readonly i18n = inject(I18n);
   protected readonly svc = inject(BuildsService);
   private readonly game = inject(DataService);
+  private readonly router = inject(Router);
+  private readonly follow = inject(FollowService);
+  protected readonly importer = inject(FollowImportStore);
   protected readonly twitchPath = TWITCH_PATH;
   protected readonly youtubePath = YOUTUBE_PATH;
 
-  /** Class or ascendancy in the game language. */
   protected gn(name: string | undefined): string {
     return name ? this.game.gameName(name, 'classes') : '';
   }
 
-  /** Free text with the game terms in the game language. */
   protected loc(text: string | undefined): string {
     return this.game.localize(text ?? '');
   }
@@ -54,16 +58,13 @@ export class BuildsComponent {
   protected readonly asc = signal('');
   protected readonly purpose = signal<BuildPurpose | ''>('');
   protected readonly lang = signal<ContentLang | ''>('');
-  /** Opens straight on favorites if the player has any. */
   protected readonly onlyFavs = signal(this.svc.favs().length > 0);
   protected readonly openId = signal<string | null>(null);
 
   protected readonly purposes: BuildPurpose[] = ['league-start', 'endgame'];
   protected readonly langs: ContentLang[] = ['pt-BR', 'en'];
 
-  /** Classes that exist in the catalog (no empty chips). */
   protected readonly classes = computed(() => [...new Set(this.svc.builds().map((b) => b.class))].sort());
-  /** Ascendancies of the chosen class; only shown when there is more than one. */
   protected readonly ascendancies = computed(() => {
     const c = this.cls();
     if (!c) return [];
@@ -92,14 +93,14 @@ export class BuildsComponent {
     return CLASS_ICON[c] ?? 'swords';
   }
 
-  /** Favorites, All and each class as underlined tabs in the page header (class names in the game language). */
   protected readonly classTabs = computed<PageHeadTab[]>(() => [
     { id: 'fav', label: 'builds.favs', text: `${this.i18n.t('builds.favs')} (${this.svc.favs().length})` },
     { id: 'all', label: 'builds.allClasses' },
     ...this.classes().map((c) => ({ id: c, label: '', text: this.gn(c) })),
   ]);
 
-  /** Favorites, All and each class are a single choice: picking one switches the other. */
+  protected readonly activeTab = computed(() => (this.onlyFavs() ? 'fav' : this.cls() || 'all'));
+
   protected selectTab(id: string): void {
     this.onlyFavs.set(id === 'fav');
     this.cls.set(id === 'fav' || id === 'all' ? '' : id);
@@ -127,6 +128,23 @@ export class BuildsComponent {
   protected link(u: string, ev?: Event): void {
     ev?.stopPropagation();
     if (u) void bridge.files.openExternal(u);
+  }
+
+  protected followLink(b: BuildEntry): string {
+    return b.links.find((l) => FOLLOWABLE.has(l.type))?.url ?? '';
+  }
+
+  protected isFollowed(b: BuildEntry): boolean {
+    const url = this.follow.build()?.source.url;
+    return !!url && b.links.some((l) => l.url === url);
+  }
+
+  protected startFollow(b: BuildEntry, ev?: Event): void {
+    ev?.stopPropagation();
+    const url = this.followLink(b);
+    if (!url) return;
+    if (!this.isFollowed(b)) void this.importer.run(url);
+    void this.router.navigateByUrl('/minha-build');
   }
 
   protected fav(id: string, ev?: Event): void {

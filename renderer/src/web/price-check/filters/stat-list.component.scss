@@ -4,13 +4,6 @@
   display: contents;
 }
 
-.qed {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 4px 0 10px;
-}
-
 .sr.off {
   opacity: 0.66;
 }
@@ -110,7 +103,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   margin: 4px 2px 0;
 }
@@ -168,8 +161,18 @@
 }
 
 .sr .r1 {
-  font-size: 13px;
-  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.sr .r1 .tx {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sr .r1 .tier {
@@ -181,6 +184,7 @@
   border: none;
   font-size: 10px;
   padding: 0 4px;
+  flex: none;
 }
 
 .sr .r2 {
@@ -197,7 +201,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--c);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .sr .seg button {
@@ -218,33 +222,19 @@
   height: 2px;
 }
 
-.sr .mn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border: 1px solid #3a3027;
-  border-radius: 6px;
-  background: #0d0a08;
-  padding: 0 4px;
-}
-
-.sr .mn small {
-  color: #8f7f68;
-  font-size: 10px;
-}
-
-.mrow .qed {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-}
-
+// Min and max share one box, like a range, without the >= / <= marks.
 .sr .mm {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   white-space: nowrap;
+  border: 1px solid #3a3027;
+  border-radius: 6px;
+  background: #0d0a08;
+  overflow: hidden;
+}
+
+.sr .mm app-num + app-num {
+  border-left: 1px solid #3a3027;
 }
 
 .oils {

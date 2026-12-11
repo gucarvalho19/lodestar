@@ -1,15 +1,10 @@
-/**
- * Fills renderer/public/data/names-pt.json with "items": Portuguese names of the quest reward items
- * (renderer/public/data/quests.json), using the title of the poe2db /pt/<item> page.
- * Usage: node dataParser/import-reward-names.mjs
- */
+// Usage: node dataParser/import-reward-names.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 
 const UA = { 'User-Agent': 'guia-do-exilado-data-import (open source, github.com/zahduk/guia-do-exilado)' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** "Uncut Skill Gem Level 5" → "Uncut Skill Gem"; "Verisium x30" → "Verisium"; "100 Gold" → "Gold" */
 export function rewardItemName(part) {
   return part
     .replace(/\(Level \d+\)|Level \d+|\(Tier \d+\)|x\d+/gi, '')
@@ -36,7 +31,6 @@ for (const n of names) {
   const m = /<title>([^<]+?) - PoE2DB/.exec(await res.text());
   if (m) data.items[n] = m[1].replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').trim();
 }
-// Terms that are not items with their own page
 data.items['Gold'] = data.items['Gold'] || 'Ouro';
 data.items['Passive Skill Points'] = 'pontos de habilidade passiva';
 data.items['Passive Respec Points'] = 'pontos de redistribuição';

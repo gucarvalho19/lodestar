@@ -1,7 +1,4 @@
 'use strict';
-/**
- * When the in-game overlays (item, price, macros, regex) exist: created when the game gains focus, closed after a while without it.
- */
 const shared = require('../app/shared.cjs');
 const compareWindow = require('./compare-window.cjs');
 const itemWindow = require('./item-window.cjs');
@@ -21,10 +18,14 @@ const stashWindow = require('./stash-window.cjs');
 // --- slot: runes ---
 const runesWindow = require('./runes-window.cjs');
 
-/**
- * In-game overlays (item, price, macros, regex): kept ready (no delay on hotkey) only while playing.
- * Created when the game gains focus and closed after 3 min without the game (frees ~320 MB for people not playing).
- */
+// --- slot: follow ---
+const followWindow = require('./follow-window.cjs');
+const noticeWindow = require('./notice-window.cjs');
+
+// --- slot: live ---
+const liveWindow = require('./live-window.cjs');
+
+// Closed after 3 min without the game (frees ~320 MB for people not playing).
 let overlayCoolTimer = null;
 
 let overlaysWarm = false;
@@ -47,7 +48,6 @@ function trackGameForOverlays(inGame) {
       if (shared.macroWin && !macroMenu.isMacroOpen()) shared.macroWin.destroy();
       if (shared.regexWin && !regexMenu.isRegexOpen()) shared.regexWin.destroy();
       if (shared.layoutWin && !layoutWindow.isLayoutsOpen()) shared.layoutWin.destroy();
-      // Phase 1 overlays (created on first use): destroyed here when closed, one line per slot.
       // --- slot: gems ---
       if (shared.gemsWin && !gemsWindow.isGemsOpen()) shared.gemsWin.destroy();
 
@@ -59,6 +59,13 @@ function trackGameForOverlays(inGame) {
 
       // --- slot: runes ---
       if (shared.runesWin && !runesWindow.isRunesOpen()) shared.runesWin.destroy();
+
+      // --- slot: follow ---
+      if (shared.followWin && !followWindow.isFollowOpen()) shared.followWin.destroy();
+      if (shared.noticeWin && !noticeWindow.isNoticeShown()) shared.noticeWin.destroy();
+
+      // --- slot: live ---
+      if (shared.liveWin && !liveWindow.isLiveOpen()) shared.liveWin.destroy();
 
       if (shared.itemWin && !itemWindow.isItemVisible()) shared.itemWin.destroy();
       if (shared.compareWin && !compareWindow.isCompareVisible() && !compareWindow.hasPendingCompare()) shared.compareWin.destroy();

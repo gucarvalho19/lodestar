@@ -1,7 +1,4 @@
-// Checks that the app is complete in both interface languages (Portuguese and English). Usage: npm run check:i18n
-// 1) the same keys in both dictionaries, with the same {parameters};
-// 2) the content folders (guides and builds) are valid and complete in both languages (see build-content.mjs);
-// 3) the English campaign (renderer/public/data/en) covers every step and bonus.
+// Usage: npm run check:i18n
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildContent } from '../dataParser/build-content.mjs';
@@ -13,7 +10,6 @@ const fail = (msg) => {
   console.log('ERRO: ' + msg);
 };
 
-/* 1) dictionaries */
 const dict = (file) => {
   const s = fs.readFileSync(path.join(root, 'renderer/src/web/i18n', file), 'utf8');
   const out = new Map();
@@ -29,7 +25,6 @@ for (const [k, v] of pt) if (en.has(k) && params(v) !== params(en.get(k))) fail(
 const accent = /[ãõçáéíóúâêôà]/i;
 const loan = new Set(['app.name', 'set.hk.admin']);
 for (const [k, v] of en) if (!loan.has(k) && accent.test(v)) fail(`texto com cara de português no inglês: ${k} = ${v.slice(0, 60)}`);
-/* 1b) game term markers: {g:key:forms} and {n:Name} (see REGRAS 4) */
 const termsSrc = fs.readFileSync(path.join(root, 'renderer/src/web/background/game-terms.ts'), 'utf8');
 const termKeys = new Set([...termsSrc.matchAll(/^\s*'?([A-Za-z0-9_.]+)'?:\s*\{\s*en:/gm)].map((m) => m[1]));
 const forms = new Set(['pl', 'f', 'l', 'u', 'o', 'um', 'do', 'no', 'ao', 'pelo']);
@@ -50,7 +45,7 @@ for (const [name, d] of [['pt-BR', pt], ['en', en]])
   }
 console.log(`dicionários: ${pt.size} chaves em português, ${en.size} em inglês`);
 
-/* 1c) every literal key used in the code exists ('key' | t, t('key'), i18n.t('key', ...)); keys built from parts are not checked */
+// Keys built from parts are not checked.
 const webDir = path.join(root, 'renderer/src/web');
 const codeFiles = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -69,12 +64,10 @@ for (const f of codeFiles(webDir)) {
 }
 console.log(`código: ${usedKeys} usos de chaves conferidos`);
 
-/* 2) guides and builds (content/): English version, same structure, images and fields */
 const content = buildContent();
 content.errors.forEach(fail);
 console.log(`conteúdo: ${content.guides} guias e ${content.builds} builds conferidos`);
 
-/* 3) English campaign */
 const data = (f) => JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data', f), 'utf8'));
 const guide = data('guide.json');
 const guideEn = data('en/guide.json');
@@ -94,7 +87,6 @@ else
   });
 console.log(`campanha: ${Object.keys(guideEn).length} passos e ${bonusesEn.length} bônus em inglês`);
 
-/* 3b) craft: every class in the index has a name in both languages */
 const craftIndex = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/craft/index.json'), 'utf8'));
 for (const c of craftIndex.classes) if (!pt.has('craft.class.' + c.slug) || !en.has('craft.class.' + c.slug)) fail(`craft: falta o nome da classe ${c.slug} (craft.class.${c.slug})`);
 

@@ -1,11 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { bridge } from '../../background/bridge';
 
-/**
- * Numeric field of the price check. The window never steals focus from the game, so the field is read-only:
- * the mouse wheel changes the value (Shift = by 10), dragging up/down too, and a simple click
- * opens it for typing (then focus returns to the game on Enter). Same as Exiled Exchange 2.
- */
+// The window never steals focus from the game, so the field is read-only: wheel/drag change it (Shift = 10), a click opens it for typing.
 @Component({
   selector: 'app-num',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -13,6 +9,7 @@ import { bridge } from '../../background/bridge';
     <input
       class="num"
       [class.inline]="inline()"
+      [class.bare]="bare()"
       type="text"
       inputmode="numeric"
       readonly
@@ -42,8 +39,17 @@ import { bridge } from '../../background/bridge';
       &.inline {
         width: 42px;
         padding: 0 3px;
-        font-size: 12.5px;
+        font-size: 13.5px;
         font-family: var(--font-body);
+      }
+      &.bare {
+        width: 60px;
+        padding: 2px 6px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        text-align: center;
+        font-size: 15px;
       }
       &::-webkit-inner-spin-button {
         display: none;
@@ -60,6 +66,8 @@ export class NumFieldComponent {
   readonly value = input<number | null>(null);
   readonly placeholder = input('');
   readonly inline = input(false);
+  // No own border: used inside a shared min/max box.
+  readonly bare = input(false);
   readonly hint = input('');
   readonly floor = input(0);
   readonly valueChange = output<number | null>();
@@ -109,7 +117,7 @@ export class NumFieldComponent {
     el.select();
   }
 
-  /** Enter: finishes typing and gives focus back to the game. */
+  // Gives focus back to the game.
   protected done(ev: Event): void {
     const el = ev.target as HTMLInputElement;
     el.dispatchEvent(new Event('change'));

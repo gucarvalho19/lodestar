@@ -1,4 +1,3 @@
-// Library: difficulty and creator filters (categories and saved lists are the tabs at the top).
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { GUIDE_LEVELS, type GuideLevel } from './guide-types';
@@ -15,7 +14,6 @@ import { GuidesState } from './guides.state';
 export class GuideFiltersComponent {
   protected readonly state = inject(GuidesState);
   protected readonly levels = GUIDE_LEVELS;
-  /** Creators of the guides, by name; the filter only shows when there is more than one. */
   protected readonly creators = computed(() =>
     [...new Set(this.state.all().map((g) => g.creator))]
       .map((id) => ({ id, name: this.state.creator(id)?.name ?? id }))

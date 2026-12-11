@@ -10,7 +10,6 @@ import { IconComponent } from '../ui/icon.component';
 
 const MAX = 9;
 
-/** Macros tab: organized list of chat commands, hotkeys and preview of the in-game menu. */
 @Component({
   selector: 'app-macros',
   imports: [TPipe, IconComponent, FormsModule, HotkeyFieldComponent, NgTemplateOutlet],
@@ -19,7 +18,6 @@ const MAX = 9;
   styleUrls: ['./macros.component.scss', '../ui/overlay-menu.scss'],
 })
 export class MacrosComponent {
-  /** Inside the Tools tab: without the page indent. */
   readonly embedded = input(false);
   protected cfg = inject(ConfigService);
   private i18n = inject(I18n);
@@ -29,7 +27,6 @@ export class MacrosComponent {
   protected readonly icons = MACRO_ICONS;
   protected readonly key = computed(() => this.cfg.config().hotkeys.macroMenu || '');
 
-  /** Macro being edited: existing id or 'new' for a new one. */
   protected readonly editing = signal<string | null>(null);
   protected readonly draft = signal<ChatMacro>({ id: '', label: '', command: '/', desc: '' });
 
@@ -37,7 +34,6 @@ export class MacrosComponent {
     return macroIcon(m);
   }
 
-  /** Description: the one written by the player or a default one for known commands. */
   protected desc(m: ChatMacro): string {
     if (m.desc) return m.desc;
     const key = 'macros.d.' + m.command.trim().toLowerCase();

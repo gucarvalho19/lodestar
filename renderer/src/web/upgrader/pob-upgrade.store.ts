@@ -1,5 +1,4 @@
-// State of the PoB2 Comparator "Find upgrade" sub-tab. It lives while the app is open, so switching sub-tabs or tabs
-// (or "Test" on a listing) keeps the last search, its filters and the result.
+// Lives while the app is open, so switching sub-tabs or tabs keeps the last search, its filters and the result.
 import { Injectable, inject, signal } from '@angular/core';
 import {
   bridge,
@@ -17,7 +16,7 @@ export type SortMode = 'statValue' | 'statValuePrice' | 'price' | 'dps' | 'ehp' 
 export type TradeType = PobTraderSearchOpts['tradeType'];
 export type Behaviour = 'Copy Current' | 'Keep' | 'Remove';
 
-/** PoB2's default: damage counts twice as much as the effective hit pool. */
+// PoB2's default: damage counts twice as much as the effective hit pool.
 export const DEFAULT_WEIGHTS: PobTraderStatWeight[] = [
   { stat: 'FullDPS', label: 'Full DPS', weightMult: 1 },
   { stat: 'TotalEHP', label: 'Effective Hit Pool', weightMult: 0.5 },
@@ -27,8 +26,9 @@ export const MAX_PAGES = 10;
 @Injectable({ providedIn: 'root' })
 export class PobUpgradeStore {
   private readonly cfg = inject(ConfigService);
-  /** Build and slot the loaded data belongs to (reloaded only when they change). */
   lastMetaKey = '';
+  // Build whose level already filled "Max level": a value the player typed for it is kept.
+  maxLevelFor = '';
   lastModsKey = '';
 
   readonly meta = signal<PobTraderMetaData | null>(null);
@@ -48,7 +48,6 @@ export class PobUpgradeStore {
   readonly fetchPages = signal(MAX_PAGES);
   readonly sortMode = signal<SortMode>('statValue');
   readonly maxPrice = signal<number | null>(null);
-  /** Starts on the core currency of Settings › Price check (Exalted or Chaos); "any currency" stays one click away. */
   readonly maxPriceType = signal<string>(this.cfg.config().price.coreCurrency ?? '');
   readonly advancedOpen = signal(false);
   readonly weightsOpen = signal(false);
@@ -58,8 +57,7 @@ export class PobUpgradeStore {
   readonly minSockets = signal<number | null>(null);
   readonly includeCorrupted = signal(true);
   readonly includeMirrored = signal(false);
-  // Listings are measured as sold, with their own runes and anoint, like the in-game card and ExileLens
-  // (PoB2's own trade search defaults to copying the equipped item's, which made the two disagree).
+  // Listings are measured as sold, with their own runes and anoint, like the in-game card.
   readonly augmentBehaviour = signal<Behaviour>('Keep');
   readonly anointBehaviour = signal<Behaviour>('Keep');
   readonly jewelType = signal<'Base' | 'Radius'>('Base');

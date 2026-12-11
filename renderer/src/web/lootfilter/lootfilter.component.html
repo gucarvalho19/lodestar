@@ -1,4 +1,3 @@
-<!-- With a filter loaded: side menu of groups + page. Before that (folder, filter to pick): the page alone. -->
 <div [class.side-shell]="state.groups().length">
   @if (state.groups().length) {
     <app-side-nav title="lf.categories" [oneLine]="true" [items]="navItems()" [active]="state.searching() ? '' : state.open()" (select)="openEntry($event)" />
@@ -6,7 +5,6 @@
 
   <div class="side-main">
     <div class="lf">
-      <!-- A missing game folder has its own card below, not an error line -->
       @if (state.error() && state.error() !== 'no-game-folder') {
         <p class="err">{{ 'lf.err.' + state.error() | t }}</p>
       }
@@ -62,6 +60,10 @@
               <span>{{ appliedText() }}</span>
               <span class="dot"></span>
               <span class="muted">{{ 'lf.localName' | t: { name: st.localName } }}</span>
+              @for (p of picks(); track p) {
+                <span class="dot"></span>
+                <span>{{ p }}</span>
+              }
             </p>
 
             @if (st.updateAvailable) {

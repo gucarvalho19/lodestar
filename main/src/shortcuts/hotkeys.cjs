@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Global hotkeys (registered only while PoE2 is in the foreground).
- */
 const { globalShortcut } = require('electron');
 const { foregroundInfo, sendAdvancedCopy, isKeyDown, keyRepeatDelayMs, vkOf } = require('../app/win32.cjs');
 const { createPressGuard } = require('./one-press.cjs');
@@ -29,16 +26,32 @@ const stashWindow = require('../windowing/stash-window.cjs');
 // --- slot: runes ---
 const runesWindow = require('../windowing/runes-window.cjs');
 
-/** Second way to open the Guide over the game, next to holding ESC (author's request). */
+// --- slot: follow ---
+const followWindow = require('../windowing/follow-window.cjs');
+
+// --- slot: live ---
+const liveWindow = require('../windowing/live-window.cjs');
+
 const OPEN_GUIDE_KEY = 'Shift+Space';
 
-/** A held key repeats the hotkey: every hotkey runs once per press (ESC has its own hold logic). */
+// Windows repeats a held hotkey: each one runs once per press (ESC has its own hold logic).
 const pressGuard = createPressGuard({ isKeyDown, vkOf, repeatDelayMs: keyRepeatDelayMs });
 
+// Keys the app sends to the game itself: as a hotkey they would trigger it again on every copy or paste.
+const SENT_KEYS = new Set(['ctrl+alt+c', 'ctrl+c', 'ctrl+v', 'ctrl+f', 'ctrl+a']);
+
 function tryRegister(accel, fn) {
+  if (SENT_KEYS.has(String(accel).toLowerCase().replace(/\s+/g, ''))) {
+    dlog('atalho ignorado (tecla que o app manda ao jogo)', { key: accel });
+    return false;
+  }
   try {
-    // register() returns false (without an error) when another program already uses the combination.
-    if (globalShortcut.register(accel, fn)) return true;
+    // register() returns false (no error) when another program already uses the combination.
+    const onKey = () => {
+      shared.lastHotkeyAt = Date.now();
+      fn();
+    };
+    if (globalShortcut.register(accel, onKey)) return true;
     dlog('atalho NÃO registrado (outro programa usa a tecla?)', { key: accel });
   } catch (err) {
     dlog('atalho falhou', { key: accel, err: err.message });
@@ -50,44 +63,39 @@ function tryRegister(accel, fn) {
 function registerHotkeys() {
   macroMenu.closeMacroMenu();
   regexMenu.closeRegexMenu();
-  // A pinned overlay stays (it only closes with × or its key), unless its feature was turned off.
   if (!layoutWindow.isLayoutsPinned() || shared.config?.layouts?.enabled === false) layoutWindow.closeLayouts();
-  // Phase 1 overlays opened by a key close here too (keys registered again / game lost focus).
   // --- slot: gems ---
   if (!gemsWindow.isGemsPinned() || shared.config?.gems?.enabled === false) gemsWindow.closeGems();
 
   // --- slot: tree ---
-  // Pinned: stays (game-focus.cjs hides it while the game is away); turning the feature off still closes it.
   if (!overlayExclusive.isPinned('tree') || shared.config?.tree?.enabled === false) treeWindow.closeTree();
 
   // --- slot: stash ---
   stashWindow.hideStash();
 
   // --- slot: runes ---
-  // Not on every new registration: the keys go off while the player types in the panel's search and come back after.
-  // Leaving the game closes it in game-focus.cjs; here only turning the feature off does.
+  // Not on every registration: the keys go off while the player types in the panel's search.
   if (shared.config?.runes?.enabled === false) runesWindow.closeRunes();
 
+  // --- slot: follow ---
+  if (!followWindow.isFollowPinned() || shared.config?.follow?.enabled === false) followWindow.closeFollow();
+
   globalShortcut.unregisterAll();
-  // Also hides what a held key is showing (hold-to-show keys).
   pressGuard.reset();
   if (!shared.hotkeysActive) return;
   shared.hotkeyConflicts = new Set(); // only rebuilt on a real registration: the warning stays visible when the player opens the Guide
   const hk = shared.config?.hotkeys || {};
-  // Chat macros: only work after the player chooses a key.
   const bindFn = (accel, fn, opts) => (accel ? tryRegister(accel, pressGuard.oncePerPress(accel, fn, opts)) : false);
-  // Hold to show (Exile-UI style): onDown when the key goes down, onUp when it is let go; repeats ignored.
-  // Used by the phase 1 slots below (stash prices are shown while the key is held).
   const bindHeld = (accel, onDown, onUp) => (accel ? tryRegister(accel, pressGuard.whileHeld(accel, onDown, onUp)) : false);
   bindFn(hk.hideout, () => chat.sendChatCommand('/hideout', hk.hideout).catch((err) => dlog('hideout: erro', { msg: err.message })));
   if (shared.config?.window?.escMenu !== false) {
-    // ESC tells a tap (goes to the game) from a hold (opens the Guide) by itself, so it skips the press guard.
+    // ESC tells a tap from a hold by itself, so it skips the press guard.
     tryRegister('Escape', escapeKey.onEscHotkey);
-    // A player key already set to Shift+Space wins: not a conflict with another program, so nothing to warn about.
+    // A player key already set to Shift+Space is not a conflict to warn about.
     const ownKeys = Object.values(hk).map((k) => String(k || '').toLowerCase());
     if (!ownKeys.includes(OPEN_GUIDE_KEY.toLowerCase())) bindFn(OPEN_GUIDE_KEY, escapeKey.onOpenHotkey);
   }
-  // Same key toggles the menu: a press that closes it is logged, so "pressed and nothing opened" can be explained.
+  // Logged, so "pressed and nothing opened" can be explained.
   bindFn(hk.macroMenu, () => {
     if (!macroMenu.isMacroOpen()) return void macroMenu.openMacroMenu();
     dlog('macros: menu fechado pela tecla');
@@ -98,30 +106,30 @@ function registerHotkeys() {
     dlog('regex rapida: menu fechado pela tecla');
     regexMenu.closeRegexMenu();
   });
-  // Zone layouts: the same key opens and closes the drawings of the current area.
   if (shared.config?.layouts?.enabled !== false) bindFn(hk.zoneLayouts, () => layoutWindow.toggleLayouts());
-  // Phase 1 keys (hk.passiveTree, hk.stashPrices, hk.runeshape), each only when its feature is on.
   // --- slot: gems ---
 
   // --- slot: tree ---
-  // Passive tree: the same key opens and closes the build's tree over the game.
   if (shared.config?.tree?.enabled !== false) bindFn(hk.passiveTree, () => treeWindow.toggleTree());
 
   // --- slot: stash ---
-  // Stash prices: shown while the key is held, hidden when it is let go (Exile-UI's Stash-Ninja, no mouse timer).
   if (shared.config?.stash?.enabled !== false) bindHeld(hk.stashPrices, () => stashWindow.showStash().catch((err) => dlog('baú: erro', { msg: err.message })), () => stashWindow.hideStash());
 
   // --- slot: runes ---
-  // Runeshape rewards panel: the same key opens and closes the price list next to the game's runeshape window.
   if (shared.config?.runes?.enabled !== false) bindFn(hk.runeshape, () => runesWindow.toggleRunes());
+
+  // --- slot: follow ---
+  if (shared.config?.follow?.enabled !== false) bindFn(hk.followBuild ?? 'Alt+B', () => followWindow.toggleFollow());
+
+  // --- slot: live ---
+  bindFn(hk.liveSearch ?? 'F8', () => liveWindow.toggleLivePanel());
 
   if (shared.config?.price?.enabled !== false) {
     if (hk.priceLocked && hk.priceLocked === hk.priceCheck) dlog('atalhos de preço iguais: só o primeiro vale', { key: hk.priceLocked });
-    // The item copy sends a fake key-up of the hotkey's letter, so the guard waits for the key repeats to stop.
+    // The item copy fakes a key-up of the hotkey's letter, so the guard waits for the repeats to stop.
     bindFn(hk.priceLocked, () => priceWindow.startPriceCheck(true), { fakesRelease: true });
     bindFn(hk.priceCheck, () => priceWindow.startPriceCheck(false), { fakesRelease: true });
   }
-  // PoB2 comparison: optional, only when the player turned it on (it needs their own Path of Building install).
   if (shared.config?.pob?.enabled === true) bindFn(hk.pobCompare, () => compareWindow.startCompareCheck(), { fakesRelease: true });
   const bind = (accel, cmd) => bindFn(accel, () => overlays.send(shared.mainWin, 'hud:command', cmd));
   bind(hk.prev, { type: 'prev' });
@@ -130,7 +138,7 @@ function registerHotkeys() {
   const omnikey = hk.omnikey ?? 'Capslock';
   if (omnikey && shared.config?.itemInfo?.omnikey !== false) {
     const ok = bindFn(omnikey, () => {
-      // Only acts with PoE2 in the foreground: one player key = one Ctrl+Alt+C.
+      // One player key = one Ctrl+Alt+C, only with PoE2 in front.
       const fg = foregroundInfo();
       dlog('omnikey', { poeFocused: fg.poeFocused, cls: fg.className });
       if (!fg.poeFocused) return;

@@ -10,11 +10,7 @@ function fmt(secs: number): string {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-/**
- * Atlas without screen reading: pick the map in the list
- * (or let it follow the map you are in, via Client.txt) and see the boss and your runs.
- * Layout images are optional: put them in renderer/public/atlas/<id>.webp.
- */
+// Layout images are optional: renderer/public/atlas/<id>.webp.
 @Component({
   selector: 'app-atlas',
   imports: [TPipe, IconComponent, SelectComponent],

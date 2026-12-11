@@ -5,14 +5,11 @@ import { I18n } from '../i18n/i18n';
 import type { ParsedItem } from '../../parser/item-parser';
 import { MapInfo, parseMap } from '../../parser/map-parser';
 import { MAP_MOD_DEFAULT_RANKS, MAP_MOD_LABELS, MAP_PROP_MODS } from './map-mods-pt';
-import { FindMode, MAP_PROPS, MapSearch, atLeastNum, buildMapSearch, buildMapTokens } from './map-regex';
+import { MAP_PROPS, MapSearch, atLeastNum, buildMapSearch, buildMapTokens } from './map-regex';
 
 const RANK_COUNT = 5;
 
-/**
- * Skulls in the interface: 0 = no skull, 1 = ☠ (caution, rating 2), 2 = ☠☠ (dangerous, rating 3),
- * 3 = ☠☠☠ (avoid, rating 4). Rating 1 ("easy") counts as no skull.
- */
+// 0 = none, 1 = caution (rating 2), 2 = dangerous (3), 3 = avoid (4); rating 1 (easy) counts as none.
 export function skullsOf(rank: number): number {
   return rank >= 2 ? Math.min(3, rank - 1) : 0;
 }
@@ -20,8 +17,6 @@ export function rankOfSkulls(skulls: number): number {
   return skulls > 0 ? skulls + 1 : 0;
 }
 
-/** Map modifier ratings (default + player adjustments) and waystone reading. */
-/** Stored name (config key) of the built-in risk profile. */
 const DEFAULT_RISK_PROFILE = 'Padrão';
 
 @Injectable({ providedIn: 'root' })
@@ -30,10 +25,7 @@ export class MapInfoService {
   private data = inject(DataService);
   private i18n = inject(I18n);
 
-  /**
-   * Modifier label in the GAME language (Settings → Language): in English, the official game text
-   * (as on PoE2DB); in Portuguese, the short pt-BR label (there is no official Portuguese text for all yet).
-   */
+  // In Portuguese there is no official text for every mod yet, so it uses the short pt-BR label.
   label(id: string): string {
     if (this.data.namesMode() === 'en') {
       const def = this.data.mapMods().find((m) => m.id === id);
@@ -68,9 +60,6 @@ export class MapInfoService {
     this.cfg.update((c) => ({ ...c, mapInfo: { ...c.mapInfo, ranks: {}, hidden: {} } }));
   }
 
-  /* ---------------- Profiles (ratings per build) ---------------- */
-
-  /** Active risk profile as shown on screen (the built-in one is stored as DEFAULT_RISK_PROFILE, shown in the interface language). */
   readonly activeProfileLabel = computed(() => {
     const name = this.cfg.config().mapInfo.profile || DEFAULT_RISK_PROFILE;
     return name === DEFAULT_RISK_PROFILE ? this.i18n.t('map.profile.default') : name;
@@ -82,7 +71,6 @@ export class MapInfoService {
     return [cur, ...Object.keys(mi.profiles ?? {}).filter((n) => n !== cur)].sort((a, b) => a.localeCompare(b));
   });
 
-  /** Profile switch: saves the current ratings in the active profile and loads the other one's. */
   switchProfile(name: string): void {
     this.cfg.update((c) => {
       const mi = c.mapInfo;
@@ -94,7 +82,6 @@ export class MapInfoService {
     });
   }
 
-  /** A new profile starts as a copy of the current one. */
   createProfile(name: string): void {
     name = name.trim();
     if (!name || this.profileNames().includes(name)) return;
@@ -105,7 +92,7 @@ export class MapInfoService {
     });
   }
 
-  /** Deletes the active profile and moves to another (at least one always remains). */
+  // At least one always remains.
   deleteProfile(): void {
     const others = this.profileNames().filter((n) => n !== this.cfg.config().mapInfo.profile);
     if (!others.length) return;
@@ -118,7 +105,6 @@ export class MapInfoService {
     });
   }
 
-  /** Renames a risk profile (active or not). */
   renameProfile(from: string, to: string): void {
     to = to.trim().slice(0, 40);
     if (!to || to === from || this.profileNames().includes(to)) return;
@@ -133,7 +119,6 @@ export class MapInfoService {
     });
   }
 
-  /** Deletes a risk profile by name (at least one always remains). */
   deleteProfileNamed(name: string): void {
     if (this.profileNames().length < 2) return;
     if ((this.cfg.config().mapInfo.profile || 'Padrão') === name) return this.deleteProfile();
@@ -168,13 +153,11 @@ export class MapInfoService {
     });
   }
 
-  /** Profile as text (to share along with build guides). */
   exportProfile(): string {
     const mi = this.cfg.config().mapInfo;
     return JSON.stringify({ app: 'guia-do-exilado', kind: 'map-profile', name: mi.profile, ranks: mi.ranks, hidden: mi.hidden });
   }
 
-  /** Imports an exported profile; returns the name or '' if the text is not valid. */
   importProfile(text: string): string {
     try {
       const o = JSON.parse(text.trim());
@@ -196,41 +179,9 @@ export class MapInfoService {
     }
   }
 
-  /** Search tokens in the client language (Game language): the search compares with the text the game shows. */
+  // Client language: the search compares with the text the game shows.
   private readonly tokens = computed(() => buildMapTokens(this.data.mapMods(), this.data.namesMode()));
 
-  /**
-   * Waystone search: avoid (rating >= avoidMin), find (interest) and property minimums.
-   * mode: 'avoid' | 'find' | 'combine'.
-   */
-  search(mode: 'avoid' | 'find' | 'combine', avoidMin: number, findMode: FindMode): MapSearch {
-    // Old mods no longer roll: they are left out of the search (saves the 250 characters).
-    const mods = this.data.mapMods().filter((m) => m.id !== '000' && !m.legacy);
-    const avoid = mods
-      .filter((m) => !m.prop && this.rank(m.id) >= avoidMin)
-      .sort((a, b) => this.rank(b.id) - this.rank(a.id))
-      .map((m) => m.id);
-    const want = mods
-      .filter((m) => this.interest(m.id) >= (findMode === 'priority' ? 3 : 1))
-      .sort((a, b) => this.interest(b.id) - this.interest(a.id))
-      .map((m) => m.id);
-    return buildMapSearch(
-      {
-        avoid,
-        want,
-        findMode: findMode === 'all' ? 'all' : 'any',
-        mins: {},
-        useAvoid: mode !== 'find',
-        useFind: mode !== 'avoid',
-      },
-      this.searchTokens(),
-    );
-  }
-
-  /**
-   * Search by two independent criteria: exclude dangerous ones (from N skulls) and/or
-   * find interesting ones (from N stars; "all" = all desired ones, otherwise at least one).
-   */
   searchBy(o: { avoid: boolean; avoidSkulls: number; find: boolean; minStars: number; all: boolean }): MapSearch {
     const mods = this.data.mapMods().filter((m) => m.id !== '000' && !m.legacy);
     const avoidMin = rankOfSkulls(Math.max(1, o.avoidSkulls));
@@ -248,10 +199,7 @@ export class MapInfoService {
     );
   }
 
-  /**
-   * Search tokens: the mods + the starred properties, which become "value >= minimum"
-   * (no minimum: any positive value). E.g. rarity >= 50 → em rarity: \+?(5\d|[6-9]\d|\d{3})%
-   */
+  // Starred properties become "value >= minimum" (any positive value without one).
   private searchTokens(): Map<string, string> {
     const map = new Map(this.tokens());
     const mins = this.cfg.config().mapInfo.mins ?? {};
@@ -261,8 +209,6 @@ export class MapInfoService {
     }
     return map;
   }
-
-  /* ---------------- Interest (farm) ---------------- */
 
   interest(id: string): number {
     return this.cfg.config().mapInfo.interest?.[id] ?? 0;
@@ -294,7 +240,6 @@ export class MapInfoService {
     });
   }
 
-  /** New farm profile: from a template (Currency, Gold...) or a copy of the current one. */
   createFarm(name: string, preset?: string): void {
     name = name.trim();
     if (!name || this.farmNames().includes(name)) return;
@@ -365,8 +310,7 @@ export class MapInfoService {
       (id) => this.label(id),
     );
     for (const m of info.mods) m.interest = this.interest(m.id);
-    // Starred properties (rarity, pack size...): does it reach the minimum (or any value > 0)?
-    // The ones that do enter as a "desired modifier" in the overlay.
+    // Starred properties that reach the minimum count as desired mods in the overlay.
     const mins = this.cfg.config().mapInfo.mins ?? {};
     for (const sm of info.summary) {
       const key = MAP_PROPS.find((p) => p.label === sm.prop)?.key;
@@ -383,10 +327,7 @@ export class MapInfoService {
   }
 }
 
-/**
- * Farm profile templates (interest: 3 stars = priority, 2 = desirable, 1 = interesting).
- * Modifier ids: renderer/public/data/map-mods.json.
- */
+// Interest: 3 stars = priority, 2 = desirable, 1 = interesting. Mod ids: renderer/public/data/map-mods.json.
 export const FARM_PRESETS: { id: string; interest: Record<string, number>; mins: Record<string, number> }[] = [
   { id: 'currency', interest: { 'p-quantity': 3, 'p-rarity': 2, 'p-monsterRarity': 2 }, mins: {} },
   { id: 'sustain', interest: { 'p-waystones': 3, 'p-pack': 2 }, mins: {} },

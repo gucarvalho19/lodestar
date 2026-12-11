@@ -1,16 +1,9 @@
-/**
- * Generates renderer/public/data/gem-names-pt.json (English gem name → official Portuguese name) for the gems overlay,
- * from the poe2db.tw gem lists in English (/us/) and Portuguese (/pt/): both link each gem to the same page (slug), so
- * the names are joined by it. One request at a time, with a pause, so the site is not overloaded.
- *
- * Usage: node dataParser/import-gem-names-pt.mjs [--html <folder with us_<Page>.html and pt_<Page>.html>]
- */
+// Usage: node dataParser/import-gem-names-pt.mjs [--html <folder with us_<Page>.html and pt_<Page>.html>]
 import fs from 'node:fs';
 import path from 'node:path';
 
 const PAGES = ['Skill_Gems', 'Support_Gems', 'Spirit_Gems', 'Lineage_Supports'];
 const UA = { 'User-Agent': 'guia-do-exilado-data-import (open source)' };
-// From the script's own folder, so running it from another folder still writes into the app's data.
 const OUT = path.resolve(import.meta.dirname, '..', 'renderer/public/data/gem-names-pt.json');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,7 +28,6 @@ async function page(lang, name) {
   return res.ok ? res.text() : null;
 }
 
-/** slug → name, from the gem links (`<a class="gem_green" ... href="/us/Ice_Shot">Ice Shot</a>`, or class "gemitem"). */
 function gemLinks(html, lang) {
   const out = new Map();
   const re = new RegExp(`<a class="(?:gem_(?:red|green|blue|white)|gemitem)[^"]*"[^>]*href="/${lang}/([^"#?]+)">([^<]{2,80})</a>`, 'g');
@@ -50,9 +42,10 @@ function gemLinks(html, lang) {
 const gems = {};
 for (const name of PAGES) {
   const [us, pt] = [await page('us', name), await page('pt', name)];
+  // A missing page would drop its gems from the shipped file: keep the old file.
   if (!us || !pt) {
-    console.warn('falhou', name);
-    continue;
+    console.error('falhou', name, '- nada foi gravado');
+    process.exit(1);
   }
   const en = gemLinks(us, 'us');
   const ptNames = gemLinks(pt, 'pt');

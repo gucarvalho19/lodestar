@@ -1,4 +1,3 @@
-// Settings › General and interface › Stash prices: the controls of the block (tab, folder, minimum, fine offset).
 // Created inside the settings component (injection context), so it can use inject().
 import { computed, inject, signal } from '@angular/core';
 import { ConfigService } from '../background/config.service';
@@ -6,10 +5,9 @@ import { I18n } from '../i18n/i18n';
 import type { SelectOption } from '../ui/select.component';
 import { tabIds, validTab, type StashTabsData } from './stash-layout';
 
-/** Fine offset allowed, in game pixels (a few pixels are enough; more means the wrong tab or resolution). */
+// Game pixels; more than a few means the wrong tab or resolution.
 const STASH_OFFSET_MAX = 40;
 const MIN_MAX = 100000;
-/** How long the Restore button shows its confirmation (same as the other overlays' Restore). */
 const RESTORED_MS = 1800;
 
 export class StashSettings {
@@ -18,12 +16,10 @@ export class StashSettings {
   private readonly data = signal<StashTabsData | null>(null);
 
   readonly offsetMax = STASH_OFFSET_MAX;
-  /** Restore button just pressed: it shows the confirmation for a moment. */
   readonly restored = signal(false);
   readonly c = computed(() => this.cfg.config().stash);
   readonly tab = computed(() => validTab(this.data(), this.c().tab));
   readonly inFolder = computed(() => !!this.c().folders?.[this.tab()]);
-  /** Unit of the minimum price: the core currency of the price check. */
   readonly unit = computed(() => (this.cfg.config().price.coreCurrency === 'chaos' ? 'c' : 'ex'));
   readonly tabOptions = computed<SelectOption[]>(() => tabIds(this.data()).map((id) => ({ value: id, label: this.i18n.t('stashov.tab.' + id) })));
 
@@ -53,7 +49,6 @@ export class StashSettings {
     this.cfg.patch('stash', { [axis]: Math.max(-STASH_OFFSET_MAX, Math.min(STASH_OFFSET_MAX, n)) });
   }
 
-  /** Restore: the tags go back to the table's place over the slots (fine offset 0/0). */
   resetOffset(): void {
     this.cfg.patch('stash', { offsetX: 0, offsetY: 0 });
     this.restored.set(true);

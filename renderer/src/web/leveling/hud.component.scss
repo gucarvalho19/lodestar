@@ -1,4 +1,4 @@
-/* The panel sticks to the bottom of the window: with more lines, it grows upwards. */
+/* Sticks to the bottom of the window: with more lines it grows upwards. */
 :host {
   display: flex;
   flex-direction: column;
@@ -9,7 +9,6 @@
   background: transparent;
 }
 
-/* Readability over the game: the app's gradient background (--overlay-bg), large white text, orange highlights. */
 .panel {
   position: relative;
   border-radius: 9px;
@@ -31,7 +30,6 @@
   &.dragging {
     border-color: var(--copper-2);
   }
-  /* Horizontal bar: room on the right for the drag handle (top) and the close button (bottom). */
   &.bar {
     padding: 0 34px 0 0;
     .grip {
@@ -44,7 +42,6 @@
   }
 }
 
-/* Drag handle (top right corner) */
 .grip {
   position: absolute;
   top: 4px;
@@ -179,7 +176,6 @@
     overflow: hidden;
     white-space: nowrap;
   }
-  /* Bonus with the quest item picture (app-hud-bonus): up to two lines. */
   &.bonus {
     font-size: 20px;
     color: #f0c58a;
@@ -317,14 +313,12 @@ button.route {
   font-size: 18px;
 }
 
-/* HUD reward: a single line (the rest shows in Campaign). */
 .rw-line {
   flex-wrap: nowrap;
   overflow: hidden;
   min-width: 0;
 }
 
-/* The objective may wrap into up to 2 lines instead of being cut (narrow window, large text). */
 .line.objective {
   align-items: flex-start;
   > app-icon {
@@ -338,7 +332,6 @@ button.route {
   }
 }
 
-/* "(optional)" before optional quests: smaller and dimmer than the name. */
 .line.opt .opt-tag {
   flex: none;
   font-size: 14px;
@@ -348,7 +341,6 @@ button.route {
   color: #9c8cc4;
 }
 
-/* Vendor tip (town): hotkey of the quick regex menu. */
 .vendor-tip {
   display: flex;
   align-items: center;

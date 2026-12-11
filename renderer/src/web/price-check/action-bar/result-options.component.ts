@@ -1,4 +1,3 @@
-// Lists under the action bar: payment currency, seller status and listing date.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TPipe } from '../../i18n/i18n';
 import { CURRENCY_OPTIONS, LISTED_OPTIONS, type ListedOption, type Listing } from '../filters/interfaces';

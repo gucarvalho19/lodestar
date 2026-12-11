@@ -1,4 +1,3 @@
-// My RegEx: favorites, in the order of the in-game quick menu.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';
@@ -17,14 +16,12 @@ export class RegexQuickListComponent {
   protected cfg = inject(ConfigService);
   protected readonly state = inject(RegexState);
 
-  /** Quick access: favorites in F6 menu order (the first 9 get a number). */
   protected readonly quickList = computed(() => {
     const q = this.state.savedFilter().trim().toLowerCase();
     const all = this.cfg.config().regex.saved.filter((s) => s.fav && s.variants.length);
     return all.filter((s) => !q || s.name.toLowerCase().includes(q) || s.category.toLowerCase().includes(q) || s.variants.some((v) => v.toLowerCase().includes(q))).map((s) => ({ ...s, no: all.indexOf(s) + 1 }));
   });
 
-  /** Moves a favorite up or down in the quick menu order. */
   protected moveFav(id: string, dir: -1 | 1): void {
     this.cfg.update((c) => {
       const list = [...c.regex.saved];
@@ -37,7 +34,6 @@ export class RegexQuickListComponent {
     });
   }
 
-  /** Drags a card before another: the order sets the quick menu numbers. */
   protected dropOn(targetId: string): void {
     const from = this.state.dragId();
     this.state.dragId.set(null);

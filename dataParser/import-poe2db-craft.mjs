@@ -1,10 +1,4 @@
-// Generates the Craft simulator data (renderer/public/data/craft/*.json) from PoE2DB (poe2db.tw), in English and Portuguese.
-// Usage: node dataParser/import-poe2db-craft.mjs [slug ...]      (without arguments, imports every class in the list)
-//
-// On each class page (e.g. /us/Bows) PoE2DB delivers a JSON object "new ModsView({...})" with the modifiers
-// (tier by tier: level, weight, family, text with ranges), the essences and desecrated modifiers, and the base list in HTML.
-// Pages are cached in dataParser/.cache-poe2db/ (outside Git) to avoid requesting them again; pause between requests.
-// Source credited in the app and in docs/NOTICE: PoE2DB (poe2db.tw). The weights are the game file ones the site publishes.
+// Usage: node dataParser/import-poe2db-craft.mjs [slug ...] (no arguments = every class; pages cached in dataParser/.cache-poe2db/)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -13,21 +7,73 @@ const cacheDir = path.join(import.meta.dirname, '.cache-poe2db');
 const outDir = path.join(root, 'renderer', 'public', 'data', 'craft');
 const UA = 'Mozilla/5.0 (compatible; guia-do-exilado-import; +https://github.com/zahduk/guia-do-exilado)';
 
-/** Supported item classes: PoE2DB page slug, group and labels. `kind` helps choose the interface (armour, weapon...). */
 export const CLASSES = [
+  // One-hand weapons
+  { slug: 'Claws', group: 'weapon', kind: 'claw' },
+  { slug: 'Daggers', group: 'weapon', kind: 'dagger' },
+  { slug: 'Flails', group: 'weapon', kind: 'flail' },
+  { slug: 'One_Hand_Axes', group: 'weapon', kind: 'axe1' },
+  { slug: 'One_Hand_Maces', group: 'weapon', kind: 'mace1' },
+  { slug: 'One_Hand_Swords', group: 'weapon', kind: 'sword1' },
+  { slug: 'Spears', group: 'weapon', kind: 'spear' },
+  { slug: 'Wands', group: 'weapon', kind: 'wand' },
+  { slug: 'Sceptres', group: 'weapon', kind: 'sceptre' },
+  // Two-hand weapons
   { slug: 'Bows', group: 'weapon', kind: 'bow' },
-  { slug: 'Rings', group: 'jewellery', kind: 'ring' },
-  { slug: 'Amulets', group: 'jewellery', kind: 'amulet' },
-  { slug: 'Belts', group: 'jewellery', kind: 'belt' },
+  { slug: 'Crossbows', group: 'weapon', kind: 'crossbow' },
+  { slug: 'Quarterstaves', group: 'weapon', kind: 'quarterstaff' },
+  { slug: 'Staves', group: 'weapon', kind: 'staff' },
+  { slug: 'Talismans', group: 'weapon', kind: 'talisman' },
+  { slug: 'Traps', group: 'weapon', kind: 'trap' },
+  { slug: 'Two_Hand_Axes', group: 'weapon', kind: 'axe2' },
+  { slug: 'Two_Hand_Maces', group: 'weapon', kind: 'mace2' },
+  { slug: 'Two_Hand_Swords', group: 'weapon', kind: 'sword2' },
+  // Off-hand
+  { slug: 'Shields_str', group: 'offhand', kind: 'shield', attr: 'str' },
+  { slug: 'Shields_str_dex', group: 'offhand', kind: 'shield', attr: 'str_dex' },
+  { slug: 'Shields_str_int', group: 'offhand', kind: 'shield', attr: 'str_int' },
+  { slug: 'Bucklers', group: 'offhand', kind: 'buckler' },
+  { slug: 'Foci', group: 'offhand', kind: 'focus' },
+  { slug: 'Quivers', group: 'offhand', kind: 'quiver' },
+  // Armour
+  { slug: 'Helmets_str', group: 'armour', kind: 'helmet', attr: 'str' },
+  { slug: 'Helmets_dex', group: 'armour', kind: 'helmet', attr: 'dex' },
+  { slug: 'Helmets_int', group: 'armour', kind: 'helmet', attr: 'int' },
+  { slug: 'Helmets_str_dex', group: 'armour', kind: 'helmet', attr: 'str_dex' },
+  { slug: 'Helmets_str_int', group: 'armour', kind: 'helmet', attr: 'str_int' },
+  { slug: 'Helmets_dex_int', group: 'armour', kind: 'helmet', attr: 'dex_int' },
   { slug: 'Body_Armours_str', group: 'armour', kind: 'body', attr: 'str' },
   { slug: 'Body_Armours_dex', group: 'armour', kind: 'body', attr: 'dex' },
   { slug: 'Body_Armours_int', group: 'armour', kind: 'body', attr: 'int' },
   { slug: 'Body_Armours_str_dex', group: 'armour', kind: 'body', attr: 'str_dex' },
   { slug: 'Body_Armours_str_int', group: 'armour', kind: 'body', attr: 'str_int' },
   { slug: 'Body_Armours_dex_int', group: 'armour', kind: 'body', attr: 'dex_int' },
-  { slug: 'Shields_str', group: 'offhand', kind: 'shield', attr: 'str' },
-  { slug: 'Shields_str_dex', group: 'offhand', kind: 'shield', attr: 'str_dex' },
-  { slug: 'Shields_str_int', group: 'offhand', kind: 'shield', attr: 'str_int' },
+  { slug: 'Body_Armours_str_dex_int', group: 'armour', kind: 'body', attr: 'str_dex_int' },
+  { slug: 'Gloves_str', group: 'armour', kind: 'gloves', attr: 'str' },
+  { slug: 'Gloves_dex', group: 'armour', kind: 'gloves', attr: 'dex' },
+  { slug: 'Gloves_int', group: 'armour', kind: 'gloves', attr: 'int' },
+  { slug: 'Gloves_str_dex', group: 'armour', kind: 'gloves', attr: 'str_dex' },
+  { slug: 'Gloves_str_int', group: 'armour', kind: 'gloves', attr: 'str_int' },
+  { slug: 'Gloves_dex_int', group: 'armour', kind: 'gloves', attr: 'dex_int' },
+  { slug: 'Boots_str', group: 'armour', kind: 'boots', attr: 'str' },
+  { slug: 'Boots_dex', group: 'armour', kind: 'boots', attr: 'dex' },
+  { slug: 'Boots_int', group: 'armour', kind: 'boots', attr: 'int' },
+  { slug: 'Boots_str_dex', group: 'armour', kind: 'boots', attr: 'str_dex' },
+  { slug: 'Boots_str_int', group: 'armour', kind: 'boots', attr: 'str_int' },
+  { slug: 'Boots_dex_int', group: 'armour', kind: 'boots', attr: 'dex_int' },
+  // Jewellery
+  { slug: 'Rings', group: 'jewellery', kind: 'ring' },
+  { slug: 'Amulets', group: 'jewellery', kind: 'amulet' },
+  { slug: 'Belts', group: 'jewellery', kind: 'belt' },
+  // Jewels
+  { slug: 'Ruby', group: 'jewel', kind: 'jewel' },
+  { slug: 'Emerald', group: 'jewel', kind: 'jewel' },
+  { slug: 'Sapphire', group: 'jewel', kind: 'jewel' },
+  { slug: 'Diamond', group: 'jewel', kind: 'jewel' },
+  { slug: 'Time-Lost_Ruby', group: 'jewel', kind: 'jewel' },
+  { slug: 'Time-Lost_Emerald', group: 'jewel', kind: 'jewel' },
+  { slug: 'Time-Lost_Sapphire', group: 'jewel', kind: 'jewel' },
+  { slug: 'Time-Lost_Diamond', group: 'jewel', kind: 'jewel' },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,7 +99,16 @@ const text = (html) =>
     .replace(/[ \t]+/g, ' ')
     .trim();
 
-/** Extracts the "new ModsView({...})" object by counting braces (respecting quoted strings). */
+// PoE2DB leaves internal stat lines and "[Shown|Link]" markup in augment effects.
+const cleanEffect = (t) =>
+  t
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => !/^(local |display )/i.test(l))
+    .join('\n')
+    .replace(/\[([^\]|]+)\|[^\]]+\]/g, '$1')
+    .trim();
+
 function modsView(html) {
   const key = 'new ModsView(';
   const i = html.indexOf(key);
@@ -96,6 +151,8 @@ function modRow(r, pt, src) {
     pt: pt ? text(pt.str) : '',
   };
   if (src === 'normal') out.name = { en: r.Name, pt: pt?.Name ?? r.Name };
+  // PoE2DB writes a bare number 1 (real weights come as strings) when it has no weight for the modifier.
+  if (src === 'normal' && r.DropChance === 1) out.unk = true;
   if (src === 'desecrated') out.lord = (tagsOf(r).find((t) => /_mod$/.test(t)) ?? '').replace(/_mod$/, '');
   if (src === 'desecrated') out.name = { en: r.Name, pt: pt?.Name ?? r.Name };
   if (src === 'socket') {
@@ -115,7 +172,6 @@ function modRow(r, pt, src) {
   return out;
 }
 
-/** Merges the English and Portuguese lists (same order; checked by family and level). */
 function zip(en, pt, src, filter) {
   const rows = [];
   en.forEach((r, i) => {
@@ -127,7 +183,7 @@ function zip(en, pt, src, filter) {
 }
 
 function bases(html, slug) {
-  const m = new RegExp(`id="(${slug}Item|[A-Za-z]+BaseItem)"`).exec(html);
+  const m = new RegExp(`id="(${slug.replace(/_/g, '')}Item|[A-Za-z]+BaseItem)"`).exec(html);
   const start = m ? m.index : -1;
   if (start < 0) return [];
   const end = html.indexOf('id="ModifiersCalc"', start);
@@ -148,17 +204,103 @@ function bases(html, slug) {
     .filter(Boolean);
 }
 
-/** Effects of runes, soul cores and idols that fit the sockets (per class). */
+// Jewel pages describe a single base: name from the page title, picture from og:image.
+function jewelBase(html) {
+  const name = text(/<title>([^<]+?) - PoE2DB/.exec(html)?.[1] ?? '');
+  const img = /<meta property="og:image" content="([^"]+)"/.exec(html)?.[1] ?? '';
+  return name ? [{ name, img, props: [], req: '', lvl: 0, implicit: [] }] : [];
+}
+
 function socketRows(en, pt) {
   return en.map((r, i) => ({
     name: { en: linkName(r.Name), pt: pt[i] ? linkName(pt[i].Name) : linkName(r.Name) },
     fam: (r.ModFamilyList ?? [])[0] ?? '',
-    en: text(r.str),
-    pt: pt[i] ? text(pt[i].str) : '',
+    en: cleanEffect(text(r.str)),
+    pt: pt[i] ? cleanEffect(text(pt[i].str)) : '',
   }));
 }
 
-/** Other modifier sources of the class (each named after what grants it): influences, Genesis Tree, Otherworldly, implicits. */
+// The class pages leave out augments listed for "Weapon" or "Martial Weapon, Wand or Staff" (Thrud's Might, Jiquani's...): the Augment page fills them in,
+// using its labels ("Martial Weapon:", "One Hand Mace or Quarterstaff:") split on ", | or | and ".
+const ALL = ['All Equipment'];
+const ARMOUR = ['Armour', ...ALL];
+const MARTIAL = ['Weapon', 'Martial Weapon', ...ALL];
+const CASTER = ['Weapon', 'Caster Weapon', ...ALL];
+const AUGMENT_SLOTS = {
+  claw: [...MARTIAL, 'Claws', 'Claw'],
+  dagger: [...MARTIAL, 'Daggers', 'Dagger'],
+  flail: [...MARTIAL, 'Flails', 'Flail'],
+  axe1: [...MARTIAL, 'One Hand Axes', 'One Hand Axe'],
+  mace1: [...MARTIAL, 'One Hand Maces', 'One Hand Mace'],
+  sword1: [...MARTIAL, 'One Hand Swords', 'One Hand Sword'],
+  spear: [...MARTIAL, 'Spears', 'Spear'],
+  wand: [...CASTER, 'Wand', 'Wands'],
+  sceptre: [...CASTER, 'Sceptres', 'Sceptre'],
+  bow: [...MARTIAL, 'Bows', 'Bow'],
+  crossbow: [...MARTIAL, 'Crossbows', 'Crossbow'],
+  quarterstaff: [...MARTIAL, 'Quarterstaves', 'Quarterstaff'],
+  staff: [...CASTER, 'Staff', 'Staves'],
+  talisman: [...MARTIAL, 'Talismans', 'Talisman'],
+  trap: [...MARTIAL, 'Traps', 'Trap'],
+  axe2: [...MARTIAL, 'Two Hand Axes', 'Two Hand Axe'],
+  mace2: [...MARTIAL, 'Two Hand Maces', 'Two Hand Mace'],
+  sword2: [...MARTIAL, 'Two Hand Swords', 'Two Hand Sword'],
+  shield: [...ARMOUR, 'Shield', 'Shields'],
+  buckler: [...ARMOUR, 'Buckler', 'Bucklers'],
+  focus: [...ARMOUR, 'Focus', 'Foci'],
+  body: [...ARMOUR, 'Body Armour', 'Body Armours'],
+  helmet: [...ARMOUR, 'Helmet', 'Helmets'],
+  gloves: [...ARMOUR, 'Gloves'],
+  boots: [...ARMOUR, 'Boots'],
+};
+
+function augmentCards(html) {
+  const start = html.search(/id="[A-Za-z]+Item" class="tab-pane/);
+  const end = html.search(/id="[A-Za-z]+Ref"/);
+  if (start < 0) throw new Error('lista de Augment não encontrada');
+  return html
+    .slice(start, end > start ? end : undefined)
+    .split('<div class="col"><div class="d-flex')
+    .slice(1)
+    .map((card) => ({
+      name: text(/class="whiteitem[^"]*"[^>]*>([^<]+)<\/a>/.exec(card)?.[1] ?? ''),
+      imp: [...card.matchAll(/<div class="implicitMod">([\s\S]*?)<\/div>/g)].map((m) => text(m[1]).replace(/\s+/g, ' ')),
+    }));
+}
+
+let augmentList = null;
+async function augments() {
+  augmentList ??= Promise.all([page('us', 'Augment'), page('pt', 'Augment')]).then(([us, pt]) => {
+    const en = augmentCards(us);
+    const br = augmentCards(pt);
+    // Both pages list the same cards in the same order; a mismatch falls back to English.
+    return en.map((a, i) => ({ ...a, pt: br.length === en.length && br[i].imp.length === a.imp.length ? br[i] : a }));
+  });
+  return augmentList;
+}
+
+const slotsOf = (line) => line.slice(0, line.indexOf(':')).split(/, | or | and /).map((s) => s.trim());
+const effectOf = (line) => line.slice(line.indexOf(':') + 1).trim();
+
+async function missingAugments(kind, have) {
+  const slots = AUGMENT_SLOTS[kind];
+  if (!slots) return [];
+  const names = new Set(have.map((s) => s.name.en));
+  const out = [];
+  for (const a of await augments()) {
+    if (!a.name || names.has(a.name) || /^\[DNT/.test(a.name)) continue;
+    const idx = a.imp.map((l, i) => (l.includes(':') && slotsOf(l).some((s) => slots.includes(s)) ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) continue;
+    out.push({
+      name: { en: a.name, pt: a.pt.name || a.name },
+      fam: a.name.replace(/^(Lesser|Greater|Perfect) /, '').replace(/[^A-Za-z]/g, ''),
+      en: cleanEffect(idx.map((i) => effectOf(a.imp[i])).join(', ')),
+      pt: cleanEffect(idx.map((i) => effectOf(a.pt.imp[i])).join(', ')),
+    });
+  }
+  return out;
+}
+
 const SOURCES = [
   ['soul', 'soul'],
   ['destruction', 'destruction'],
@@ -192,7 +334,7 @@ function sources(en, pt) {
   return out;
 }
 
-/** Official class names: PoE2DB titles these pages with the slug, so they come from the slug and the app's name list. */
+// Class pages are titled with the slug, so official names come from the app's name list.
 const NAMES_PT = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'names-pt.json'), 'utf8'));
 function classTitle({ slug, attr }) {
   const en = (attr ? slug.slice(0, -(attr.length + 1)) : slug).replace(/_/g, ' ');
@@ -201,7 +343,6 @@ function classTitle({ slug, attr }) {
   return { en, pt };
 }
 
-/** Downloads the base image into the app (renderer/public/icons/bases) and returns the local path; offline, keeps the PoE2DB address. */
 const imgDir = path.join(root, 'renderer', 'public', 'icons', 'bases');
 async function localImage(url) {
   if (!url) return '';
@@ -225,15 +366,16 @@ async function build(cls) {
   const [us, pt] = await Promise.all([page('us', cls.slug), page('pt', cls.slug)]);
   const en = modsView(us);
   const br = modsView(pt);
-  const enBases = bases(us, cls.slug);
-  const ptBases = bases(pt, cls.slug);
+  const enBases = cls.group === 'jewel' ? jewelBase(us) : bases(us, cls.slug);
+  const ptBases = cls.group === 'jewel' ? jewelBase(pt) : bases(pt, cls.slug);
   const data = {
     slug: cls.slug,
     group: cls.group,
     kind: cls.kind,
     attr: cls.attr ?? '',
     code: en.opt?.ItemClassesCode ?? '',
-    title: classTitle(cls),
+    // Jewel pages are one base each (Ruby, Time-Lost Ruby...): the base name is the title.
+    title: cls.group === 'jewel' && enBases[0] ? { en: enBases[0].name, pt: ptBases[0]?.name ?? enBases[0].name } : classTitle(cls),
     bases: enBases.map((b, i) => ({ ...b, pt: ptBases[i]?.name ?? b.name, ptProps: ptBases[i]?.props ?? b.props, ptImplicit: ptBases[i]?.implicit ?? b.implicit })),
     mods: zip(en.normal ?? [], br.normal ?? [], 'normal', (r) => Number(r.DropChance) > 0 && ['1', '2'].includes(String(r.ModGenerationTypeID))),
     essences: [],
@@ -242,24 +384,33 @@ async function build(cls) {
     sockets: socketRows(en.socketable ?? [], br.socketable ?? []),
     sources: sources(en, br),
   };
+  // A class with no real weight at all rolls every modifier evenly: nothing to flag there.
+  if (!data.mods.some((r) => r.w > 1)) for (const r of data.mods) delete r.unk;
   const ess = zip([...(en.essence ?? []), ...(en.perfect_essence ?? [])], [...(br.essence ?? []), ...(br.perfect_essence ?? [])], 'essence');
   data.essences = ess.filter((r) => !r.alloy);
   data.alloys = ess.filter((r) => r.alloy);
+  data.sockets = [...data.sockets, ...(await missingAugments(cls.kind, data.sockets))];
   for (const b of data.bases) b.img = await localImage(b.img);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, `${cls.slug}.json`), JSON.stringify(data));
-  console.log(`${cls.slug}: ${data.bases.length} bases, ${data.mods.length} tiers, ${data.essences.length} essências, ${data.desecrated.length} profanados`);
+  console.log(`${cls.slug}: ${data.bases.length} bases, ${data.mods.length} tiers, ${data.essences.length} essências, ${data.desecrated.length} profanados, ${data.sockets.length} augments`);
   return { slug: cls.slug, group: cls.group, kind: cls.kind, attr: cls.attr ?? '', title: data.title, bases: data.bases.length };
 }
 
 const want = process.argv.slice(2);
 const list = want.length ? CLASSES.filter((c) => want.includes(c.slug)) : CLASSES;
 const index = [];
+const failed = [];
 for (const c of list) {
   try {
     index.push(await build(c));
   } catch (e) {
+    failed.push(c.slug);
     console.log(`ERRO ${c.slug}: ${e.message}`);
   }
 }
-if (!want.length) fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ source: 'poe2db.tw', generated: new Date().toISOString().slice(0, 10), classes: index }));
+// A class that failed would vanish from the Craft tab: keep the old index instead.
+if (failed.length) {
+  console.log(`index.json não foi regravado (falharam: ${failed.join(', ')})`);
+  process.exitCode = 1;
+} else if (!want.length) fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify({ source: 'poe2db.tw', generated: new Date().toISOString().slice(0, 10), classes: index }));

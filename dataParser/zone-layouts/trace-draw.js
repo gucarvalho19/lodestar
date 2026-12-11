@@ -1,5 +1,3 @@
-// Zone layout tracer, part 3: draws the analysed layout as an SVG in the Guia do Exilado style (dark, copper,
-// blue for the route, own icons). Text is not drawn here: labels are shown by the app in the player's language.
 'use strict';
 
 (function (ZL) {
@@ -17,7 +15,7 @@
       + '<circle cx="-3.4" cy="-.6" r="2.2" fill="#181613"/><circle cx="3.4" cy="-.6" r="2.2" fill="#181613"/>';
   }
 
-  // Own icons, drawn around (0,0) in a 30 x 30 box.
+  // Drawn around (0,0) in a 30 x 30 box.
   const ICON = {
     entrance: '<path d="M-6 8V-1a6 6 0 0 1 12 0v9" fill="none" stroke="#d0a36c" stroke-width="2" stroke-linecap="round"/><path d="M-9 8h18" stroke="#d0a36c" stroke-width="2" stroke-linecap="round"/>',
     exit: '<path d="M-7 9V-1a7 7 0 0 1 14 0v10z" fill="#ff9b4a"/><path d="M-3.2 9V1.5a3.2 3.2 0 0 1 6.4 0V9z" fill="#181613"/>',
@@ -66,7 +64,6 @@
 
   const svgDoc = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}">${body}</svg>`;
 
-  // Full SVG in the app style. linesOnly = walls and thin lines in white only (used to score the match).
   function toSvg(a, { linesOnly = false } = {}) {
     if (linesOnly) {
       return svgDoc(a.walls.map(w => pathGroup([w.pts], `stroke="#fff" stroke-width="${f1(Math.max(1.7, Math.min(7, (w.width || 1.7) * 0.85)))}"`)).join('')
@@ -80,7 +77,6 @@
       const c = AREA[ar.fam] || '#ff9b4a';
       parts.push(`<path d="M${ar.poly.map(p => p.join(' ')).join(' L')}Z" fill="${c}" fill-opacity=".2" stroke="${c}" stroke-opacity=".45" stroke-width="1.2"/>`);
     });
-    // Walls keep their weight: thin outlines stay thin, thick grid edges and dashes stay thick.
     const groups = new Map();
     for (const w of a.walls) {
       const sw = Math.max(w.dim ? 1.4 : 1.6, Math.min(7, (w.width || 1.6) * 0.85));
@@ -103,7 +99,6 @@
     return svgDoc(parts.join(''));
   }
 
-  // Legend helpers for preview pages.
   const boxPreview = (tone, content, n) => boxSvg({ cx: 15, cy: 15, size: 30, shape: 'square', tone, content, n });
   const iconPreview = icon => iconSvg({ cx: 15, cy: 15, size: 26, icon });
 

@@ -1,4 +1,3 @@
-// Catalyst editor (rings, amulets and jewels), like Exiled Exchange 2.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../../i18n/i18n';
 import { GamePipe } from '../game-text.service';
@@ -26,7 +25,6 @@ export class CatalystEditorComponent {
     return !!it && !!p && p.mode === 'search' && canCatalyst(it);
   });
 
-  /** Catalyst types with icon, name and unit price (poe.ninja). */
   protected readonly catRows = computed(() => {
     const jewel = this.state.item()?.itemClass === 'Jewels';
     const sel = this.state.catSel();
@@ -37,7 +35,6 @@ export class CatalystEditorComponent {
     });
   });
 
-  /** Total cost of the chosen catalyst (unit price × quality amount). */
   protected readonly catCost = computed(() => {
     const sel = this.state.catSel();
     const row = sel ? this.catRows().find((r) => r.id === sel.id) : null;

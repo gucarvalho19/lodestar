@@ -1,8 +1,6 @@
 import type { CompareMetricRow, ComparePresentation } from '../background/bridge';
 import type { I18n } from '../i18n/i18n';
 
-/** Player-facing text for the PoB2 comparison: the engine sends English labels, the UI builds its own. */
-
 type Warning = NonNullable<ComparePresentation['warnings']>[number];
 
 const ROW_KEYS = new Set([
@@ -74,7 +72,6 @@ function isPoints(row: CompareMetricRow): boolean {
   return row.key.endsWith('_res') || POINT_KEYS.has(row.key);
 }
 
-/** Main value of a row: the percent change, or points for resistances, crit and movement speed (`pointUnit`: "%" or " p.p."). */
 export function rowDelta(row: CompareMetricRow, locale: string, pointUnit = '%'): string {
   const abs = row.absolute_delta ?? 0;
   if (isPoints(row)) return signed(`${compact(Math.abs(abs), locale)}${pointUnit}`, abs);
@@ -84,7 +81,6 @@ export function rowDelta(row: CompareMetricRow, locale: string, pointUnit = '%')
   return signed(`${fixed}%`, pct);
 }
 
-/** Value before and after the change, in the player's number format. */
 export function rowValues(row: CompareMetricRow, locale: string): { cur: string; cand: string } {
   if (row.cur === undefined || row.cand === undefined) return { cur: '', cand: '' };
   const unit = isPoints(row) ? '%' : '';
@@ -112,7 +108,6 @@ export function warningText(i18n: I18n, w: Warning): string {
   return w.text || w.detail || '';
 }
 
-/** Rare and unique names come as "Name, Base": show the name alone when the base is shown below it. */
 export function itemTitle(p: ComparePresentation): { name: string; base: string } {
   const name = p.item_name || '';
   const base = p.base_type || '';
@@ -121,7 +116,6 @@ export function itemTitle(p: ComparePresentation): { name: string; base: string 
   return { name, base };
 }
 
-/** "Name, Base" → "Name"; any other name is kept as is. */
 export function stripBase(name: string, base: string): string {
   return base && name.endsWith(', ' + base) ? name.slice(0, -(base.length + 2)) : name;
 }

@@ -1,23 +1,15 @@
-// Pure logic of the stash prices overlay (#/stash-prices): where each slot of a special stash tab sits on the game
-// window and how its price is written. No Angular, no DOM: checked by scripts/test-stash-layout.mjs (npm run test:stash).
-//
-// Port of Exile-UI's Init_stash() (modules/stash-ninja.ahk, MIT): slots are written in a 1440p reference and scaled by
-// the game window's inside height, rounding down like Exile-UI; a slot with no x/y continues the row (previous x plus
-// one box plus the gap, or the previous y). A tab inside a stash folder sits 47 reference pixels lower.
+// Slots are in a 1440p reference scaled by the game window's inside height (rounding down); no x/y continues the row; a tab in a stash folder sits 47 reference px lower.
 
-/** One slot as in renderer/public/data/stash-tabs.json (1440p units; x/y null = continue the row). */
+// 1440p units; x/y null = continue the row.
 interface StashSlotDef {
   x: number | null;
   y: number | null;
   w: number;
   h: number;
-  /** English game name (Exile-UI spelling, lowercase). */
   name: string;
-  /** poe.ninja exchange id. */
   ninjaId: string;
 }
 
-/** The game's own sub-tab button (rune tab: runes1, runes2, soulcores, idols). */
 interface StashButtonDef {
   x: number | null;
   y: number | null;
@@ -25,11 +17,10 @@ interface StashButtonDef {
 }
 
 export interface StashTabDef {
-  /** Box size = floor(client height / box). */
+  // floor(client height / box)
   box: number;
-  /** Gap between boxes = round(client height * gap[0] / gap[1]). */
+  // round(client height * gap[0] / gap[1])
   gap: [number, number];
-  /** poe.ninja types the tab's items are priced from. */
   types: string[];
   buttons: StashButtonDef[];
   slots: StashSlotDef[];
@@ -38,12 +29,12 @@ export interface StashTabDef {
 export interface StashTabsData {
   ref: number;
   folder: number;
-  /** Sub-tab button size = round(client height / buttonBox). */
+  // round(client height / buttonBox)
   buttonBox: number;
   tabs: Record<string, StashTabDef>;
 }
 
-/** Slot placed on the game window, in physical pixels from the window's inside top left corner. */
+// Physical pixels from the window's inside top left corner.
 export interface PlacedSlot {
   name: string;
   ninjaId: string;
@@ -60,9 +51,9 @@ export interface PlacedButton {
 }
 
 export interface LayoutOptions {
-  /** The tab sits inside a stash folder (the game moves it down). */
+  // The game moves a tab inside a stash folder down.
   inFolder?: boolean;
-  /** Fine adjustment chosen by the player, in physical pixels. */
+  // Physical pixels.
   offsetX?: number;
   offsetY?: number;
 }
@@ -70,23 +61,23 @@ export interface LayoutOptions {
 const REF = 1440;
 const FOLDER = 47;
 
-/** Box size in physical pixels for a client height (AHK `h // n`). */
+// AHK `h // n`
 function boxSize(clientH: number, tab: Pick<StashTabDef, 'box'>): number {
   return Math.floor(clientH / tab.box);
 }
 
-/** Gap between boxes in physical pixels (AHK `Round(h * a / b)`). */
+// AHK `Round(h * a / b)`
 function gapSize(clientH: number, tab: Pick<StashTabDef, 'gap'>): number {
   const [a, b] = tab.gap;
   return Math.round((clientH * a) / b);
 }
 
-/** x of a reference coordinate: Exile-UI formats the ratio to 10 decimals before multiplying. */
+// The ratio is formatted to 10 decimals before multiplying, matching the reference rounding.
 function scaleX(x: number, clientH: number, ref = REF): number {
   return Math.floor(Number((x / ref).toFixed(10)) * clientH);
 }
 
-/** y of a reference coordinate (with the folder offset already added by the caller). */
+// The caller already added the folder offset.
 function scaleY(y: number, clientH: number, ref = REF): number {
   return Math.floor((y / ref) * clientH);
 }
@@ -96,17 +87,13 @@ interface Cursor {
   y: number;
 }
 
-/** One step of Exile-UI's row walk: absolute coordinate when given, otherwise continue from the previous one. */
 function step(def: { x: number | null; y: number | null }, prev: Cursor, clientH: number, advance: number, folder: number): Cursor {
   const x = def.x ? scaleX(def.x, clientH) : prev.x + advance;
   const y = def.y ? scaleY(def.y + folder, clientH) : prev.y;
   return { x, y };
 }
 
-/**
- * Every slot of a tab on a game window of height `clientH` (physical pixels). When the same name shows up twice,
- * the last one wins (Exile-UI keeps them in a table by name).
- */
+// When the same name shows up twice, the last one wins.
 export function layoutTab(tab: StashTabDef, clientH: number, opts: LayoutOptions = {}): { slots: PlacedSlot[]; buttons: PlacedButton[] } {
   const h = Math.max(1, Math.round(clientH));
   const box = boxSize(h, tab);
@@ -115,7 +102,7 @@ export function layoutTab(tab: StashTabDef, clientH: number, opts: LayoutOptions
   const ox = Math.round(opts.offsetX ?? 0);
   const oy = Math.round(opts.offsetY ?? 0);
   const buttonSize = Math.round(h / 20);
-  // Exile-UI walks the buttons and the items in one list: the cursor is shared.
+  // Buttons and items are walked in one list: the cursor is shared.
   let cur: Cursor = { x: 0, y: 0 };
   const buttons: PlacedButton[] = [];
   for (const b of tab.buttons ?? []) {
@@ -131,17 +118,14 @@ export function layoutTab(tab: StashTabDef, clientH: number, opts: LayoutOptions
   return { slots: [...byName.values()], buttons };
 }
 
-/* ---------- prices ---------- */
-
 export type CoreCurrency = 'exalted' | 'chaos';
 
-/** Value in the core currency (exalted or chaos) of a price in Divine; null when the rate is unknown. */
 function inCore(div: number, rates: Record<string, number>, core: CoreCurrency): number | null {
   const per = rates[core];
   return per && Number.isFinite(per) ? div * per : null;
 }
 
-/** Same rule as the price check: from 0.8 Divine up in Divine, below that in the core currency. */
+// Same rule as the price check: Divine from 0.8 up, the core currency below.
 const DIVINE_FROM = 0.8;
 
 export interface PriceText {
@@ -149,20 +133,18 @@ export interface PriceText {
   unit: 'div' | 'ex' | 'c';
 }
 
-/** Rounds like the price check: whole from 100, one decimal from 10, two below. */
+// Rounds like the price check: whole from 100, one decimal from 10, two below.
 function roundPrice(n: number): number {
   return n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
 }
 
-/** Below this the two decimals would round to 0: the price shows significant digits instead. */
 const SMALL_PRICE = 0.01;
 
 export function formatPrice(div: number, rates: Record<string, number>, core: CoreCurrency, locale: string): PriceText {
   const c = inCore(div, rates, core);
   const useDiv = div >= DIVINE_FROM || c === null;
   const v = useDiv ? div : c;
-  // Large numbers short ("1,2k"): the tag is as wide as one stash box. Below the two decimals, significant digits
-  // (like runes-logic formatAmount): a cheap item never reads "0".
+  // Large numbers short: the tag is one stash box wide. Tiny prices use significant digits so they never read "0".
   const n =
     v >= 10000
       ? `${roundPrice(v / 1000).toLocaleString(locale)}k`
@@ -172,17 +154,16 @@ export function formatPrice(div: number, rates: Record<string, number>, core: Co
   return { n, unit: useDiv ? 'div' : core === 'exalted' ? 'ex' : 'c' };
 }
 
-/** Under the player's minimum (in the core currency) the tag is hidden. No known rate: compares in Divine. */
+// No known rate: compares in Divine.
 export function passesMin(div: number, rates: Record<string, number>, core: CoreCurrency, min: number): boolean {
   if (!(min > 0)) return div > 0;
   const c = inCore(div, rates, core);
   return (c ?? div) >= min;
 }
 
-/** How many of the most valuable tags are highlighted. */
 const BEST_COUNT = 3;
 
-/** ninja ids of the most valuable slots (ties keep the stash order). */
+// Ties keep the stash order.
 export function bestIds(values: { id: string; div: number }[], count = BEST_COUNT): Set<string> {
   const sorted = values
     .map((v, i) => ({ ...v, i }))
@@ -191,12 +172,11 @@ export function bestIds(values: { id: string; div: number }[], count = BEST_COUN
   return new Set(sorted.slice(0, count).map((v) => v.id));
 }
 
-/** Tabs the app knows, in the stash order (the data file's order). */
 export function tabIds(data: StashTabsData | null): string[] {
   return data ? Object.keys(data.tabs) : [];
 }
 
-/** A saved tab that no longer exists (patch) falls back to the first one. */
+// A saved tab that no longer exists (patch) falls back to the first one.
 export function validTab(data: StashTabsData | null, tab: string): string {
   const ids = tabIds(data);
   return ids.includes(tab) ? tab : (ids[0] ?? '');

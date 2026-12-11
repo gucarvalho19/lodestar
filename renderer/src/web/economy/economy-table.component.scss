@@ -10,7 +10,8 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: #130f0b;
-  overflow: hidden;
+  // clip, not hidden: hidden would stop the sticky header.
+  overflow: clip;
 }
 
 .r {
@@ -126,4 +127,18 @@
 .kd {
   font-size: var(--fs-xs);
   color: var(--muted);
+}
+
+@media (min-width: 901px) {
+  :host-context(.eco.split) .content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  :host-context(.eco.split) .r.head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }

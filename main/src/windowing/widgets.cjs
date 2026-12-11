@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Widgets (alarms and pinned notes): small windows over the game.
- */
 const { JsonStore } = require('../host-files/store.cjs');
 const { screen, BrowserWindow, ipcMain } = require('electron');
 const { isKeyDown } = require('../app/win32.cjs');
@@ -54,11 +51,11 @@ function createWidgetWindow(kind) {
     alwaysOnTop: true,
     fullscreenable: false,
     backgroundColor: '#00000000',
-    // Not throttled while hidden: the widget keeps measuring itself, so OBS (which shows it even then) gets the right size.
+    // Not throttled: OBS shows the widget even while hidden and needs its size.
     webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
-  // Own origin per widget: Chromium zoom is per origin, and each overlay has its own size (Settings › Overlays).
+  // Own origin per widget: Chromium zoom is per origin.
   win.loadURL(overlays.overlayUrl('widget/' + kind, kind));
   win.webContents.on('did-finish-load', () => applyZoom(win));
   win.on('closed', () => {
@@ -76,7 +73,7 @@ function saveWidgetPosition(kind) {
   widgetStore.write(widgetPos);
 }
 
-/** Shows/hides widgets: only with the game (or the Guide) in the foreground; a ringing alarm always shows. */
+// A ringing alarm always shows.
 function evalWidgets(fg = shared.lastFg) {
   if (!widgetState) return;
   const inGame = !fg.available || fg.poeFocused || BrowserWindow.getFocusedWindow() !== null;
@@ -89,8 +86,7 @@ function evalWidgets(fg = shared.lastFg) {
   for (const kind of WIDGET_KINDS) {
     let win = widgetWins[kind];
     if (win && win.isDestroyed()) win = widgetWins[kind] = null;
-    // Created (hidden if need be) as soon as there is an alarm/note, so it measures its size for OBS; with none the
-    // window (a whole process) is closed.
+    // Created (hidden if need be) as soon as there is content, so OBS gets its size; with none the window is closed.
     if (!win) {
       if (!hasContent[kind]) continue;
       createWidgetWindow(kind);
@@ -110,23 +106,19 @@ function evalWidgets(fg = shared.lastFg) {
   }
 }
 
-/**
- * The widget has something (an alarm, a note): OBS shows it even while hidden on screen (author's rule: on = always in
- * OBS). Its window exists whenever it has something (see evalWidgets), so OBS records it.
- */
 function widgetHasContent(kind) {
   if (!widgetState) return false;
   return kind === 'alarm' ? !!widgetState.alarmOverlay && widgetState.alarms.length > 0 : widgetState.notes.length > 0;
 }
 
-/** The game may put itself on top again when focused: raises the visible widgets without stealing focus. */
+// The game may put itself on top again when focused.
 function raiseShownWidgets() {
   for (const k of WIDGET_KINDS) if (widgetShown[k] && widgetWins[k] && !widgetWins[k].isDestroyed()) widgetWins[k].moveTop();
 }
 
 function registerWidgetIpc() {
   ipcMain.on('widgets:state', (_e, state) => {
-    // Only a well-formed state is kept: evalWidgets runs every second and reads both lists.
+    // evalWidgets runs every second and reads both lists.
     widgetState = state && typeof state === 'object' && Array.isArray(state.alarms) && Array.isArray(state.notes) ? state : null;
     for (const kind of WIDGET_KINDS) overlays.send(widgetWins[kind], 'widgets:state', widgetState);
     evalWidgets();
@@ -147,7 +139,6 @@ function registerWidgetIpc() {
     const b = win.getBounds();
     win.setBounds({ x: b.x, y: b.y, width: Math.round(WIDGET_WIDTH[kind] * z), height: Math.round(widgetSize[kind] * z) });
   });
-  // Drag by the handle: the widget follows the cursor until the button is released.
   ipcMain.on('widget:drag-start', (_e, kind) => {
     const win = widgetWins[kind];
     if (!win || win.isDestroyed()) return;
@@ -175,12 +166,11 @@ function registerWidgetIpc() {
       if (x === lx && y === ly) return;
       lx = x;
       ly = y;
-      // setBounds with a fixed size: setPosition on scaled monitors makes the window grow.
+      // setPosition on scaled monitors makes the window grow.
       const z = kindZoom(kind);
       win.setBounds({ x, y, width: Math.round(WIDGET_WIDTH[kind] * z), height: Math.round(widgetSize[kind] * z) });
     }, DRAG_MS);
   });
-  // Settings › Overlays "Restore": back to the starting corner (also when the widget is closed: used next time it opens).
   ipcMain.on('widget:reset-position', (_e, kind) => {
     if (!WIDGET_KINDS.includes(kind)) return;
     delete widgetPos[kind];
@@ -198,7 +188,6 @@ function registerWidgetIpc() {
   });
 }
 
-/** Overlay size changed in Settings: new zoom and window size, keeping the position. */
 function resizeWidgets() {
   for (const kind of WIDGET_KINDS) {
     const win = widgetWins[kind];

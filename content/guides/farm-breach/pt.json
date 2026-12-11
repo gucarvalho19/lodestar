@@ -13,7 +13,7 @@
   "about": [
     {
       "t": "p",
-      "text": "Antes de começar, complete a sua árvore do Atlas e a sua árvore do Breach."
+      "text": "Antes de começar, complete a sua árvore do Atlas e a sua árvore da Breach."
     },
     {
       "t": "table",
@@ -105,7 +105,7 @@
         },
         {
           "t": "p",
-          "text": "Craft recomendado: **Orb of Alchemy**, dois **Exalted Orb** e **Vaal Orb** por último. Para ficar melhor, use **Omen of Chaotic Quantity** com um **Chaos Orb** antes do Vaal. Assim o mod novo não sai Pack Size, e fica mais fácil sair Item Rarity ou efetividade."
+          "text": "Craft recomendado: **Orb of Alchemy**, dois **Exalted Orb** e **Vaal Orb** por último."
         },
         {
           "t": "goto",

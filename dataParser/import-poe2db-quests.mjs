@@ -1,8 +1,4 @@
-/**
- * Generates renderer/public/data/quests.json with the campaign quests and their official rewards,
- * from the poe2db.tw Quest page (English and Portuguese, in the same order).
- * Usage: node dataParser/import-poe2db-quests.mjs
- */
+// Usage: node dataParser/import-poe2db-quests.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -24,7 +20,6 @@ function toLines(html) {
     .filter(Boolean);
 }
 
-/** Quest = [name, Normal|Optional, Act/Interlude, (Reward: ...)?, description?] */
 function parse(lines, words) {
   const quests = [];
   for (let i = 0; i + 2 < lines.length; i++) {
@@ -51,15 +46,17 @@ async function get(lang) {
 const en = parse(await get('us'), { kind: ['Normal', 'Optional'], act: /^(Act \d|Interlude)/, reward: /^Reward:\s*/ });
 await new Promise((r) => setTimeout(r, 800));
 const ptLines = await get('pt');
-// Finds the Portuguese words by looking at the same position of the first quest.
 const pt = parse(ptLines, { kind: ['Normal', 'Opcional'], act: /^(Ato \d|Interlúdio)/, reward: /^Recompensa:\s*/ });
 
-// The two languages are paired by position: refuse to write a file with shifted or missing translations.
+// The two languages are paired by position: refuse to write shifted or missing translations.
 const actNo = (act) => (/(\d+)/.exec(act ?? '') || [])[1] ?? (/(Interlude|Interlúdio)/.test(act ?? '') ? 'I' : '');
 if (!en.length) throw new Error('poe2db (us): no quest found, the page layout may have changed. quests.json was not touched.');
 if (en.length !== pt.length) throw new Error(`poe2db: ${en.length} quests in English and ${pt.length} in Portuguese. quests.json was not touched.`);
 const shifted = en.findIndex((q, i) => q.optional !== pt[i].optional || actNo(q.act) !== actNo(pt[i].act));
 if (shifted >= 0) throw new Error(`poe2db: English and Portuguese lists do not line up at quest ${shifted + 1} (${en[shifted].name}). quests.json was not touched.`);
+
+// Interlude quests the 1.0 patch disabled; poe2db may still list them.
+const DISABLED_IN_1_0 = new Set(['Recruit the Ezomytes', 'Recruit the Maraketh', 'Recruit the Vaal', 'Clearing the Way', 'Howling Winds', 'Siege of Oriath']);
 
 const out = en.map((q, i) => ({
   name: q.name,
@@ -68,7 +65,7 @@ const out = en.map((q, i) => ({
   optional: q.optional,
   reward: q.reward || undefined,
   rewardPt: pt[i]?.reward || undefined,
-}));
+})).filter((q) => !DISABLED_IN_1_0.has(q.name));
 fs.writeFileSync(
   path.resolve('renderer/public/data/quests.json'),
   JSON.stringify({ _source: 'Missões e recompensas de poe2db.tw (/us/Quest e /pt/Quest).', quests: out }, null, 1),

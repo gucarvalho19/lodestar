@@ -3,7 +3,6 @@ import type { PobService } from './pob.service';
 
 type PobInstallState = 'ok' | 'bad' | 'missing';
 
-/** Is the chosen PoB2 folder usable? Shared by Settings › PoB2 and the PoB2 tab. */
 export function pobInstallState(pob: PobService): PobInstallState {
   if (!pob.pobConfig().pobPath) return 'missing';
   return pob.validation()?.valid === false ? 'bad' : 'ok';

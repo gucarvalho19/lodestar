@@ -28,7 +28,6 @@
   }
 }
 
-/* Cards and titles as in Tools › Alarms and Trades. */
 .panel,
 .results {
   display: flex;
@@ -226,7 +225,6 @@ input[type='url'] {
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* The main action of the page. */
   .btn.big {
     padding: 10px 22px;
     font-size: var(--fs-md);
@@ -318,7 +316,6 @@ input[type='url'] {
     font-weight: 600;
     color: #f4ebde;
   }
-  /* Trade link: one row under the three filter boxes. */
   &.wide {
     grid-column: 1 / -1;
   }
@@ -463,7 +460,6 @@ input[type='url'] {
   justify-content: flex-end;
 }
 
-/* Results */
 .toast {
   align-self: center;
   padding: var(--space-xs) var(--space-md);
@@ -560,7 +556,6 @@ input[type='url'] {
   transition:
     border-color 0.15s ease,
     background 0.15s ease;
-  /* Zebra stripes: every other listing a bit lighter, easier to follow across the row. */
   &:nth-child(odd) {
     background: rgba(255, 255, 255, 0.045);
   }
@@ -710,7 +705,6 @@ input[type='url'] {
       }
     }
   }
-  /* Zebra stripes on the item lines (properties and mods). */
   .i-line,
   .mod {
     margin: 0 calc(-1 * var(--space-xs));
@@ -739,6 +733,15 @@ input[type='url'] {
     &.crafted {
       color: #b4b4ff;
     }
+    // Same tags as the price check item box (P pink, S blue).
+    .tier {
+      margin-left: 6px;
+      font-size: var(--fs-xs);
+      color: #ff9a9a;
+      &.s {
+        color: #8fc4ff;
+      }
+    }
   }
   .flags {
     flex-direction: row;
@@ -765,7 +768,6 @@ input[type='url'] {
   }
 }
 
-/* Currency icon next to a price ("4 [Mirror]"). */
 .cur-ic {
   width: 1.35em;
   height: 1.35em;
@@ -776,6 +778,13 @@ input[type='url'] {
 .buy {
   gap: 6px;
   font-size: var(--fs-md);
+}
+
+.travel {
+  justify-content: center;
+  gap: 6px;
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 45%, transparent);
 }
 
 .c-head {
@@ -793,7 +802,6 @@ input[type='url'] {
     color: var(--muted);
   }
 }
-/* Weighted stats of the selected listing (damage, effective life...) as tiles. */
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
@@ -858,7 +866,6 @@ input[type='url'] {
   margin: 0 calc(-1 * var(--space-xs));
   padding: 1px var(--space-xs);
   border-radius: 4px;
-  /* Zebra stripes (divs only: the group titles are spans). */
   &:nth-of-type(even) {
     background: rgba(255, 255, 255, 0.04);
   }
@@ -877,7 +884,6 @@ input[type='url'] {
   }
 }
 
-/* Verdict of the selected listing: same look as the comparison card. */
 .verdict {
   --tone: var(--edge);
   display: flex;

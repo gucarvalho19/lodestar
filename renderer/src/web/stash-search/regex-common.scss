@@ -1,5 +1,3 @@
-/* Pieces used by more than one regex part (also by the tablet, relic and base builder). */
-
 .page {
   padding: 16px var(--page-x) 28px;
   padding-top: 16px;
@@ -94,7 +92,6 @@
   text-align: right;
 }
 
-/* Summary (fixed on the right) */
 .link {
   border: none;
   background: transparent;
@@ -205,9 +202,6 @@
   color: #eadcc6;
 }
 
-/* =====================================================================
-   Create: equipment/types on the left, modifiers on the right (summary bar below)
-   ===================================================================== */
  .vendor-create {
   display: grid;
   grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.6fr);
@@ -217,6 +211,23 @@
 @media (max-width: 900px) {
   .vendor-create {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// Each column scrolls on its own (the page itself stops scrolling); the columns of the vendor live in child components.
+@media (min-width: 901px) {
+  .vendor-create.split {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .vendor-create.split > .col,
+  :host-context(.vendor-create.split) .col {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 
@@ -339,46 +350,6 @@
   color: #cfe9b8;
 }
 
-.l-ic {
-  flex: none;
-  width: 28px;
-  display: grid;
-  place-items: center;
-  color: #c9a06a;
-}
-
-.sec-line {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 18px 0 4px;
-}
-
-.sec-line .q-ic {
-  color: #e8c48f;
-}
-
-.sec-line h2 {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--fs-xl);
-  font-weight: 600;
-  color: #f4ebde;
-}
-
-.sec-line .sl-count {
-  padding-left: 12px;
-  border-left: 1px solid #5a4733;
-  color: var(--muted);
-  font-size: var(--fs-md);
-}
-
-.sec-line i {
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, #5a4733, transparent);
-}
-
 .rows .r-row:last-child {
   border-bottom: none;
 }
@@ -407,13 +378,11 @@
   color: #c9a06a;
 }
 
-/* Create columns (vendor, tablets, relics, bases) */
 .n-sel {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
 
-/* Group title with a line to the right */
 .grp h3 i {
   flex: 1;
   height: 1px;
@@ -454,7 +423,6 @@
   margin-bottom: var(--space-md);
 }
 
-/* Modifier group: icon + title, "Check all" on the right, line below */
 .mgrp {
   padding: var(--space-md) 0;
   border-bottom: 1px solid var(--line);
@@ -483,7 +451,6 @@
   gap: var(--space-xs) var(--space-md);
 }
 
-/* Round check */
 .ck .box {
   width: 20px;
   height: 20px;
@@ -501,7 +468,6 @@
   font-weight: 400;
 }
 
-/* Check/clear the whole group */
 .mgrp h3 .all {
   margin-left: auto;
   border: none;
@@ -538,7 +504,6 @@
   border-top: none;
 }
 
-/* Tablets, relics and bases: modifier with an optional minimum */
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));

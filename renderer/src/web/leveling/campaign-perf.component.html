@@ -12,6 +12,12 @@
       <span class="lbl">{{ state.best() ? ('camp.bestRun' | t) : ('camp.progress' | t) }}</span>
       <span class="v">{{ state.best() ? bestTotal() : pct().toFixed(0) + '%' }}</span>
     </div>
+    @if (timer.run(); as run) {
+      <div class="stat">
+        <span class="lbl">{{ 'timer.md.deaths' | t }}</span>
+        <span class="v">{{ run.deaths ?? 0 }}</span>
+      </div>
+    }
     @if (overallDiff(); as od) {
       <div class="stat">
         <span class="lbl">{{ 'camp.compare' | t }}</span>
@@ -36,7 +42,27 @@
       </button>
     }
     <button class="btn small danger" (click)="resetTimer()" [disabled]="!timer.run()"><app-icon name="reset" [size]="16" /> {{ 'timer.reset' | t }}</button>
-    <button class="btn small" (click)="exportCsv()"><app-icon name="download" [size]="16" /> {{ 'timer.exportCsv' | t }}</button>
+    <div class="export" (appClickOutside)="exportOpen.set(false)">
+      <button class="btn small" (click)="exportOpen.set(!exportOpen())" [attr.aria-expanded]="exportOpen()">
+        <app-icon name="download" [size]="16" /> {{ 'timer.export' | t }}
+      </button>
+      @if (exportOpen()) {
+        <div class="menu">
+          <button (click)="exportCsv()">
+            <app-icon name="download" [size]="18" />
+            <span><b>{{ 'timer.exportCsv' | t }}</b><small>{{ 'timer.exportCsvHint' | t }}</small></span>
+          </button>
+          <button (click)="copySummary()">
+            <app-icon name="copy" [size]="18" />
+            <span><b>{{ 'timer.copySummary' | t }}</b><small>{{ 'timer.copySummaryHint' | t }}</small></span>
+          </button>
+          <button (click)="exportJson()">
+            <app-icon name="download" [size]="18" />
+            <span><b>{{ 'timer.exportJson' | t }}</b><small>{{ 'timer.exportJsonHint' | t }}</small></span>
+          </button>
+        </div>
+      }
+    </div>
     <button class="btn small ghost" (click)="openFolder()" [title]="'timer.openFolder' | t"><app-icon name="folder" [size]="16" /></button>
   </div>
 
