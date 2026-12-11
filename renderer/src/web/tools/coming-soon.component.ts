@@ -3,7 +3,6 @@ import { ActivatedRoute } from '@angular/router';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
 
-/** Tab reserved for a future feature (Profit Calculator, Craft...). The text comes from i18n: soon.<key>.* */
 @Component({
   selector: 'app-coming-soon',
   imports: [TPipe, IconComponent],
@@ -76,7 +75,6 @@ import { IconComponent } from '../ui/icon.component';
 })
 export class ComingSoonComponent {
   private data = inject(ActivatedRoute).snapshot.data;
-  /** Used inside the Tools tab: which feature (profit, craft) and without the page indent. */
   readonly feature = input<string>('');
   readonly embedded = input(false);
   protected readonly key = computed(() => this.feature() || (this.data['key'] as string) || 'profit');

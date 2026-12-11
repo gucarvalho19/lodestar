@@ -2,7 +2,7 @@
   <div class="table">
     <div class="r head">
       <button (click)="sort('name')">{{ 'eco.item' | t }} {{ state.sortKey() === 'name' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
-      <!-- Currency picture instead of the name: the game names (e.g. Orbe Divino) broke the header in two lines -->
+      <!-- Currency picture instead of the name: game names broke the header in two lines -->
       <button class="num cur" (click)="sort('div')" [title]="state.nm('Divine Orb')" [attr.aria-label]="state.nm('Divine Orb')">@if (state.orbIcon('Divine Orb'); as ic) { <img [src]="ic" alt="" /> } @else { {{ state.nm('Divine Orb') }} } {{ state.sortKey() === 'div' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
       <button class="num cur" (click)="sort('ex')" [title]="state.nm('Exalted Orb')" [attr.aria-label]="state.nm('Exalted Orb')">@if (state.orbIcon('Exalted Orb'); as ic) { <img [src]="ic" alt="" /> } @else { {{ state.nm('Exalted Orb') }} } {{ state.sortKey() === 'ex' ? (state.sortDesc() ? '↓' : '↑') : '' }}</button>
       <span class="num">{{ 'eco.chart' | t }}</span>

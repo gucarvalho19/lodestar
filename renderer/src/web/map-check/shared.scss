@@ -1,5 +1,3 @@
-/* Pieces used by more than one part of the map screen. */
-
 .muted {
   color: var(--muted);
   margin: 0;
@@ -43,14 +41,12 @@
   gap: 10px;
 }
 
-/* Criteria lists show about 4 modifiers; the rest scrolls */
 .crit-list {
   max-height: calc(4 * 3.35rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* Add button below each criteria list */
 .add {
   align-self: flex-start;
   margin: 12px 0 10px;
@@ -210,7 +206,6 @@
   transform: rotate(180deg);
 }
 
-/* My criteria: dangerous and desired side by side */
 .crit-cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

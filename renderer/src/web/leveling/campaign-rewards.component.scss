@@ -89,7 +89,6 @@
   }
 }
 
-/* Acts on the left, status filter on the right (it drops below when the window is narrow) */
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -231,7 +230,6 @@ app-icon.up {
   }
 }
 
-/* Already behind: the player should have it. */
 li.behind {
   .ck {
     background: transparent;
@@ -245,7 +243,6 @@ li.behind {
     color: #9fdcaa;
   }
 }
-/* Obtainable on the current step. */
 li.now .row {
   background: rgba(160, 104, 40, 0.18);
   box-shadow: inset 3px 0 0 #e0a85a;

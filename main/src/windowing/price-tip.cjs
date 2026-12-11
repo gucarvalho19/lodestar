@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Preview of a listing's item (shows next to the price window and ignores the mouse).
- */
 const { BrowserWindow, screen, ipcMain } = require('electron');
 const shared = require('../app/shared.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
@@ -38,7 +35,6 @@ function createPriceTipWindow() {
   shared.priceTipWin.on('closed', () => (shared.priceTipWin = null));
 }
 
-/** The preview sits next to the price window (on the side with more room), aligned with the listing row. */
 function placePriceTip() {
   if (!shared.priceTipWin || shared.priceTipWin.isDestroyed() || !shared.priceWin || shared.priceWin.isDestroyed()) return;
   const b = shared.priceWin.getBounds();
@@ -60,7 +56,7 @@ function hidePriceTip() {
 }
 
 function registerPriceTipIpc() {
-  // Preview of the hovered listing: item = plain object; null = mouse left the row.
+  // null = mouse left the row.
   ipcMain.on('price:tip', (_e, item, rowTop) => {
     if (!shared.priceTipWin || shared.priceTipWin.isDestroyed() || !priceWindow.isPriceVisible()) return;
     if (!item || typeof item !== 'object') {

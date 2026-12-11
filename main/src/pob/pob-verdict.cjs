@@ -1,11 +1,6 @@
 'use strict';
 
-/**
- * The player-facing verdict, ported from ExileLens (items/primary_metric.py, metrics.py, resist_caps.py,
- * consequences.py, requirement_gates.py, equipability.py, build_intel/thresholds.py, guardrails.py,
- * value_profiles.py, item_impact.py, evaluation_outcome.py) with its BALANCED profile.
- * Not ported: offense-coverage probes, native damage components, Stonefist and ailment breakdowns.
- */
+/** Player-facing verdict (BALANCED profile): primary metric, resist caps, requirement gates, guardrails, 0-100 score. */
 
 const ELEMENTS = ['fire', 'cold', 'lightning', 'chaos'];
 const ELEMENTAL = new Set(['fire', 'cold', 'lightning']);
@@ -20,12 +15,10 @@ const AT_CAP_EPSILON = 0.05;
 const RESOURCE_EPS = 0.01;
 const ATTR_EPS = 0.05;
 
-// value_profiles.py
 const SCORE = { equivalent: 50, useful: 60, minorUpgrade: 53, minorDowngrade: 47, meaningfulDowngrade: 40 };
 const WEIGHTS = { primary_offense: 0.35, ehp: 0.25, max_hit: 0.1, res_cap: 0.2, movement: 0.05, chaos_res: 0.05, res_flex: 0.05 };
 const SCALES = { primary_offense: 12, ehp: 10, max_hit: 10, movement: 8, chaos_res: 25, res_flex: 12 };
 
-// guardrails.py
 const MINOR_UPGRADE_CEILING = 59.0;
 const SIDEGRADE_CEILING = 52.9;
 const CAP_LOSS_DOWNGRADE_CEILING = 47.0;
@@ -44,7 +37,6 @@ const GUARDRAILS = {
   REQUIRED_DEFENCE_THRESHOLD: { ceiling: MINOR_UPGRADE_CEILING, notViable: false },
 };
 
-// item_impact.py
 const IMPACT = { offense: 3, defense: 3, recovery: 3, recoveryPool: 0.5, movement: SCALES.movement };
 const MIN_LIFE_POOL = 1.0;
 
@@ -72,8 +64,6 @@ const zero = (raw, field) => num(raw, field) ?? 0;
 const clampUnit = (v) => Math.max(-1, Math.min(1, v));
 const round1 = (v) => Math.round(v * 10) / 10;
 
-// ---------------------------------------------------------------- primary metric (primary_metric.py)
-
 function offenseOutputs(metrics, prefix, hasFullSkills) {
   const m = (f) => zero(metrics, prefix + f);
   const ailments = { Ignite: m('IgniteDPS'), Poison: m('PoisonDPS'), Bleed: m('BleedDPS') };
@@ -89,7 +79,6 @@ function offenseOutputs(metrics, prefix, hasFullSkills) {
   };
 }
 
-/** Which PoB output measures the build's main skill: { field, confidence: 'high'|'low', unresolved }. */
 function resolvePrimaryMetric(buildInfo, metrics) {
   const info = buildInfo || {};
   const id = info.main_skill_identity || {};
@@ -141,8 +130,6 @@ function resolveByComposition(o, id, owner, known, identified, pick) {
   return pick('CombinedDPS', 'low');
 }
 
-// ---------------------------------------------------------------- metric profile (metrics.py)
-
 function entry(cur, cand) {
   if (cur === null || cand === null) return { current: cur, candidate: cand, absolute_delta: null, percent_delta: null, missing: true };
   return { current: cur, candidate: cand, absolute_delta: cand - cur, percent_delta: cur !== 0 ? (cand / cur - 1) * 100 : null, missing: false };
@@ -169,13 +156,11 @@ function buildMetricProfile(cur, cand, primaryField) {
     chaos_res: pair('ChaosResist'),
   };
   for (const el of ['fire', 'cold', 'lightning']) profile[`${el}_max_hit`] = pair(`${POB_ELEMENT[el]}MaximumHitTaken`);
-  // offense_coverage.clamp_primary_offense_noise: under 1% counts as no change.
+  // Under 1% counts as no change.
   const off = profile.primary_offense;
   off.kind = off.percent_delta !== null && Math.abs(off.percent_delta) < OFFENSE_NOISE_FLOOR_PCT ? 'MEASURED_ZERO' : 'MEASURED';
   return profile;
 }
-
-// ---------------------------------------------------------------- resistances (resist_caps.py)
 
 function effectiveCap(raw, el) {
   const p = POB_ELEMENT[el];
@@ -251,8 +236,6 @@ function analyzeResistances(rawCur, rawCand) {
   };
 }
 
-// ---------------------------------------------------------------- warnings and hard constraints
-
 function attributeWarnings(rawCur, rawCand) {
   const out = [];
   for (const [field, metric] of [['Str', 'strength'], ['Dex', 'dexterity'], ['Int', 'intelligence']]) {
@@ -275,7 +258,6 @@ function attributeWarnings(rawCur, rawCand) {
   return out;
 }
 
-/** The candidate itself cannot be worn: its level or its own attribute requirements (equipability.py). */
 function equipWarnings(item, rawCur, rawCand) {
   const failed = [];
   const level = num(item, 'level_req');
@@ -299,7 +281,6 @@ function manaSustainLost(rawCur, rawCand) {
   return lost ? { cand: cost[1], cap: regen[1] } : null;
 }
 
-/** consequences.build_warnings + build_intel thresholds: the codes the guardrails read. */
 function buildWarnings(profile, resist, rawCur, rawCand, item) {
   const warnings = [];
   const off = profile.primary_offense;
@@ -326,8 +307,6 @@ function buildWarnings(profile, resist, rawCur, rawCand, item) {
   return warnings;
 }
 
-// ---------------------------------------------------------------- guardrails (guardrails.py)
-
 function evaluateGuardrails(codes, resist, profile) {
   const applied = [];
   const add = (code, ceiling = GUARDRAILS[code].ceiling) => applied.push({ code, ceiling, notViable: GUARDRAILS[code].notViable });
@@ -348,11 +327,9 @@ function evaluateGuardrails(codes, resist, profile) {
 
 const applyCeilings = (score, guardrails) => round1(guardrails.reduce((s, g) => Math.min(s, g.ceiling), score));
 
-// ---------------------------------------------------------------- score (value_profiles.py, BALANCED)
-
 const pctOf = (m) => (!m || m.missing || m.percent_delta === null ? 0 : m.percent_delta);
 
-/** Movement speed comes as a multiplier (1.1 = +10%): its change is read in points. */
+/** Movement speed is a multiplier (1.1 = +10%). */
 function movementPct(m) {
   if (!m || m.current === null || m.candidate === null) return 0;
   if (m.current > 0 && m.current <= 8 && m.candidate > 0 && m.candidate <= 8) return (m.candidate - m.current) * 100;
@@ -388,8 +365,6 @@ function scoreProfile(profile, resist) {
   const weighted = parts.reduce((s, v) => s + v, 0);
   return round1(SCORE.equivalent + round1(50 * clampUnit(weighted * 1.35)));
 }
-
-// ---------------------------------------------------------------- material conflict (item_impact.py)
 
 function isMaterial(m, sign, threshold, gate) {
   const pct = m.percent_delta;
@@ -430,7 +405,6 @@ function utilityAxis(profile, resist) {
   return utility;
 }
 
-/** A real gain on one axis and a real loss on another (offense, defence, recovery, utility). */
 function materialConflict(profile, resist, rawCur, rawCand) {
   const off = profile.primary_offense;
   const offense = off.kind === 'MEASURED' ? off : { ...off, percent_delta: 0 };
@@ -447,8 +421,6 @@ function materialConflict(profile, resist, rawCur, rawCand) {
   return core.some((a) => a.up) && core.some((a) => a.down);
 }
 
-// ---------------------------------------------------------------- verdict (evaluation_outcome.py)
-
 function bandOf(score) {
   if (score >= SCORE.useful) return 'MEANINGFUL_UPGRADE';
   if (score >= SCORE.minorUpgrade) return 'MINOR_UPGRADE';
@@ -457,7 +429,6 @@ function bandOf(score) {
   return 'MEANINGFUL_DOWNGRADE';
 }
 
-/** assess_quality's PARTIAL cases that this port can see. */
 function isPartial(profile, primary, rawCur, rawCand) {
   if (primary.unresolved || primary.confidence === 'low' || profile.primary_offense.missing) return true;
   if (profile.ehp.missing || profile.worst_max_hit.missing) return true;
@@ -480,10 +451,7 @@ function decideVerdict(rawScore, guardrails, partial, conflict) {
   return { verdict: bandOf(final), score: final };
 }
 
-/**
- * ExileLens's judgement of one slot: verdict, 0-100 score (50 = same as equipped), the damage field used,
- * and the warnings the player is shown (guardrail-only codes stay internal).
- */
+/** 50 = same as equipped; guardrail-only warning codes stay internal. */
 function judgeSlot({ buildInfo, baselineRaw, candidateRaw, item }) {
   const primary = resolvePrimaryMetric(buildInfo, baselineRaw);
   const profile = buildMetricProfile(baselineRaw, candidateRaw, primary.field);

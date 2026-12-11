@@ -1,15 +1,5 @@
 'use strict';
-/**
- * Shared moving and pinning of the game overlays opened by a key or the omnikey (zone layouts, gems, runes), same model
- * as the price window and the PoB2 card: the player drags the whole top bar and the window follows the cursor until the
- * left button is released; the place is saved in config.<kind>.pos (kept inside the screen) and the next open uses it.
- * The thumbtack pins the overlay (config.<kind>.pinned): pinned, it only closes with ×, its own key or unpinning.
- *
- * Usage (from a window module; IPC channel names stay written in each module so check:ipc can see them):
- *   const drag = overlayDrag.createWindowDrag({ getWin: () => shared.gemsWin, onMoved: (b) => overlayDrag.savePos('gems', b) });
- *   ipcMain.on('gems:drag-start', () => drag.start());
- *   ipcMain.on('gems:drag-end', () => drag.end());
- */
+// IPC channel names stay written in each module so check:ipc can see them.
 const { screen } = require('electron');
 const { isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
@@ -17,16 +7,10 @@ const { DRAG_MS } = require('../app/constants.cjs');
 const overlays = require('./overlays.cjs');
 
 const VK_LBUTTON = 0x01;
-/** The button state is trusted only after this (the press that started the drag may not show up at once). */
+// The press that started the drag may not show up at once.
 const RELEASE_GRACE_MS = 250;
-/** A plain click on the bar (the cursor moved less than this, in screen pixels) does not move the window. */
 const MOVE_THRESHOLD = 4;
 
-/**
- * Drag of one overlay window by its top bar.
- * @param {{ getWin: () => Electron.BrowserWindow | null, onMoved?: (bounds: Electron.Rectangle) => void }} opts
- * @returns {{ start: () => void, end: () => void, cancel: () => void, isDragging: () => boolean }}
- */
 function createWindowDrag({ getWin, onMoved }) {
   let timer = null;
   let moved = false;
@@ -60,7 +44,7 @@ function createWindowDrag({ getWin, onMoved }) {
       const y = p.y - off.y;
       if (last && last.x === x && last.y === y) return;
       last = { x, y };
-      // setBounds with the size it had: setPosition on scaled monitors makes the window grow.
+      // setPosition on scaled monitors makes the window grow.
       win.setBounds({ x, y, width: b0.width, height: b0.height });
     }, DRAG_MS);
   }
@@ -68,13 +52,12 @@ function createWindowDrag({ getWin, onMoved }) {
   return { start, end: () => finish(true), cancel: () => finish(false), isDragging: () => !!timer };
 }
 
-/** Where the player left the overlay, or null (never dragged, or Restore in Settings). */
 function savedPos(kind) {
   const p = shared.config?.[kind]?.pos;
   return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
 }
 
-/** A place kept inside the work area of the screen it is on (a monitor removed or a smaller resolution pulls it back). */
+// A removed monitor or a smaller resolution pulls it back.
 function clampToScreen(x, y, width, height) {
   const { workArea } = screen.getDisplayNearestPoint({ x: Math.round(x + width / 2), y: Math.round(y) });
   const h = Math.min(height, workArea.height);
@@ -86,7 +69,7 @@ function clampToScreen(x, y, width, height) {
   };
 }
 
-/** Changes config.<kind> in the main process (the UI cannot put an old copy back: see config:set in app/ipc.cjs). */
+// The UI cannot put an old copy back (see config:set in app/ipc.cjs).
 function patchKind(kind, patch) {
   shared.config[kind] = { ...(shared.config[kind] || {}), ...patch };
   shared.configStore.write(shared.config);
@@ -109,10 +92,7 @@ function setPinned(kind, on) {
   patchKind(kind, { pinned: !!on });
 }
 
-/**
- * The thumbtack lasts while the overlay is open: closing it (or a new app start) unpins it, so every opening starts
- * unpinned and a quick Esc closes it (author's request). Only writes the config when something changes.
- */
+// Every opening starts unpinned; only writes the config when something changes.
 function unpin(kind) {
   if (isPinnedCfg(kind)) setPinned(kind, false);
 }

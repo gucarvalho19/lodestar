@@ -1,4 +1,3 @@
-// Route of the act: legend and the list of steps.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DataService } from '../background/data.service';
 import { LogWatcherService } from '../background/log-watcher.service';
@@ -32,7 +31,6 @@ export class CampaignRouteComponent {
     return this.data.localize(text);
   }
 
-  /** Step icon on the route (legend): boss, optional, town, NPC, travel. */
   protected routeIcon(s: FlatStep): string {
     switch (s.kind) {
       case 'boss':

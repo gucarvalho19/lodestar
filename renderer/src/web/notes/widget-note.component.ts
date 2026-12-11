@@ -4,7 +4,6 @@ import type { WidgetKind } from '../background/models';
 import { IconComponent } from '../ui/icon.component';
 import { WidgetBase } from '../tools/widget-base';
 
-/** Pinned notes overlay: title, description and objectives (click the circle to check). Drag by the handle; the X unpins the note. */
 @Component({
   selector: 'app-widget-note',
   imports: [TPipe, IconComponent],

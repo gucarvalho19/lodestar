@@ -1,11 +1,9 @@
-// Zone layout tracer, part 2: finds the elements of a reference image (marker boxes, loose icons, dots, thick
-// strokes and arrows, painted areas) and the thin lines left after them (walls, route, coloured lines).
 'use strict';
 
 (function (ZL) {
   const { SIZE, N, F } = ZL;
 
-  // What survives an opening is "thick": boxes, icons, dots, arrows, painted areas, text. Walls (1-2 px) vanish.
+  // What survives an opening is "thick"; walls (1-2 px) vanish.
   function thickParts(fam, blocked) {
     const solid = new Uint8Array(N);
     for (let i = 0; i < N; i++) solid[i] = !blocked[i] && fam[i] !== F.BG ? 1 : 0;
@@ -21,7 +19,6 @@
   }
   const modeOf = (h, skip = []) => h.reduce((best, v, k) => (!skip.includes(k) && v > h[best] ? k : best), skip.includes(0) ? 1 : 0);
 
-  // Box fills: purple (main marker), dark green (alternative place), dark grey (optional), white (optional, dark dots).
   const neutral = (d, i) => Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) - Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) < 22;
   const FILLS = [
     { tone: 'main', fill: F.PURPLE, pick: (fam) => fam === F.PURPLE },
@@ -39,7 +36,6 @@
   };
   const gap = (a, b) => Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1), Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1));
 
-  // Fill pieces of one colour; pieces split by a big icon (a skull) are joined when together they make a box.
   function fillPieces(fill) {
     const core = ZL.dilate(ZL.erode(fill, 1), 1);
     const pieces = ZL.components(i => core[i] === 1 && fill[i] === 1, 40);
@@ -56,21 +52,17 @@
     return pieces;
   }
 
-  // Point (u, v in 0..1 of the box) distance from the centre, square or diamond metric.
   const boxDist = (shape, u, v) => (shape === 'diamond' ? Math.abs(u - 0.5) + Math.abs(v - 0.5) : Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)));
 
   function boxBands(c, shape) {
     const inner = [], centre = [];
     for (let y = c.y0; y <= c.y1; y++) for (let x = c.x0; x <= c.x1; x++) {
-      // The band near the frame shows the fill even when a big icon covers the middle.
       const dd = boxDist(shape, (x - c.x0) / c.w, (y - c.y0) / c.h), i = y * SIZE + x;
       if (dd < 0.34) centre.push(i); else if (dd >= 0.39 && dd < 0.47) inner.push(i);
     }
     return { inner, centre };
   }
 
-  // Share of the pixels just outside the box (its square or diamond outline) that are light (white frame) or yellow.
-  // Grid tiles have a dim grey outline and fail this.
   function frameShare(c, fam, data, shape) {
     let light = 0, total = 0;
     for (let y = c.y0 - 4; y <= c.y1 + 4; y++) for (let x = c.x0 - 4; x <= c.x1 + 4; x++) {
@@ -86,7 +78,7 @@
     return light / Math.max(total, 1);
   }
 
-  // Marker boxes, found by their fill before anything else (so a dotted line touching a box does not hide it).
+  // Found by fill first, so a dotted line touching a box does not hide it.
   function findBoxes(fam, data, blocked) {
     const boxes = [];
     const taken = new Uint8Array(N);
@@ -95,7 +87,6 @@
       for (let i = 0; i < N; i++) if (!blocked[i] && !taken[i] && kind.pick(fam[i], data, i)) fill[i] = 1;
       for (const c of fillPieces(fill)) {
         if (!validBox(c)) continue;
-        // Diamond when at least three bbox corners (12% inside) are background.
         const ix = Math.round(c.w * 0.12), iy = Math.round(c.h * 0.12);
         const corners = [[c.x0 + ix, c.y0 + iy], [c.x1 - ix, c.y0 + iy], [c.x0 + ix, c.y1 - iy], [c.x1 - ix, c.y1 - iy]];
         const shape = corners.filter(([x, y]) => fam[y * SIZE + x] === F.BG).length >= 3 ? 'diamond' : 'square';
@@ -109,8 +100,6 @@
         boxes.push(makeBox(c, shape, kind.tone, kind.fill === F.YELLOW || frameYellow(c, fam), boxContent(centre, fam, data, kind.fill)));
       }
     }
-    // Frames found by their outline: yellow (shared place) or white (a marker inside a painted area of the same
-    // colour, so its fill could not be told apart). A white frame must be filled, or it is just a small room.
     const ringFams = [[F.YELLOW, F.GOLD], [F.WHITE]];
     for (const fams of ringFams) for (const c of ZL.components(i => !blocked[i] && !taken[i] && fams.includes(fam[i]), 60)) {
       if (c.w < 28 || c.h < 28 || c.w > 84 || c.h > 84 || c.w / c.h < 0.75 || c.w / c.h > 1.33) continue;
@@ -121,7 +110,6 @@
       const shape = corners.filter(([x, y]) => fam[y * SIZE + x] === F.BG).length >= 3 ? 'diamond' : 'square';
       const own = new Uint8Array(N); c.px.forEach(i => { own[i] = 1; });
       const { inner, centre } = boxBands(c, shape);
-      // A ring: the frame band is yellow, the centre is not.
       const frame = inner.concat(centre).length ? c.px.filter(i => boxDist(shape, ((i % SIZE) - c.x0) / c.w, (((i / SIZE) | 0) - c.y0) / c.h) >= 0.38).length / c.area : 0;
       if (frame < 0.6) continue;
       const white = fams.includes(F.WHITE);
@@ -134,7 +122,6 @@
     return boxes;
   }
 
-  // The whole box (and its frame) is taken, so no other pass finds it again.
   function takeRect(taken, c, pad = 5) {
     for (let y = Math.max(0, c.y0 - pad); y <= Math.min(SIZE - 1, c.y1 + pad); y++)
       for (let x = Math.max(0, c.x0 - pad); x <= Math.min(SIZE - 1, c.x1 + pad); x++) taken[y * SIZE + x] = 1;
@@ -154,36 +141,28 @@
       tone: yellow ? 'shared' : tone, ...content, x0: c.x0 - 5, y0: c.y0 - 5, x1: c.x1 + 5, y1: c.y1 + 5 };
   }
 
-  // What is inside a box: dice dots (counted), a skull (gold = boss, silver = optional boss), a door (exit), a waypoint.
   function boxContent(centre, fam, data, fillFam) {
     const inCentre = new Uint8Array(N);
     centre.forEach(i => { inCentre[i] = 1; });
     const lightFill = fillFam === F.WHITE;
-    // Dice dots are light on a dark fill (white, or yellow in a shared box) and dark on a white fill.
     const isDot = i => inCentre[i] && (lightFill ? ZL.lumAt(data, i) < 70 : ZL.lumAt(data, i) > 150);
     const blobs = ZL.components(isDot, 3);
     const h = histogram(fam, centre), total = centre.length || 1;
-    // Gold skull pixels are warm and light (often outside the yellow/gold families because of shading).
     const goldish = centre.filter(i => data[i * 4] > 140 && data[i * 4 + 1] > 130 && data[i * 4] - data[i * 4 + 1] < 70 && data[i * 4] > data[i * 4 + 2] + 35).length;
-    // Red/pink bursts (special encounter); the exit door is a plain orange arch.
     const reddish = centre.filter(i => data[i * 4] > 150 && data[i * 4 + 1] < 85 && data[i * 4] > data[i * 4 + 2] + 40).length;
-    // Light, warm-grey pixels: a silver skull (or another big pale icon), not dice dots.
     const pale = centre.filter(i => ZL.lumAt(data, i) > 90 && (fam[i] === F.WHITE || fam[i] === F.GREY || fam[i] === F.OTHER)).length;
     if (h[F.BLUE] + h[F.CYAN] > total * 0.1) return { content: 'waypoint' };
     if (h[F.GOLD] + h[F.YELLOW] > total * 0.12 || (fillFam !== F.YELLOW && goldish > total * 0.2)) return { content: 'boss' };
     if (reddish > total * 0.1) return { content: 'special' };
     if (h[F.ORANGE] + h[F.BROWN] > total * 0.15) return { content: 'exit' };
     const dotsLike = blobs.length > 0 && blobs.length <= 9 && blobs.every(b => b.area <= 70 && b.w <= 12 && b.h <= 12 && b.w / b.h > 0.55 && b.w / b.h < 1.8);
-    // Dice: almost all pale pixels are in the dots. A skull or a burst has big pale parts outside small blobs.
     const dotPx = blobs.reduce((s, b) => s + b.area, 0);
     if (dotsLike && (lightFill || dotPx >= pale * 0.45)) return { content: 'dots', n: blobs.length };
-    // A silver skull is a smooth pale shape (few light/dark switches per row); quest objects (lattices, books) are busy.
     if (!lightFill && pale > total * 0.2) return { content: reddish > total * 0.03 || busyness(centre, data) > 7 ? 'special' : 'boss-optional' };
     if (dotsLike) return { content: 'dots', n: blobs.length };
     return { content: 'empty' };
   }
 
-  // Average number of light/dark switches per row (centre pixels come row by row).
   function busyness(centre, data) {
     let switches = 0, rows = 0, lastY = -1, lastLight = false;
     for (const i of centre) {
@@ -194,13 +173,11 @@
     return switches / Math.max(rows, 1);
   }
 
-  // Loose icons (not in a box): checkpoint (tall blue), waypoint (round blue), exit door (orange), small boss skull (gold).
   function asIcon(part, h, data) {
     const { w, h: ht } = part, total = part.area;
     if (w < 10 || ht < 10 || w > 70 || ht > 80) return null;
     const share = k => h[k] / total;
     const base = { kind: 'icon', cx: (part.x0 + part.x1) / 2, cy: (part.y0 + part.y1) / 2, size: Math.max(w, ht), x0: part.x0, y0: part.y0, x1: part.x1, y1: part.y1 };
-    // Game waypoint/checkpoint icons are pale blue with white highlights: count bluish pixels, not only the blue family.
     const bluish = part.px.filter(i => data[i * 4 + 2] > 110 && data[i * 4 + 2] > data[i * 4] + 20).length / total;
     if (share(F.BLUE) + share(F.CYAN) > 0.35 || bluish > 0.4) return { ...base, icon: ht > w * 1.35 ? 'checkpoint' : 'waypoint' };
     if (share(F.ORANGE) + share(F.BROWN) > 0.5 && w > 14 && part.area / (w * ht) > 0.5 && ht >= w * 0.9) return { ...base, icon: 'exit' };
@@ -215,7 +192,7 @@
     return { kind: 'dot', fam: famMode, x: part.cx, y: part.cy, r: Math.sqrt(area / Math.PI) };
   }
 
-  // Moore-neighbour outline of a part (for painted areas).
+  // Moore-neighbour outline.
   function outline(part, inPart) {
     const start = part.px.reduce((a, b) => (b < a ? b : a));
     const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -238,7 +215,6 @@
 
   const LOOSE_MAX_AREA = 420;
 
-  /** Pixels whose whole visible piece (anything not background, touching) is small: candidates for dots. */
   function looseSpots(fam, blocked) {
     const out = new Uint8Array(N);
     for (const c of ZL.components(i => !blocked[i] && fam[i] !== F.BG, 1)) {
@@ -247,8 +223,6 @@
     return out;
   }
 
-  // Colour groups: a thick part that is not a box or an icon is split by group (a green route touching an orange road
-  // stays two things).
   const GROUP = { [F.WHITE]: 1, [F.GREY]: 1, [F.GREEN]: 2, [F.ORANGE]: 3, [F.BROWN]: 3, [F.RED]: 3, [F.YELLOW]: 4, [F.GOLD]: 4,
     [F.BLUE]: 5, [F.CYAN]: 5, [F.PURPLE]: 6, [F.OTHER]: 7, [F.MAGENTA]: 8 };
   const LINE_THICKNESS = 4.5;
@@ -264,7 +238,6 @@
     return subs;
   }
 
-  // Skeleton length of each part, to tell lines (thin) from strokes and arrows (thick).
   function thicknessOf(list) {
     const owner = new Int32Array(N).fill(-1);
     list.forEach((p, k) => p.px.forEach(i => { owner[i] = k; }));
@@ -273,10 +246,8 @@
     list.forEach((p, k) => { p.thickness = p.area / Math.max(len[k], 1); });
   }
 
-  // Classifies every thick part. Returns the elements and a mask of what they cover.
   function findElements(fam, data, blockedIn) {
     const out = { boxes: findBoxes(fam, data, blockedIn), icons: [], dots: [], areas: [], strokeParts: [], unknown: [], backToThin: [] };
-    // Boxes are done: their area is closed to the rest of the analysis.
     const blocked = blockedIn.slice();
     const boxMask = new Uint8Array(N);
     for (const b of out.boxes) {
@@ -291,18 +262,14 @@
       if (icon) out.icons.push(icon); else rest.push(...splitByGroup(p, fam));
     }
     thicknessOf(rest);
-    // A dot stands alone; a round piece that is part of a longer line (thick walls, the route) is not a dot.
     const loose = looseSpots(fam, blocked);
-    // JPEG fringes that are thrown away: they must not cover (and cut) the line next to them.
     const dropped = new Set();
     for (const p of rest) {
       for (const i of p.px) inPart[i] = 1;
       const hist = histogram(fam, p.px), mode = modeOf(hist, [F.BG]);
-      // A waypoint touching a wall or the route is only separated here (by colour).
       const icon = (mode === F.BLUE || mode === F.CYAN || mode === F.OTHER) && p.area >= 120 ? asIcon(p, hist, data) : null;
       if (icon && icon.icon !== 'exit') { out.icons.push(icon); clearPart(p, inPart); continue; }
       const dot = loose[p.px[0]] ? asDot(p, mode) : null;
-      // Tiny pieces are JPEG fringes around lines and icons: lines take them back, the rest is dropped.
       if (!dot && p.area < 40) {
         if (mode !== F.OTHER) out.backToThin.push(p);
         else dropped.add(p);
@@ -310,17 +277,13 @@
         continue;
       }
       if (dot) out.dots.push({ ...dot, px: p.px });
-      // Brown (glow, arena) and purple (arena tiles) are never lines: any sizeable piece is a painted area.
       else if ((p.area > 300 && (mode === F.BROWN || mode === F.PURPLE)) || (p.area > 1500 && (mode === F.ORANGE || mode === F.RED) && p.area / (p.w * p.h) > 0.25 && p.thickness > 12)) {
         out.areas.push({ kind: 'area', fam: mode, poly: outline(p, inPart) });
       } else if (mode === F.OTHER && p.thickness <= LINE_THICKNESS) {
-        // Dark JPEG fringe along a coloured line: neither a line nor an element (and it must not hide the line).
       } else if (mode === F.WHITE || mode === F.GREY || (mode !== F.OTHER && p.thickness <= LINE_THICKNESS)) {
-        // White and grey are always walls (drawn with their own thickness); thin colours are lines.
         out.backToThin.push(p);
       }
       else if (Math.max(p.w, p.h) >= 18 && mode !== F.OTHER && mode !== F.PURPLE) out.strokeParts.push({ part: p, fam: mode });
-      // A short, thick piece of a line colour (a bend of the route, the end of a road) is still part of the line.
       else if (LINE_COLOURS.includes(mode)) out.backToThin.push(p);
       else out.unknown.push({ x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1, area: p.area, fam: mode });
       clearPart(p, inPart);
@@ -334,7 +297,6 @@
     return out;
   }
 
-  // Groups the dots of each colour into dotted lines (nearest-neighbour chains).
   function dotChains(dots) {
     const chains = [], byFam = new Map();
     for (const d of dots) { if (!byFam.has(d.fam)) byFam.set(d.fam, []); byFam.get(d.fam).push(d); }
@@ -361,7 +323,6 @@
     return chains;
   }
 
-  // Thick strokes (arrows, roads, thick route): skeleton per colour, width = area / skeleton length.
   function strokes(strokeParts) {
     const byFam = new Map(), out = [];
     for (const s of strokeParts) { if (!byFam.has(s.fam)) byFam.set(s.fam, []); byFam.get(s.fam).push(s.part); }

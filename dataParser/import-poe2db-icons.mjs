@@ -1,7 +1,4 @@
-// Downloads from PoE2DB the icons of Craft materials poe.ninja does not list (runes, idols, soul cores, Lesser/unpriced
-// essences, alloys): renderer/public/icons/misc/*.webp + renderer/public/data/icons-extra.json (lowercase English name -> file).
-// import-icons.mjs merges icons-extra.json into icons.json. Usage: node dataParser/import-poe2db-icons.mjs   (npm run icons:extra)
-// Requests one page per item, 1.2 s apart; what was already downloaded is not requested again.
+// Usage: npm run icons:extra (one page per item, 1.2 s apart)
 import fs from 'node:fs';
 import path from 'node:path';
 import { USER_AGENT } from './user-agent.mjs';
@@ -17,7 +14,6 @@ const ninja = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', '
 const extra = fs.existsSync(extraFile) ? JSON.parse(fs.readFileSync(extraFile, 'utf8')) : {};
 const have = (n) => !!ninja[n.toLowerCase()] || !!extra[n.toLowerCase()];
 
-// Names used in Craft (sockets, essences, alloys of every class).
 const want = new Set();
 const dir = path.join(root, 'renderer', 'public', 'data', 'craft');
 for (const f of fs.readdirSync(dir)) {

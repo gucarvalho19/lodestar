@@ -285,6 +285,7 @@ await test('a trava bloqueia as funções reais do win32.cjs durante um comando 
         sendChatPaste: win32.sendChatPaste(''),
         sendAdvancedCopy: win32.sendAdvancedCopy(),
         copyItemForPrice: win32.copyItemForPrice('Ctrl+D'),
+        copyItemAfterRelease: win32.copyItemAfterRelease('Ctrl+D'),
         focusGameWindow: win32.focusGameWindow(),
         restoreForeground: win32.restoreForeground({}),
       };

@@ -1,4 +1,4 @@
-// Create choices stored with a saved search: checks what comes from an import (or an old config) before using it.
+// Checks choices from an import (or an old config) before using them.
 import type { SavedModSel, SavedVendorSel } from '../background/models';
 
 const MAX_ITEMS = 200;
@@ -9,7 +9,6 @@ const strList = (v: unknown): string[] =>
 const num = (v: unknown, max: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
 const str = (v: unknown): string => (typeof v === 'string' ? v.slice(0, MAX_TEXT) : '');
 
-/** True for the tablet/relic/base shape (it has the stat lines with their minimum). */
 export function isModSel(sel: SavedVendorSel | SavedModSel): sel is SavedModSel {
   return 'mods' in sel;
 }
@@ -43,10 +42,10 @@ function cleanModSel(v: unknown): SavedModSel | undefined {
     mode: mode === 'all' || mode === 'affix' ? mode : 'any',
     minUses: num(o['minUses'], 100),
     minItemLevel: num(o['minItemLevel'], 100),
+    allMods: o['allMods'] === true,
   };
 }
 
-/** The choices that fit the saved search: tablet/relic/base shape for builder searches, vendor shape for the others. */
 export function cleanSel(v: unknown, kind: string | undefined): SavedVendorSel | SavedModSel | undefined {
   return kind ? cleanModSel(v) : cleanVendorSel(v);
 }

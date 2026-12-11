@@ -30,8 +30,9 @@ contextBridge.exposeInMainWorld('exilado', {
   env: { onUpdate: on('env:update') },
   clipboard: { write: (text) => ipcRenderer.invoke('clipboard:write', text) },
   files: {
-    saveCsv: (fileName, content) => ipcRenderer.invoke('csv:save', { fileName, content }),
+    saveExport: (fileName, content) => ipcRenderer.invoke('export:save', { fileName, content }),
     openExports: () => ipcRenderer.invoke('shell:openExports'),
+    openItemLog: () => ipcRenderer.invoke('shell:openItemLog'),
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   },
   channel: {
@@ -89,6 +90,7 @@ contextBridge.exposeInMainWorld('exilado', {
     dragEnd: () => ipcRenderer.send('compare:drag-end'),
     pin: (pinned) => ipcRenderer.send('compare:pin', !!pinned),
     openFromItem: (text) => ipcRenderer.send('compare:open-from-item', String(text ?? '')),
+    translated: (seq, text) => ipcRenderer.send('compare:translated', Number(seq), text == null ? null : String(text)),
   },
   pob: {
     status: () => ipcRenderer.invoke('pob:status'),
@@ -105,14 +107,13 @@ contextBridge.exposeInMainWorld('exilado', {
     deleteXml: (filePath) => ipcRenderer.invoke('pob:delete-xml', filePath),
     buildData: (profileId) => ipcRenderer.invoke('pob:build-data', profileId),
   },
-  // Data read from the player's own PoB2 install (passive tree, anoint recipes, gems).
   pob2: {
     tree: (version) => ipcRenderer.invoke('pob2:tree', version),
     anoints: () => ipcRenderer.invoke('pob2:anoints'),
     gems: () => ipcRenderer.invoke('pob2:gems'),
   },
 
-  // Phase 1 features: each one fills only its own namespace (keep the blank lines between slots).
+  // Keep the blank lines between slots.
   // --- slot: anoints ---
   anoints: {
     searchInGame: (text) => ipcRenderer.invoke('anoints:search', text),
@@ -143,7 +144,6 @@ contextBridge.exposeInMainWorld('exilado', {
   },
 
   // --- slot: stash ---
-  // Prices over the stash tab (#/stash-prices): shown by the main process while the player holds the key.
   stash: {
     onShow: on('stash:show'),
     rects: (rects) => ipcRenderer.send('stash:rects', rects),
@@ -163,6 +163,51 @@ contextBridge.exposeInMainWorld('exilado', {
     blur: () => ipcRenderer.send('runes:blur'),
   },
 
+  // --- slot: follow ---
+  follow: {
+    import: (input) => ipcRenderer.invoke('follow:import', String(input ?? '')),
+    active: () => ipcRenderer.invoke('follow:active'),
+    refresh: () => ipcRenderer.invoke('follow:refresh'),
+    setStageSkip: (stageId, skipped) => ipcRenderer.invoke('follow:stage-skip', String(stageId ?? ''), skipped === true),
+    setStageLevel: (stageId, level) => ipcRenderer.invoke('follow:stage-level', String(stageId ?? ''), level == null ? null : Number(level)),
+    fromProfile: (profileId) => ipcRenderer.invoke('follow:from-profile', String(profileId ?? '')),
+    stop: () => ipcRenderer.invoke('follow:stop'),
+    onChanged: on('follow:changed'),
+    publish: (state) => ipcRenderer.send('follow:publish', state),
+    notify: (notice) => ipcRenderer.send('follow:notify', notice),
+    onViewed: on('follow:viewed'),
+    onState: on('follow:state'),
+    size: (w, h) => ipcRenderer.send('follow:size', w, h),
+    close: () => ipcRenderer.send('follow:close'),
+    dragStart: () => ipcRenderer.send('follow:drag-start'),
+    dragEnd: () => ipcRenderer.send('follow:drag-end'),
+    pin: (pinned) => ipcRenderer.send('follow:pin', !!pinned),
+    resetPosition: () => ipcRenderer.send('follow:reset-position'),
+    onNotice: on('follow:notice'),
+    noticeSize: (w, h) => ipcRenderer.send('follow:notice-size', w, h),
+  },
+
+  // --- slot: live ---
+  live: {
+    state: () => ipcRenderer.invoke('live:state'),
+    addLink: (url, name) => ipcRenderer.invoke('live:add-link', String(url ?? ''), String(name ?? '')),
+    addQuery: (league, query, name, maxPrice) => ipcRenderer.invoke('live:add-query', String(league ?? ''), query, String(name ?? ''), maxPrice),
+    renew: (id) => ipcRenderer.invoke('live:renew', String(id ?? '')),
+    remove: (id) => ipcRenderer.invoke('live:remove', String(id ?? '')),
+    clearFound: () => ipcRenderer.invoke('live:clear-found'),
+    travel: (key) => ipcRenderer.invoke('live:travel', String(key ?? '')),
+    whisper: (key) => ipcRenderer.invoke('live:whisper', String(key ?? '')),
+    dismiss: (key) => ipcRenderer.send('live:dismiss', String(key ?? '')),
+    openTab: () => ipcRenderer.send('live:open-tab'),
+    onState: on('live:state'),
+    onCard: on('live:card'),
+    size: (w, h) => ipcRenderer.send('live:card-size', w, h),
+    close: () => ipcRenderer.send('live:card-close'),
+    dragStart: () => ipcRenderer.send('live:card-drag-start'),
+    dragEnd: () => ipcRenderer.send('live:card-drag-end'),
+    pin: (pinned) => ipcRenderer.send('live:card-pin', !!pinned),
+  },
+
   lootfilter: {
     status: () => ipcRenderer.invoke('lootfilter:status'),
     pickFolder: () => ipcRenderer.invoke('lootfilter:pick-folder'),
@@ -170,9 +215,12 @@ contextBridge.exposeInMainWorld('exilado', {
     view: () => ipcRenderer.invoke('lootfilter:view'),
     edit: (intent) => ipcRenderer.invoke('lootfilter:edit', intent),
     undo: (index) => ipcRenderer.invoke('lootfilter:undo', index),
+    resetLook: (target) => ipcRenderer.invoke('lootfilter:reset-look', target),
     reset: (categories) => ipcRenderer.invoke('lootfilter:reset', categories),
     apply: () => ipcRenderer.invoke('lootfilter:apply'),
     fetchUpdate: () => ipcRenderer.invoke('lootfilter:fetch-update'),
+    sounds: () => ipcRenderer.invoke('lootfilter:sounds'),
+    sound: (pick) => ipcRenderer.invoke('lootfilter:sound', pick),
     onUpdate: on('lootfilter:update'),
   },
   pobTrader: {
@@ -208,6 +256,7 @@ contextBridge.exposeInMainWorld('exilado', {
     login: () => ipcRenderer.invoke('trade:auth-login'),
     logout: () => ipcRenderer.invoke('trade:auth-logout'),
     whisper: (text) => ipcRenderer.send('price:whisper', text),
+    travel: (token) => ipcRenderer.invoke('price:travel', token),
     logUnmatched: (list) => ipcRenderer.send('price:log-unmatched', list),
   },
   widgets: {

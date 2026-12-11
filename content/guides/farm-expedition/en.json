@@ -14,7 +14,7 @@
     },
     {
       "t": "p",
-      "text": "In the Expedition tree, take **Feeling Lucky?**: **Farrow** starts selling **Liquid Verisium**, which rerolls a Runic Remnant's reward before the detonation."
+      "text": "In the Expedition tree, take **Feeling Lucky?**: **Farrow** starts selling **Liquid Verisium**, which rerolls a Runic Remnant's reward (use it when the rewards come out kinda trash)."
     },
     {
       "t": "p",
@@ -90,7 +90,7 @@
         },
         {
           "t": "p",
-          "text": "Recommended craft: at 6 mods, use an **Omen of Chaotic Quantity**, an **Omen of Chaotic Rarity** and a **Chaos Orb**, then finish with a **Vaal Orb**."
+          "text": "Recommended craft: reach 6 mods with an **Orb of Alchemy** and **Exalted Orbs**, then finish with a **Vaal Orb**."
         },
         {
           "t": "callout",
@@ -115,7 +115,7 @@
         },
         {
           "t": "p",
-          "text": "Open **Grand Expeditions** with **Expedition Logbooks** in the **Uncharted Waters** on the Atlas. Read the **Rumours** before you spend the Logbook:"
+          "text": "Open **Grand Expeditions** with **Expedition Logbooks**. Read the **Rumours** before you spend the Logbook:"
         },
         {
           "t": "table",

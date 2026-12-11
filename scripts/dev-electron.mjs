@@ -1,4 +1,3 @@
-// Starts Electron pointing at the Angular development server.
 import { spawn } from 'node:child_process';
 import electron from 'electron';
 const child = spawn(electron, ['.'], { stdio: 'inherit', env: { ...process.env, ELECTRON_DEV_URL: 'http://localhost:4300' } });

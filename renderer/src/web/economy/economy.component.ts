@@ -1,4 +1,3 @@
-// Economy tab: side menu of categories, page header (prices / converter) and the footer; the parts do the rest. Shared state lives in economy.state.ts.
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
@@ -12,10 +11,7 @@ import { EconomySearchComponent } from './economy-search.component';
 import { EconomyTableComponent } from './economy-table.component';
 import { EconomyState, FAV_KEY, KINDS } from './economy.state';
 
-/**
- * Economy: poe.ninja prices by category, with favorites, 7 day charts, details panel and converter.
- * Only queries poe.ninja (the main process keeps the prices in memory and renews them); nothing is read from the game screen.
- */
+// Prices come through the main process; nothing is read from the game screen.
 @Component({
   selector: 'app-economy',
   imports: [TPipe, IconComponent, SelectComponent, SideNavComponent, PageHeadComponent, EconomyQuotesComponent, EconomySearchComponent, EconomyTableComponent, EconomyDetailComponent, EconomyConverterComponent],
@@ -28,7 +24,6 @@ export class EconomyComponent implements OnInit {
   private i18n = inject(I18n);
   protected readonly state = inject(EconomyState);
 
-  /** The oldest download among the categories listed on screen (a search lists all the loaded ones). */
   private readonly updated = computed<Date | null>(() => {
     const times = this.state.times();
     const view = this.state.view() === 'fav' ? this.state.favs().map((f) => f.k) : [this.state.view()];
@@ -54,16 +49,13 @@ export class EconomyComponent implements OnInit {
     { id: 'converter', label: 'eco.tab.converter' },
   ];
 
-  /** Favorites (with how many) and the poe.ninja categories. */
   protected readonly navItems = computed<SideNavItem[]>(() => [
     { id: 'fav', icon: 'star', label: 'eco.favorites', count: this.state.favs().length },
     ...KINDS.map((k) => ({ id: k.id, icon: k.icon, label: k.label })),
   ]);
 
-  /** Page title only for search results (the side menu and the tabs already name everything else). */
   protected readonly title = computed(() => (this.state.mode() === 'currency' && this.state.searching() ? this.i18n.t('eco.results') : ''));
 
-  /** A category in the side menu always opens the price list. */
   protected openView(id: string): void {
     this.state.mode.set('currency');
     this.state.filter.set('');

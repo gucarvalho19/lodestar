@@ -3,7 +3,6 @@
   flex: none;
 }
 
-/* Title and actions on top, tabs below */
 .head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -35,7 +34,6 @@
   gap: 8px;
 }
 
-/* Underlined sub-tabs: look from .tabs-line in styles.scss */
 .tabs {
   grid-area: tabs;
   margin-top: var(--space-xs);
@@ -44,7 +42,6 @@
   }
 }
 
-/* Without a title: tabs on the left, actions (e.g. search) on the right */
 .head.flat {
   grid-template-areas: 'tabs actions';
   align-items: end;

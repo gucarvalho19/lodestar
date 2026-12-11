@@ -39,35 +39,3 @@
 .ihead .iname {
   line-height: 1.1;
 }
-
-.ihead.hero .ibase {
-  font-size: 12px;
-}
-
-.ihead.hero {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  justify-content: center;
-  text-align: center;
-  margin: 0 0 3px;
-}
-
-.ihead.hero .ititle {
-  min-width: 0;
-  flex: 0 1 auto;
-}
-
-.ihead.hero .iname {
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-  font-size: 19px;
-}
-
-.hico {
-  height: 26px;
-  max-width: 34px;
-  margin-right: 8px;
-  vertical-align: middle;
-  object-fit: contain;
-}

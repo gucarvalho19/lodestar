@@ -1,10 +1,4 @@
-/**
- * Generates renderer/public/data/map-mods.json from the Exile-UI "data/english/map-info 2.txt"
- * (MIT, (c) 2022 Lailloken). Only the text patterns (in English, as in game) and the type
- * of each modifier come from there; pt-BR labels and default ratings live in renderer/src/web/map-check/map-mods-pt.ts.
- *
- * Usage: node dataParser/import-map-mods.mjs "<Exile-UI folder>"
- */
+// Usage: node dataParser/import-map-mods.mjs "<source folder>"
 import fs from 'node:fs';
 import path from 'node:path';
 

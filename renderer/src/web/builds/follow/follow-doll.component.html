@@ -1,0 +1,59 @@
+<div class="bx-h">
+  <h3>{{ 'follow.items.title' | t: { stage: title() } }}</h3>
+  @if (newCount()) {
+    <span>{{ (newCount() === 1 ? 'follow.items.new.one' : 'follow.items.new') | t: { n: newCount() } }}</span>
+  }
+</div>
+
+<ng-template #slotTpl let-v>
+  <button
+    type="button"
+    class="slot"
+    [class.new]="v.isNew"
+    [class.on]="tip()?.slot === v.slot"
+    [style.grid-area]="v.area || null"
+    [attr.aria-describedby]="tip()?.slot === v.slot ? 'follow-item-tip' : null"
+    (mouseenter)="showTip(v, $event)"
+    (mouseleave)="hideTip()"
+    (focus)="showTip(v, $event)"
+    (blur)="hideTip()"
+    (keydown.escape)="hideTip()"
+  >
+    <span class="art" aria-hidden="true">
+      @if (v.icon) {
+        <img [src]="v.icon" alt="" loading="lazy" />
+      } @else {
+        <app-icon [name]="v.fallback" [size]="26" [stroke]="1.3" />
+      }
+    </span>
+    <span class="sn">{{ v.label | t }}</span>
+    <span class="in" [class]="'in r-' + v.rarity">{{ v.name }}</span>
+  </button>
+</ng-template>
+
+<div class="doll">
+  @for (d of doll(); track d.empty ? d.slot : d.view.slot) {
+    @if (d.empty) {
+      <div class="slot empty" [style.grid-area]="d.area">
+        <span class="art" aria-hidden="true"></span>
+        <span class="sn">{{ d.label | t }}</span>
+      </div>
+    } @else {
+      <ng-container *ngTemplateOutlet="slotTpl; context: { $implicit: d.view }" />
+    }
+  }
+</div>
+@if (extras().length) {
+  <div class="extras">
+    @for (v of extras(); track v.slot) {
+      <ng-container *ngTemplateOutlet="slotTpl; context: { $implicit: v }" />
+    }
+  </div>
+}
+
+@if (tipItem(); as ti) {
+  <div #tipEl id="follow-item-tip" class="tip-pop" role="tooltip" popover="manual" [style.left.px]="tip()?.left" [style.top.px]="tip()?.top">
+    <app-item-box [tip]="ti" />
+  </div>
+}
+<p class="hint">{{ 'follow.items.hint' | t }}</p>

@@ -1,8 +1,6 @@
 import type { CompareMetricRow, ComparePresentation } from '../background/bridge';
 import type { I18n } from '../i18n/i18n';
 
-/** How the comparison is laid out: which rows come first for each kind of item, groups, headline and summary. */
-
 export type RowGroup = 'offense' | 'defense' | 'utility';
 export type Tone = 'pos' | 'neg' | 'neu';
 
@@ -15,7 +13,7 @@ export function rowGroup(key: string): RowGroup {
   return 'defense';
 }
 
-/** What matters most for each kind of item ('res' = any resistance). Order is priority. */
+// 'res' = any resistance; order is priority.
 const SLOT_PRIORITY: [RegExp, string[]][] = [
   [/^Weapon/, ['primary_offense', 'crit_chance', 'speed', 'mana_cost', 'block', 'ehp']],
   [/^Body Armour/, ['ehp', 'worst_max_hit', 'life', 'energy_shield', 'armour', 'evasion']],
@@ -29,12 +27,11 @@ const DEFAULT_PRIORITY = ['primary_offense', 'ehp', 'res'];
 const ALWAYS = ['primary_offense', 'ehp'];
 const COMPACT_ROWS = 3;
 
-/** Elemental resistance cap when PoB does not send one. */
 const DEFAULT_RES_CAP = 75;
-/** Below the cap by less than this still counts as capped (PoB rounds). */
+// PoB rounds, so slightly below the cap still counts as capped.
 const RES_EPS = 0.5;
 
-/** A resistance worth flagging: elemental below its cap, chaos only when negative. */
+// Chaos only counts when negative.
 export function isResLow(key: string, value: number, cap: number = DEFAULT_RES_CAP): boolean {
   return key === 'chaos' ? value < 0 : value < cap - RES_EPS;
 }
@@ -47,7 +44,6 @@ export function isChanged(row: CompareMetricRow): boolean {
   return Math.abs(row.absolute_delta ?? 0) >= 0.5;
 }
 
-/** The few rows shown before "see full comparison": what matters for this slot, changed first. */
 export function compactRows(rows: CompareMetricRow[], pobSlot: string): CompareMetricRow[] {
   const priority = SLOT_PRIORITY.find(([re]) => re.test(pobSlot))?.[1] ?? DEFAULT_PRIORITY;
   const keys = [...priority, ...ALWAYS].flatMap((k) => (k === 'res' ? ['fire_res', 'cold_res', 'lightning_res', 'chaos_res'] : [k]));
@@ -61,10 +57,8 @@ export function compactRows(rows: CompareMetricRow[], pobSlot: string): CompareM
   return picked;
 }
 
-/** Damage moving less than this is no change for the verdict (ExileLens's offense noise floor). */
 const OFFENSE_NOISE_PCT = 1;
 
-/** The change shown big in the verdict: damage when it really moved, otherwise effective HP. */
 export function headlineRow(p: ComparePresentation): CompareMetricRow | null {
   const dps = p.rows.find((r) => r.key === 'primary_offense') ?? null;
   const ehp = p.rows.find((r) => r.key === 'ehp') ?? null;
@@ -81,7 +75,6 @@ export function rowTone(row: CompareMetricRow): Tone {
   return 'neu';
 }
 
-/** One plain sentence: "Loses damage and evasion, but gains energy shield." */
 export function summaryText(i18n: I18n, rows: CompareMetricRow[]): string {
   const meaningful = rows.filter((r) => isChanged(r) && r.key !== 'worst_max_hit');
   const noun = (r: CompareMetricRow) => i18n.t('compare.noun.' + r.key);
@@ -113,7 +106,6 @@ export interface PobLine {
 
 const POB_LINE = /^([+-][\d,]*\.?\d+)(%?)\s+(.+?)(?:\s+\(([+-][\d,]*\.?\d+)%\))?$/;
 
-/** PoB's own lines ("+410 Energy Shield (+12.1%)") split into label, value and percent in the player's number format. */
 export function pobLines(lines: ComparePresentation['pob_lines'], locale: string): PobLine[] {
   return (lines ?? []).map((ln) => {
     const m = POB_LINE.exec(ln.text);
@@ -141,7 +133,6 @@ export type PobLineGroup = 'offense' | 'defense' | 'cost';
 const COST_LINE = /cost|reservation|requirement/i;
 const DEFENSE_LINE = /life|energy shield|armour|evasion|deflect|resist|res\.|block|max hit|hit pool|ehp|ward|spirit|regen|recovery|leech|movement/i;
 
-/** PoB lines split into damage, defence and costs, for the upgrade search card. */
 export function groupPobLines(lines: PobLine[]): { id: PobLineGroup; lines: PobLine[] }[] {
   const pick = (l: PobLine): PobLineGroup => {
     if (COST_LINE.test(l.label)) return 'cost';

@@ -1,33 +1,36 @@
 'use strict';
-/**
- * Where the game keeps its filters: `Documents\My Games\Path of Exile 2` (also under OneDrive). Followed online filters
- * (NeverSink, FilterBlade) are downloaded by the game into its `OnlineFilters` folder, as files without extension that
- * start with a `#name:` / `#realm:` header. Only reads files; nothing here writes.
- *
- * No Electron here: the Documents folder comes from the caller.
- */
+// Online filters are extensionless files in `OnlineFilters` starting with a `#name:` header. Read only.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-/** Name of the filter the app writes (file `Lodestar.filter`, `/itemfilter Lodestar`). No spaces on purpose. */
+// No spaces on purpose (`/itemfilter Lodestar`).
 const LOCAL_NAME = 'Lodestar';
 const GAME_FOLDER = path.join('My Games', 'Path of Exile 2');
-const HEADER_LINES = 20;
+const HEADER_LINES = 30;
 const MAX_FILTER_BYTES = 5 * 1024 * 1024;
+// NeverSink writes the strictness and style chosen on FilterBlade as `# TYPE:  2-SEMI-STRICT` and `# STYLE:  DEFAULT`.
+const PICKS = { TYPE: 'strictness', STYLE: 'style' };
+const PICK_RE = /^#\s*(TYPE|STYLE):\s*([A-Za-z0-9-]{1,30})\s*$/;
 
-/** `#name:` / `#realm:` / `#version:` from the first lines of a filter. */
 function readHeader(text) {
-  const header = { name: '', realm: '', version: '' };
+  const header = { name: '', realm: '', version: '', strictness: '', style: '' };
   const lines = String(text || '').split('\n', HEADER_LINES);
   for (const raw of lines) {
-    const m = /^#(name|realm|version):(.*)$/.exec(raw.replace(/\r$/, ''));
+    const line = raw.replace(/\r$/, '');
+    const m = /^#(name|realm|version):(.*)$/.exec(line);
     if (m && !header[m[1]]) header[m[1]] = m[2].trim();
+    const p = PICK_RE.exec(line);
+    if (p && !header[PICKS[p[1]]]) header[PICKS[p[1]]] = p[2].toUpperCase();
+  }
+  // Other authors may write their own `# TYPE:`; only NeverSink's numbered strictness (and its style) is shown.
+  if (!/^\d-/.test(header.strictness)) {
+    header.strictness = '';
+    header.style = '';
   }
   return header;
 }
 
-/** Possible game folders, most likely first (duplicates removed). */
 function gameDirCandidates(documentsDir, env = process.env) {
   const roots = [documentsDir];
   for (const base of [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial]) {
@@ -49,7 +52,6 @@ const isDir = (p) => {
   }
 };
 
-/** `OnlineFilters` folder inside the game folder (any letter case), or null. */
 function onlineDirOf(gameDir) {
   try {
     const name = fs.readdirSync(gameDir).find((f) => f.toLowerCase() === 'onlinefilters');
@@ -59,17 +61,12 @@ function onlineDirOf(gameDir) {
   }
 }
 
-/** First candidate that has an `OnlineFilters` folder, else the first that exists, else null. */
 function findGameDir(candidates) {
   const existing = candidates.filter(isDir);
   return existing.find((d) => onlineDirOf(d)) || existing[0] || null;
 }
 
-/**
- * Followed PoE2 filters in `OnlineFilters` (other games' filters are skipped).
- * @returns {{ file: string, path: string, name: string, version: string, hash: string, mtimeMs: number }[]}
- */
-/** Already read online filters by path: read and hashed again only when their date or size change. */
+// Read and hashed again only when date or size change.
 const seen = new Map();
 
 function describeFilter(file, full, stat) {
@@ -85,6 +82,8 @@ function describeFilter(file, full, stat) {
           path: full,
           name: header.name || file,
           version: header.version,
+          strictness: header.strictness,
+          style: header.style,
           hash: crypto.createHash('sha1').update(text).digest('hex'),
           mtimeMs: stat.mtimeMs,
         };
@@ -110,7 +109,6 @@ function listOnlineFilters(gameDir) {
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Path of the filter the app writes, next to the player's other filters. */
 const localFilterPath = (gameDir) => path.join(gameDir, LOCAL_NAME + '.filter');
 
 Object.assign(exports, {

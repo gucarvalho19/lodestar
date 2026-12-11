@@ -1,4 +1,3 @@
-// Item window (opens near the cursor when an item is copied): waystone summary or the four shortcuts.
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, inject } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ItemInfoState } from './item-info.state';
@@ -7,12 +6,7 @@ import { ItemTilesComponent } from './item-tiles.component';
 import { ItemVerdictComponent } from './item-verdict.component';
 import { TPipe } from '../i18n/i18n';
 
-/**
- * Item shortcuts: appears near the cursor when a PoE2 item is copied
- * (Ctrl+Alt+C in game, or the optional omnikey). Only reads the clipboard.
- * Waystones show the map-info panel; any other item shows 4 large buttons:
- * Wiki, PoE2DB, modifiers (PoE2DB) and Craft of Exile (with the item already imported).
- */
+// Only reads the clipboard.
 @Component({
   selector: 'app-item-info',
   imports: [ItemVerdictComponent, ItemTilesComponent, TPipe],
@@ -32,8 +26,7 @@ export class ItemInfoComponent implements AfterViewInit, OnDestroy {
       this.state.expanded.set(false);
       this.state.raw.set(text);
       this.state.langError.set('');
-      // Item from a Portuguese client: loads the dictionaries and reads again when they arrive.
-      // Without them the item would be read as if it were English (wrong result), so a failure is shown instead.
+      // Without the dictionaries the item would be read as English (wrong result), so a failure is shown instead.
       if (this.lang.isPt(text)) {
         void this.lang.load().then((err) => {
           if (err && this.state.raw() === text) this.state.langError.set(err);

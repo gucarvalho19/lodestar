@@ -1,0 +1,37 @@
+Item Class: Quarterstaves
+Rarity: Unique
+Pillar of the Caged God
+Long Quarterstaff
+--------
+Physical Damage: 9-18
+Fire Damage: 20-29 (fire)
+Critical Hit Chance: 10.00%
+Attacks per Second: 1.40
+--------
+Requires: 9 Dexterity
+--------
+Sockets: S S 
+--------
+Item Level: 82
+--------
+{ Corruption Enhancement — Damage, Elemental, Fire, Attack }
+Adds 20(13-20) to 29(21-31) Fire Damage
+--------
+{ Implicit Modifier — Attack }
+16% increased Melee Strike Range with this weapon
+--------
+{ Unique Modifier }
+10% increased Weapon Damage per 10 Strength
+{ Unique Modifier — Attack, Speed }
+2(1)% increased Attack Speed per 10 Dexterity
+{ Unique Modifier — Damage, Physical, Attack }
+2(1)% increased Area of Effect for Attacks per 10 Intelligence
+--------
+Forged to rule the waves and tide
+Destined to serve the monkey's paw
+Strong as a tower of iron
+Deft as the needle doubt
+--------
+Corrupted
+--------
+Note: ~price 9.99 exalted

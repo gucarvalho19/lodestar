@@ -1,7 +1,4 @@
-// Downloads the poe.ninja icons (currencies, essences, omens, runes...) into the app: renderer/public/icons/ninja/*.png
-// and generates renderer/public/data/icons.json (lowercase English name -> file). The app uses the local file and only goes to the internet
-// when the item is new and not here yet. Usage: node dataParser/import-icons.mjs   (npm run icons)
-// The icons are game art (use cleared by the author, see docs/REGRAS.md). Already downloaded ones are not requested again.
+// Usage: npm run icons (already downloaded icons are not requested again)
 import fs from 'node:fs';
 import path from 'node:path';
 import { USER_AGENT } from './user-agent.mjs';
@@ -19,13 +16,13 @@ const get = async (url) => {
 
 fs.mkdirSync(outDir, { recursive: true });
 const state = await (await get('https://poe.ninja/poe2/api/data/index-state')).json();
-// No silent fallback: icons and names would come from the wrong league. Standard only when asked (--standard).
+// No silent fallback: icons and names would come from the wrong league.
 const league = process.argv.includes('--standard') ? 'Standard' : (state.economyLeagues ?? []).find((l) => !l.hardcore && l.name !== 'Standard')?.name;
 if (!league) throw new Error('poe.ninja did not list the current league (index-state changed?). icons.json was not touched; use --standard to force Standard.');
 console.log('liga:', league);
 
 const iconsFile = path.join(root, 'renderer', 'public', 'data', 'icons.json');
-// Entries of the previous run stay when a category fails this time (a partial answer must not erase good icons).
+// A category that fails this time keeps the previous run's entries.
 let previous = {};
 try {
   previous = JSON.parse(fs.readFileSync(iconsFile, 'utf8')).names ?? {};
@@ -75,7 +72,6 @@ await Promise.all(
   }),
 );
 
-// Alloys (poe.ninja does not list them): PoE2DB images.
 const miscDir = path.join(root, 'renderer', 'public', 'icons', 'misc');
 fs.mkdirSync(miscDir, { recursive: true });
 const ALLOY = { 'expansive alloy': 'StandardVerisium', 'cyclonic alloy': 'ImbuedVerisium', 'sovereign alloy': 'Alloy1' };

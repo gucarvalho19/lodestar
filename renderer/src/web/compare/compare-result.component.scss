@@ -1,11 +1,9 @@
-/* Comparison result: game card (short, opens to the full view) and Tools tab (full table). */
 :host {
   display: block;
   --pos: var(--ok);
   --neg: var(--danger);
 }
 
-/* Item name, same colours as the price check title. */
 .ihead {
   padding: 8px 12px 2px;
   text-align: center;
@@ -46,7 +44,6 @@
   opacity: 0.8;
 }
 
-/* Slot choice when the item fits more than one place. */
 .slots {
   display: flex;
   justify-content: center;
@@ -82,7 +79,6 @@
   margin-right: 2px;
 }
 
-/* Verdict: the answer the player came for, with the main change in big numbers. */
 .verdict {
   --tone: var(--edge);
   display: flex;
@@ -123,7 +119,6 @@
   vertical-align: -2px;
 }
 
-/* Game card: "Score: 26/100" under the verdict. */
 .v-note {
   margin-top: 2px;
   font-size: var(--fs-xs);
@@ -172,7 +167,6 @@
   }
 }
 
-/* Changes: label, before → after, change. */
 .tbl {
   width: calc(100% - 20px);
   margin: 2px 10px 4px;
@@ -255,12 +249,10 @@ small.t-neg {
   font-weight: 400;
 }
 
-/* Full view in the game card: groups. */
 .grp {
   padding: 6px 12px 2px;
   border-top: 1px solid var(--line);
 
-  /* Section title with its icon and a thin line to the right. */
   h4 {
     display: flex;
     align-items: center;
@@ -296,7 +288,6 @@ small.t-neg {
   padding: 4px 0;
   font-size: var(--fs-sm);
 
-  /* The build's main damage stands out a little. */
   &.hl {
     margin: 0 -6px;
     padding: 4px 6px;
@@ -333,7 +324,6 @@ small.t-neg {
   text-align: right;
 }
 
-/* Resistances after the change. */
 .res {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -405,7 +395,6 @@ small.t-neg {
   color: var(--text-2);
   line-height: 1.35;
 
-  /* Game card: the summary sits in a box with an info icon. */
   &.callout {
     display: flex;
     gap: 8px;
@@ -424,7 +413,6 @@ small.t-neg {
   }
 }
 
-/* PoB's own lines. */
 .pob {
   display: flex;
   flex-direction: column;
@@ -450,7 +438,6 @@ small.t-neg {
   color: var(--text-2);
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
 
-  /* Column names of PoB's lines in the game card. */
   &.pl-head {
     padding: 0 0 3px;
     border-bottom-color: var(--line);
@@ -464,7 +451,6 @@ small.t-neg {
   }
 }
 
-/* Game card: PoB's lines a little bigger and roomier (scrolling only when there are many). */
 :host(:not(.panel)) .pob {
   max-height: 22rem;
 }
@@ -501,7 +487,6 @@ small.t-neg {
   color: var(--neg);
 }
 
-/* "See full comparison" / "Show all PoB changes". */
 .more-l {
   display: inline-flex;
   align-items: center;
@@ -582,7 +567,6 @@ small.t-neg {
   }
 }
 
-/* Tools tab: result banner (verdict, score, summary) with damage and effective life on the right. */
 .pv {
   --tone: var(--edge);
   display: flex;
@@ -678,7 +662,6 @@ small.t-neg {
   }
 }
 
-/* Tools tab: "Main changes" table. */
 .pt {
   margin-top: var(--space-md);
   padding: var(--space-md) var(--space-lg);

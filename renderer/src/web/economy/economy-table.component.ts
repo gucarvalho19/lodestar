@@ -1,4 +1,3 @@
-// Price table of the open list.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -17,13 +16,11 @@ export class EconomyTableComponent {
   private i18n = inject(I18n);
   protected readonly state = inject(EconomyState);
 
-  /** Rows of the current list (category or favorites), already filtered and sorted. */
   protected readonly rows = computed(() => {
     const q = this.state.filter().trim().toLowerCase();
     const all = this.state.data();
     let list: Row[];
     if (q) {
-      // With text in the search, looks in all categories (the ones already loaded).
       list = Object.values(all).flat();
     } else if (this.state.view() === 'fav') {
       list = this.state.favRows();
@@ -34,7 +31,6 @@ export class EconomyTableComponent {
     const key = this.state.sortKey();
     const dir = this.state.sortDesc() ? -1 : 1;
     return [...list].sort((a, b) => {
-      // By the name on screen (it follows the game language).
       if (key === 'name') return this.state.nm(a.name).localeCompare(this.state.nm(b.name), this.i18n.locale()) * dir;
       const x = (key === 'div' ? a.div : key === 'ex' ? (a.ex ?? 0) : (a.change ?? -Infinity)) as number;
       const y = (key === 'div' ? b.div : key === 'ex' ? (b.ex ?? 0) : (b.change ?? -Infinity)) as number;

@@ -1,4 +1,3 @@
-// Campaign tab: tabs, character level and the open view. Shared state lives in campaign.state.ts.
 import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
 import { LogWatcherService } from '../background/log-watcher.service';
 import { TPipe } from '../i18n/i18n';
@@ -12,10 +11,6 @@ import { CampaignState, View } from './campaign.state';
 import { GuideEngine } from './guide-engine.service';
 import { LevelService } from './level.service';
 
-/**
- * Campaign: progression (route, current step, area information), permanent rewards
- * and performance (timer, times per act and comparison with the best record) in a single tab.
- */
 @Component({
   selector: 'app-campaign',
   imports: [TPipe, IconComponent, CampaignRewardsComponent, CampaignRouteComponent, CampaignDetailComponent, CampaignStripComponent, CampaignPerfComponent],

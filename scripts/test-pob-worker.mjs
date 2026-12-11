@@ -1,5 +1,4 @@
-// PoB2 host lifecycle: a host killed after a timeout must not fail the next host's requests.
-// Run: npm run test:worker
+// Usage: npm run test:worker
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
@@ -20,7 +19,6 @@ const test = async (name, fn) => {
   }
 };
 
-/** Worker whose hosts are fake: `answers(n)` says whether host number n replies to requests. */
 function fakeWorker(answers, crashAfterMs = 0) {
   let spawned = 0;
   class FakeWorker extends PobWorker {

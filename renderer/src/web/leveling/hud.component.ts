@@ -8,11 +8,7 @@ import { HudBarComponent, type HudCommand } from './hud-bar.component';
 import { HudBonusComponent } from './hud-bonus.component';
 import { hudKindIcon, hudTitleParts } from './hud-text';
 
-/**
- * Compact HUD overlay: transparent window, always on top and click-through.
- * Only the buttons and the drag handle capture the mouse (released when the cursor hovers them).
- * Keeps no state: only shows the snapshot sent by the main window.
- */
+// Click-through HUD: only the buttons and the drag handle capture the mouse. Stateless: shows the main window's snapshot.
 @Component({
   selector: 'app-hud',
   imports: [TPipe, IconComponent, RewardLineComponent, GuideTextComponent, HudBarComponent, HudBonusComponent],
@@ -44,7 +40,7 @@ export class HudComponent implements AfterViewInit, OnDestroy {
     this.ro.observe(this.host.nativeElement);
   }
 
-  /** Tells the main process where the buttons are (the rest of the HUD lets clicks through). */
+  // Tells the main process where the buttons are; the rest lets clicks through.
   private scheduleRects(): void {
     cancelAnimationFrame(this.rectsRaf);
     this.rectsRaf = requestAnimationFrame(() => {

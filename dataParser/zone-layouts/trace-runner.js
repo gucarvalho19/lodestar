@@ -1,5 +1,3 @@
-// Browser-side helpers for the zone layout tracer: load a reference image, trace it, draw ours and check the match.
-// Used by the approval page (docs/wireframes/layouts) and by build-zone-layouts.cjs (hidden Electron window).
 'use strict';
 
 const TraceRunner = (() => {

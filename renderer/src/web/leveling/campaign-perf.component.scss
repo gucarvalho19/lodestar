@@ -143,3 +143,57 @@
   font-size: var(--fs-sm);
   padding: 6px 12px;
 }
+
+.export {
+  position: relative;
+}
+
+.export .menu {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 20rem;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--copper-dim);
+  border-radius: 12px;
+  background: #1a1510;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+}
+
+.export .menu button {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.export .menu button app-icon {
+  color: var(--copper-2);
+  margin-top: 2px;
+}
+
+.export .menu button:hover {
+  background: rgba(194, 122, 67, 0.2);
+  color: #f4ebde;
+}
+
+.export .menu b {
+  display: block;
+  font-weight: 600;
+}
+
+.export .menu small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}

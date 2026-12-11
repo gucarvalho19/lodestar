@@ -1,6 +1,5 @@
 @use '../ui/overlay-type' as type;
 
-// Runeshape rewards panel (card shared with the alarm, note and layouts overlays: widgets.scss; top bar: ui/overlay-topbar).
 :host {
   display: inline-block;
 }
@@ -12,12 +11,11 @@
   width: 470px;
 }
 
-// Pinned (thumbtack on): copper border, like the PoB2 card.
 .card.pinned {
   border-color: var(--copper-dim);
 }
 
-// Search box: looks like text until clicked (then the window takes the keyboard).
+// Looks like text until clicked (then the window takes the keyboard).
 .sbox {
   display: flex;
   align-items: center;
@@ -83,7 +81,6 @@
   padding-top: var(--space-xs);
 }
 
-// Icons, names and prices are the same in the comparison and in the list.
 .ic {
   width: 26px;
   height: 26px;
@@ -129,7 +126,6 @@
   color: var(--muted);
 }
 
-// Comparison: the rewards the player saw in the game, with quantity and total; the best one in copper.
 .cmp {
   margin: var(--space-sm) var(--space-sm) 0;
   border: 1px solid #3b3026;
@@ -221,7 +217,6 @@
   font-size: var(--fs-lg);
 }
 
-// Reward list: click a row to compare it.
 .list {
   list-style: none;
   margin: var(--space-xs) 0 0;
