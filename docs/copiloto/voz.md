@@ -193,17 +193,17 @@ turbo em `int8_float16`); uso com o jogo aberto disputando a GPU.
 
 ## Integração no app (feita pelo integrador)
 
-1. `main/src/main.cjs`, depois do `app.whenReady()` e antes de `registerHotkeys()`:
+1. `main/src/main.cjs`: a voz vem pronta do host do copiloto (`createCopilotHost(...).voice`, em
+   `main/src/copilot/app-host.cjs`), com a configuração na seção `voice` de `<userData>/copilot/copilot-settings.json` e
+   as chaves no cofre do host (`safeStorage`). Não crie outra instância com `createVoice`. Depois do host:
    ```js
-   const { createVoice, registerVoiceIpc } = require('./copilot/voice/index.cjs');
-   const voice = createVoice({ dataDir: app.getPath('userData'), getSecret, setSecret, log: dlog });
-   shared.copilotVoice = voice;
-   registerVoiceIpc(ipcMain, voice, { isTrusted: (wc) => /* janelas do próprio app */ true });
-   voice.ready.then(() => registerHotkeys());            // o atalho depende da config já lida
-   voice.onEvent((e) => { if (e.type === 'config') registerHotkeys(); }); // tecla/modo/ligar mudaram
-   app.on('before-quit', () => voice.dispose());
+   const { registerVoiceIpc } = require('./copilot/voice/index.cjs');
+   shared.copilotVoice = copilotHost.voice;
+   registerVoiceIpc(ipcMain, copilotHost.voice, { isTrusted: (wc) => wc === shared.mainWin?.webContents });
+   copilotHost.voice.ready.then(() => registerHotkeys());            // o atalho depende da config já lida
+   copilotHost.voice.onEvent((e) => { if (e.type === 'config') registerHotkeys(); }); // tecla/modo/ligar mudaram
    ```
-   `getSecret(name)`/`setSecret(name, value|null)` com `safeStorage` (nomes em `VOICE_SECRETS`).
+   O `copilotHost.shutdown()` do `before-quit` já encerra a voz. Detalhes em `integracao-ui.md` §1 e §6.
 2. `main/src/shortcuts/hotkeys.cjs`, dentro de `registerHotkeys()` depois dos outros `bindFn` (chamar sempre, mesmo
    com a voz desligada, para desfazer o registro anterior):
    ```js
