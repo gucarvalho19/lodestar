@@ -18,6 +18,7 @@ const { createEngine } = require('../main/src/copilot/engine/engine.cjs');
 const { createCopilot, resolveDataDir } = require('../main/src/copilot/index.cjs');
 const { createMcpServer } = require('../main/src/copilot/mcp/server.cjs');
 const { configSignature, BRIDGE_ALLOW } = require('../main/src/copilot/engine/host-handlers.cjs');
+const { TESTED_POB_VERSIONS, BUILD_PLANNER_EXPORT_SINCE, parseVersion, compareVersions, classifyPobVersion, pobVersionInfo } = require('../main/src/pob/pob-versions.cjs');
 
 let passed = 0;
 let failed = 0;
@@ -304,6 +305,39 @@ await test('host handlers: config signature is order-independent, allowlist excl
   assert.notEqual(configSignature({ set: { a: 1 } }), configSignature({ set: { a: 2 } }));
   assert.ok(BRIDGE_ALLOW.has('evaluate_item_slots'));
   for (const m of ['load_build', 'unload_build', 'set_context', 'apply_item_set']) assert.ok(!BRIDGE_ALLOW.has(m), m);
+});
+
+await test('PoB2 versions: compared by number, classified against the checked list', () => {
+  assert.deepEqual(parseVersion('0.26.0'), [0, 26, 0]);
+  assert.deepEqual(parseVersion(' v0.26.1-beta '), [0, 26, 1]);
+  for (const bad of ['unknown', '', null, undefined, 'beta', {}, '.5']) assert.equal(parseVersion(bad), null, String(bad));
+  assert.equal(compareVersions('0.9.0', '0.26.0'), -1, 'by number: as text "0.9.0" would come after "0.26.0"');
+  assert.equal(compareVersions('0.100.0', '0.26.0'), 1);
+  assert.equal(compareVersions('0.26', '0.26.0'), 0);
+  assert.equal(compareVersions('1.0.0', '0.26.9'), 1);
+  assert.equal(compareVersions('unknown', '0.26.0'), null);
+
+  assert.deepEqual([...TESTED_POB_VERSIONS], ['0.25.0', '0.26.0'], 'the checked versions: update this test together with the list');
+  for (const v of TESTED_POB_VERSIONS) assert.equal(classifyPobVersion(v), 'yes');
+  assert.equal(classifyPobVersion('0.26'), 'yes');
+  assert.equal(classifyPobVersion('0.26.1'), 'newer');
+  assert.equal(classifyPobVersion('0.27.0'), 'newer');
+  assert.equal(classifyPobVersion('0.100.0'), 'newer');
+  assert.equal(classifyPobVersion('1.0.0'), 'newer');
+  assert.equal(classifyPobVersion('0.24.0'), 'older');
+  assert.equal(classifyPobVersion('0.9.0'), 'older');
+  assert.equal(classifyPobVersion('0.25.3'), 'older', 'a release between two checked ones was not checked and is not newer');
+  assert.equal(classifyPobVersion('unknown'), 'unknown');
+  assert.equal(classifyPobVersion(null), 'unknown');
+  // The order of the list does not matter, and another list can be given.
+  assert.equal(classifyPobVersion('0.26.0', ['0.26.0', '0.25.0']), 'yes');
+  assert.equal(pobVersionInfo('0.3.0', ['0.10.0', '0.9.0']).tested_latest, '0.10.0');
+  assert.equal(classifyPobVersion('0.11.0', ['0.10.0', '0.9.0']), 'newer');
+
+  assert.deepEqual(pobVersionInfo('0.27.0'), { tested: 'newer', tested_latest: '0.26.0', build_planner_export: true, build_planner_export_since: BUILD_PLANNER_EXPORT_SINCE });
+  assert.equal(pobVersionInfo('0.24.0').build_planner_export, true);
+  assert.deepEqual(pobVersionInfo('0.23.9'), { tested: 'older', tested_latest: '0.26.0', build_planner_export: false, build_planner_export_since: '0.24.0' });
+  assert.deepEqual(pobVersionInfo('unknown'), { tested: 'unknown', tested_latest: '0.26.0', build_planner_export: null, build_planner_export_since: '0.24.0' });
 });
 
 await test('engine: PoB2 not configured gives a clear error; build is still saved', async () => {
@@ -621,6 +655,12 @@ await test('tools: simulation config and engine status', async () => {
   const st = await call('get_engine_status', {});
   assert.equal(st.data.build_count, 1);
   assert.equal(st.data.pob.source, 'argument');
+  // The fake folder has no manifest: the version is unreadable, which is said, not guessed.
+  assert.deepEqual([st.data.pob.tested, st.data.pob.tested_latest, st.data.pob.build_planner_export], ['unknown', '0.26.0', null]);
+  assert.equal(st.data.pob_change, null);
+  assert.equal(copilot.engine.pobVersionNote(), null);
+  const described = copilot.toolbox.list().find((t) => t.name === 'get_engine_status').description;
+  assert.match(described, /pob\.tested/);
 });
 
 await test('MCP: lists and calls tools over an in-memory transport', async () => {

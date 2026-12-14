@@ -75,6 +75,30 @@ try {
     assert.equal(ok(await copilot.toolbox.call('list_builds', {})).builds.length, 5);
   });
 
+  await test('PoB2 version: the status and the folder validation say how it stands against the checked versions', async () => {
+    const { TESTED_POB_VERSIONS, pobVersionInfo } = require('../main/src/pob/pob-versions.cjs');
+    const st = ok(await copilot.toolbox.call('get_engine_status', {}));
+    const expected = pobVersionInfo(st.pob.version);
+    console.log(`    PoB2 ${st.pob.version}: tested=${st.pob.tested} (conferidas: ${TESTED_POB_VERSIONS.join(', ')})`);
+    assert.deepEqual(
+      { tested: st.pob.tested, tested_latest: st.pob.tested_latest, build_planner_export: st.pob.build_planner_export, build_planner_export_since: st.pob.build_planner_export_since },
+      expected,
+    );
+    if (KNOWN_DEADEYE[st.pob.version]) assert.equal(st.pob.tested, 'yes', 'a version with known values in this test is a checked version');
+    assert.equal(st.pob_change, null, 'the first version seen in a data dir is not a change');
+    // What the "Validar" button of the settings calls (pob:validate): the PoB2 host process answers the same fields.
+    const { PobWorker } = require('../main/src/pob/pob-worker.cjs');
+    const worker = new PobWorker(path.join(TMP, 'validate-worker'), () => {});
+    try {
+      const reply = await worker.validate(POB);
+      assert.ok(reply.ok && reply.data.valid, JSON.stringify(reply));
+      assert.equal(reply.data.version, st.pob.version);
+      for (const [k, v] of Object.entries(expected)) assert.equal(reply.data[k], v, k);
+    } finally {
+      await worker.shutdown();
+    }
+  });
+
   await test('calc_stats: real numbers per build (MAP context)', async () => {
     for (const name of BUILDS) {
       const t0 = Date.now();

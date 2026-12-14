@@ -22,6 +22,7 @@ const xmlUtil = require('./xml.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
 const { parseSkillSets, parseTreeSpecs, parseItems, parseNotes, isPobXml } = require('../../pob/pob-build-data.cjs');
+const { pobVersionInfo, parseVersion, compareVersions } = require('../../pob/pob-versions.cjs');
 
 const CONTEXT_KEYS = ['enemyIsBoss', 'enemyLevel', 'enemyFireResist', 'enemyColdResist', 'enemyLightningResist', 'enemyChaosResist'];
 const BOSS_VALUES = ['None', 'Boss', 'Pinnacle', 'Uber'];
@@ -116,6 +117,41 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     const next = { ...readConfig(), ...patch };
     store.writeJson('config.json', next);
     return next;
+  }
+
+  // ---- PoB2 version seen last (docs/decisoes.md D16) ---------------------------------------------------------------------
+  // config.json keeps pob_seen = { version, previous, changed_at }. `previous` is set when the folder shows another
+  // version than the one seen last and stays until the player dismisses the notice; it never blocks anything.
+  function pobSeen() {
+    const seen = readConfig().pob_seen;
+    return seen && typeof seen === 'object' && typeof seen.version === 'string' ? seen : null;
+  }
+  function pobChangeOf(seen) {
+    return seen && typeof seen.previous === 'string' && seen.previous ? { from: seen.previous, to: seen.version, at: seen.changed_at || null } : null;
+  }
+  /** Records the version of the PoB2 folder in use; returns the pending change notice ({ from, to, at }) or null. */
+  function trackPobVersion(version) {
+    let seen = pobSeen();
+    if (parseVersion(version) === null) return pobChangeOf(seen); // unreadable version: nothing to compare
+    try {
+      if (!seen) {
+        seen = { version: String(version), previous: null, changed_at: null };
+        writeConfig({ pob_seen: seen });
+      } else if (compareVersions(seen.version, version) !== 0) {
+        seen = { version: String(version), previous: seen.version, changed_at: now().toISOString() };
+        writeConfig({ pob_seen: seen });
+        logFn('copilot engine: PoB2 version changed', { from: seen.previous, to: seen.version });
+      }
+    } catch (err) {
+      logFn('copilot engine: could not record the PoB2 version', { error: String(err?.message || err) });
+    }
+    return pobChangeOf(seen);
+  }
+  function dismissPobVersionChange() {
+    const seen = pobSeen();
+    if (!pobChangeOf(seen)) return { dismissed: false };
+    writeConfig({ pob_seen: { version: seen.version, previous: null, changed_at: null } });
+    return { dismissed: true, from: seen.previous, to: seen.version };
   }
 
   // ---- serialization -------------------------------------------------------------------------------------------------
@@ -573,6 +609,25 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     builds,
     resolvePobPath,
     setPobPath: (p) => exclusive(async () => setPobPath(p)),
+    /** The player saw the "PoB2 version changed" notice: stop reporting it (status().pob_change becomes null). */
+    dismissPobVersionChange: () => exclusive(async () => dismissPobVersionChange()),
+    /**
+     * One line for the model when the player's PoB2 is newer than every checked version; null otherwise (and when
+     * there is no PoB2 folder). Never throws.
+     */
+    pobVersionNote() {
+      try {
+        const pob = resolvePobPath();
+        const info = pobVersionInfo(pob.version);
+        if (info.tested !== 'newer') return null;
+        return (
+          `The player's Path of Building 2 is version ${pob.version}, newer than the newest version checked with this app (${info.tested_latest}). ` +
+          'Every number still comes from the player\'s PoB2. If a number or an error looks wrong, say once that this PoB2 version has not been checked with the app yet; otherwise do not bring it up.'
+        );
+      } catch {
+        return null;
+      }
+    },
 
     async status() {
       let pob = null;
@@ -582,12 +637,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       } catch (err) {
         pobError = { code: err.code, message: err.message, details: err.details };
       }
+      // With a folder: its version against the checked ones, and whether it changed since the last time.
+      const pobChange = pob ? trackPobVersion(pob.version) : pobChangeOf(pobSeen());
       const cfg = readConfig();
       const activeId = link ? activeBuildId() : null;
       return {
         data_dir: store.dir,
-        pob,
+        pob: pob ? { ...pob, ...pobVersionInfo(pob.version) } : null,
         pob_error: pobError,
+        pob_change: pobChange,
         active: link ? (activeId ? { build_id: activeId, set_at: null } : null) : cfg.active,
         build_source: link ? link.name : 'local',
         simulation: simulationOf(),

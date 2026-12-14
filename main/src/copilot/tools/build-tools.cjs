@@ -665,7 +665,8 @@ function createTools() {
     },
     {
       name: 'get_engine_status',
-      description: 'State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state.',
+      description:
+        'State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state. pob.tested says how the version stands against the versions checked with the app (yes, newer, older, unknown; pob.tested_latest is the newest checked one); pob.build_planner_export is false when the version is older than the Build Planner exporter; pob_change is set when the PoB2 version changed since the last time (numbers of saved builds may differ).',
       inputSchema: obj(),
       async handler(_args, ctx) {
         const engine = engineOf(ctx);
