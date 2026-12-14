@@ -27,14 +27,14 @@ import { tool, type Block } from './adapter';
     @if (result(); as r) {
       <section class="panel" (mouseenter)="interactive(true)" (mouseleave)="interactive(false)">
         <div class="row">
-          <b class="grow">{{ 'cp.' + r.verdict | t }}</b
+          <b class="grow">{{ 'cp.' + r.verdict | t }} {{r.slot}}</b
           ><button [disabled]="busy()" (click)="explain()">{{ 'cp.short' | t }}</button>
         </div>
         <div class="row">
           @for (c of r.changes; track c.key) {
             @if (show(c.key)) {
               <span [class.warn]="c.delta < 0" [class.good]="c.delta > 0"
-                >{{ 'cp.' + c.key | t }} {{ c.delta > 0 ? '+' : '' }}{{ c.delta }}</span
+                >{{ 'cp.' + c.key | t }} {{ c.delta > 0 ? '+' : '' }}{{ +c.delta.toFixed(2) }}</span
               >
             }
           }
@@ -98,7 +98,7 @@ export class ItemOverlayComponent {
       const s = await this.api.status();
       if (id !== this.session || !s.config.enabled) return;
       this.message.set(this.i.t('cp.wait'));
-      const r = await tool(this.api, 'simulate_item', { item: text });
+      const r = await tool(this.api, 'simulate_item', { item: text },s.mock);
       if (id === this.session) {
         this.result.set(r);
         this.message.set('');
