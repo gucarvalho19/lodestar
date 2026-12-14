@@ -126,7 +126,7 @@ suportes sai sem nome em português e sem tier; sem mercado, preços em moedas d
 | Ferramenta | Entrada principal | Saída / efeito |
 |---|---|---|
 | `optimize_supports` | `build?`, `group?` (padrão: grupo da skill principal), `objective` (damage/defense/balanced), `max_candidates` (300), `max_supports` (5), `combos`, `top` (10), `time_limit_s` (20, máx. 90) | ranking de suportes compatíveis, um por família (a melhor tier; as outras contam em `other_tiers_evaluated`), com variação de dano e EHP, efeitos colaterais (mana, espírito, requisitos), avisos; contribuição de cada suporte atual; melhores pares entre os 5 primeiros; `search` |
-| `suggest_passives` | `points` (1–40), `objective`, `attribute?` (str/dex/int dos nós de atributo no caminho), `exclude?`, `max_candidates` (250), `small_reach` (2), `alternatives` (8), `time_limit_s` (20) | passos gulosos (alvo, caminho, custo, ganho medido depois de cada passo e previsto antes), total, alternativas do primeiro passo, `not_covered`, `search` |
+| `suggest_passives` | `points` (1–40), `objective`, `attribute?` (str/dex/int dos nós de atributo no caminho), `exclude?`, `max_candidates` (250), `small_reach` (2), `alternatives` (8), `verify_top` (6), `time_limit_s` (20) | passos gulosos (alvo, nós realmente alocados, pontos, ganho medido com o cálculo completo; a estimativa rápida vem só como referência), total, alternativas do primeiro passo (também medidas), `not_covered`, `search` |
 | `rank_upgrade_candidates` | `items` (1–20: `text`, `price?{amount,currency}`, `label?`, `slot?`), `budget?`, `currency?`, `league?`, `objective` (balanced), `time_limit_s` (90) | cada item simulado em todo slot compatível (fica o melhor), ranking pelo objetivo (NOT_VIABLE por último), preço convertido, ganho por unidade de moeda, dentro do orçamento, fronteira de Pareto (dano, defesa, custo; só itens viáveis que melhoram dano ou defesa em pelo menos 0,5%, porque manter o equipamento atual é um ponto de custo zero), itens que falharam |
 | `diagnose_build` | `build?`, `revision?` | problemas priorizados (severidade, depois tamanho), cada um com o número do PoB2, a base (`engine` ou `heuristic`) e uma sugestão curta; `not_checked` |
 | `create_progression_plan` | `build?` (a build alvo), `objective`, `checkpoint_levels?` (12, 24, 36, 48, 60, 70, 80, 90 + nível alvo), `bonus_points?` (padrão: inferido da árvore), `title?`, `time_limit_s` (30) | plano salvo em `copilot/plans/`: checkpoints por nível com passivas novas em ordem, gemas e nível delas, atributos pedidos pelas gemas, prioridades de equipamento, origem de cada parte; ordem da ascendência; quanto vale cada notável/keystone |
@@ -149,11 +149,25 @@ candidatos.
   (`ProcessGemLevel` do PoB2, normalmente o máximo natural) e com a qualidade padrão da aba Skills.
   Avisos por candidato só para o que ele piora em relação à build atual (ex.: `SPIRIT_OVER_RESERVED` só se a reserva piora);
   `LINEAGE_SUPPORT` (suporte de linhagem, raro) e `ALSO_USED_IN` (gema já usada em outro grupo).
-- `suggest_passives`: busca gulosa. A cada passo mede, para até `max_candidates` alvos (notáveis e keystones alcançáveis,
-  e passivas pequenas a até `small_reach` pontos), o ganho do caminho inteiro por ponto, aloca o melhor e recalcula. Para
-  quando os pontos acabam, nada mais ajuda, nada cabe ou o tempo acaba. O ganho previsto de cada passo bate com o medido
-  depois (o teste real confere). Fora da busca: escolha de atributo nó a nó, passivas de weapon set, joias, ascendência e
-  efeitos de keystone que o PoB2 não transforma em número (`not_covered`).
+- `suggest_passives`: busca gulosa em duas fases por passo. (1) Estimativa rápida (calculadora do PoB com `addNodes`)
+  para até `max_candidates` alvos (notáveis e keystones alcançáveis, e passivas pequenas a até `small_reach` pontos), com
+  os nós que uma alocação real adicionaria: só o próprio nó quando um efeito de "salto" deixa alocá-lo sem conexão (joia
+  From Nothing e parecidas: `node.intuitiveLeapLikesAffecting`), senão o caminho efetivo do PoB
+  (`GetEffectiveAllocationPath`). (2) Os `verify_top` melhores pela estimativa (no primeiro passo, também as
+  `alternatives`) são alocados de verdade, medidos com o cálculo completo do PoB2 e desfeitos com o undo da árvore do
+  próprio PoB (`CreateUndoState`/`RestoreUndoState`); o passo fica com o melhor ganho medido por ponto realmente gasto.
+  A estimativa só poda: todo número devolvido é medição completa, e `search.estimates_not_confirmed` conta as
+  estimativas que a medição não confirmou. Para quando os pontos acabam, nada mais ajuda, nada cabe ou o tempo acaba.
+  Um candidato que a estimativa põe abaixo dos `verify_top` primeiros não é medido. Fora da busca: escolha de atributo
+  nó a nó, passivas de weapon set, joias, ascendência e efeitos de keystone que o PoB2 não transforma em número
+  (`not_covered`).
+  Por que (rodada 3, observado na Deadeye): o nó 23253 fica no raio de uma From Nothing; o PoB aloca só ele, mas o
+  `node.path` lista 23253 + 15625. A estimativa somava os dois nós (+5,94% de EHP previstos contra +0,84% reais) e o passo
+  cobrava 2 pontos por 1 nó. `simulate_passives` tinha o mesmo erro na contagem de pontos e também foi corrigido.
+- `optimize_supports` e `rank_upgrade_candidates` não têm esse problema: a gema candidata entra na lista real de gemas
+  do grupo (a calculadora rápida só reaproveita passivas e requisitos de itens, que não mudam), e o item é equipado de
+  verdade com recálculo completo (transação herdada do Guia). Conferido na rodada 3: 80 de 80 linhas de suportes (5
+  builds, objetivos dano e defesa, 8 melhores) iguais ao recálculo completo.
 - `rank_upgrade_candidates`: usa a mesma simulação do `simulate_item`. `verdict` é o julgamento do price check para a troca
   (dano, resistências e requisitos com os pesos dele); `score_pct` e o ranking seguem o objetivo da ferramenta (balanced =
   média da variação de dano e de EHP). Quando discordam, a linha traz `VERDICT_DIFFERS` (ex.: anel que troca 19% de dano
@@ -229,7 +243,7 @@ Faixas de 2–3 rodadas (amostras e teste real); a máquina tinha outros trabalh
 |---|---|---|---|
 | `diagnose_build` | 4 ms | 3 ms | 4 ms |
 | `optimize_supports` (padrões) | 1,8–2,5 s (258 candidatos) | 1,8 s (183) | 2,0 s (217) |
-| `suggest_passives` 6 pontos, dano | 6–7,5 s | 5,3–5,4 s | 3,3 s |
+| `suggest_passives` 6 pontos, dano (com a medição completa da rodada 3) | ~8,9 s | ~9,5 s | — |
 | `rank_upgrade_candidates` 5 itens | 1,5–2,9 s | 2,2 s | 1,6 s |
 | `create_progression_plan` | 0,4–0,9 s | 0,4 s | 0,2 s |
 | `export_build_planner` sem / com conversão | 9 ms / 0,14–1,1 s | 11–13 ms / 0,4 s | 8 ms / 0,3 s |
