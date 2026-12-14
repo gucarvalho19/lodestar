@@ -14,7 +14,7 @@
  * Pure Node.js; inside Electron the worker uses utilityProcess by itself.
  */
 const path = require('node:path');
-const { CopilotError, CODES } = require('../errors.cjs');
+const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { createJsonStore } = require('../store/json-store.cjs');
 const { createBuildStore, sha256 } = require('../store/build-store.cjs');
 const { createSourceLink, migratedIds } = require('./build-source.cjs');
@@ -73,7 +73,8 @@ function engineError(res, fallback = CODES.ENGINE_ERROR) {
  * @param {Function} [opts.log]
  * @param {object} [opts.store] json store (store/json-store.cjs); default <dataDir>/copilot
  * @param {object} [opts.worker] a PobWorker-like object ({ request, shutdown, getStatus }); default: own PobWorker
- * @param {Function} [opts.importer] async (input) => xml, for build links Node alone cannot read (app-only sites)
+ * @param {Function} [opts.importer] async (input, target) => PoB2 XML or code, for build links Node alone cannot read
+ *   (app-only sites; in the app, site-importer.cjs). Throws CopilotError; anything else becomes IMPORT_FAILED
  * @param {object} [opts.buildSource] outside build register that owns the list of builds and the active one
  *   (engine/build-source.cjs lists its methods); without it the engine uses its own register, as the CLI does
  * @param {object} [opts.env] environment (default process.env)
@@ -353,10 +354,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   async function fetchBuildText(input) {
     const { classifyInput } = require('../../follow/import-input.cjs');
     const target = classifyInput(input);
-    if (target.error) throw new CopilotError(CODES.IMPORT_FAILED, `Unsupported build input (${target.error}). Use a PoB2 code, PoB2 XML or a pobb.in / poe.ninja PoB / poe2db / pastebin / rentry link.`);
+    if (target.error) {
+      const sites = typeof importer === 'function' ? 'pobb.in / poe.ninja (PoB or character) / Mobalytics / PoE Vault / poe2db / pastebin / rentry' : 'pobb.in / poe.ninja PoB / poe2db / pastebin / rentry';
+      throw new CopilotError(CODES.IMPORT_FAILED, `Unsupported build input (${target.error}). Use a PoB2 code, PoB2 XML or a ${sites} link.`);
+    }
     if (target.kind === 'pob-code') return { text: target.code, kind: 'code' };
     if (target.kind === 'pob-xml') return { text: target.xml, kind: 'xml' };
-    if (target.kind === 'paste') {
+    // The app's importer first for the links a plain request rarely gets (it retries them inside the site's page).
+    const viaImporter = typeof importer === 'function' && (target.kind !== 'paste' || require('../site-importer.cjs').prefersImporter(target));
+    if (target.kind === 'paste' && !viaImporter) {
       const { fetchText } = require('../../follow/import-net.cjs');
       try {
         const text = await fetchText(target.rawUrl, { hosts: [target.host] });
@@ -365,9 +371,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         throw new CopilotError(CODES.IMPORT_FAILED, `Could not download the build from ${target.host}: ${err?.message || err}`, { url: target.url, reason: err?.code || null });
       }
     }
-    if (typeof importer === 'function') {
-      const text = await importer(input, target);
-      return { text, kind: target.kind, url: target.url };
+    if (viaImporter) {
+      let text;
+      try {
+        text = await importer(input, target);
+      } catch (err) {
+        if (isCopilotError(err)) throw err;
+        throw new CopilotError(CODES.IMPORT_FAILED, `Could not import the build from this link: ${err?.message || err}`, { kind: target.kind, reason: err?.code || null });
+      }
+      return { text, kind: target.kind === 'paste' ? target.sourceKind : target.kind, url: target.url };
     }
     throw new CopilotError(CODES.UNAVAILABLE, `Links from ${target.kind} need the app's site importer; paste the PoB2 code instead.`, { kind: target.kind });
   }

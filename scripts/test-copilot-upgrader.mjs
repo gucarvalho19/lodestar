@@ -1,6 +1,7 @@
 // The copilot over the Upgrader's builds (docs/decisoes.md D13): the build source adapter (upgrader-source.cjs), the
 // engine with a source (engine/build-source.cjs), the one-time migration of the copilot's old own builds and what
-// happens to a build deleted in the Upgrader. Plain Node: a fake PoB worker, a fake app config, the real follow store
+// happens to a build deleted in the Upgrader; and the app's site importer (site-importer.cjs) for the links only the
+// app reads. Plain Node: a fake PoB worker, a fake app config, the real follow store
 // and the real Upgrader import code (pob-import.cjs). No Electron, no PoB2, no network.
 //   node --no-warnings scripts/test-copilot-upgrader.mjs
 import assert from 'node:assert/strict';
@@ -21,6 +22,9 @@ const xmlUtil = require('../main/src/copilot/engine/xml.cjs');
 const { importPobCode } = require('../main/src/pob/pob-import.cjs');
 const followStore = require('../main/src/follow/follow-store.cjs');
 const followPob = require('../main/src/follow/follow-pob.cjs');
+const followImport = require('../main/src/follow/follow-import.cjs');
+const { FollowError } = require('../main/src/follow/follow-errors.cjs');
+const { createSiteImporter } = require('../main/src/copilot/site-importer.cjs');
 
 let passed = 0;
 let failed = 0;
@@ -447,6 +451,180 @@ await test('host: createCopilotHost repassa a fonte de builds ao motor', async (
   const plain = createCopilotHost({ userDataDir: fs.mkdtempSync(path.join(TMP, 'plain-')), copilotOptions: { knowledge: false, market: false, engineOptions: { worker: fakeWorker(), discover: false } }, env: {} });
   assert.equal((await plain.status()).engine.build_source, 'local');
   await plain.shutdown();
+});
+
+// ---- links only the app reads (poe.ninja character, Mobalytics, PoE Vault): site-importer.cjs ----------------------
+const NINJA_LINK = 'https://poe.ninja/poe2/profile/Conta-1234/Liga%20Nova/character/MeuArqueiro';
+const NINJA_URL = 'https://poe.ninja/poe2/profile/Conta-1234/Liga%20Nova/character/MeuArqueiro';
+
+// The host as main.cjs builds it, with the real follow readers and a fake network under them (`site` holds the calls).
+function hostWithImporter(app, site = {}, importerOptions = {}) {
+  const calls = { page: [], plain: [], capture: [] };
+  const deps = {
+    newId: () => 'teste',
+    now: Date.now,
+    fetchText: async (url) => {
+      calls.plain.push(url);
+      return site.fetchText(url);
+    },
+    fetchJson: async (url) => {
+      calls.plain.push(url);
+      return site.fetchJson(url);
+    },
+    pageFetch: async (siteKey, pageUrl, apiPath) => {
+      calls.page.push({ siteKey, pageUrl, apiPath });
+      return site.pageFetch(siteKey, pageUrl, apiPath);
+    },
+    pageCapture: async (siteKey, pageUrl) => {
+      calls.capture.push({ siteKey, pageUrl });
+      return site.pageCapture(siteKey, pageUrl);
+    },
+  };
+  const logs = [];
+  const importer = createSiteImporter({ importBuild: (input) => followImport.importBuild(input, deps), log: (msg, meta) => logs.push({ msg, meta }), ...importerOptions });
+  const host = createCopilotHost({ userDataDir: app.dir, buildSource: app.source, importer, getAppConfig: () => ({ ...app.config, pob: { ...(app.config.pob || {}), pobPath: FAKE_POB } }), copilotOptions: { knowledge: false, market: false, engineOptions: { worker: fakeWorker(), discover: false } }, env: {} });
+  return { host, calls, logs, call: (name, args = {}) => host.toolbox.call(name, args) };
+}
+
+const ninjaModel = (code) => ({ status: 200, body: JSON.stringify({ charModel: { pathOfBuildingExport: code } }) });
+
+await test('importador do app: link de personagem do poe.ninja entra em Minhas builds', async () => {
+  const app = fakeApp();
+  const { host, calls, logs, call } = hostWithImporter(app, { pageFetch: async () => ninjaModel(xmlUtil.encodePobCode(DEADEYE)) });
+  const r = await call('import_build', { input: `  ${NINJA_LINK}  ` });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(calls.page, [{ siteKey: 'ninja', pageUrl: NINJA_URL, apiPath: '/api/protected/characters/poe2/profile/characters/Conta-1234/Liga%20Nova/MeuArqueiro/model/1' }], "one request, inside the site's page");
+  assert.deepEqual(calls.plain, [], 'no plain request to poe.ninja');
+  assert.equal(app.profiles().length, 1);
+  const profile = app.profiles()[0];
+  assert.equal(profile.sourceRef, NINJA_URL);
+  assert.equal(profile.sourceKind, 'code');
+  assert.equal(profile.meta.className, 'Ranger');
+  assert.equal(fs.readFileSync(profile.xmlPath, 'utf8').trim(), DEADEYE.trim());
+  assert.equal(r.data.imported.id, profile.id);
+  assert.equal(app.source.activeId(), profile.id, 'active in the Upgrader too');
+  assert.ok(!JSON.stringify(logs).includes('Conta-1234') && !JSON.stringify(logs).includes('MeuArqueiro'), 'the link never goes to the log');
+  // The link from the builds list of the site is the same character.
+  const again = await call('import_build', { input: 'poe.ninja/poe2/builds/Liga%20Nova/character/Conta-1234/MeuArqueiro' });
+  assert.equal(again.code, CODES.RATE_LIMITED, 'same character twice in a row: asked to wait, no second request');
+  assert.equal(again.details.reason, 'wait');
+  assert.equal(calls.page.length, 1);
+  await host.shutdown();
+});
+
+await test('importador do app: erros dos leitores chegam como CopilotError e nada é gravado', async () => {
+  const cases = [
+    [{ pageFetch: async () => ({ status: 404, body: '' }) }, CODES.NOT_FOUND, 'not-found'],
+    [{ pageFetch: async () => ({ status: 403, body: '' }) }, CODES.IMPORT_FAILED, 'blocked'],
+    [{ pageFetch: async () => ({ status: 500, body: '' }) }, CODES.IMPORT_FAILED, 'network'],
+    [{ pageFetch: async () => ({ status: 200, body: '<html>' }) }, CODES.IMPORT_FAILED, 'invalid'],
+    [{ pageFetch: async () => ninjaModel('') }, CODES.NOT_FOUND, 'not-found'],
+    [{ pageFetch: async () => { throw new FollowError('cancelled', 'Importação cancelada.'); } }, CODES.CANCELLED, 'cancelled'],
+    [{ pageFetch: async () => { throw new TypeError('boom'); } }, CODES.IMPORT_FAILED, 'error'],
+  ];
+  for (const [site, code, reason] of cases) {
+    const app = fakeApp();
+    const { host, call } = hostWithImporter(app, site);
+    const r = await call('import_build', { input: NINJA_LINK });
+    assert.equal(r.ok, false, reason);
+    assert.equal(r.code, code, `${reason}: ${JSON.stringify(r)}`);
+    assert.equal(r.details.reason, reason);
+    assert.equal(r.details.kind, 'ninja');
+    assert.ok(r.error && !/undefined/.test(r.error), 'a message the player can read');
+    assert.equal(app.profiles().length, 0);
+    assert.equal(app.imports, 0);
+    await host.shutdown();
+  }
+  // After a failure the importer is free again (another link goes through).
+  const app = fakeApp();
+  let fail = true;
+  const { host, call } = hostWithImporter(app, { pageFetch: async () => (fail ? { status: 404, body: '' } : ninjaModel(xmlUtil.encodePobCode(TITAN))) });
+  assert.equal((await call('import_build', { input: NINJA_LINK })).code, CODES.NOT_FOUND);
+  fail = false;
+  const ok = await call('import_build', { input: NINJA_LINK.replace('MeuArqueiro', 'Outro') });
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  await host.shutdown();
+});
+
+await test('importador do app: guia sem PoB, link não aceito e importação em andamento', async () => {
+  const app = fakeApp();
+  let release;
+  const site = {
+    // A Mobalytics guide with stages of its own and no PoB code.
+    pageCapture: async () => ({ id: 'doc-1', data: { name: 'Guia', buildVariants: { values: [{ id: 'v1', skillGems: { gems: [{ activeSkill: { gemSlug: 'spark', name: 'Spark' } }] } }] } } }),
+    pageFetch: () => new Promise((resolve) => (release = () => resolve(ninjaModel(xmlUtil.encodePobCode(DEADEYE))))),
+  };
+  const { host, calls, call } = hostWithImporter(app, site);
+
+  // Sites Minha build reads without a PoB: refused before any request.
+  for (const link of ['https://maxroll.gg/poe2/planner/abc123', 'https://maxroll.gg/poe2/build-guides/spark-stormweaver', 'https://www.poe-vault.com/poe2/tools/build-planner?uid=abcdef123']) {
+    const r = await call('import_build', { input: link });
+    assert.equal(r.code, CODES.IMPORT_FAILED, link);
+    assert.equal(r.details.reason, 'no-pob', link);
+  }
+  assert.deepEqual([calls.page, calls.plain, calls.capture], [[], [], []], 'no request for a site without PoB');
+
+  const guide = await call('import_build', { input: 'https://mobalytics.gg/poe-2/builds/guia-sem-pob' });
+  assert.equal(guide.ok, false, JSON.stringify(guide).slice(0, 300));
+  assert.equal(guide.code, CODES.IMPORT_FAILED);
+  assert.equal(guide.details.reason, 'no-pob', JSON.stringify(guide));
+  assert.equal(calls.capture.length, 1);
+  // The same guide with a PoB code is imported.
+  site.pageCapture = async () => ({ id: 'doc-2', data: { name: 'Guia', pobCode: xmlUtil.encodePobCode(TITAN), buildVariants: { values: [{ id: 'v1', skillGems: { gems: [{ activeSkill: { gemSlug: 'spark', name: 'Spark' } }] } }] } } });
+  const withPob = await call('import_build', { input: 'https://mobalytics.gg/poe-2/builds/guia-com-pob', activate: false });
+  assert.equal(withPob.ok, true, JSON.stringify(withPob).slice(0, 300));
+  assert.equal(app.profiles()[0].sourceRef, 'https://mobalytics.gg/poe-2/builds/guia-com-pob');
+
+  // Not one of the app's sites: the importer is never reached, nothing is fetched.
+  for (const link of ['https://example.com/poe2/profile/a/b/character/c', 'https://poe.ninja.evil.example/poe2/profile/a/b/character/c', 'https://poe.ninja/poe1/builds/x', 'http://user:pw@poe.ninja/poe2/profile/a/b/character/c']) {
+    const r = await call('import_build', { input: link });
+    assert.equal(r.code, CODES.IMPORT_FAILED, link);
+    assert.match(r.error, /Unsupported build input/, link);
+  }
+  assert.equal(calls.page.length, 0);
+
+  // A slow site does not break the import.
+  const first = call('import_build', { input: NINJA_LINK });
+  while (!release) await new Promise((r) => setTimeout(r, 5));
+  release();
+  assert.equal((await first).ok, true);
+  assert.equal(app.profiles().length, 2);
+  await host.shutdown();
+
+  // One site import at a time (called directly: the engine's own queue would only make the second one wait).
+  let open;
+  const slow = createSiteImporter({ importBuild: () => new Promise((resolve) => (open = resolve)), pobXmlOf: () => DEADEYE, gapMs: 0 });
+  const running = slow(NINJA_LINK);
+  await assert.rejects(() => slow(NINJA_LINK.replace('MeuArqueiro', 'Outro')), (e) => e.name === 'CopilotError' && e.code === CODES.CONFLICT && e.details.reason === 'busy');
+  open({});
+  assert.equal(await running, DEADEYE);
+  // Called directly with something else, it still refuses: the list of sites is the app's.
+  await assert.rejects(() => slow('https://example.com/build'), (e) => e.code === CODES.IMPORT_FAILED && e.details.reason === 'unsupported');
+  await assert.rejects(() => slow('https://pobb.in/abc123'), (e) => e.details.reason === 'unsupported', 'paste sites stay with the engine');
+});
+
+await test('importador do app: link de PoB do poe.ninja usa a página quando o pedido direto é barrado', async () => {
+  const app = fakeApp();
+  const { host, calls, call } = hostWithImporter(app, {
+    fetchText: async () => { throw new FollowError('blocked', 'bloqueado'); },
+    pageFetch: async () => ({ status: 200, body: xmlUtil.encodePobCode(TITAN) }),
+  });
+  const r = await call('import_build', { input: 'https://poe.ninja/poe2/pob/abc123' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(calls.plain, ['https://poe.ninja/poe2/pob/raw/abc123']);
+  assert.deepEqual(calls.page, [{ siteKey: 'ninja', pageUrl: 'https://poe.ninja/poe2/pob/abc123', apiPath: '/poe2/pob/raw/abc123' }]);
+  assert.equal(app.profiles()[0].sourceRef, 'https://poe.ninja/poe2/pob/abc123');
+  await host.shutdown();
+});
+
+await test('sem o importador do app (CLI, MCP), o link de site continua recusado', async () => {
+  const app = fakeApp();
+  const { call, copilot } = newCopilot(app);
+  const r = await call('import_build', { input: NINJA_LINK });
+  assert.equal(r.code, CODES.UNAVAILABLE);
+  assert.match(r.error, /need the app's site importer/);
+  assert.equal(app.profiles().length, 0);
+  await copilot.shutdown();
 });
 
 // ---- with the real PoB2 and the real Upgrader worker (skipped without LODESTAR_POB_PATH) ---------------------------

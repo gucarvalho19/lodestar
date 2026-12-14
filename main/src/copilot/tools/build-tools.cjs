@@ -157,7 +157,7 @@ function createTools() {
     {
       name: 'import_build',
       description:
-        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe.ninja (PoB links), poe2db, pastebin or rentry (downloaded once, only when the user gave the link). The build is validated by loading it in the PoB2 engine and saved locally with revision r1; inside the app it is added to the builds of the app (Upgrader › Minhas builds) and becomes the active build there too. Returns the build id and headline numbers.',
+        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe.ninja (PoB links), poe2db, pastebin or rentry (downloaded once, only when the user gave the link). Inside the app it also reads a poe.ninja character link and Mobalytics or PoE Vault guides that carry a PoB; Maxroll and guides without a PoB fail with details.reason "no-pob" (the user can open those in the Minha build tab). Never retry a failed link on your own: report the error. The build is validated by loading it in the PoB2 engine and saved locally with revision r1; inside the app it is added to the builds of the app (Upgrader › Minhas builds) and becomes the active build there too. Returns the build id and headline numbers.',
       inputSchema: obj(
         {
           input: { type: 'string', minLength: 10, maxLength: 4_000_000, description: 'PoB2 code, PoB2 XML or build link.' },
