@@ -1,0 +1,22 @@
+Item Class: Crossbows
+Rarity: Rare
+Grim Bane
+Gemini Crossbow
+--------
+Physical Damage: 120-380 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.92 (augmented)
+Reload Time: 0.85
+--------
+Requires: Level 79, 88 Str, 88 Dex
+--------
+Item Level: 81
+--------
+Loads an additional bolt (implicit)
+--------
+Adds 60 to 98 Physical Damage
+165% increased Physical Damage
+Adds 52 to 86 Cold Damage
+20% increased Attack Speed
++31 to Dexterity
++3 to Level of all Projectile Skills
