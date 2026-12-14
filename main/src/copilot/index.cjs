@@ -24,6 +24,23 @@ function resolveDataDir(dataDir, env = process.env) {
 }
 
 /**
+ * Data folder for scripts (CLI, MCP server) when none is given: LODESTAR_COPILOT_DATA, then GDE_USER_DATA (the app's
+ * dev override), then the app's own userData (%APPDATA%/<package name>), so the CLI sees the same builds as the app.
+ */
+function defaultDataDir(env = process.env) {
+  if (env.LODESTAR_COPILOT_DATA) return path.resolve(env.LODESTAR_COPILOT_DATA);
+  if (env.GDE_USER_DATA) return path.resolve(env.GDE_USER_DATA);
+  let name = 'lodestar';
+  try {
+    name = require('../../../package.json').name || name;
+  } catch {
+    /* keep default */
+  }
+  const base = env.APPDATA || (process.platform === 'darwin' ? path.join(env.HOME || '', 'Library', 'Application Support') : env.XDG_CONFIG_HOME || path.join(env.HOME || '', '.config'));
+  return path.join(base, name);
+}
+
+/**
  * @param {object} opts
  * @param {string} [opts.dataDir] app data folder; the copilot uses <dataDir>/copilot
  * @param {string} [opts.pobPath] PoB2 folder; overrides saved config, LODESTAR_POB_PATH and discovery
@@ -54,4 +71,4 @@ function createCopilot({ dataDir, pobPath, log = () => {}, extraServices = {}, g
   return { engine, toolbox, services, store, dataDir: root, shutdown };
 }
 
-module.exports = { createCopilot, resolveDataDir };
+module.exports = { createCopilot, resolveDataDir, defaultDataDir };

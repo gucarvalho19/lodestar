@@ -1,0 +1,674 @@
+'use strict';
+/**
+ * Build tools of the copilot: import and manage PoB2 builds, read their numbers and simulate changes.
+ * Every number comes from the PoB2 engine (services.engine); results carry source, as_of, assumptions and warnings.
+ * Descriptions are written for the model (English); errors are CopilotError.
+ */
+const { CopilotError, CODES } = require('../errors.cjs');
+const { parseItem } = require('../../pob/pob-build-data.cjs');
+
+const MAIN_SLOTS = ['Weapon 1', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt'];
+const VERDICT_ORDER = { MEANINGFUL_UPGRADE: 0, MINOR_UPGRADE: 1, SIDEGRADE: 2, UNCERTAIN: 3, MINOR_DOWNGRADE: 4, MEANINGFUL_DOWNGRADE: 5, NOT_VIABLE: 6, NOT_EVALUATED: 7 };
+
+// ---- schema fragments -------------------------------------------------------------------------------------------------
+const BUILD = { type: 'string', minLength: 1, maxLength: 200, description: 'Build id or name (see list_builds). Omit to use the active build.' };
+const REVISION = { type: 'string', pattern: '^r[1-9][0-9]{0,5}$', description: 'Revision id (r1, r2...). Omit for the current revision.' };
+const BUILD_REF = { type: 'object', properties: { build: BUILD, revision: REVISION }, additionalProperties: false };
+const obj = (properties = {}, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+
+// ---- helpers ----------------------------------------------------------------------------------------------------------
+function engineOf(ctx) {
+  const engine = ctx?.services?.engine;
+  if (!engine) throw new CopilotError(CODES.UNAVAILABLE, 'The PoB2 simulation engine is not available.');
+  return engine;
+}
+
+const round = (v, d = 2) => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
+const cleanLabel = (s) => String(s || '').replace(/^[-\s]+|[-\s]+$/g, '').trim();
+const noneToNull = (v) => (v === undefined || v === null || v === '' || v === 'None' ? null : v);
+// Equipment and parse_item names come as "Name, Base" for rares and uniques.
+const itemName = (name, base) => {
+  const n = String(name || '').split(',')[0].trim();
+  return n && n !== '?' && n !== base ? n : null;
+};
+
+function mainSkillName(info = {}) {
+  const id = info.main_skill_identity || {};
+  return cleanLabel(id.display_label) || cleanLabel(id.skill_name) || cleanLabel(info.main_skill) || (Array.isArray(id.gems) ? id.gems[0] : null) || null;
+}
+
+function buildRef(snap) {
+  return { id: snap.build.id, name: snap.build.name, revision: snap.revision.id };
+}
+
+function headline(engine, snap) {
+  const m = engine.helpers.metrics;
+  const raw = snap.raw;
+  const primary = m.primaryMetric(snap.info, raw);
+  return {
+    class: snap.info.class || snap.build.class || null,
+    ascendancy: noneToNull(snap.info.ascendancy) || noneToNull(snap.build.ascendancy),
+    level: m.num(raw, 'CharacterLevel'),
+    main_skill: mainSkillName(snap.info),
+    primary_dps: { field: primary.field, value: round(primary.value, 1), confidence: primary.confidence },
+    life: m.num(raw, 'Life'),
+    energy_shield: m.num(raw, 'EnergyShield'),
+    mana: m.num(raw, 'Mana'),
+    ehp: round(m.num(raw, 'TotalEHP'), 0),
+    resists: { fire: m.num(raw, 'FireResist'), cold: m.num(raw, 'ColdResist'), lightning: m.num(raw, 'LightningResist'), chaos: m.num(raw, 'ChaosResist') },
+  };
+}
+
+function envelope(snap, data, warnings = []) {
+  return {
+    build: buildRef(snap),
+    ...data,
+    warnings,
+    assumptions: snap.assumptions,
+    source: snap.source,
+    as_of: snap.as_of,
+  };
+}
+
+function resistWarnings(engine, raw, prefix = '') {
+  const out = [];
+  const res = engine.helpers.metrics.resistances(raw);
+  for (const [el, r] of Object.entries(res)) {
+    if (el === 'chaos' || r.missing_to_cap === null || r.missing_to_cap <= 0) continue;
+    out.push(`${prefix}RESIST_BELOW_CAP: ${el} ${r.value}% (cap ${r.cap}%, missing ${r.missing_to_cap})`);
+  }
+  return out;
+}
+
+function attributeWarnings(engine, raw, prefix = '') {
+  return engine.helpers.metrics.attributes(raw).requirements.unmet.map((u) => `${prefix}ATTRIBUTE_REQUIREMENT_UNMET: ${u.attribute} ${u.have}/${u.need} (missing ${u.missing})`);
+}
+
+function itemBrief(e) {
+  if (!e || !e.equipped) return null;
+  return { name: itemName(e.name, e.base_name), base: e.base_name || null, rarity: e.rarity || null, type: e.type || null };
+}
+
+function itemMods(raw) {
+  const p = parseItem(raw || '');
+  if (!p) return null;
+  return { implicit: p.mods.slice(0, p.implicitCount), explicit: p.mods.slice(p.implicitCount) };
+}
+
+function judgeWarning(w) {
+  const v = w.values || {};
+  switch (w.code) {
+    case 'ATTRIBUTE_REQUIREMENT_LOST':
+      return `ATTRIBUTE_REQUIREMENT_UNMET: ${w.metric} would be ${v.cand} but gear needs ${v.cap}`;
+    case 'EQUIP_REQUIREMENT_NOT_MET':
+      return `EQUIP_REQUIREMENT_NOT_MET: item needs ${w.metric} ${v.cap}, character has ${v.cand}`;
+    case 'RES_CAP_LOST':
+      return `RES_CAP_LOST: ${w.metric} drops below cap (${v.cur} -> ${v.cand}, cap ${v.cap})`;
+    case 'RES_DEFICIT_WORSENED':
+      return `RES_DEFICIT_WORSENED: ${w.metric} further below cap (${v.cur} -> ${v.cand}, cap ${v.cap})`;
+    case 'RESOURCE_FAILURE':
+      return `RESOURCE_FAILURE: ${w.metric} cost ${round(v.cand)}/s exceeds regen ${round(v.cap)}/s`;
+    case 'MAIN_SKILL_INVALID':
+      return 'MAIN_SKILL_INVALID: the main skill would stop dealing damage';
+    default:
+      return String(w.code);
+  }
+}
+
+const VERDICT_LABELS = {
+  MEANINGFUL_UPGRADE: 'Meaningful upgrade',
+  MINOR_UPGRADE: 'Minor upgrade',
+  SIDEGRADE: 'Sidegrade',
+  UNCERTAIN: 'Uncertain',
+  MINOR_DOWNGRADE: 'Minor downgrade',
+  MEANINGFUL_DOWNGRADE: 'Meaningful downgrade',
+  NOT_VIABLE: 'Not viable',
+  NOT_EVALUATED: 'Not evaluated',
+};
+
+function primaryDelta(engine, info, before, after) {
+  const m = engine.helpers.metrics;
+  const p = m.primaryMetric(info, before);
+  const b = m.num(before, p.field);
+  const a = m.num(after, p.field);
+  return { field: p.field, before: round(b, 1), after: round(a, 1), abs: b !== null && a !== null ? round(a - b, 1) : null, pct: b && a !== null ? round(((a - b) / Math.abs(b)) * 100, 2) : null, confidence: p.confidence };
+}
+
+async function resolveNodes(engine, list, { build, wantAllocated }) {
+  const queries = (list || []).map((q) => (typeof q === 'number' ? q : String(q)));
+  if (!queries.length) return { ids: [], unresolved: [] };
+  const found = (await engine.lua('find_nodes', { queries }, { build })).result.results || [];
+  const ids = [];
+  const unresolved = [];
+  for (const r of found) {
+    const pool = (r.matches || []).filter((n) => n.allocated === wantAllocated);
+    if (!pool.length) {
+      unresolved.push({ query: r.query, reason: (r.matches || []).length ? (wantAllocated ? 'NOT_ALLOCATED' : 'ALREADY_ALLOCATED') : 'NOT_FOUND' });
+      continue;
+    }
+    ids.push(pool[0].id);
+  }
+  return { ids, unresolved };
+}
+
+// ---- tools ------------------------------------------------------------------------------------------------------------
+function createTools() {
+  return [
+    {
+      name: 'import_build',
+      description:
+        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe.ninja (PoB links), poe2db, pastebin or rentry (downloaded once, only when the user gave the link). The build is validated by loading it in the PoB2 engine and saved locally with revision r1. Returns the build id and headline numbers.',
+      inputSchema: obj(
+        {
+          input: { type: 'string', minLength: 10, maxLength: 4_000_000, description: 'PoB2 code, PoB2 XML or build link.' },
+          name: { type: 'string', maxLength: 120, description: 'Optional display name.' },
+          activate: { type: 'boolean', default: true, description: 'Make it the active build (default true).' },
+        },
+        ['input'],
+      ),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const res = await engine.importBuild({ input: args.input, name: args.name, activate: args.activate });
+        if (!res.snapshot) return { build: res.build, warnings: res.warnings, validated: false, as_of: new Date().toISOString(), source: 'local import (engine not configured)' };
+        return envelope(res.snapshot, { imported: res.build, validated: true, summary: headline(engine, res.snapshot) }, res.warnings);
+      },
+    },
+    {
+      name: 'list_builds',
+      description: 'List the builds saved in the copilot (id, name, class, ascendancy, level, revisions, which one is active). No engine call.',
+      inputSchema: obj(),
+      async handler(_args, ctx) {
+        const engine = engineOf(ctx);
+        const list = engine.listBuilds();
+        return { builds: list, active: list.find((b) => b.active)?.id || null, as_of: new Date().toISOString(), source: 'copilot build store' };
+      },
+    },
+    {
+      name: 'load_build',
+      description: 'Make a saved build the active one (optionally at a given revision) and load it in the PoB2 engine. Returns its headline numbers. Other tools default to the active build.',
+      inputSchema: obj({ build: { ...BUILD, description: 'Build id or name (see list_builds).' }, revision: REVISION }, ['build']),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.loadBuild(args.build, { revision: args.revision });
+        return envelope(snap, { summary: headline(engine, snap), timings: snap.timings });
+      },
+    },
+    {
+      name: 'export_build',
+      description: 'Export a saved build (or one of its revisions) as a PoB2 import code and/or XML, ready to paste into Path of Building 2.',
+      inputSchema: obj({ build: BUILD, revision: REVISION, format: { type: 'string', enum: ['code', 'xml', 'both'], default: 'code' } }),
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const out = engine.exportBuild(args.build, { revision: args.revision });
+        return {
+          build: { id: out.build.id, name: out.build.name, revision: out.revision.id },
+          ...(args.format !== 'xml' ? { code: out.code } : {}),
+          ...(args.format !== 'code' ? { xml: out.xml } : {}),
+          bytes: Buffer.byteLength(out.xml, 'utf8'),
+          sha256: out.revision.sha256,
+          source: 'copilot build store',
+          as_of: new Date().toISOString(),
+        };
+      },
+    },
+    {
+      name: 'get_build_summary',
+      description:
+        'Overview of a build: class, ascendancy, level, main skill, skill groups with their supports, items per slot, passive tree summary (keystones, notables, ascendancy nodes, points) and the item/tree/skill sets and loadouts it has. Use calc_stats for numbers.',
+      inputSchema: obj({ build: BUILD, revision: REVISION, include_notables: { type: 'boolean', default: true } }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.snapshot(args.build, { revision: args.revision, withTree: true });
+        const facts = engine.xmlFacts(snap.build.id, { revision: snap.revision.id });
+        const skillSet = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { groups: [] };
+        const mainIndex = snap.info.main_socket_group;
+        const groups = skillSet.groups.map((g, i) => ({
+          index: i + 1,
+          label: cleanLabel(g.label) || null,
+          main: i + 1 === mainIndex,
+          enabled: g.enabled,
+          granted_by: g.source || null,
+          skills: g.gems.filter((x) => !x.support).map((x) => x.name),
+          supports: g.gems.filter((x) => x.support).map((x) => x.name),
+        }));
+        const items = {};
+        for (const e of snap.equipment) if (e.equipped) items[e.slot] = itemBrief(e);
+        const tree = snap.tree || {};
+        return envelope(snap, {
+          class: snap.info.class,
+          ascendancy: noneToNull(snap.info.ascendancy),
+          level: engine.helpers.metrics.num(snap.raw, 'CharacterLevel'),
+          main_skill: mainSkillName(snap.info),
+          skill_groups: groups,
+          items,
+          empty_main_slots: MAIN_SLOTS.filter((s) => !items[s]),
+          tree: {
+            version: tree.tree_version || null,
+            points_used: tree.points_used ?? null,
+            ascendancy_points_used: tree.ascendancy_points_used ?? null,
+            keystones: (tree.keystones || []).map((n) => n.name),
+            ascendancy_nodes: (tree.ascendancy_nodes || []).filter((n) => n.type === 'Notable').map((n) => n.name),
+            notables: args.include_notables ? (tree.notables || []).map((n) => n.name) : undefined,
+            notable_count: (tree.notables || []).length,
+            jewel_sockets_allocated: (tree.jewel_sockets || []).length,
+          },
+          sets: {
+            item_sets: snap.presets.item_sets,
+            tree_sets: snap.presets.tree_sets,
+            loadouts: snap.presets.loadouts,
+            skill_sets: facts.skillSets.map((s) => ({ id: s.id, title: s.title, active: s.active, groups: s.groups.length })),
+          },
+          notes_excerpt: facts.notes ? facts.notes.slice(0, 600) : null,
+        });
+      },
+    },
+    {
+      name: 'calc_stats',
+      description:
+        "Full PoB2 numbers for a build under the current simulation config: offense (primary DPS metric chosen like PoB's sidebar, hit/DoT/ailment/minion DPS, speed, crit), defense (life, ES, armour, evasion, EHP, resists, worst max hit), resources (mana/spirit reserved and unreserved, costs, regen), attributes and unmet requirements.",
+      inputSchema: obj({ build: BUILD, revision: REVISION }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.snapshot(args.build, { revision: args.revision });
+        const stats = engine.helpers.metrics.calcStats(snap.raw, snap.info);
+        return envelope(snap, { main_skill: mainSkillName(snap.info), stats }, [...attributeWarnings(engine, snap.raw), ...resistWarnings(engine, snap.raw)]);
+      },
+    },
+    {
+      name: 'get_defenses',
+      description: 'Defensive picture of a build from PoB2: each resistance with its cap, overcap and missing points, maximum hit taken per damage type, EHP, life/ES/mana/spirit pools, armour/evasion/block and regeneration.',
+      inputSchema: obj({ build: BUILD, revision: REVISION }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.snapshot(args.build, { revision: args.revision });
+        return envelope(snap, { defenses: engine.helpers.metrics.defenses(snap.raw) }, resistWarnings(engine, snap.raw));
+      },
+    },
+    {
+      name: 'simulate_item',
+      description:
+        "Simulate equipping an item copied from the game (Ctrl+C or Ctrl+Alt+C text, English client) on a build, without changing the saved build. Evaluates every compatible slot (or the given one) and returns, per slot, the item it replaces, before/after numbers, absolute and percent deltas, a verdict (upgrade/sidegrade/downgrade/not viable) and warnings (unmet attribute requirements, resistances below cap, incompatible slot). 'recommended_slot' is the best slot.",
+      inputSchema: obj(
+        {
+          item_text: { type: 'string', minLength: 10, maxLength: 20_000, description: 'Item text exactly as copied from the game.' },
+          slot: { type: 'string', maxLength: 40, description: "Optional PoB slot name: 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt', 'Weapon 1', 'Weapon 2'..." },
+          build: BUILD,
+          revision: REVISION,
+        },
+        ['item_text'],
+      ),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const res = await engine.simulateItem({ itemText: args.item_text, slot: args.slot, ref: args.build, revision: args.revision });
+        const { snap, parsed, evaluation } = res;
+        const before = evaluation.baseline?.metrics || snap.raw;
+        const results = (evaluation.slots || []).map((s) => {
+          if (s.error || !s.candidate) {
+            return { slot: s.slot, replaces: itemBrief(s.slot_item), verdict: 'NOT_EVALUATED', verdict_label: VERDICT_LABELS.NOT_EVALUATED, error: s.error?.message || 'not evaluated' };
+          }
+          const after = s.candidate.metrics || {};
+          const judged = engine.helpers.judgeSlot({ buildInfo: snap.info, baselineRaw: before, candidateRaw: after, item: parsed.item || {} });
+          const warnings = judged.warnings.map(judgeWarning);
+          const mentioned = new Set(judged.warnings.filter((w) => /^RES_/.test(w.code)).map((w) => String(w.metric).replace(/_res$/, '')));
+          // Resistances that drop and end below cap (pob-verdict only flags some of these); unchanged deficits are the
+          // build's own and show up in calc_stats/validate_build.
+          const resBefore = engine.helpers.metrics.resistances(before);
+          for (const [el, r] of Object.entries(engine.helpers.metrics.resistances(after))) {
+            const dropped = r.value !== null && resBefore[el]?.value !== null && r.value < resBefore[el].value;
+            if (el !== 'chaos' && dropped && r.missing_to_cap > 0 && !mentioned.has(el)) warnings.push(`RESIST_BELOW_CAP: ${el} ${resBefore[el].value}% -> ${r.value}% after the swap (cap ${r.cap}%, missing ${r.missing_to_cap})`);
+          }
+          if (s.candidate.primary_skill_changed) warnings.push('MAIN_SKILL_CHANGED: PoB could not keep the same main skill after the swap');
+          return {
+            slot: s.slot,
+            replaces: itemBrief(s.slot_item),
+            verdict: judged.verdict,
+            verdict_label: VERDICT_LABELS[judged.verdict] || judged.verdict,
+            score: judged.score,
+            primary: primaryDelta(engine, snap.info, before, after),
+            deltas: engine.helpers.metrics.deltas(before, after, { primaryField: judged.primaryField }),
+            resists: judged.resists,
+            warnings,
+          };
+        });
+        const ranked = results.filter((r) => r.verdict !== 'NOT_EVALUATED').sort((x, y) => (VERDICT_ORDER[x.verdict] ?? 9) - (VERDICT_ORDER[y.verdict] ?? 9) || (y.score ?? 0) - (x.score ?? 0));
+        const item = parsed.item || {};
+        return envelope(
+          snap,
+          {
+            item: {
+              name: itemName(item.name, item.base_name),
+              base: item.base_name || null,
+              rarity: item.rarity || null,
+              type: item.type || null,
+              level_req: item.level_req ?? null,
+              requirements: { str: item.req_str ?? null, dex: item.req_dex ?? null, int: item.req_int ?? null },
+            },
+            compatible_slots: res.compatible,
+            recommended_slot: ranked[0]?.slot || null,
+            results,
+            saved_build_changed: false,
+            timings: { evaluate_ms: res.eval_ms },
+          },
+          res.warnings,
+        );
+      },
+    },
+    {
+      name: 'compare_builds',
+      description: 'Compare two builds, or two revisions of one build, under the same simulation config. Returns both headlines and the deltas (b minus a). Omit a.build/b.build to use the active build.',
+      inputSchema: obj({ a: BUILD_REF, b: BUILD_REF }, ['a', 'b']),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const { a, b } = await engine.compare({ a: args.a, b: args.b });
+        if (a.build.id === b.build.id && a.revision.id === b.revision.id) {
+          throw new CopilotError(CODES.INVALID_ARGS, 'a and b point to the same build revision.');
+        }
+        const primary = engine.helpers.metrics.primaryMetric(a.info, a.raw);
+        return {
+          a: { build: buildRef(a), summary: headline(engine, a) },
+          b: { build: buildRef(b), summary: headline(engine, b) },
+          primary: primaryDelta(engine, a.info, a.raw, b.raw),
+          deltas: engine.helpers.metrics.deltas(a.raw, b.raw, { primaryField: primary.field }),
+          same_conditions: a.simulation,
+          warnings: mainSkillName(a.info) !== mainSkillName(b.info) ? [`DIFFERENT_MAIN_SKILL: '${mainSkillName(a.info)}' vs '${mainSkillName(b.info)}' (DPS not directly comparable)`] : [],
+          assumptions: a.assumptions,
+          source: a.source,
+          as_of: b.as_of,
+        };
+      },
+    },
+    {
+      name: 'get_character_state',
+      description:
+        "What the copilot knows about the player's character right now, block by block (build, gear, passives, skills, stats, simulation config), with the origin and time of each block and an explicit list of what is unknown. The copilot does not read the live game: everything comes from the imported build.",
+      inputSchema: obj({ refresh_stats: { type: 'boolean', default: true, description: 'Compute stats with the engine (default true).' } }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const now = new Date().toISOString();
+        const active = engine.activeBuild();
+        const unknown = [
+          'Live character data from the game: the copilot does not read the game, its memory or the GGG character API.',
+          'Changes made in game after the build was imported (new gear, level ups, passives).',
+          'Current zone, act, league progress, inventory, stash and currency.',
+        ];
+        if (!active) {
+          return { as_of: now, active_build: null, blocks: [], unknown: ['No build imported or active: everything about the character is unknown.', ...unknown], warnings: ['NO_ACTIVE_BUILD: call import_build or load_build first'], source: 'copilot' };
+        }
+        const meta = engine.getBuild(active.id);
+        const rev = meta.revisions.find((r) => r.id === meta.current_revision);
+        const origin = `${meta.source?.kind || 'unknown'}${meta.source?.url ? ` (${meta.source.url})` : ''}`;
+        const blocks = [
+          { block: 'build', source: `imported from ${origin}`, updated_at: meta.source?.imported_at || meta.created_at, value: { id: meta.id, name: meta.name, class: meta.class, ascendancy: meta.ascendancy, level: meta.level } },
+          { block: 'gear', source: `build revision ${rev.id} (${rev.reason || 'import'})`, updated_at: rev.created_at },
+          { block: 'passives', source: `build revision ${rev.id}`, updated_at: rev.created_at },
+          { block: 'skills', source: `build revision ${rev.id}`, updated_at: rev.created_at },
+        ];
+        const warnings = [];
+        if (args.refresh_stats) {
+          try {
+            const snap = await engine.snapshot(active.id, {});
+            blocks.push({ block: 'stats', source: snap.source, updated_at: snap.as_of, note: 'Computed by PoB2 from the build revision, not read from the game.', value: headline(engine, snap) });
+          } catch (err) {
+            warnings.push(`STATS_UNAVAILABLE: ${err.message}`);
+            unknown.push('Computed stats (engine unavailable).');
+          }
+        } else {
+          unknown.push('Computed stats (not requested).');
+        }
+        blocks.push({ block: 'simulation_config', source: 'copilot settings', updated_at: now, value: engine.getSimulationConfig() });
+        return { as_of: now, active_build: active, blocks, unknown, warnings, source: 'copilot build store + PoB2 engine' };
+      },
+    },
+    {
+      name: 'get_simulation_config',
+      description: 'Read the simulation config every engine number uses (enemy context MAP/BOSS/BUILD, boss tier, enemy level and resistances, raw PoB config inputs) and the effective enemy settings for the active build.',
+      inputSchema: obj(),
+      async handler(_args, ctx) {
+        const engine = engineOf(ctx);
+        const sim = engine.getSimulationConfig();
+        let effective = null;
+        try {
+          const active = engine.activeBuild();
+          if (active) {
+            const meta = engine.getBuild(active.id);
+            effective = engine.helpers.assumptionsFor(sim, meta, meta.revisions.find((r) => r.id === meta.current_revision));
+          }
+        } catch {
+          effective = null;
+        }
+        return { simulation: sim, effective, presets: engine.helpers.CONTEXT_ASSUMPTIONS, as_of: new Date().toISOString(), source: 'copilot settings' };
+      },
+    },
+    {
+      name: 'set_simulation_config',
+      description:
+        "Change the simulation config used by every engine number. context: MAP (regular map monster, Lodestar preset), BOSS (map boss preset) or BUILD (the build's own PoB Configuration tab). boss/enemy_level/enemy_resists override the enemy on top of the context; pob_config sets raw PoB Configuration inputs by their PoB variable name (value null removes one). reset: back to defaults first.",
+      inputSchema: obj({
+        context: { type: 'string', enum: ['MAP', 'BOSS', 'BUILD'] },
+        boss: { type: ['string', 'null'], enum: ['None', 'Boss', 'Pinnacle', 'Uber', null] },
+        enemy_level: { type: ['integer', 'null'], minimum: 1, maximum: 100 },
+        enemy_resists: {
+          type: ['object', 'null'],
+          properties: { fire: { type: 'number', minimum: -200, maximum: 100 }, cold: { type: 'number', minimum: -200, maximum: 100 }, lightning: { type: 'number', minimum: -200, maximum: 100 }, chaos: { type: 'number', minimum: -200, maximum: 100 } },
+          additionalProperties: false,
+        },
+        pob_config: { type: 'object', additionalProperties: { type: ['boolean', 'number', 'string', 'null'] }, description: 'Raw PoB config inputs, e.g. {"conditionEnemyShocked": true}.' },
+        reset: { type: 'boolean', default: false },
+      }),
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const sim = await engine.setSimulationConfig(args);
+        return { simulation: sim, note: 'Applies to every following engine call; cached numbers are recomputed.', as_of: new Date().toISOString(), source: 'copilot settings' };
+      },
+    },
+    {
+      name: 'list_skills',
+      description: 'Skill groups of a build (active skill set): index, label, whether it is the main skill, enabled, what grants it (item/passive), active skills and supports with level and quality. The index is the one simulate_gem_swap uses.',
+      inputSchema: obj({ build: BUILD, revision: REVISION }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.snapshot(args.build, { revision: args.revision });
+        const facts = engine.xmlFacts(snap.build.id, { revision: snap.revision.id });
+        const set = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { groups: [], id: null, title: '' };
+        const groups = set.groups.map((g, i) => ({
+          index: i + 1,
+          label: cleanLabel(g.label) || null,
+          main: i + 1 === snap.info.main_socket_group,
+          enabled: g.enabled,
+          granted_by: g.source || null,
+          gems: g.gems.map((x, j) => ({ gem_index: j + 1, name: x.name, support: x.support, level: x.level, quality: x.quality, enabled: x.enabled })),
+        }));
+        return envelope(snap, { skill_set: { id: set.id, title: set.title }, main_skill: mainSkillName(snap.info), groups });
+      },
+    },
+    {
+      name: 'list_items',
+      description: 'Items equipped on a build, per slot (name, base, rarity, type, implicit and explicit mods), plus the empty main slots. Catalog data about items is in the knowledge tools.',
+      inputSchema: obj({ build: BUILD, revision: REVISION, include_text: { type: 'boolean', default: false, description: 'Also return the full PoB item text.' } }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.snapshot(args.build, { revision: args.revision });
+        const items = snap.equipment
+          .filter((e) => e.equipped)
+          .map((e) => ({ slot: e.slot, ...itemBrief(e), mods: itemMods(e.raw), ...(args.include_text ? { text: e.raw } : {}) }));
+        const used = new Set(items.map((i) => i.slot));
+        return envelope(snap, { items, empty_main_slots: MAIN_SLOTS.filter((s) => !used.has(s)) });
+      },
+    },
+    {
+      name: 'validate_build',
+      description:
+        'Check a build for problems PoB2 can see: unmet attribute requirements, elemental resistances below cap, negative chaos resistance, empty main gear slots, negative unreserved life/mana/spirit, mana cost above regeneration, and a main skill that deals no damage. Returns issues with severity.',
+      inputSchema: obj({ build: BUILD, revision: REVISION }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.snapshot(args.build, { revision: args.revision });
+        const m = engine.helpers.metrics;
+        const raw = snap.raw;
+        const issues = [];
+        for (const u of m.attributes(raw).requirements.unmet) issues.push({ severity: 'error', code: 'ATTRIBUTE_REQUIREMENT_UNMET', message: `${u.attribute}: have ${u.have}, gear/gems need ${u.need}`, data: u });
+        const res = m.resistances(raw);
+        for (const [el, r] of Object.entries(res)) {
+          if (el !== 'chaos' && r.missing_to_cap > 0) issues.push({ severity: 'warning', code: 'RESIST_BELOW_CAP', message: `${el} resistance ${r.value}% (cap ${r.cap}%, missing ${r.missing_to_cap})`, data: { element: el, ...r } });
+        }
+        if (res.chaos.value !== null && res.chaos.value < 0) issues.push({ severity: 'info', code: 'NEGATIVE_CHAOS_RES', message: `chaos resistance ${res.chaos.value}%`, data: res.chaos });
+        const equipped = new Set(snap.equipment.filter((e) => e.equipped).map((e) => e.slot));
+        const twoHanded = snap.equipment.some((e) => e.slot === 'Weapon 1' && e.equipped && /Bow|Crossbow|Staff|Two Hand|Quarterstaff/i.test(String(e.type)));
+        for (const s of MAIN_SLOTS) if (!equipped.has(s)) issues.push({ severity: 'warning', code: 'EMPTY_SLOT', message: `${s} is empty`, data: { slot: s } });
+        if (!equipped.has('Weapon 2') && !twoHanded) issues.push({ severity: 'info', code: 'EMPTY_SLOT', message: 'Weapon 2 (off-hand) is empty', data: { slot: 'Weapon 2' } });
+        for (const [field, label] of [['LifeUnreserved', 'life'], ['ManaUnreserved', 'mana'], ['SpiritUnreserved', 'spirit']]) {
+          const v = m.num(raw, field);
+          if (v !== null && v < 0) issues.push({ severity: 'error', code: 'OVER_RESERVED', message: `unreserved ${label} is ${v}`, data: { field, value: v } });
+        }
+        const cost = m.num(raw, 'ManaPerSecondCost');
+        const regen = m.num(raw, 'ManaRegenRecovery');
+        if (cost !== null && regen !== null && cost > regen + 0.01) issues.push({ severity: 'warning', code: 'MANA_NOT_SUSTAINED', message: `mana cost ${round(cost)}/s above regen ${round(regen)}/s (leech/flasks not counted here)`, data: { cost, regen } });
+        const primary = m.primaryMetric(snap.info, raw);
+        if (!primary.value || primary.value <= 1) issues.push({ severity: 'warning', code: 'NO_MAIN_SKILL_DAMAGE', message: `main skill '${mainSkillName(snap.info) || '?'}' shows no damage in PoB2 (${primary.field})`, data: primary });
+        const order = { error: 0, warning: 1, info: 2 };
+        issues.sort((x, y) => order[x.severity] - order[y.severity]);
+        return envelope(snap, { valid: !issues.some((i) => i.severity === 'error'), issues });
+      },
+    },
+    {
+      name: 'save_revision',
+      description: 'Save a new revision of a build: a labeled checkpoint of the current revision, or new content (a PoB2 code or XML the player exported from Path of Building). Revisions are never overwritten; restore_revision goes back.',
+      inputSchema: obj({ build: BUILD, label: { type: 'string', maxLength: 120 }, code: { type: 'string', minLength: 10, maxLength: 4_000_000 }, xml: { type: 'string', minLength: 10, maxLength: 20_000_000 } }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const out = await engine.saveRevision(args.build, { label: args.label, code: args.code, xml: args.xml });
+        return { build: { id: out.build.id, name: out.build.name }, revision: out.revision, as_of: out.revision.created_at, source: 'copilot build store' };
+      },
+    },
+    {
+      name: 'list_revisions',
+      description: 'List the revisions of a build, newest first (id, time, label, reason: import/equip_item/restore/checkpoint/external).',
+      inputSchema: obj({ build: BUILD }),
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const out = engine.listRevisions(args.build);
+        return { build: { id: out.build.id, name: out.build.name }, current: out.current, revisions: out.revisions, as_of: new Date().toISOString(), source: 'copilot build store' };
+      },
+    },
+    {
+      name: 'restore_revision',
+      description: 'Roll a build back to an earlier revision. Adds a new revision with that content (history is kept), so it can be undone the same way.',
+      inputSchema: obj({ build: BUILD, revision: { ...REVISION, description: 'Revision to restore (see list_revisions).' }, label: { type: 'string', maxLength: 120 } }, ['revision']),
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const out = await engine.restoreRevision(args.build, args.revision, { label: args.label });
+        return { build: { id: out.build.id, name: out.build.name }, revision: out.revision, restored_from: out.restored_from || args.revision, unchanged: !!out.unchanged, as_of: out.revision.created_at, source: 'copilot build store' };
+      },
+    },
+    {
+      name: 'simulate_passives',
+      description:
+        "Simulate allocating and/or deallocating passive tree nodes on a build (nodes by id or exact name; allocation takes PoB's shortest path), without saving. Returns the nodes changed, the points spent, and before/after deltas. Jewel sockets, masteries and choice nodes are not supported.",
+      inputSchema: obj({
+        build: BUILD,
+        allocate: { type: 'array', maxItems: 20, items: { type: ['integer', 'string'] }, description: 'Node ids or exact node names to allocate.' },
+        deallocate: { type: 'array', maxItems: 20, items: { type: ['integer', 'string'] }, description: 'Node ids or exact node names to remove (nodes that only connect through them go too).' },
+      }),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        if (!(args.allocate || []).length && !(args.deallocate || []).length) throw new CopilotError(CODES.INVALID_ARGS, 'Give allocate and/or deallocate.');
+        const snap = await engine.snapshot(args.build, {});
+        const alloc = await resolveNodes(engine, args.allocate, { build: snap.build.id, wantAllocated: false });
+        const dealloc = await resolveNodes(engine, args.deallocate, { build: snap.build.id, wantAllocated: true });
+        const out = await engine.lua('passives_eval', { allocate: alloc.ids, deallocate: dealloc.ids }, { build: snap.build.id });
+        const r = out.result;
+        const primary = primaryDelta(engine, snap.info, r.before, r.after);
+        const warnings = [...alloc.unresolved, ...dealloc.unresolved].map((u) => `NODE_UNRESOLVED: '${u.query}' (${u.reason})`);
+        for (const s of r.skipped || []) warnings.push(`NODE_SKIPPED: ${s.id} (${s.reason})`);
+        return envelope(snap, {
+          allocated: r.allocated,
+          deallocated: r.deallocated,
+          points_used_after: r.points_used,
+          primary,
+          deltas: engine.helpers.metrics.deltas(r.before, r.after, { primaryField: primary.field }),
+          saved_build_changed: false,
+        }, warnings);
+      },
+    },
+    {
+      name: 'simulate_gem_swap',
+      description:
+        'Simulate replacing one gem in a skill group (or adding one when gem_index is omitted), without saving. Group and gem indexes come from list_skills; the new gem is found by name in PoB2 data. Returns before/after deltas.',
+      inputSchema: obj(
+        {
+          build: BUILD,
+          group: { type: 'integer', minimum: 1, maximum: 200, description: 'Skill group index from list_skills.' },
+          gem_index: { type: 'integer', minimum: 1, maximum: 20, description: 'Gem to replace (from list_skills). Omit to add a gem.' },
+          new_gem: { type: 'string', minLength: 2, maxLength: 80, description: 'Gem name, e.g. "Martial Tempo" or "Elemental Focus".' },
+          level: { type: 'integer', minimum: 1, maximum: 40 },
+          quality: { type: 'integer', minimum: 0, maximum: 23 },
+        },
+        ['group', 'new_gem'],
+      ),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const snap = await engine.snapshot(args.build, {});
+        const out = await engine.lua('gem_swap_eval', { group: args.group, gem_index: args.gem_index, new_gem: args.new_gem, level: args.level, quality: args.quality }, { build: snap.build.id });
+        const r = out.result;
+        const primary = primaryDelta(engine, snap.info, r.before, r.after);
+        const warnings = [];
+        if (args.group !== snap.info.main_socket_group) warnings.push(`NOT_MAIN_GROUP: group ${args.group} is not the main skill group (${snap.info.main_socket_group}); the primary DPS shown is the main skill's`);
+        return envelope(snap, { group: args.group, replaced: r.replaced || null, added: r.added, primary, deltas: engine.helpers.metrics.deltas(r.before, r.after, { primaryField: primary.field }), saved_build_changed: false }, warnings);
+      },
+    },
+    {
+      name: 'equip_item',
+      description:
+        'Equip an item (game text, English client) in a slot of a saved build and save the result as a new revision (the old one stays; restore_revision undoes it). Use simulate_item first to decide; only call this when the player wants the change kept. Returns the new revision and the deltas.',
+      inputSchema: obj(
+        {
+          item_text: { type: 'string', minLength: 10, maxLength: 20_000 },
+          slot: { type: 'string', maxLength: 40, description: 'PoB slot name; omit to use the first compatible slot.' },
+          build: BUILD,
+          label: { type: 'string', maxLength: 120 },
+        },
+        ['item_text'],
+      ),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const out = await engine.equipItem({ itemText: args.item_text, slot: args.slot, build: args.build, label: args.label });
+        const { a, b } = await engine.compare({ a: { build: out.build.id, revision: out.previous_revision }, b: { build: out.build.id, revision: out.revision.id } });
+        const primary = primaryDelta(engine, a.info, a.raw, b.raw);
+        return envelope(b, {
+          equipped: { slot: out.slot, name: itemName(out.item.name, out.item.base_name), base: out.item.base_name, rarity: out.item.rarity },
+          new_revision: out.revision,
+          previous_revision: out.previous_revision,
+          primary,
+          deltas: engine.helpers.metrics.deltas(a.raw, b.raw, { primaryField: primary.field }),
+          saved_build_changed: true,
+        }, [...attributeWarnings(engine, b.raw), ...resistWarnings(engine, b.raw)]);
+      },
+    },
+    {
+      name: 'get_engine_status',
+      description: 'State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state.',
+      inputSchema: obj(),
+      async handler(_args, ctx) {
+        const engine = engineOf(ctx);
+        return { ...(await engine.status()), as_of: new Date().toISOString(), source: 'copilot engine' };
+      },
+    },
+  ];
+}
+
+module.exports = { createTools };
