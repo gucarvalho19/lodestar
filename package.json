@@ -65,6 +65,9 @@
     "test:copilot-engine": "node --no-warnings scripts/test-copilot-engine.mjs",
     "copilot": "node scripts/copilot.mjs",
     "copilot:mcp": "node main/src/copilot/mcp/server.cjs",
+    "test:copilot-agent": "node --no-warnings scripts/test-copilot-agent.mjs",
+    "test:copilot-agent-live": "node --no-warnings scripts/test-copilot-agent-live.mjs",
+    "copilot:chat": "node --no-warnings scripts/copilot-chat.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
     "craft:data": "node dataParser/import-poe2db-craft.mjs",
@@ -88,6 +91,7 @@
   "private": true,
   "packageManager": "npm@11.20.0",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@fontsource/source-sans-3": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "koffi": "^3.3.8"
