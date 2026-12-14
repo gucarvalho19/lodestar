@@ -7,8 +7,34 @@ export interface Config {
   pobPath: string;
   language: 'pt-BR' | 'en';
 }
+/**
+ * How the PoB2 version stands against the versions checked with the app (docs/copiloto/integracao-ui.md §2.3):
+ * `yes` checked, `newer` newer than every checked one, `older` not checked and not newer, `unknown` unreadable.
+ */
+export type PobTested = 'yes' | 'newer' | 'older' | 'unknown';
+export interface PobVersionInfo {
+  tested: PobTested;
+  /** The newest checked version, for the sentence on the screen. */
+  tested_latest: string;
+  /** `false`: this version is older than the Build Planner exporter; `null`: version unreadable. */
+  build_planner_export: boolean | null;
+  build_planner_export_since: string;
+}
+export interface PobStatus extends PobVersionInfo {
+  path: string;
+  version: string | null;
+}
+/** The PoB2 folder shows another version than the last time; stays until `dismissPobChange()`. */
+export interface PobVersionChange {
+  from: string;
+  to: string;
+  at: string | null;
+}
 export interface Status {
   config: Config;
+  /** The PoB2 folder in use; `null` when there is none. */
+  pob: PobStatus | null;
+  pobChange: PobVersionChange | null;
   keys: string[];
   models?: Record<string, string>;
   providers?: { id: string; ready: boolean; reasonCode?: string }[];
@@ -118,6 +144,8 @@ export interface ConversationRow {
 
 export interface CopilotApi {
   status(probe?: boolean): Promise<Status>;
+  /** The player closed the "PoB2 version changed" notice. Answers with the new status (`pobChange: null`). */
+  dismissPobChange(): Promise<Status>;
   save(config: Config, key?: string | null): Promise<Status>;
   providers(): Promise<string[]>;
   test(): Promise<{ ok: boolean; error?: string }>;

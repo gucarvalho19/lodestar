@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('exilado', {
   },
   copilot: {
     status: (probe) => ipcRenderer.invoke('copilot:status', probe),
+    dismissPobChange: () => ipcRenderer.invoke('copilot:dismiss-pob-change'),
     providers: (...args) => ipcRenderer.invoke('copilot:providers', ...args),
     save: (...args) => ipcRenderer.invoke('copilot:save', ...args),
     test: (...args) => ipcRenderer.invoke('copilot:test', ...args),

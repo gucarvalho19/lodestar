@@ -1014,6 +1014,38 @@ await test('notes: the block goes in front of every message, as data, and is not
   assert.ok(!provider.requests[2].userText.includes('Lightning Arrow'));
 });
 
+await test('PoB2 newer than the checked versions: one line in the app context of the message, not stored', async () => {
+  const NOTE = "The player's Path of Building 2 is version 0.99.0, newer than the newest version checked with this app (0.26.0).";
+  const contextOf = (u) => JSON.parse(u.slice(u.indexOf('<app_context>\n') + '<app_context>\n'.length, u.indexOf('\n</app_context>')));
+  const withNote = makeAgent({ script: [[{ text: 'ok' }], [{ text: 'ok' }]], toolbox: { ...createFakeToolbox(), services: { engine: { pobVersionNote: () => NOTE } } } });
+  const events = await collect(withNote.agent.send({ conversationId: 'c_pob', text: 'quanto de dano?', context: { mode: 'overlay', item: { name: 'Anel' } } }));
+  assert.equal(last(events).type, 'done');
+  const ctx = contextOf(withNote.provider.requests[0].userText);
+  assert.equal(ctx.pob_version_note, NOTE);
+  assert.deepEqual([ctx.mode, ctx.item], ['overlay', { name: 'Anel' }], 'what the app sent is kept');
+  assert.ok(withNote.provider.requests[0].userText.endsWith('quanto de dano?'));
+  // Also when the caller sends no context at all; and it is in the message being sent, not in the stored history.
+  await collect(withNote.agent.send({ conversationId: 'c_pob', text: 'e agora?' }));
+  assert.equal(contextOf(withNote.provider.requests[1].userText).pob_version_note, NOTE);
+  assert.ok(!JSON.stringify(await withNote.agent.getConversation('c_pob')).includes('pob_version_note'));
+  assert.ok(!withNote.provider.requests[1].system.includes('0.99.0'), 'the system prompt stays static');
+
+  // No line: a checked version (null), no engine, or an engine that fails.
+  const logLines = [];
+  const cases = [
+    { engine: { pobVersionNote: () => null } },
+    { engine: {} },
+    {},
+    { engine: { pobVersionNote: () => { throw new Error('sem pasta'); } } },
+  ];
+  for (const services of cases) {
+    const a = makeAgent({ script: [[{ text: 'ok' }]], logLines, toolbox: { ...createFakeToolbox(), services } });
+    assert.equal(last(await collect(a.agent.send({ text: 'oi' }))).type, 'done');
+    assert.equal(contextOf(a.provider.requests[0].userText).pob_version_note, undefined);
+  }
+  assert.ok(logLines.some((l) => /aviso de versão do PoB2 indisponível/.test(l) && /sem pasta/.test(l)), logLines.join('\n'));
+});
+
 await test('notes: without a notes service, or with one that fails, the turn goes on without the block', async () => {
   const plain = makeAgent({ script: [[{ text: 'ok' }]] });
   const ev = await collect(plain.agent.send({ text: 'oi' }));

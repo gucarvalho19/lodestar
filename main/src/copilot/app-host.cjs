@@ -434,7 +434,7 @@ function createCopilotHost({
     let engine = null;
     try {
       const e = await copilot.engine.status();
-      engine = { pob: e.pob, pob_error: e.pob_error, active: e.active, build_source: e.build_source, build_count: e.build_count, worker: e.worker, simulation: e.simulation };
+      engine = { pob: e.pob, pob_error: e.pob_error, pob_change: e.pob_change ?? null, active: e.active, build_source: e.build_source, build_count: e.build_count, worker: e.worker, simulation: e.simulation };
     } catch (err) {
       engine = { error: String(err?.message || err) };
     }
@@ -452,6 +452,14 @@ function createCopilotHost({
     };
     if (probeProviders) out.providers = await agentInner.providers();
     return out;
+  }
+
+  /**
+   * The player saw the "PoB2 version changed" notice (status().engine.pob_change): stop showing it. It comes back
+   * only when the version changes again. Resolves to { dismissed, from?, to? }.
+   */
+  function dismissPobVersionChange() {
+    return copilot.engine.dismissPobVersionChange();
   }
 
   let closing = null;
@@ -482,6 +490,7 @@ function createCopilotHost({
     notes,
     voice,
     status,
+    dismissPobVersionChange,
     isActive: () => isActive(),
     shutdown,
     dataDir: dir,

@@ -98,11 +98,26 @@ exports.registerCopilot = ({
     anthropic: 'anthropic',
     'openai-compatible': 'openaiCompatible',
   };
+  // The PoB2 folder in use and how its version stands against the checked ones (docs/decisoes.md D16); the same
+  // fields as get_engine_status. Both are null without a folder (or without a backend).
+  const pobOf = (engine) => {
+    const p = engine?.pob;
+    if (!p) return null;
+    return {
+      path: p.path,
+      version: p.version ?? null,
+      tested: p.tested,
+      tested_latest: p.tested_latest,
+      build_planner_export: p.build_planner_export,
+      build_planner_export_since: p.build_planner_export_since,
+    };
+  };
   const status = async (probe = false) => {
-    let models, available;
+    let models, available, engine;
     if (host) {
       const c = host.config.get(),
         state = await host.status({ probeProviders: probe });
+      engine = state.engine;
       models = Object.fromEntries(providers.map((id) => [id, c[section[id]].model]));
       config = {
         enabled: state.enabled,
@@ -116,8 +131,10 @@ exports.registerCopilot = ({
         providers.filter((id) => host.secrets.has(id + '.apiKey')).map((id) => [id, true]),
       );
       available = state.providers;
-    }
+    } else if (core?.status) engine = (await core.status()).engine;
     return {
+      pob: pobOf(engine),
+      pobChange: engine?.pob_change ?? null,
       models,
       providers: available,
       config,
@@ -145,6 +162,11 @@ exports.registerCopilot = ({
     (sender, probe) => status(sender === shared.mainWin?.webContents && probe === true),
     true,
   );
+  // The player closed the "PoB2 version changed" notice: main window only; answers with the new status.
+  handle('dismiss-pob-change', async () => {
+    await core?.dismissPobVersionChange?.();
+    return status();
+  });
   handle('providers', async () => ((await agent?.providers()) ?? providers).map((p) => p.id || p));
   handle('lastItem', () => lastItem);
   handle('save', async (_, c, key) => {
@@ -399,6 +421,7 @@ exports.registerCopilot = ({
     true,
   );
   ipcMain.handle('copilot:status', handlers.status);
+  ipcMain.handle('copilot:dismiss-pob-change', handlers['dismiss-pob-change']);
   ipcMain.handle('copilot:providers', handlers.providers);
   ipcMain.handle('copilot:save', handlers.save);
   ipcMain.handle('copilot:test', handlers.test);
