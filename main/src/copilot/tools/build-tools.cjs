@@ -157,7 +157,7 @@ function createTools() {
     {
       name: 'import_build',
       description:
-        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe.ninja (PoB links), poe2db, pastebin or rentry (downloaded once, only when the user gave the link). The build is validated by loading it in the PoB2 engine and saved locally with revision r1. Returns the build id and headline numbers.',
+        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe.ninja (PoB links), poe2db, pastebin or rentry (downloaded once, only when the user gave the link). The build is validated by loading it in the PoB2 engine and saved locally with revision r1; inside the app it is added to the builds of the app (Upgrader › Minhas builds) and becomes the active build there too. Returns the build id and headline numbers.',
       inputSchema: obj(
         {
           input: { type: 'string', minLength: 10, maxLength: 4_000_000, description: 'PoB2 code, PoB2 XML or build link.' },
@@ -176,17 +176,17 @@ function createTools() {
     },
     {
       name: 'list_builds',
-      description: 'List the builds saved in the copilot (id, name, class, ascendancy, level, revisions, which one is active). No engine call.',
+      description: "List the builds the copilot works with (id, name, class, ascendancy, level, revisions, which one is active). Inside the app these are the app's builds (Upgrader › Minhas builds) and the active one is the app's; builds are deleted there, not by the copilot. No engine call.",
       inputSchema: obj(),
       async handler(_args, ctx) {
         const engine = engineOf(ctx);
         const list = engine.listBuilds();
-        return { builds: list, active: list.find((b) => b.active)?.id || null, as_of: new Date().toISOString(), source: 'copilot build store' };
+        return { builds: list, active: list.find((b) => b.active)?.id || null, as_of: new Date().toISOString(), source: engine.buildSource && engine.buildSource !== 'local' ? `app builds (${engine.buildSource})` : 'copilot build store' };
       },
     },
     {
       name: 'load_build',
-      description: 'Make a saved build the active one (optionally at a given revision) and load it in the PoB2 engine. Returns its headline numbers. Other tools default to the active build.',
+      description: "Make a saved build the active one (optionally at a given revision) and load it in the PoB2 engine. Inside the app this also changes the app's active build (the Upgrader build). Returns its headline numbers. Other tools default to the active build.",
       inputSchema: obj({ build: { ...BUILD, description: 'Build id or name (see list_builds).' }, revision: REVISION }, ['build']),
       timeoutMs: 240_000,
       async handler(args, ctx) {

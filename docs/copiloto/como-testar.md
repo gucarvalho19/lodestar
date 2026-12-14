@@ -57,6 +57,10 @@ Para desligar: desmarque **Ativar copiloto** e salve. A build e as simulações 
 
 ## 3. Importar uma build
 
+As builds do Copiloto são as do **Upgrader** (D13): uma lista só e uma build ativa só. O que for importado aqui aparece
+em Upgrader › Minhas builds, e o que for importado lá aparece aqui. Excluir e renomear, só no Upgrader. A tela do
+Copiloto ainda não diz isso (frente da interface); o comportamento já é esse.
+
 1. Aba **Copiloto** › **Build** › **Importar build**.
 2. Escolha um arquivo `.xml` do PoB2 no botão de arquivo (ou cole um código ou link do PoB2 na caixa de texto) e
    clique em **Importar build**.
@@ -80,6 +84,30 @@ Para desligar: desmarque **Ativar copiloto** e salve. A build e as simulações 
    usado no teste: `https://pobb.in/Gb9irfbJJydT` (Deadeye nível 95, Ice Shot): vida 1.482, ES 2.186 e resistências
    75/75/75/24 iguais às do site; DPS 160.401 e EHP 25.992 diferem do que o site mostra porque o Lodestar calcula com
    o preset de mapa dele por cima da configuração da build.
+
+### Conferir a lista única (D13)
+
+Com o app aberto numa pasta de dados descartável (`GDE_USER_DATA`):
+
+1. Importe a Deadeye pelo Copiloto (passo 3). Abra **Upgrader** › **Minhas builds**: ela está na lista e é a build
+   ativa. Em disco: `<pasta>\pob-builds\pob-<número>.xml` (o arquivo do Upgrader) e
+   `<pasta>\copilot\builds\pob-<número>\r1.xml` (a cópia de trabalho do Copiloto).
+2. Importe outra build pelo Upgrader (código ou arquivo) e escolha-a em Minhas builds. Volte ao Copiloto e reabra a aba:
+   as duas aparecem e a ativa é a que você escolheu lá. Pelo chat, "liste minhas builds" mostra o mesmo.
+3. No Copiloto, escolha a primeira de novo. No Upgrader, a build ativa mudou junto.
+4. Equipe um item pelo chat (pede confirmação) ou salve uma revisão. O arquivo em `pob-builds\` não muda (mesma data
+   e tamanho); a revisão nova está em `copilot\builds\<id>\r2.xml`.
+5. Abra o arquivo da build no PoB2, mude algo e salve (ou importe de novo no Upgrader). No Copiloto, **Revisões**
+   mostra uma revisão nova, com motivo `upgrader`, e os números passam a ser os do arquivo novo. As antigas continuam
+   na lista.
+6. Exclua a build em Upgrader › Minhas builds. No Copiloto ela some da lista; a pasta `copilot\builds\<id>\` continua
+   no disco.
+7. **Migração**: quem já tinha builds só no Copiloto (pasta `copilot\builds\` de uma versão anterior) deve vê-las em
+   Upgrader › Minhas builds na primeira vez que abrir a aba Copiloto, com as revisões. `copilot\upgrader-migration.json`
+   diz o que foi feito. As pastas antigas ficam onde estavam.
+
+Sem o app: `npm run test:copilot-upgrader` cobre os mesmos casos (com `LODESTAR_POB_PATH`, também com o PoB2 real).
+Os passos acima **não foram conferidos no app aberto** nesta rodada.
 
 ## 4. Conversar
 

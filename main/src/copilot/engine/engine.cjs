@@ -3,7 +3,9 @@
  * Simulation engine of the copilot, over the inherited PoB2 headless worker (main/src/pob/pob-worker.cjs).
  *
  * - Keeps imported builds and their revisions in <dataDir>/copilot/builds (store/build-store.cjs) and remembers the
- *   active one (config.json).
+ *   active one (config.json). With a build source (opts.buildSource; in the app, the Upgrader's builds), the list and
+ *   the active build are the source's, and the store keeps only the copilot's working copies of them
+ *   (engine/build-source.cjs).
  * - Resolves the PoB2 folder: argument, saved config, LODESTAR_POB_PATH, automatic discovery.
  * - Serializes engine work: every public call runs alone, so a multi-step operation (load, then simulate) is atomic.
  * - Every result carries source and as_of; numbers come from PoB2 only.
@@ -15,6 +17,7 @@ const path = require('node:path');
 const { CopilotError, CODES } = require('../errors.cjs');
 const { createJsonStore } = require('../store/json-store.cjs');
 const { createBuildStore, sha256 } = require('../store/build-store.cjs');
+const { createSourceLink, migratedIds } = require('./build-source.cjs');
 const xmlUtil = require('./xml.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
@@ -71,17 +74,20 @@ function engineError(res, fallback = CODES.ENGINE_ERROR) {
  * @param {object} [opts.store] json store (store/json-store.cjs); default <dataDir>/copilot
  * @param {object} [opts.worker] a PobWorker-like object ({ request, shutdown, getStatus }); default: own PobWorker
  * @param {Function} [opts.importer] async (input) => xml, for build links Node alone cannot read (app-only sites)
+ * @param {object} [opts.buildSource] outside build register that owns the list of builds and the active one
+ *   (engine/build-source.cjs lists its methods); without it the engine uses its own register, as the CLI does
  * @param {object} [opts.env] environment (default process.env)
  * @param {boolean|Function} [opts.discover] look for an installed PoB2 when nothing is configured (default true), or a
  *   function returning a candidate folder
  */
-function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importer, env = process.env, now = () => new Date(), discover = true } = {}) {
+function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importer, buildSource, env = process.env, now = () => new Date(), discover = true } = {}) {
   const logFn = typeof log === 'function' ? log : () => {};
   if (!store) {
     if (!dataDir) throw new CopilotError(CODES.INVALID_ARGS, 'createEngine needs dataDir or store.');
     store = createJsonStore({ dir: path.join(path.resolve(dataDir), 'copilot'), log: logFn });
   }
   const builds = createBuildStore({ store, now });
+  const link = buildSource ? createSourceLink({ store, builds, source: buildSource, infoFromXml, log: logFn, now }) : null;
   const snapshotCache = new Map();
   const xmlConfigCache = new Map();
   let ownWorker = null;
@@ -199,21 +205,29 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   }
 
   // ---- builds --------------------------------------------------------------------------------------------------------
+  /**
+   * The builds this engine works with. With a build source: the source's builds (each refreshed from its file). Without:
+   * the own register, minus the old builds already taken to a source by the app (their linked copies are listed).
+   */
+  function visibleBuilds() {
+    if (link) return link.sync();
+    const gone = migratedIds(store);
+    return gone.size ? builds.list().filter((m) => !gone.has(m.id)) : builds.list();
+  }
+
+  function activeBuildId() {
+    return link ? link.activeId() : readConfig().active?.build_id || null;
+  }
+
   /** Build meta + revision for a ref; no ref = the active build (or the only one). */
   function resolveBuild(ref, revision) {
+    const all = visibleBuilds();
     let meta;
-    if (ref) meta = builds.resolveRef(ref);
+    if (ref) meta = builds.resolveRef(ref, all);
     else {
-      const active = readConfig().active;
-      if (active?.build_id) {
-        try {
-          meta = builds.get(active.build_id);
-        } catch {
-          meta = null;
-        }
-      }
+      const active = activeBuildId();
+      if (active) meta = all.find((m) => m.id === active) || null;
       if (!meta) {
-        const all = builds.list();
         if (all.length === 1) meta = all[0];
         else {
           throw new CopilotError(CODES.NO_BUILD_LOADED, all.length ? 'No active build. Call load_build with one of the saved builds.' : 'No build imported yet. Call import_build first.', {
@@ -372,11 +386,58 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return { class: a.className || '', ascendancy: asc, level: Number(a.level) || null, target_version: a.targetVersion || '' };
   }
 
+  const skillLabelOf = (buildInfo) => String(buildInfo?.main_skill_identity?.display_label || buildInfo?.main_skill || '').replace(/^[-\s]+|[-\s]+$/g, '');
+
+  /**
+   * Import with a build source: the build is checked by PoB2 on a pending file first, then added to the source by the
+   * source's own import; the copilot keeps its working copy (r1) under the same id.
+   */
+  async function importToSourceUnlocked({ fetched, xml, info, name, defaultName, activate }) {
+    if (!link.ready() || typeof buildSource.importBuild !== 'function') throw new CopilotError(CODES.UNAVAILABLE, 'The build register of the app is not available yet.');
+    const warnings = [];
+    let skill = '';
+    const pendingRel = `pending/import-${process.pid}-${now().getTime()}.xml`;
+    store.writeText(pendingRel, xml);
+    try {
+      const pob = resolvePobPath();
+      const check = await hostCall('copilot_session', { session: { pob_path: pob.path, build_path: store.resolve(pendingRel), context: 'MAP', config: { set: {}, unset: [] } } });
+      skill = skillLabelOf(check.build);
+    } catch (err) {
+      if (err?.code !== CODES.POB_NOT_CONFIGURED) throw new CopilotError(CODES.IMPORT_FAILED, `PoB2 could not load this build: ${err?.message || err}`, { engine: err?.details || null });
+      warnings.push('Saved without engine validation: PoB2 is not configured.');
+    } finally {
+      store.remove(pendingRel);
+    }
+    let added;
+    try {
+      added = await buildSource.importBuild({ xml, name: name || (skill ? `${defaultName} · ${skill}` : defaultName), kind: fetched.kind, url: fetched.url, info });
+    } catch (err) {
+      throw new CopilotError(CODES.IMPORT_FAILED, `The build could not be added to the app's builds: ${err?.message || err}`);
+    }
+    const meta = link.sync().find((m) => link.sourceIdOf(m) === added.id);
+    if (!meta) throw new CopilotError(CODES.IMPORT_FAILED, 'The build was added to the app, but its file could not be read back.', { build_id: added.id });
+    let snap = null;
+    try {
+      snap = await snapshotUnlocked(meta.id, {});
+    } catch (err) {
+      if (err?.code !== CODES.POB_NOT_CONFIGURED) throw err;
+    }
+    if (activate) {
+      try {
+        await buildSource.setActive(added.id);
+      } catch (err) {
+        warnings.push(`NOT_ACTIVE: imported, but it could not be made the active build (${err?.message || err}).`);
+      }
+    }
+    return { build: briefMeta(meta), snapshot: snap, warnings };
+  }
+
   async function importBuildUnlocked({ input, name, activate = true } = {}) {
     const fetched = await fetchBuildText(input);
     const xml = xmlFromText(fetched.text);
     const info = infoFromXml(xml);
     const defaultName = `${info.ascendancy || info.class || 'Build'}${info.level ? ` Lv ${info.level}` : ''}`;
+    if (link) return importToSourceUnlocked({ fetched, xml, info, name, defaultName, activate });
     const meta = builds.create({ xml, name: name || defaultName, info, source: { kind: fetched.kind, url: fetched.url } });
     const warnings = [];
     let snap = null;
@@ -391,7 +452,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       }
     }
     let finalMeta = builds.get(meta.id);
-    const skillLabel = String(snap?.info?.main_skill_identity?.display_label || snap?.info?.main_skill || '').replace(/^[-\s]+|[-\s]+$/g, '');
+    const skillLabel = skillLabelOf(snap?.info);
     if (!name && skillLabel) finalMeta = builds.rename(meta.id, `${defaultName} · ${skillLabel}`);
     if (activate) writeConfig({ active: { build_id: meta.id, set_at: iso(now()) } });
     return { build: briefMeta(finalMeta), snapshot: snap, warnings };
@@ -445,13 +506,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         pobError = { code: err.code, message: err.message, details: err.details };
       }
       const cfg = readConfig();
+      const activeId = link ? activeBuildId() : null;
       return {
         data_dir: store.dir,
         pob,
         pob_error: pobError,
-        active: cfg.active,
+        active: link ? (activeId ? { build_id: activeId, set_at: null } : null) : cfg.active,
+        build_source: link ? link.name : 'local',
         simulation: simulationOf(),
-        build_count: builds.list().length,
+        build_count: visibleBuilds().length,
         worker: (worker || ownWorker)?.getStatus?.() || { state: 'idle', running: false },
       };
     },
@@ -459,34 +522,46 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     importBuild: (opts) => exclusive(() => importBuildUnlocked(opts)),
 
     listBuilds() {
-      const active = readConfig().active?.build_id || null;
-      return builds.list().map((m) => ({ ...briefMeta(m), active: m.id === active }));
+      const active = activeBuildId();
+      return visibleBuilds().map((m) => ({ ...briefMeta(m), active: m.id === active }));
     },
+
+    /** True when the id is a build this engine lists (false for a build that left the build source). */
+    hasBuild(id) {
+      return visibleBuilds().some((m) => m.id === id);
+    },
+
+    /** 'local' (own register) or the name of the build source ('upgrader' in the app). */
+    buildSource: link ? link.name : 'local',
 
     getBuild(ref) {
       return resolveBuild(ref).meta;
     },
 
     activeBuild() {
-      const active = readConfig().active;
-      if (!active?.build_id) return null;
-      try {
-        return briefMeta(builds.get(active.build_id));
-      } catch {
-        return null;
-      }
+      const active = activeBuildId();
+      const meta = active ? visibleBuilds().find((m) => m.id === active) : null;
+      return meta ? briefMeta(meta) : null;
     },
 
     loadBuild: (ref, opts = {}) =>
       exclusive(async () => {
         const { meta } = resolveBuild(ref);
         const snap = await snapshotUnlocked(meta.id, { revision: opts.revision });
-        writeConfig({ active: { build_id: meta.id, set_at: iso(now()) } });
+        if (link) {
+          // The active build is the source's: changing it here changes it there (in the app, the Upgrader build).
+          try {
+            await buildSource.setActive(link.sourceIdOf(meta));
+          } catch (err) {
+            throw new CopilotError(CODES.UNAVAILABLE, `The build could not be made the active one: ${err?.message || err}`, { build_id: meta.id });
+          }
+        } else writeConfig({ active: { build_id: meta.id, set_at: iso(now()) } });
         return snap;
       }),
 
     removeBuild: (ref) =>
       exclusive(async () => {
+        if (link) throw new CopilotError(CODES.UNAVAILABLE, 'Builds are removed in the app (Upgrader › Minhas builds), not by the copilot.');
         const { meta } = resolveBuild(ref);
         builds.remove(meta.id);
         if (readConfig().active?.build_id === meta.id) writeConfig({ active: null });

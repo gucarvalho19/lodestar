@@ -61,11 +61,17 @@ function createBuildStore({ store, now = () => new Date() } = {}) {
     return out;
   }
 
-  /** id, exact name (case-insensitive) or a unique id/name prefix. */
-  function resolveRef(ref) {
+  /** The meta of a build, or null when there is none (no error). */
+  function peek(id) {
+    if (!ID_RE.test(String(id || ''))) return null;
+    const meta = store.readJson(metaPath(id), null);
+    return meta && meta.id === id ? meta : null;
+  }
+
+  /** id, exact name (case-insensitive) or a unique id/name prefix, among `all` (default: every saved build). */
+  function resolveRef(ref, all = list()) {
     const wanted = String(ref || '').trim();
     if (!wanted) throw new CopilotError(CODES.INVALID_ARGS, 'A build id or name is required.');
-    const all = list();
     const lower = wanted.toLowerCase();
     const exact = all.find((m) => m.id === wanted) || all.find((m) => String(m.name).toLowerCase() === lower);
     if (exact) return exact;
@@ -96,10 +102,12 @@ function createBuildStore({ store, now = () => new Date() } = {}) {
     return rev;
   }
 
-  function create({ xml, name, info = {}, source = {} }) {
+  /** `id` and `upstream` are given for a build that lives in an outside register (engine/build-source.cjs). */
+  function create({ xml, name, info = {}, source = {}, id: wantedId, upstream }) {
     const text = String(xml || '');
     if (!text.trim()) throw new CopilotError(CODES.INVALID_ARGS, 'Build XML is empty.');
-    const id = newId(name);
+    const id = wantedId ? checkId(wantedId) : newId(name);
+    if (wantedId && store.exists(metaPath(id))) throw new CopilotError(CODES.CONFLICT, `Build '${id}' already exists.`);
     const at = iso();
     const meta = {
       id,
@@ -113,6 +121,7 @@ function createBuildStore({ store, now = () => new Date() } = {}) {
       updated_at: at,
       current_revision: null,
       revisions: [],
+      ...(upstream ? { upstream } : {}),
     };
     revisionEntry(meta, text, { label: 'import', reason: 'import' });
     return writeMeta(meta);
@@ -161,13 +170,18 @@ function createBuildStore({ store, now = () => new Date() } = {}) {
     return writeMeta(meta);
   }
 
+  /** Changes meta fields that are not part of the history (name, upstream link) without touching updated_at. */
+  function patch(id, fields) {
+    return writeMeta({ ...readMeta(id), ...fields, id });
+  }
+
   function remove(id) {
     readMeta(id);
     store.remove(`builds/${checkId(id)}`);
     return true;
   }
 
-  return { list, get: readMeta, resolveRef, create, addRevision, getRevision, xmlPath, readXml, rename, remove };
+  return { list, get: readMeta, peek, patch, writeMeta, resolveRef, create, addRevision, getRevision, xmlPath, readXml, rename, remove };
 }
 
 module.exports = { createBuildStore, sha256, slugify };

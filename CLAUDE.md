@@ -85,6 +85,9 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
 `integracao-ui.md` (API do host e IPC).
 - `app-host.cjs`: `createCopilotHost`, o único ponto que o app chama (configuração, chaves via `safeStorage`, agente, voz,
   `status()`). Começa desligado: nada vai a serviço de IA até o jogador escolher um provedor.
+- Builds: dentro do app o Copiloto usa as do Upgrader (`upgrader-source.cjs`, `engine/build-source.cjs`; D13). Em
+  `copilot/builds/<id do perfil>/` ficam só as revisões (cópias de trabalho); o arquivo da build nunca é escrito. Fora do
+  app (CLI, MCP, testes) vale o cadastro próprio.
 - `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
   `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `tools/` (45 ferramentas), `agent/` (provedores
   `claude-code`, `anthropic`,
@@ -94,7 +97,7 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   scripts/fixtures/copilot/builds/ranger-deadeye.xml` (`--tool-log <arquivo>` grava as chamadas de ferramenta), MCP stdio `npm run copilot:mcp` (só pelo repositório).
 - Sem `--data-dir`/`LODESTAR_COPILOT_DATA`, a CLI e o chat usam `%APPDATA%\lodestar\copilot`, a mesma pasta do app:
   em testes, aponte para uma pasta própria.
-- Testes: `npm run test:copilot-core`, `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
+- Testes: `npm run test:copilot-core`, `-upgrader` (builds do Upgrader, D13), `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
   `-plan`, `-plan-engine` (com PoB2), `-ui` (ponte IPC com o host real), `test:cx`, `check:ipc`. Com Electron:
   `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
   logado e PoB2; pula com aviso sem eles). `node scripts/copilot-tools-doc.mjs` regenera

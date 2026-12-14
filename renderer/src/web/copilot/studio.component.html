@@ -7,7 +7,7 @@
   </div>
 </app-page-head>
 @if (status(); as s) {
-  @if (!s.error && (!s.config.enabled || (!build && !busy()))) {
+  @if (!s.error && (!s.config.enabled || (!builds?.rows?.length && !busy()))) {
     <section class="panel steps">
       <h2>{{ 'cp.setup' | t }}</h2>
       <a
@@ -22,13 +22,13 @@
         [class.good]="s.config.enabled"
         >2. {{ 'cp.chooseProvider' | t }} {{ s.config.enabled ? '✓' : '' }}</a
       >
-      <button
-        [disabled]="(!s.config.pobPath && !s.mock) || busy()"
-        [class.good]="!!build"
-        (click)="focusImport()"
-      >
-        3. {{ 'cp.import' | t }} {{ build ? '✓' : '' }}
-      </button>
+      @if (builds?.rows?.length) {
+        <span class="good">3. {{ 'cp.upgraderBuilds' | t }} ✓</span>
+      } @else {
+        <button [disabled]="(!s.config.pobPath && !s.mock) || busy()" (click)="focusImport()">
+          3. {{ 'cp.import' | t }}
+        </button>
+      }
     </section>
   }
   @if (s.error) {
@@ -45,23 +45,40 @@
           <p role="alert" class="warn">{{ label(error()) }}</p>
         }
         @if (builds; as list) {
+          <div class="row">
+            <h2 class="grow">{{ 'cp.upgraderBuilds' | t }}</h2>
+            <a routerLink="/upgrader" [queryParams]="{ sub: 'builds' }">{{ 'cp.manageBuilds' | t }}</a>
+          </div>
+          @if (imported) {
+            <p class="good" role="status">{{ 'cp.importedUpgrader' | t }}</p>
+          }
           @if (list.rows.length) {
+            <small id="build-scope">{{ 'cp.buildScope' | t }}</small>
             <div class="row">
               <select
                 class="grow"
                 [disabled]="busy()"
+                [attr.aria-label]="'cp.upgraderBuilds' | t"
+                aria-describedby="build-scope"
                 [ngModel]="active"
                 (ngModelChange)="change('load_build', { buildId: $event })"
               >
+                @if (!active) {
+                  <option value="" disabled>{{ 'cp.pickBuild' | t }}</option>
+                }
                 @for (r of list.rows; track r.id) {
                   <option [value]="r.id">{{ r.name }}</option>
                 }</select
-              ><small>{{ stamp(list) }}</small>
+              ><small>{{ stamp(list, s.mock ? list.source : ('nav.upgrader' | t)) }}</small>
             </div>
           }
           @if (tab === 'build' || !build) {
-            <details id="copilot-import" class="panel" [open]="!build">
+            <details id="copilot-import" class="panel" [open]="!list.rows.length">
               <summary>{{ 'cp.import' | t }}</summary>
+              <div class="row">
+                <small class="grow">{{ 'cp.otherLinks' | t }}</small>
+                <a routerLink="/minha-build">{{ 'nav.myBuild' | t }}</a>
+              </div>
               <textarea [(ngModel)]="input" [placeholder]="'cp.code' | t"></textarea>
               <div class="row">
                 <input
@@ -347,12 +364,12 @@
           [slot]="result?.slot || ''"
           [voice]="!s.mock"
           [build]="active"
-          (updated)="refreshAfterChat()"
+          (updated)="requestRefresh()"
         />
       } @else {
         <aside class="panel">
           <h2>{{ 'nav.copilot' | t }}</h2>
-          <p>{{ (s.config.enabled ? 'cp.NO_BUILD' : 'cp.localOnly') | t }}</p>
+          <p>{{ (s.config.enabled ? (builds?.rows?.length ? 'cp.pickBuild' : 'cp.NO_BUILD') : 'cp.localOnly') | t }}</p>
         </aside>
       }
     </div>

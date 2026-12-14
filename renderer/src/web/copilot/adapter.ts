@@ -434,7 +434,10 @@ export async function tool(
       ...d,
       rows: list(d['revisions']).map((r) => ({
         id: r['id'],
-        name: [r['id'], r['label'] || r['reason']].join(' · '),
+        name: [
+          r['id'],
+          r['reason'] === 'upgrader' && i ? i.t('cp.updatedUpgrader') : r['label'] || r['reason'],
+        ].join(' · '),
       })),
     });
   if (name === 'diagnose_build')

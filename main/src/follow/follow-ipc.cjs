@@ -348,4 +348,5 @@ function registerFollowIpc() {
   });
 }
 
-Object.assign(exports, { registerFollowIpc, followBuildData, activeBuild, checksOnStart });
+// followProfile is also what the copilot calls when it changes the active build (main/src/copilot/upgrader-source.cjs).
+Object.assign(exports, { registerFollowIpc, followBuildData, activeBuild, checksOnStart, followProfile });
