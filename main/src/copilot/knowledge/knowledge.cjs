@@ -16,12 +16,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const reader = require('./pob-data-reader.cjs');
+const { createStatDescriber } = require('./stat-text.cjs');
 const { readJson, writeJsonAtomic } = require('./json-store.cjs');
 const { norm, tokens, clip } = require('./text.cjs');
 const { CopilotError } = require('../errors.cjs');
 
 /** Bump when the index layout changes: the disk cache is then rebuilt. */
-const INDEX_FORMAT = 2;
+const INDEX_FORMAT = 3;
 const REPO = path.resolve(__dirname, '..', '..', '..', '..');
 const KINDS = ['skill_gem', 'support_gem', 'passive', 'item_base', 'unique', 'mod', 'socketable', 'currency', 'guide'];
 const MAX_LIMIT = 50;
@@ -92,6 +93,42 @@ function gemStatRequirement(levelRequirement, multi) {
   return req < 8 ? 0 : req;
 }
 
+// --- gem stat lines (what the gem shows under its description) ---
+
+/**
+ * The stat lines of each part of a skill ("Ice Nova", "Cold-Infused"), as the game writes them: `stats` are the lines
+ * that do not change with the gem level, `by_level` the ones that do, at the first and at the gem's natural max level.
+ * Flags (stat ids past the per-level values) count as 1, as in PoB2.
+ */
+function gemStatSets(describer, skill, maxLevel) {
+  const out = [];
+  for (const set of skill.statSets || []) {
+    if (!set.scope) continue;
+    const levelKeys = Object.keys(set.levels).map(Number).sort((a, b) => a - b);
+    const lo = levelKeys[0];
+    const hi = levelKeys.includes(maxLevel) ? maxLevel : levelKeys[levelKeys.length - 1];
+    const at = (n) => {
+      const vals = set.levels[n] || [];
+      return describer.describe(set.scope, [...set.constantStats, ...set.stats.map((id, i) => [id, vals[i] ?? 1])]);
+    };
+    const first = at(lo);
+    const last = hi !== lo ? at(hi) : first;
+    const fixed = first.filter((l) => last.includes(l));
+    const entry = { label: set.label, stats: fixed };
+    const varying = (lines) => lines.filter((l) => !fixed.includes(l));
+    if (varying(first).length || varying(last).length) entry.by_level = { [lo]: varying(first), ...(hi !== lo ? { [hi]: varying(last) } : {}) };
+    if (entry.stats.length || entry.by_level) out.push(entry);
+  }
+  return out;
+}
+
+/** Quality lines at 20% quality (the table gives the value per 1%). */
+function gemQualityLines(describer, skill) {
+  const scope = skill.statSets?.[0]?.scope;
+  if (!scope || !skill.qualityStats?.length) return [];
+  return describer.describe(scope, skill.qualityStats.map(([id, v]) => [id, Math.trunc(v * 20 + (v < 0 ? -1e-9 : 1e-9))]), { quality: true });
+}
+
 // --- guides (content/guides/<id>/{pt,en}.json) ---
 
 function blockText(v, out) {
@@ -156,6 +193,7 @@ function buildIndex({ program, contentDir, names, log }) {
   if (program) {
     const skills = reader.readSkills(program);
     const gems = reader.readGems(program);
+    const describer = createStatDescriber(program);
     // Active skills that come from gems (to list compatible supports), kept slim.
     const actives = {};
     for (const g of gems) {
@@ -167,13 +205,23 @@ function buildIndex({ program, contentDir, names, log }) {
       const levelKeys = Object.keys(lv).map(Number).sort((a, b) => a - b);
       const levels = {};
       for (const n of levelKeys) levels[n] = lv[n];
+      let statSets = [];
+      let quality = [];
+      try {
+        statSets = gemStatSets(describer, s, g.maxLevel || 20);
+        quality = gemQualityLines(describer, s);
+      } catch (err) {
+        log('conhecimento: linhas de stat indisponíveis', { gem: g.name, msg: err.message });
+      }
       add({
         k: kind,
         id: g.id,
         n: g.name,
         pt: ptGem[g.name] || null,
         t: s.description || '',
-        src: pobSrc(`Data/Gems.lua, Data/Skills/${s.file}.lua`),
+        // Searched along with the description: the level-independent stat lines, by part of the skill.
+        x: statSets.map((x) => [x.label, ...x.stats].join('. ')).join('\n'),
+        src: pobSrc(`Data/Gems.lua, Data/Skills/${s.file}.lua, Data/StatDescriptions`),
         d: {
           skill_id: s.id,
           gem_type: g.gemType,
@@ -192,6 +240,8 @@ function buildIndex({ program, contentDir, names, log }) {
           add_skill_types: s.addSkillTypes,
           ignore_minion_types: s.ignoreMinionTypes,
           levels,
+          stat_sets: statSets,
+          quality,
         },
       });
       if (!support) actives[g.id] = true;
@@ -325,7 +375,7 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
     for (const e of raw.entries) {
       e._n = norm(e.n);
       e._pt = e.pt ? norm(e.pt) : '';
-      e._t = norm(e.t);
+      e._t = norm(e.x ? `${e.t} ${e.x}` : e.t);
       byId.set(e.id, e);
       for (const key of [e._n, e._pt]) {
         if (!key) continue;
@@ -404,6 +454,12 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
     }
     if (!s) return 0;
     if (matched < toks.length) s = s * (matched / toks.length) * 0.5;
+    // The words together, in order ("cold infusion"), say more than each one somewhere in the entry.
+    if (toks.length > 1) {
+      const phrase = ` ${toks.join(' ')} `;
+      if (nameHay.includes(phrase)) s += 120;
+      else if (textHay.includes(phrase)) s += 90;
+    }
     const d = e.d || {};
     if (e.k === 'passive') s += d.type === 'keystone' ? 25 : d.type === 'notable' ? 15 : d.type === 'attribute' || d.type === 'small' ? -20 : 0;
     if (e.k === 'skill_gem') s += 15;
@@ -412,7 +468,7 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
     return s;
   }
 
-  function rank(list, query, { limit = 10, offset = 0, filter } = {}) {
+  function rank(list, query, { limit = 10, offset = 0, filter, dedupe = false } = {}) {
     const q = norm(query);
     const toks = tokens(query);
     if (!q) throw new CopilotError('INVALID_ARGS', 'query is empty');
@@ -425,10 +481,44 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
       if (sc > 0) hits.push([sc, e]);
     }
     hits.sort((a, b) => b[0] - a[0] || a[1].n.localeCompare(b[1].n));
-    return { total: hits.length, offset: off, limit: lim, items: hits.slice(off, off + lim).map(([sc, e]) => ({ e, score: Math.round(sc) })) };
+    let list2 = hits;
+    if (dedupe) {
+      // The tree repeats small nodes (same name, same stats): one line with how many there are.
+      const seen = new Map();
+      list2 = [];
+      for (const h of hits) {
+        const key = `${h[1].k}|${h[1]._n}|${h[1]._t}`;
+        const first = seen.get(key);
+        if (first) first[2]++;
+        else {
+          const row = [h[0], h[1], 1];
+          seen.set(key, row);
+          list2.push(row);
+        }
+      }
+    }
+    return { total: list2.length, offset: off, limit: lim, items: list2.slice(off, off + lim).map(([sc, e, count]) => ({ e, score: Math.round(sc), count: count || 1 })) };
   }
 
-  function summary(e) {
+  /**
+   * Up to `max` characters of the entry's text around the first place the query shows up (the sentence it is in), so a
+   * match at the end of a long description is not cut away.
+   */
+  function excerpt(text, query, max) {
+    const flat = clip(text, 100000);
+    if (flat.length <= max || !query) return clip(flat, max);
+    const toks = tokens(query).map((t) => t.replace(/[^a-z0-9]/g, '')).filter(Boolean);
+    const lower = flat.toLowerCase();
+    let at = toks.length > 1 ? lower.search(new RegExp(toks.join('[^a-z0-9]+'))) : -1;
+    if (at < 0) for (const t of toks) if ((at = lower.indexOf(t)) >= 0) break;
+    if (at < Math.floor(max * 0.6)) return clip(flat, max);
+    const sentence = Math.max(flat.lastIndexOf('. ', at), flat.lastIndexOf(' | ', at));
+    let from = sentence >= 0 && at - sentence < max * 0.6 ? sentence + 2 : Math.max(0, at - Math.floor(max * 0.3));
+    if (flat.length - from < max) from = Math.max(0, flat.length - max + 1);
+    return `…${clip(flat.slice(from).replace(/^[|\s]+/, ''), max - 1)}`;
+  }
+
+  function summary(e, query, count) {
     const d = e.d || {};
     const out = { id: e.id, kind: e.k, name: e.n };
     if (e.pt) out.name_pt = e.pt;
@@ -444,7 +534,9 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
     if (e.k === 'item_base') out.type = d.type;
     if (e.k === 'skill_gem' || e.k === 'support_gem') out.tags = d.tag_string;
     if (e.k === 'guide') out.lang = d.lang;
-    out.text = clip(e.t, e.k === 'guide' ? 220 : 160);
+    const gem = e.k === 'skill_gem' || e.k === 'support_gem';
+    out.text = excerpt(gem && e.x ? `${e.t} | ${e.x.replace(/\n/g, ' | ')}` : e.t, query, gem ? 320 : e.k === 'guide' ? 260 : 200);
+    if (count > 1) out.same_name_and_text = count;
     out.source = e.src;
     return out;
   }
@@ -452,8 +544,8 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
   function search(query, { kinds, limit, offset } = {}) {
     const s = ensure();
     const wanted = Array.isArray(kinds) && kinds.length ? new Set(kinds) : null;
-    const r = rank(s.entries, query, { limit, offset, filter: wanted ? (e) => wanted.has(e.k) : null });
-    return { query, total: r.total, offset: r.offset, limit: r.limit, results: r.items.map(({ e }) => summary(e)), ...versions(s), as_of: s.built_at };
+    const r = rank(s.entries, query, { limit, offset, filter: wanted ? (e) => wanted.has(e.k) : null, dedupe: true });
+    return { query, total: r.total, offset: r.offset, limit: r.limit, results: r.items.map(({ e, count }) => summary(e, query, count)), ...versions(s), as_of: s.built_at };
   }
 
   /** By id, else exact name (English or Portuguese, accents ignored), else the best search hit of that kind. */
@@ -538,6 +630,13 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
       ...(d.weapon_requirements ? { weapon_requirements: d.weapon_requirements } : {}),
       ...(d.cast_time != null ? { cast_time_s: d.cast_time } : {}),
       description: e.t,
+      ...(d.stat_sets?.length
+        ? {
+            stat_sets: d.stat_sets,
+            stat_sets_note: 'Stat lines as the gem shows them, per part of the skill: `stats` do not change with gem level; `by_level` are the lines that do, at the first and at the natural max gem level.',
+          }
+        : {}),
+      ...(d.quality?.length ? { quality_at_20: d.quality } : {}),
       at_level: levelInfo(d, Number(level) || 1),
       ...(Number(level) ? {} : { at_max_level: levelInfo(d, d.max_level || 20) }),
       source: e.src,
@@ -590,7 +689,7 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
       total,
       offset: off,
       limit: lim,
-      results: items.map((e) => ({ name: e.n, ...(e.pt ? { name_pt: e.pt } : {}), tags: e.d.tag_string, text: clip(e.t, 140) })),
+      results: items.map((e) => ({ name: e.n, ...(e.pt ? { name_pt: e.pt } : {}), tags: e.d.tag_string, text: excerpt(e.t, query, 240) })),
       source: `Path of Building 2 ${s.info?.pob_version || ''} (Data/Gems.lua, Data/Skills/sup_*.lua)`,
       ...versions(s),
     };
