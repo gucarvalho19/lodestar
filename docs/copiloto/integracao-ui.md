@@ -105,6 +105,7 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
 | `anthropic.model/effort/baseUrl` | Vazio = padrão do agente (`claude-opus-5-5`, `medium`, `api.anthropic.com`). |
 | `openaiCompatible.baseUrl/model` | Ex.: `http://localhost:11434/v1` e `qwen3` (Ollama, sem chave), ou `https://api.openai.com/v1` com chave. |
 | `pobPath` | Pasta do PoB2 só do copiloto. Vazio = `pob.pobPath` do app, depois `LODESTAR_POB_PATH`, depois descoberta automática. Lido a cada chamada, sem reiniciar nada. |
+| `wiki` | `true` (padrão) deixa o Copiloto consultar a poe2wiki.net quando o modelo pede (`search_wiki`, `get_wiki_page`; `dados.md`, fonte 5). `false`: as duas ferramentas respondem `UNAVAILABLE` e nenhum pedido sai. Vale na chamada seguinte, sem reiniciar. **Falta o interruptor na tela.** |
 | `league` | Liga do mercado. Vazio = `price.league` do app, depois a liga atual do trade (poe.ninja). |
 | `language` | Idioma das respostas (`pt-BR`, `en`…). Vai como `context.language` quando o turno não traz um. Vazio = pt-BR. |
 | `writeTools`, `limits` | `null` = padrões do agente (`agente.md`). |
@@ -170,11 +171,12 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
   "worker": { "state": "idle", "running": false },
   "simulation": { "context": "MAP", "boss": null, "enemy_level": null, "enemy_resists": null, "pob_config": {} }
  },
- "tools": { "count": 49, "groups": [
-  { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 9 },
+ "tools": { "count": 51, "groups": [
+  { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 11 },
   { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "loaded", "tools": 9 },
   { "name": "notes", "status": "loaded", "tools": 4 } ] },
  "market": { "providers": [ { "provider": "poe.ninja", "categories": ["Currency", "…"] } ], "ttl_minutes": 20, "min_refresh_minutes": 5, "max_fetches_per_call": 4 },
+ "wiki": { "enabled": true, "host": "www.poe2wiki.net", "requests": 0, "last_error": null, "blocked_until": null },
  "voice": { "enabled": false },
  "secrets": [ { "name": "anthropic.apiKey", "present": false }, "…" ],
  "secure_storage": true
@@ -198,6 +200,7 @@ A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchan
 | `conversations/<id>.json` | agente | Conversas. |
 | `notes/player.json`, `notes/builds/<id>.json` | notas | Notas do jogador e de cada build (seção 2.2). No backend simulado, `mock-notes/`. |
 | `knowledge/index.json` | conhecimento | Índice dos dados do PoB2 (refeito quando o PoB2 ou o app mudam). |
+| `wiki/cache/` | wiki | Buscas e páginas da poe2wiki.net que o jogador consultou (no máximo 200 arquivos; pode ser apagada). |
 | `plans/<id>.json` | plano | Planos de progressão (`create_progression_plan`, `update_progression_plan`). |
 | `planner-backups/` | plano | Cópia do `.build` que `save_build_planner_file` substituiu com `overwrite: true`. |
 | `market/` | mercado | Cache de cotações com idade e catálogo de nomes. |
@@ -421,13 +424,13 @@ evento `start`.
 
 ## 3. Ferramentas
 
-49 ferramentas em cinco grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
+51 ferramentas em cinco grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
 `ferramentas-referencia.md` (gerado por `scripts/copilot-tools-doc.mjs`; rode de novo quando uma ferramenta mudar).
 
 | Grupo | Ferramentas | Serviço |
 |---|---|---|
 | build (22) | `import_build`, `list_builds`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `get_engine_status` | motor PoB2 (sobe no primeiro uso, ~5 s) |
-| knowledge (9) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~0,7 s) |
+| knowledge (11) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `search_wiki`, `get_wiki_page`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~1,5 s); `search_wiki` e `get_wiki_page` consultam a poe2wiki.net, só quando chamadas |
 | market (5) | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` | poe.ninja e bolsa oficial da GGG (só quando chamadas) |
 | plan (9) | `diagnose_build`, `suggest_passives`, `optimize_supports`, `rank_upgrade_candidates`, `create_progression_plan`, `get_progression_plan`, `update_progression_plan`, `export_build_planner`, `save_build_planner_file` | motor PoB2, mais conhecimento (nomes e tags das gemas) e mercado (conversão de preços), ambos opcionais |
 | notes (4) | `list_notes`, `add_note`, `update_note`, `remove_note` | notas do jogador (arquivos locais; seção 2.2) |
@@ -672,10 +675,10 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 
 - **Ponto de entrada:** a UI chama `createCopilotHost`, não `createCopilot` + `createAgent`. Configuração e chaves
   ficam no host.
-- **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `market`, `groups`, `engineOptions` e
+- **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `wiki`, `market`, `groups`, `engineOptions` e
   devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
 - **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
-- **Ferramentas:** 49 (45 mais o grupo `notes`, seção 2.2). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+- **Ferramentas:** 51 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D16). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
   `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. No grupo `plan`,
   `get_upgrade_candidates` se chama `rank_upgrade_candidates`, e há também `diagnose_build`, `suggest_passives`,
   `get/update_progression_plan`, `export_build_planner` e `save_build_planner_file`. `optimize_runes` não existe.

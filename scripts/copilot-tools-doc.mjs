@@ -1,10 +1,11 @@
 // Generates docs/copiloto/ferramentas-referencia.md from the real toolbox: every tool with its arguments, the shape of
-// its `data` and one real answer (PoB2 engine, PoB2 data files, poe.ninja and GGG's official exchange).
+// its `data` and one real answer (PoB2 engine, PoB2 data files, poe.ninja, GGG's official exchange and poe2wiki.net).
 //
 //   LODESTAR_POB_PATH=<PoB2 folder> node scripts/copilot-tools-doc.mjs [--out docs/copiloto/ferramentas-referencia.md]
 //
 // Uses a throwaway data folder (the write tools run there). The market tools make a few requests to poe.ninja and
-// web.poecdn.com (the same ones the Economy tab makes). Run again after changing a tool.
+// web.poecdn.com (the same ones the Economy tab makes); the wiki tools make about four to www.poe2wiki.net, and the
+// wiki's own text is left out of the generated file. Run again after changing a tool.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,6 +84,12 @@ await run('search_passives', { query: 'life', type: 'notable', limit: 3 });
 await run('get_item_base', { name: 'Sapphire Ring' });
 await run('get_unique_item', { name: "Kaom's Heart" });
 await run('search_mods', { query: 'maximum life', item_tag: 'body_armour', limit: 3 });
+// Wiki text is CC BY-NC-SA 3.0 and is not reproduced in this repository: the example keeps the shape and the metadata.
+const WIKI_TEXT = '<texto da wiki: não reproduzido neste repositório>';
+const wikiSearch = await run('search_wiki', { query: 'Infusion', limit: 3 });
+for (const r of wikiSearch.data?.results || []) if (r.excerpt) r.excerpt = WIKI_TEXT;
+const wikiPage = await run('get_wiki_page', { title: 'Infusion', max_chars: 600 });
+for (const k of ['text', 'latest_patch_changes']) if (wikiPage.data?.[k]) wikiPage.data[k] = WIKI_TEXT;
 await run('list_leagues', {});
 await run('get_market_prices', { items: [{ name: 'Divine Orb' }, { name: "Kaom's Heart", rarity: 'unique' }, { name: 'Sapphire Ring', rarity: 'rare' }] });
 await run('convert_currency', { amount: 1, from: 'Divine Orb', to: 'Exalted Orb' });

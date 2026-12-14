@@ -479,3 +479,45 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `historyMaxTurns`, notas por conversa, sincronizar notas entre máquinas, e apagar notas quando a build é excluída.
 - **Para o usuário decidir:** os valores dos limites; a política de confirmação acima; se o Copiloto pode alterar
   nota do jogador (hoje pode, com confirmação); se as notas da build ativa devem ir também no modo overlay (hoje vão).
+
+## D16: Mecânica se responde por fonte consultada; wiki do PoE2 sob demanda (implementada na branch, 2026-12-14; tela e merge pendentes)
+- **Pedido do usuário:** o Copiloto explicou a interação de Cold Infusion com Ice Nova pela memória do modelo, e a
+  resposta estava errada para o jogo atual. "Eu quero que você faça o que for necessário para que ele me dê a
+  resposta mais precisa e atualizada possível."
+- **Diagnóstico (observado, `claude-code`/haiku, PoB2 0.26.0):** o prompt liberava "conhecimento geral de mecânica"
+  sem consulta; a busca local cortava a descrição em 160 caracteres, punha "Thaumaturgical Infusion" na frente de
+  "Cold Infusion", repetia passivas iguais e não enxergava as linhas de stat das gemas (onde está, por exemplo, o
+  conjunto "Cold-Infused" de Ice Nova); e não havia fonte nenhuma para regra geral ou mudança de patch. Em seis
+  perguntas de mecânica, três respostas caíram em "conhecimento geral" e uma estourou o limite de 8 chamadas.
+- **Decisão 1, dados locais primeiro:** as linhas de stat das gemas passam a ser montadas a partir das tabelas
+  `Data/StatDescriptions` do PoB2 do jogador (reimplementação de `Modules/StatDescriber.lua`, MIT; nenhum Lua é
+  executado) e entram no índice e na busca; a busca dá peso à frase inteira, devolve a frase em volta do termo e
+  agrupa resultados idênticos. `get_skill_gem` devolve `stat_sets` e `quality_at_20`.
+- **Decisão 2, wiki sob demanda:** duas ferramentas novas no grupo `knowledge`, `search_wiki` e `get_wiki_page`,
+  consultam a poe2wiki.net pela API MediaWiki. Só quando o modelo chama; só o termo ou o título saem da máquina, com
+  o User-Agent do app; um pedido por vez, 1 s entre pedidos, 24 por 10 min, timeout, `Retry-After` e `maxlag`
+  respeitados, recusa bloqueia o host por 10 min. O texto (CC BY-NC-SA 3.0) não é embutido nem commitado: fica só no
+  cache do jogador (`<dataDir>/copilot/wiki/cache/`, 6 h, por id de revisão) e toda resposta leva URL, data da última
+  revisão e licença. Texto da wiki é dado não confiável. Detalhes em `docs/copiloto/dados.md`, fonte 5.
+- **Decisão 3, regra de prompt:** mecânica se consulta antes de responder (dados locais, depois wiki), a resposta diz
+  a fonte e a idade, divergência entre wiki e PoB2 é mostrada com as duas versões (PoB2 é a referência para texto e
+  número de gema) e a memória do modelo só entra quando nenhuma fonte consultada cobriu, dito com todas as letras.
+  O toolbox passa de 49 para 51 ferramentas.
+- **Consentimento:** mesma regra do mercado (o Copiloto nasce desligado; nada roda antes de o jogador escolher um
+  provedor) mais a chave `wiki` da configuração do host, ligada por padrão. **Pendente:** o interruptor na tela e a
+  menção à wiki no texto de privacidade do Copiloto (a interface é de outra frente; `integracao-ui.md`).
+- **Por que a wiki e não outra fonte:** tem API documentada, licença publicada, data de revisão por página e uma
+  seção "Version history" por página. Notas de patch oficiais (fórum da GGG) e poe2db foram avaliados e não
+  implementados (`dados.md`, fonte 6): o fórum não tem API nem busca por termo, e o poe2db não publica termos.
+- **Limite conhecido (observado):** a wiki atrasa de forma desigual. Em 2026-12-14, com o jogo em 1.0, "Infusion"
+  tinha entrada 1.0.0 (revisão de 2026-12-09), mas "Ice Nova" parava em 0.5.0 (revisão de 2026-07-20), e o corpo de
+  "Armour Break" contradizia a entrada 1.0.0 da própria página. Por isso `get_wiki_page` destaca o começo da
+  "Version history" (`latest_patch_changes`) e a idade da revisão, e o prompt manda dizer quando a página é velha.
+- **Resultado medido (as mesmas seis perguntas, haiku):** todas terminaram dentro do limite de chamadas e citaram a
+  fonte consultada (versão do PoB2 e URL com data da revisão). Para Cold Infusion com Ice Nova, a resposta passou a
+  trazer os números do conjunto "Cold-Infused" do PoB2 e a entrada 1.0.0 da página "Infusion" da wiki.
+  **Desconhecido:** se isso bate com o jogo; ninguém conferiu em jogo. Com modelos maiores e com os outros
+  provedores não foi medido.
+- **Testes:** `test:copilot-knowledge` (24, rede simulada para a wiki), `test:copilot-wiki-live` (opcional, 3
+  pedidos reais), `test:copilot-agent` (a regra do prompt), `test:copilot-core` e `test:copilot-host` (contagem e a
+  chave `wiki`).
