@@ -52,7 +52,7 @@ export class StudioComponent {
       .finally(() => this.busy.set(false));
   }
   call(name: string, args: Args = {}) {
-    return tool(this.api, name, { buildId: this.active, ...args });
+    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock);
   }
   async refresh() {
     this.result = this.build = this.revisions = undefined;

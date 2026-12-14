@@ -65,7 +65,7 @@
                   <h2 class="grow">{{ 'cp.stats' | t }}</h2>
                   <small>{{ stamp(block) }}</small>
                 </div>
-                <div class="metrics">
+                <small>{{block.primary}}</small><div class="metrics">
                   @for (m of block.metrics; track m.key) {
                     <div class="metric">
                       <small>{{ label(m.key) }}</small>
@@ -223,7 +223,7 @@
           }
           @if (result; as r) {
             <section class="panel">
-              <h2>{{ label(r.verdict || tab) }}</h2>
+              <h2>{{ label(r.verdict || tab) }} {{r.slot}}</h2>
               <small>{{ stamp(r) }}</small>
               @if (r.changes.length) {
                 <table>
@@ -273,7 +273,7 @@
         }
       </main>
       @if (s.config.enabled && build) {
-        <app-copilot-chat [build]="active" (updated)="navigate(tab)" />
+        <app-copilot-chat [voice]="!s.mock" [build]="active" (updated)="navigate(tab)" />
       } @else {
         <aside class="panel">
           <h2>{{ 'nav.copilot' | t }}</h2>
