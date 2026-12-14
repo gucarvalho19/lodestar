@@ -22,6 +22,8 @@ export class CopilotSettingsComponent {
   constructor() {
     void this.run(async () => {
       this.apply(await this.api.status(true));
+      const field = location.hash.match(/[?&]focus=(provider|pob)\b/)?.[1];
+      if (field) requestAnimationFrame(() => document.getElementById('cp-' + field)?.focus());
       return '';
     });
   }

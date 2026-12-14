@@ -151,8 +151,13 @@ function registerAppIpc() {
     else void shell.openPath(path.dirname(file));
     return true;
   });
-  ipcMain.handle('shell:openExternal', (_e, url) => {
-    if (typeof url === 'string' && /^https:\/\//.test(url)) shell.openExternal(url);
+  ipcMain.handle('shell:openExternal', (event, url) => {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
+    const target = URL.parse(url);
+    if (!target || target.username || target.password) return false;
+    if (target.protocol === 'http:' && event.sender !== shared.mainWin?.webContents && event.sender !== shared.itemWin?.webContents) return false;
+    if (!['http:', 'https:'].includes(target.protocol)) return false;
+    void shell.openExternal(target.href).catch(() => {});
     return true;
   });
   ipcMain.handle('channel:get', () => shared.channel?.status ?? null);

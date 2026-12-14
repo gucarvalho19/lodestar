@@ -1,15 +1,18 @@
 <section class="panel">
-  <div class="row">
-    <h2 class="grow">{{ 'nav.copilot' | t }}</h2>
-    <button [disabled]="busy()" (click)="open('')">+ {{ 'cp.new' | t }}</button>
-  </div>
-  <div class="row">
-    <select class="grow" [disabled]="busy()" [ngModel]="id" (ngModelChange)="open($event)">
+  <div class="row heading">
+    <h2>{{ 'nav.copilot' | t }}</h2>
+    <select
+      [disabled]="busy()"
+      [ngModel]="id"
+      (ngModelChange)="open($event)"
+      [attr.aria-label]="'cp.history' | t"
+    >
       <option value="">{{ 'cp.history' | t }}</option>
       @for (h of history(); track h.id) {
         <option [value]="h.id">{{ h.title }}</option>
       }
     </select>
+    <button [disabled]="busy()" (click)="open('')">+ {{ 'cp.new' | t }}</button>
     @if (id) {
       <button [disabled]="busy()" (click)="remove()">{{ 'cp.delete' | t }}</button>
     }
@@ -18,72 +21,77 @@
     @for (turn of turns(); track $index) {
       <article>
         <p class="user">{{ turn.text }}</p>
-        <small>{{ 'cp.sources' | t }} · {{ turn.at }}</small>
+        <small>{{ turn.at | date: 'dd/MM HH:mm' }} · {{ 'cp.sources' | t }}</small>
         @for (e of turn.events; track $index) {
-          @if (e.type === 'start') {
-            <small>{{ e.provider }} · {{ e.model }}</small>
-          }
-          @if (e.type === 'tool_call' || e.type === 'confirm_request') {
+          @if (e.type === 'tool_call') {
+            @let res = result(turn, e.id);
             <details>
-              <summary>{{ e.name }} {{ e.summary }}</summary>
-              <pre>{{ e.args | json }}</pre>
-            </details>
-            @if (e.type === 'confirm_request' && pending() === e.id) {
-              <div class="row">
-                <button class="primary" (click)="decide(true)">
-                  {{ 'cp.approve' | t }}</button><button (click)="decide(false)">
-                  {{ 'cp.reject' | t }}
-                </button>
-              </div>
-            }
-          }
-          @if (e.type === 'tool_result') {
-            <details>
-              <summary [class.warn]="!e.ok">
-                {{ e.name }} · {{ e.durationMs }} ms · {{ e.summary }}
+              <summary [class.warn]="res?.ok === false">
+                {{ toolLabel(e.name) }} ·
+                @if (res) {
+                  {{ res.durationMs }} ms ·
+                }
+                {{ 'cp.details' | t }}
               </summary>
-              @if (e.data) {
-                <pre>{{ e.data | json }}</pre>
+              <pre>{{ e.name }} {{ e.args | json }}</pre>
+              @if (res) {
+                <p>{{ res.summary }}</p>
+                @if (res.data) {
+                  <pre>{{ res.data | json }}</pre>
+                }
               }
             </details>
           }
+          @if (e.type === 'confirm_request' && pending() === e.id) {
+            <strong>{{ toolLabel(e.name) }}?</strong>
+            <pre>{{ e.args | json }}</pre>
+            <div class="row">
+              <button class="primary" (click)="decide(true)">{{ 'cp.approve' | t }}</button><button
+                (click)="decide(false)"
+              >
+                {{ 'cp.reject' | t }}
+              </button>
+            </div>
+          }
         }
-        <p>{{ answer(turn) }}</p>
+        <app-copilot-markdown [text]="answer(turn)" />
       </article>
     } @empty {
       <p class="hint">{{ 'cp.suggest' | t }}</p>
     }
   </div>
-  @if (error()) {
-    <p class="warn">{{ 'cp.failed' | t }}</p>
-  }
-  @if (busy()) {
+  <footer>
+    @if (error()) {
+      <p class="warn">{{ 'cp.failed' | t }}</p>
+    }
+    @if (busy()) {
+      <div class="row">
+        {{ 'cp.wait' | t }}
+        @if (streaming()) {
+          <button (click)="cancel()">{{ 'cp.cancel' | t }}</button>
+        }
+      </div>
+    } @else {
+      <div class="row suggestions">
+        @for (q of item() ? ['swap'] : ['first', 'points', 'gems']; track q) {
+          <button (click)="suggest(q)">{{ 'cp.' + q | t }}</button>
+        }
+      </div>
+    }
+    <textarea
+      [(ngModel)]="draft"
+      maxlength="16000"
+      [placeholder]="'cp.prompt' | t"
+      (keydown.control.enter)="send()"
+    ></textarea>
     <div class="row">
-      {{ 'cp.wait' | t }}
-      @if (streaming()) {
-        <button (click)="cancel()">{{ 'cp.cancel' | t }}</button>
-      }
+      <span class="grow">
+        @if (voice()) {
+          <copilot-voice-button [speak]="speak()" (transcript)="send($event)" />
+        }</span
+      ><button class="primary" [disabled]="busy() || !draft.trim()" (click)="send()">
+        {{ 'cp.send' | t }}
+      </button>
     </div>
-  } @else {
-    <div class="row">
-      @for (q of ['defense', 'saveRevision']; track q) {
-        <button (click)="send(i.t('cp.' + q))">{{ 'cp.' + q | t }}</button>
-      }
-    </div>
-  }
-  <textarea
-    [(ngModel)]="draft"
-    maxlength="16000"
-    [placeholder]="'cp.prompt' | t"
-    (keydown.control.enter)="send()"
-  ></textarea>
-  <div class="row">
-    <span class="grow">
-      @if (voice()) {
-        <copilot-voice-button [speak]="speak()" (transcript)="send($event)" />
-      }</span
-    ><button class="primary" [disabled]="busy() || !draft.trim()" (click)="send()">
-      {{ 'cp.send' | t }}
-    </button>
-  </div>
+  </footer>
 </section>

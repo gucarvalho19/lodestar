@@ -1,10 +1,11 @@
 import { Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { ItemInfoComponent } from '../item-check/item-info.component';
+import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
-import { tool, type Block } from './adapter';
+import { displayNumber, engineText, tool, type Block } from './adapter';
 @Component({
-  imports: [ItemInfoComponent, TPipe],
+  imports: [MarkdownComponent, ItemInfoComponent, TPipe],
   selector: 'app-item-wrapper',
   styleUrl: './common.scss',
   styles: `
@@ -17,7 +18,7 @@ import { tool, type Block } from './adapter';
       margin: 0 4px;
       gap: 6px;
     }
-    p {
+    app-copilot-markdown {
       max-height: 110px;
       overflow: auto;
     }
@@ -27,21 +28,21 @@ import { tool, type Block } from './adapter';
     @if (result(); as r) {
       <section class="panel" (mouseenter)="interactive(true)" (mouseleave)="interactive(false)">
         <div class="row">
-          <b class="grow">{{ 'cp.' + r.verdict | t }} {{ r.slot }}</b
+          <b class="grow">{{ 'cp.' + r.verdict | t }} {{ slot(r.slot) }}</b
           ><button [disabled]="busy()" (click)="explain()">{{ 'cp.short' | t }}</button>
         </div>
         <div class="row">
           @for (c of r.changes; track c.key) {
             @if (show(c.key)) {
               <span [class.warn]="c.delta < 0" [class.good]="c.delta > 0"
-                >{{ 'cp.' + c.key | t }} {{ c.delta > 0 ? '+' : '' }}{{ +c.delta.toFixed(2) }}</span
+                >{{ 'cp.' + c.key | t }} {{ delta(c.delta) }}</span
               >
             }
           }
         </div>
         <small>{{ r.source }} · {{ r.at }}</small>
         @if (message()) {
-          <p>{{ message() }}</p>
+          <app-copilot-markdown [text]="message()" />
         }
         @if (busy()) {
           <small>{{ 'cp.wait' | t }}</small>
@@ -61,6 +62,12 @@ export class ItemOverlayComponent {
   item = '';
   session = '';
   interactive = bridge.item.interactive;
+  delta(n: number) {
+    return displayNumber(n, this.i.locale(), true);
+  }
+  slot(s: string) {
+    return engineText(this.i, s);
+  }
   show(key: string) {
     return ['dps', 'ehp', 'fire', 'cold', 'lightning', 'chaos'].includes(key);
   }
