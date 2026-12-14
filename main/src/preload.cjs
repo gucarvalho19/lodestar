@@ -259,6 +259,8 @@ contextBridge.exposeInMainWorld('exilado', {
     travel: (token) => ipcRenderer.invoke('price:travel', token),
     logUnmatched: (list) => ipcRenderer.send('price:log-unmatched', list),
   },
+  // Official Currency Exchange of GGG (Economy tab): only on demand, the main process caches each closed hour.
+  cx: { get: (league, force) => ipcRenderer.invoke('cx:get', league, force) },
   widgets: {
     sendState: (s) => ipcRenderer.send('widgets:state', s),
     onState: on('widgets:state'),
