@@ -20,6 +20,7 @@
         <p class="user">{{ turn.text }}</p>
         <small>{{ 'cp.sources' | t }} · {{ turn.at }}</small>
         @for (e of turn.events; track $index) {
+          @if(e.type==='start'){<small>{{e.provider}} · {{e.model}}</small>}
           @if (e.type === 'tool_call' || e.type === 'confirm_request') {
             <details>
               <summary>{{ e.name }} {{ e.summary }}</summary>
@@ -33,9 +34,7 @@
             }
           }
           @if (e.type === 'tool_result') {
-            <small [class.warn]="!e.ok"
-              >{{ e.name }} · {{ e.durationMs }} ms · {{ e.summary }}</small
-            >
+            <details><summary [class.warn]="!e.ok">{{e.name}} · {{e.durationMs}} ms · {{e.summary}}</summary>@if(e.data){<pre>{{e.data|json}}</pre>}</details>
           }
         }
         <p>{{ answer(turn) }}</p>
@@ -68,8 +67,7 @@
     (keydown.control.enter)="send()"
   ></textarea>
   <div class="row">
-    <span class="grow" id="voice-button"></span
-    ><button class="primary" [disabled]="busy() || !draft.trim()" (click)="send()">
+    <span class="grow">@if(voice()){<copilot-voice-button [speak]="speak()" (transcript)="send($event)" />}</span><button class="primary" [disabled]="busy() || !draft.trim()" (click)="send()">
       {{ 'cp.send' | t }}
     </button>
   </div>

@@ -8,6 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { CopilotVoiceButtonComponent } from './voice/copilot-voice-button.component';
 import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { bridge } from '../background/bridge';
@@ -16,7 +17,7 @@ import type { Turn } from '../../../../ipc/copilot';
 import { answer } from './adapter';
 @Component({
   selector: 'app-copilot-chat',
-  imports: [FormsModule, TPipe, JsonPipe],
+  imports: [FormsModule, TPipe, JsonPipe,CopilotVoiceButtonComponent],
   styleUrl: './common.scss',
   styles: `
     :host {
@@ -56,6 +57,8 @@ import { answer } from './adapter';
   templateUrl: './chat.component.html',
 })
 export class ChatComponent {
+  speak=signal('');
+  voice=input(false);
   build = input.required<string>();
   updated = output<void>();
   api = bridge.copilot!;
@@ -73,6 +76,7 @@ export class ChatComponent {
   constructor() {
     const off = this.api.listen(({ conversationId, event }) => {
       if (this.id !== conversationId || !this.streaming()) return;
+      if(event.type==='done')this.speak.set(event.message);
       if (event.type === 'confirm_request') this.pending.set(event.id);
       if (event.type === 'tool_result' && event.ok && event.name === 'save_revision')
         this.updated.emit();
@@ -125,7 +129,7 @@ export class ChatComponent {
       this.draft = '';
       this.streaming.set(true);
       try {
-        await this.api.send(this.id, text, { mode: 'studio', buildId: this.build(), item });
+        await this.api.send(this.id, text, { mode: 'chat', buildId: this.build(), item });
       } finally {
         this.streaming.set(false);
         this.pending.set('');
