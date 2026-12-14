@@ -8,16 +8,18 @@
  *   builds/<id>/r<N>.xml    working copies. r1 is the source file as first seen; a later change of the source file
  *                           becomes a new revision (reason 'upgrader') and the current one. Older revisions stay.
  *
- * The source file is only read, never written. A build that leaves the source keeps its folder on disk, but it is no
+ * The source file is only read here, never written. A build that leaves the source keeps its folder on disk, but it is no
  * longer listed or resolved (an orphan).
  *
  * A build source is an object with:
  *   name              short label ('upgrader')
  *   ready()           false while the register cannot be read yet (optional; default true)
- *   list()            [{ id, name, xmlPath, sourceKind?, sourceUrl? }]
+ *   list()            [{ id, name, xmlPath, sourceKind?, sourceUrl?, managed? }] (managed: the register wrote the file)
  *   activeId()        id of the active build, or ''
  *   setActive(id)     async; makes it the active build of the register
  *   importBuild(b)    async; adds a build the way the register's own import does: { xml, name, kind, url, info } -> { id }
+ *   updateBuild(b)    async, optional; the link of a build imported again: { id, xml, info } written over the file of
+ *                     that build (managed ones only). The engine then sees a changed source file, as below
  *   addBuild(b)       sync; same input, used once by the migration of the copilot's old own builds -> { id, xmlPath }
  *
  * Pure Node.js (no Electron).

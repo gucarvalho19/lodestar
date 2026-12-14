@@ -157,7 +157,7 @@ function createTools() {
     {
       name: 'import_build',
       description:
-        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe.ninja (PoB links), poe2db, pastebin or rentry (downloaded once, only when the user gave the link). Inside the app it also reads a poe.ninja character link and Mobalytics or PoE Vault guides that carry a PoB; Maxroll and guides without a PoB fail with details.reason "no-pob" (the user can open those in the Minha build tab). Never retry a failed link on your own: report the error. The build is validated by loading it in the PoB2 engine and saved locally with revision r1; inside the app it is added to the builds of the app (Upgrader › Minhas builds) and becomes the active build there too. Returns the build id and headline numbers.',
+        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe.ninja (PoB links), poe2db, pastebin or rentry (downloaded once, only when the user gave the link). Inside the app it also reads a poe.ninja character link and Mobalytics or PoE Vault guides that carry a PoB; Maxroll and guides without a PoB fail with details.reason "no-pob" (the user can open those in the Minha build tab). Never retry a failed link on your own: report the error. The build is validated by loading it in the PoB2 engine and saved locally with revision r1; inside the app it is added to the builds of the app (Upgrader › Minhas builds) and becomes the active build there too. Inside the app, a link that was imported before updates that same build (new current revision, older ones kept) instead of adding another; import_outcome says created, updated or unchanged (the link still has the build already saved). A pasted code or XML is always a new build. Returns the build id and headline numbers.',
       inputSchema: obj(
         {
           input: { type: 'string', minLength: 10, maxLength: 4_000_000, description: 'PoB2 code, PoB2 XML or build link.' },
@@ -170,8 +170,10 @@ function createTools() {
       async handler(args, ctx) {
         const engine = engineOf(ctx);
         const res = await engine.importBuild({ input: args.input, name: args.name, activate: args.activate });
-        if (!res.snapshot) return { build: res.build, warnings: res.warnings, validated: false, as_of: new Date().toISOString(), source: 'local import (engine not configured)' };
-        return envelope(res.snapshot, { imported: res.build, validated: true, summary: headline(engine, res.snapshot) }, res.warnings);
+        // created: a new build; updated: the build that came from this same link got a new revision; unchanged: the link still has the build already saved.
+        const import_outcome = res.outcome || 'created';
+        if (!res.snapshot) return { build: res.build, import_outcome, warnings: res.warnings, validated: false, as_of: new Date().toISOString(), source: 'local import (engine not configured)' };
+        return envelope(res.snapshot, { imported: res.build, import_outcome, validated: true, summary: headline(engine, res.snapshot) }, res.warnings);
       },
     },
     {

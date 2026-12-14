@@ -2060,6 +2060,8 @@ export const PT_BR: Record<string, string> = {
   'cp.upgraderBuilds': 'Builds do Upgrader',
   'cp.manageBuilds': 'Gerenciar builds',
   'cp.importedUpgrader': 'Build adicionada a Upgrader › Minhas builds.',
+  'cp.importedUpdated': 'Esse link já estava em Minhas builds: a build foi atualizada e a versão anterior ficou em Revisões.',
+  'cp.importedSame': 'Esse link já estava em Minhas builds e a build continua igual: nada mudou.',
   'cp.buildScope': 'A seleção muda a build ativa em todo o app, inclusive no Upgrader, Alt+B e Alt+T.',
   'cp.pickBuild': 'Escolha uma build',
   'cp.otherLinks': 'Guias sem Path of Building (Maxroll, parte do Mobalytics e do PoE Vault) abrem só em Minha build.',

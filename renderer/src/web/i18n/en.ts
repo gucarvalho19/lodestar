@@ -2061,6 +2061,8 @@ export const EN: Record<string, string> = {
   'cp.upgraderBuilds': 'Upgrader builds',
   'cp.manageBuilds': 'Manage builds',
   'cp.importedUpgrader': 'Build added to Upgrader › My builds.',
+  'cp.importedUpdated': 'This link was already in My builds: the build was updated and the previous version is kept in Revisions.',
+  'cp.importedSame': 'This link was already in My builds and the build is still the same: nothing changed.',
   'cp.buildScope': 'Selecting a build changes it across the app, including Upgrader, Alt+B and Alt+T.',
   'cp.pickBuild': 'Choose a build',
   'cp.otherLinks': 'Guides with no Path of Building (Maxroll, some of Mobalytics and PoE Vault) only open in My build.',
