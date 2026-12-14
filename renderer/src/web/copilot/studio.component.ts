@@ -5,7 +5,14 @@ import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
 import { TPipe, I18n } from '../i18n/i18n';
 import { ChatComponent } from './chat.component';
-import { displayNumber,percentageField,warningText,comparison, tool, type Block } from './adapter';
+import {
+  displayNumber,
+  percentageField,
+  warningText,
+  comparison,
+  tool,
+  type Block,
+} from './adapter';
 import type { Status, Args } from '../../../../ipc/copilot';
 @Component({
   imports: [FormsModule, RouterLink, PageHeadComponent, TPipe, ChatComponent],
@@ -14,6 +21,16 @@ import type { Status, Args } from '../../../../ipc/copilot';
 })
 export class StudioComponent {
   api = bridge.copilot!;
+  focusImport() {
+    this.navigate('build');
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLDetailsElement>('#copilot-import');
+      if (panel) {
+        panel.open = true;
+        panel.querySelector('textarea')?.focus();
+      }
+    });
+  }
   i = inject(I18n);
   chat = viewChild(ChatComponent);
   tabs = ['build', 'item', 'revisions', 'plan', 'market'].map((id) => ({ id, label: 'cp.' + id }));
@@ -68,7 +85,7 @@ export class StudioComponent {
       .finally(() => this.busy.set(false));
   }
   call(name: string, args: Args = {}) {
-    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock,this.i);
+    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock, this.i);
   }
   selectSlot(slot: string) {
     if (this.result?.rawComparison) this.result = comparison(this.result.rawComparison, slot);
@@ -165,8 +182,16 @@ export class StudioComponent {
     );
   }
   label(key: string) {
-    return warningText(this.i,key);
+    return warningText(this.i, key);
   }
-  metric(n:number,key='',signed=false) {return displayNumber(n,this.i.locale(),signed,percentageField(key))}
-  pct(n:number){return displayNumber(n,this.i.locale(),true,true)}
+  metric(n: number, key = '', signed = false) {
+    return displayNumber(n, this.i.locale(), signed, percentageField(key));
+  }
+  changeValue(n: number, key: string) {
+    const value = this.metric(n, key, true);
+    return percentageField(key) ? value.replace('%', ' ' + this.i.t('cp.pp')) : value;
+  }
+  pct(n: number) {
+    return displayNumber(n, this.i.locale(), true, true);
+  }
 }

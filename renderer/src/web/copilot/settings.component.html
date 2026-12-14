@@ -10,6 +10,7 @@
     <label
       >{{ 'cp.provider' | t
       }}<select
+        id="cp-provider"
         [(ngModel)]="cfg.provider"
         (ngModelChange)="
           key = ''; cfg.model = s.models?.[cfg.provider] || ''; cfg.enabled = false; message.set('')
@@ -60,7 +61,7 @@
       </select></label
     >
     <hr />
-    <label>{{ 'cp.path' | t }}<input [(ngModel)]="cfg.pobPath" /></label>
+    <label>{{ 'cp.path' | t }}<input id="cp-pob" [(ngModel)]="cfg.pobPath" /></label>
     <div class="row">
       <button [disabled]="busy()" (click)="pick()">{{ 'cp.pick' | t }}</button><button
         [disabled]="busy() || !cfg.pobPath"

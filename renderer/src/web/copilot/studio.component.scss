@@ -54,4 +54,21 @@ th:first-child {
   }
 }
 
-.pct{font-size:var(--fs-sm);white-space:nowrap}td:not(:first-child){overflow-wrap:normal}
+.pct {
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+td:not(:first-child) {
+  overflow-wrap: normal;
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 14px;
+  padding: 12px;
+}
+.steps a {
+  text-decoration: none;
+}
