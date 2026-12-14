@@ -5,7 +5,7 @@ import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
 import { TPipe, I18n } from '../i18n/i18n';
 import { ChatComponent } from './chat.component';
-import { warningText,comparison, tool, type Block } from './adapter';
+import { displayNumber,percentageField,warningText,comparison, tool, type Block } from './adapter';
 import type { Status, Args } from '../../../../ipc/copilot';
 @Component({
   imports: [FormsModule, RouterLink, PageHeadComponent, TPipe, ChatComponent],
@@ -167,10 +167,6 @@ export class StudioComponent {
   label(key: string) {
     return warningText(this.i,key);
   }
-  metric(n: number) {
-    return n.toLocaleString(this.i.locale(), { maximumFractionDigits: Math.abs(n) > 999 ? 0 : 2 });
-  }
-  num(n: number) {
-    return n.toLocaleString(this.i.locale());
-  }
+  metric(n:number,key='',signed=false) {return displayNumber(n,this.i.locale(),signed,percentageField(key))}
+  pct(n:number){return displayNumber(n,this.i.locale(),true,true)}
 }

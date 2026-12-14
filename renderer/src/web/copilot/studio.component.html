@@ -70,11 +70,10 @@
                   @for (m of block.metrics; track m.key) {
                     <div class="metric">
                       <small>{{ label(m.key) }}</small>
-                      <b>{{ metric(m.n) }}{{ m.cap !== null ? '%' : '' }}</b>
+                      <b>{{ metric(m.n,m.key) }}</b>
                       @if (m.cap !== null) {
                         <small [class.warn]="m.extra < 0"
-                          >{{ 'cp.cap' | t }} {{ m.cap }}% · {{ m.extra > 0 ? '+' : ''
-                          }}{{ m.extra }}</small
+                          >{{ 'cp.cap' | t }} {{ m.cap }}% · {{metric(m.extra,'',true)}}</small
                         >
                       }
                       @if (m.required !== null) {
@@ -270,10 +269,10 @@
                     @for (c of r.changes; track c.key) {
                       <tr>
                         <td>{{ label(c.key) }}</td>
-                        <td>{{ num(c.before) }}</td>
-                        <td>{{ num(c.after) }}</td>
-                        <td [class.warn]="c.delta < 0" [class.good]="c.delta > 0">
-                          {{ c.delta > 0 ? '+' : '' }}{{ num(c.delta) }}
+                        <td>{{ metric(c.before,c.key) }}</td>
+                        <td>{{ metric(c.after,c.key) }}</td>
+                        <td [class.warn]="c.improvement < 0" [class.good]="c.improvement > 0">
+                          {{metric(c.delta,c.key,true)}} @if(c.pct!==null){<span class="pct">({{pct(c.pct)}})</span>}
                         </td>
                       </tr>
                     }

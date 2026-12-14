@@ -46,6 +46,11 @@ export function warningText(i:Translator,value:string):string{
  return engineText(i,value)
 }
 
+export function displayNumber(n:number,locale:string,signed=false,percent=false){
+ const digits=percent?1:Math.abs(n)>=1000?0:1
+ return n.toLocaleString(locale,{maximumFractionDigits:digits,minimumFractionDigits:percent?1:0,signDisplay:signed?'exceptZero':'auto'})+(percent?'%':'')
+}
+export function percentageField(k:string){return ['fire','cold','lightning','chaos','CritChance','BlockChance'].includes(k)||k.endsWith('ResistOverCap')}
 type Stats = Record<string, number>;
 type Row = { id: string; name: string };
 function object(value: unknown): Args {
@@ -100,6 +105,8 @@ export function adapt(value: unknown) {
         before: before[key],
         after: after[key],
         delta: after[key] - before[key],
+        improvement:(after[key]-before[key]) * (['ManaCost','ManaPerSecondCost'].includes(key)?-1:1),
+        pct:before[key]===0?null:100*(after[key]-before[key])/Math.abs(before[key]),
       })),
     warnings: strings(d['warnings']),
     skills: strings(d['skills']),
@@ -301,7 +308,7 @@ export async function tool(api: CopilotApi, name: string, args: Args = {}, mock 
         ...['damage', 'defense']
           .map((k) => obj(e[k]))
           .filter((x) => typeof x['pct'] === 'number')
-          .map((x) => x['field'] + ' ' + x['pct'] + '%'),
+          .map((x) => (i?engineText(i,str(x['field'])):x['field']) + ' ' + displayNumber(Number(x['pct']),i?.locale()||'en',true,true)),
         ...strings(e['warnings']).map(w=>i?warningText(i,w):w),
       ]
         .filter((x) => typeof x === 'string' && x)

@@ -53,3 +53,5 @@ th:first-child {
     grid-template-columns: 1fr;
   }
 }
+
+.pct{font-size:var(--fs-sm);white-space:nowrap}td:not(:first-child){overflow-wrap:normal}

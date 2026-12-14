@@ -3,7 +3,7 @@ import { ItemInfoComponent } from '../item-check/item-info.component';
 import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
-import {engineText,tool, type Block } from './adapter';
+import {displayNumber,engineText,tool, type Block } from './adapter';
 @Component({
   imports: [MarkdownComponent, ItemInfoComponent, TPipe],
   selector: 'app-item-wrapper',
@@ -35,7 +35,7 @@ import {engineText,tool, type Block } from './adapter';
           @for (c of r.changes; track c.key) {
             @if (show(c.key)) {
               <span [class.warn]="c.delta < 0" [class.good]="c.delta > 0"
-                >{{ 'cp.' + c.key | t }} {{ c.delta > 0 ? '+' : '' }}{{ +c.delta.toFixed(2) }}</span
+                >{{ 'cp.' + c.key | t }} {{ delta(c.delta) }}</span
               >
             }
           }
@@ -62,6 +62,7 @@ export class ItemOverlayComponent {
   item = '';
   session = '';
   interactive = bridge.item.interactive;
+  delta(n:number){return displayNumber(n,this.i.locale(),true)}
   slot(s:string){return engineText(this.i,s)}
   show(key: string) {
     return ['dps', 'ehp', 'fire', 'cold', 'lightning', 'chaos'].includes(key);
