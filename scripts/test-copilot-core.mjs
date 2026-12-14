@@ -176,7 +176,7 @@ await test('toolbox: list, call, unknown tool, invalid args, thrown errors, neve
         { name: 'denied', description: 'CopilotError.', inputSchema: { type: 'object', properties: {} }, handler: async () => { throw new CopilotError(CODES.NOT_FOUND, 'nope', { k: 1 }); } },
         { name: 'bigint', description: 'Not JSON.', inputSchema: { type: 'object', properties: {} }, handler: async () => ({ v: 10n }) },
       ],
-      'knowledge',
+      'no_such_group',
     ],
     log: (msg, meta) => logs.push([msg, meta]),
   });
@@ -195,7 +195,7 @@ await test('toolbox: list, call, unknown tool, invalid args, thrown errors, neve
   assert.equal((await tb.call('bigint', {})).code, CODES.INTERNAL);
   assert.equal((await tb.call('echo', null)).code, CODES.INVALID_ARGS);
   const groups = tb.groups();
-  assert.equal(groups.find((g) => g.name === 'knowledge').status, 'missing', 'optional group without file is reported, not fatal');
+  assert.equal(groups.find((g) => g.name === 'no_such_group').status, 'missing', 'optional group without file is reported, not fatal');
   assert.ok(logs.some(([msg]) => /tool/.test(msg)), 'calls are logged');
 });
 
@@ -458,10 +458,33 @@ const call = (name, args = {}) => copilot.toolbox.call(name, args);
 await test('createCopilot: data dir, services, build tools registered, no electron', () => {
   assert.throws(() => resolveDataDir('', {}), (e) => e.code === CODES.INVALID_ARGS);
   assert.equal(copilot.services.engine, copilot.engine);
-  assert.equal(copilot.toolbox.list().length, 22);
+  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 22);
+  // Knowledge and market are registered by default (services and tools); nothing is fetched or indexed until a call.
+  assert.ok(copilot.services.knowledge && copilot.services.market, 'knowledge and market services');
+  const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
+  assert.equal(groups.knowledge.status, 'loaded');
+  assert.equal(groups.market.status, 'loaded');
+  assert.equal(copilot.toolbox.list().length, 22 + groups.knowledge.tools + groups.market.tools);
   const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/index.cjs'), 'utf8') + fs.readFileSync(path.join(ROOT, 'main/src/copilot/engine/engine.cjs'), 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
   assert.ok(!/require\(['"]electron['"]\)/.test(code));
+});
+
+await test('createCopilot: the official exchange joins the market (instance or lazy getter)', async () => {
+  const hour = 1765000800;
+  const cxData = { league: 'L', found: true, hour, hours: [hour], leagues: ['L'], items: { 'divine orb': { name: 'Divine Orb', div: 1, ex: 120, volume: 900, value: 900, at: hour, series: [1] } } };
+  let made = 0;
+  const lazy = () => {
+    made++;
+    return { get: async () => cxData };
+  };
+  for (const cx of [{ get: async () => cxData }, lazy]) {
+    const dir = fs.mkdtempSync(path.join(TMP, 'copilot-cx-'));
+    const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, cx, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+    assert.ok(c.services.market.categories().some((p) => p.provider === 'ggg-currency-exchange'));
+    await c.shutdown();
+  }
+  assert.equal(made, 0, 'the getter is not called until a market tool asks');
 });
 
 await test('tools: import_build, list_builds, calc_stats, get_defenses (with source, as_of, warnings)', async () => {
@@ -569,7 +592,7 @@ await test('MCP: lists and calls tools over an in-memory transport', async () =>
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(clientT);
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 22);
+  assert.equal(tools.length, copilot.toolbox.list().length);
   assert.ok(tools.every((t) => t.inputSchema?.type === 'object' && t.description));
   const ok = await client.callTool({ name: 'calc_stats', arguments: {} });
   assert.ok(!ok.isError);

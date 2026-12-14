@@ -310,4 +310,22 @@ class CurrencyExchange {
   }
 }
 
-module.exports = { CurrencyExchange, CxError, SERIES_HOURS, KEEP_HOURS, MAX_FILES, READY_SEC, BASE };
+/**
+ * The client with the app's settings: cache in <userData>/currency-exchange, names from cx-items.json and the app's own
+ * user agent. Used by the Economy tab (cx-ipc.cjs, with Electron's net.fetch) and by the copilot's market, so both share
+ * one instance and one cache; scripts pass Node's fetch.
+ */
+function createCurrencyExchange({ userDataDir, fetch, log, userAgent, now } = {}) {
+  if (!userDataDir) throw new Error('createCurrencyExchange needs userDataDir');
+  return new CurrencyExchange({
+    fetch: fetch || globalThis.fetch,
+    dir: path.join(userDataDir, 'currency-exchange'),
+    // The app's own name, version and project page (never a browser), the same as the PoB import.
+    userAgent: userAgent || require('../app/user-agent.cjs').APP_USER_AGENT,
+    names: require('./cx-items.json').names,
+    ...(now ? { now } : {}),
+    ...(log ? { log } : {}),
+  });
+}
+
+module.exports = { CurrencyExchange, CxError, createCurrencyExchange, SERIES_HOURS, KEEP_HOURS, MAX_FILES, READY_SEC, BASE };
