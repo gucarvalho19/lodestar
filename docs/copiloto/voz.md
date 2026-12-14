@@ -189,7 +189,7 @@ turbo em `int8_float16`); uso com o jogo aberto disputando a GPU.
   fala, leitura automática, velocidade, tamanho máximo, voz do sistema ou dados da OpenAI/ElevenLabs, "Testar voz";
   tecla e modo do atalho; microfone e "Testar microfone" (nível ao vivo por 4 s e a transcrição com o tempo).
 - Textos pt-BR/en em `voice-i18n.ts` (fora dos dicionários compartilhados; podem ser movidos para `i18n/` com as
-  mesmas chaves).
+  mesmas chaves). O `check:i18n` confere esse dicionário local como confere os compartilhados.
 
 ## Integração no app (feita pelo integrador)
 

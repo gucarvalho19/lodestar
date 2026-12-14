@@ -423,13 +423,19 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 
 ## 9. Verificação desta branch
 
-Rodado na integração (saídas no relatório da integração):
+Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODESTAR_POB_PATH`:
 
-- `npm run test:copilot-core`, `test:copilot-host`, `test:copilot-agent`, `test:copilot-knowledge`,
-  `test:copilot-market`, `test:copilot-voice`, `test:cx`, e os do motor herdado: passam.
-- `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` e `test:copilot-e2e` (com o `claude`): passam.
-- `npm run check:ipc`: 1 erro esperado até a UI aplicar a seção 6 (preload sem `copilot-voice:event`).
-- `npx ng build`: passa.
+- Passam: `test:copilot-core` (26), `test:copilot-host` (8), `test:copilot-agent` (40), `test:copilot-knowledge` (12,
+  com o PoB2 real), `test:copilot-market` (16), `test:copilot-voice` (47), `test:copilot-engine` (9), `test:cx` (17),
+  `test:worker`, `test:pob-evaluator`, `test:verdict`, `test:pob-data`, `npm run build` (conteúdo e `ng build`) e
+  `check:i18n`.
+- Com rede, modelo ou Electron, também passam: `test:copilot-market-live` (poe.ninja), `test:copilot-agent-live` e
+  `test:copilot-e2e` (CLI `claude`, modelo haiku) e `test:copilot-voice-capture` (microfone falso no Chromium do
+  Electron, transcrição local na GPU).
+- `check:ipc`: 1 erro e 11 avisos, todos da voz sem os blocos da seção 6 no `preload.cjs`. Some quando a UI aplicar a
+  seção 6.
+- `check:i18n` passa porque o checador agora confere dicionários locais (`copilot/voice/voice-i18n.ts`) nos arquivos
+  da mesma pasta. Se a UI mover esses textos para `i18n/pt-BR.ts` e `i18n/en.ts`, mantenha as chaves.
 
 Para conferir à mão sem subir o app:
 
