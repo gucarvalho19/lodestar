@@ -67,6 +67,8 @@
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
     "test:copilot-core": "node --no-warnings scripts/test-copilot-core.mjs",
     "test:copilot-engine": "node --no-warnings scripts/test-copilot-engine.mjs",
+    "test:copilot-plan": "node --no-warnings scripts/test-copilot-plan.mjs",
+    "test:copilot-plan-engine": "node --no-warnings scripts/test-copilot-plan-engine.mjs",
     "copilot": "node scripts/copilot.mjs",
     "copilot:mcp": "node main/src/copilot/mcp/server.cjs",
     "test:copilot-agent": "node --no-warnings scripts/test-copilot-agent.mjs",

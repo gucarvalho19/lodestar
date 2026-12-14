@@ -368,6 +368,857 @@ function M.lua_memory(params)
 	return { before_kb = before, after_kb = collectgarbage("count"), gc_ms = (os.clock() - t0) * 1000 }
 end
 
+-- ---- limited searches, plan data and BuildPlanner export ---------------------------------------------------------------
+-- The searches measure candidates with PoB's own "misc calculator" (calcsTab:GetMiscCalculator), the same calculator
+-- PoB uses to sort gems by DPS and to compute node power: one full calculation per candidate, without rebuilding the
+-- build. support_search and passive_search change the build while they run (gems put in and taken out, passives
+-- allocated for real by the greedy steps), so the host unloads the build afterwards.
+
+-- CPU seconds are wall time here: the Lua state runs one call at a time on one thread.
+local function elapsed_ms(t0)
+	return (os.clock() - t0) * 1000
+end
+
+-- Raw metrics (bridge collect_metrics field names) of a calculator output: the bridge reads mainOutput, so the output is
+-- swapped in for the duration of the call.
+local function metrics_of(output)
+	local tab = build.calcsTab
+	local saved = tab.mainOutput
+	tab.mainOutput = output
+	local ok, res = pcall(bridge_call, "get_metrics", {})
+	tab.mainOutput = saved
+	if not ok then
+		error(res, 0)
+	end
+	return res.raw or {}
+end
+
+local function pick(raw, fields)
+	if not fields then return raw end
+	local out = {}
+	for _, k in ipairs(fields) do
+		if raw[k] ~= nil then out[k] = raw[k] end
+	end
+	return out
+end
+
+local function metric_value(raw, field)
+	local v = raw and raw[field]
+	return type(v) == "number" and v or nil
+end
+
+local function rel_change(after, before)
+	if not after or not before or before == 0 then return nil end
+	return (after - before) / math.abs(before)
+end
+
+-- Defense yardstick: PoB's TotalEHP when it was computed, else life + energy shield.
+local function defense_value(raw)
+	local ehp = metric_value(raw, "TotalEHP")
+	if ehp and ehp > 0 then return ehp end
+	local pool = (metric_value(raw, "Life") or 0) + (metric_value(raw, "EnergyShield") or 0)
+	return pool > 0 and pool or nil
+end
+
+-- Objective score of a candidate against the base: damage = relative change of the damage metric, defense = relative
+-- change of the defense yardstick, balanced = their mean. Returns score, damage change, defense change.
+local function objective_score(objective, field, base, raw)
+	local d = rel_change(metric_value(raw, field), metric_value(base, field))
+	local e = rel_change(defense_value(raw), defense_value(base))
+	if objective == "defense" then return e or 0, d, e end
+	if objective == "balanced" then return ((d or 0) + (e or 0)) / 2, d, e end
+	return d or 0, d, e
+end
+
+local function group_active_skill(group)
+	local list = group and group.displaySkillList
+	if not list or #list == 0 then return nil end
+	return list[tonumber(group.mainActiveSkill) or 1] or list[1]
+end
+
+local function gem_name(gem)
+	return (gem.gemData and gem.gemData.name) or gem.nameSpec or "?"
+end
+
+local function is_support_instance(gem)
+	return gem.gemData and gem.gemData.grantedEffect and gem.gemData.grantedEffect.support and true or false
+end
+
+local function new_gem_instance(gem_data)
+	local skillsTab = build.skillsTab
+	local gem = {
+		level = gem_data.naturalMaxLevel,
+		quality = skillsTab.defaultGemQuality or 0,
+		count = 1,
+		enabled = true,
+		enableGlobal1 = true,
+		enableGlobal2 = true,
+		gemId = gem_data.id,
+		nameSpec = gem_data.name,
+		skillId = gem_data.grantedEffectId,
+		gemData = gem_data,
+	}
+	gem.level = skillsTab:ProcessGemLevel(gem_data)
+	return gem
+end
+
+-- Support gems of one socket group, tried one at a time (and in small pairs) against the group's active skill.
+-- params: group, metric, objective, candidates (ordered names, optional), max_candidates, max_supports, combo,
+-- time_limit_ms, fields.
+function M.support_search(params)
+	local t0 = os.clock()
+	local limit_ms = tonumber(params.time_limit_ms) or 20000
+	local skillsTab = build.skillsTab
+	local gi = tonumber(params.group) or build.mainSocketGroup
+	local group = skillsTab.socketGroupList[gi]
+	if not group then
+		error({ code = "INVALID_GROUP", message = "socket group not found", details = { group = params.group } })
+	end
+	local main_before = build.mainSocketGroup
+	if build.mainSocketGroup ~= gi then
+		build.mainSocketGroup = gi
+		recalc()
+	end
+	local active = group_active_skill(group)
+	if not active then
+		error({ code = "NO_ACTIVE_SKILL", message = "the socket group has no active skill PoB can calculate", details = { group = gi } })
+	end
+	local active_gem = active.activeEffect and active.activeEffect.srcInstance
+	local metric = tostring(params.metric or "CombinedDPS")
+	local objective = tostring(params.objective or "damage")
+	local fields = params.fields
+	local use_full = metric == "FullDPS"
+	local calcFunc = build.calcsTab:GetMiscCalculator()
+	-- Same acceleration PoB's gem sorter uses, except gem requirements, which change with the support.
+	local fast = { nodeAlloc = true, requirementsItems = true, requirementsGems = false, skipEHP = objective == "damage" }
+	local function measure()
+		return metrics_of(calcFunc(nil, use_full, fast))
+	end
+	local base = measure()
+
+	-- Current supports and what each one adds (measured by disabling it).
+	local current, families, current_names = {}, {}, {}
+	local support_count = 0
+	for idx, gem in ipairs(group.gemList) do
+		if gem ~= active_gem and is_support_instance(gem) and gem.enabled ~= false then
+			support_count = support_count + 1
+			gem.enabled = false
+			local without = measure()
+			gem.enabled = true
+			local score = objective_score(objective, metric, without, base)
+			current[#current + 1] = {
+				index = idx,
+				name = gem_name(gem),
+				level = gem.level,
+				quality = gem.quality,
+				family = gem.gemData.gemFamily,
+				contribution = score,
+				without = pick(without, fields),
+			}
+			families[gem.gemData.gemFamily or gem_name(gem)] = idx
+			current_names[gem_name(gem):lower()] = true
+		end
+	end
+	table.sort(current, function(a, b) return (a.contribution or 0) < (b.contribution or 0) end)
+
+	-- Supports used by other groups (PoE2 may limit a support gem to one skill; reported, not filtered).
+	local used_elsewhere = {}
+	for other_index, other in ipairs(skillsTab.socketGroupList) do
+		if other_index ~= gi then
+			for _, gem in ipairs(other.gemList or {}) do
+				if is_support_instance(gem) and gem.enabled ~= false then
+					local key = gem_name(gem):lower()
+					used_elsewhere[key] = used_elsewhere[key] or {}
+					table.insert(used_elsewhere[key], other.label ~= "" and other.label or ("group " .. other_index))
+				end
+			end
+		end
+	end
+
+	-- Candidate list: PoB's own compatibility check, caller's order first (knowledge ranking), then by name.
+	local compatible, by_name = {}, {}
+	for _, gd in pairs(data.gems) do
+		local ge = gd.grantedEffect
+		if ge and ge.support and not ge.fromItem and not ge.fromTree and gd.name and not current_names[gd.name:lower()] then
+			local ok, can = pcall(calcLib.canGrantedEffectSupportActiveSkill, ge, active)
+			if ok and can and not by_name[gd.name:lower()] then
+				by_name[gd.name:lower()] = gd
+				compatible[#compatible + 1] = gd
+			end
+		end
+	end
+	local ordered, seen = {}, {}
+	for _, name in ipairs(params.candidates or {}) do
+		local gd = by_name[tostring(name):lower()]
+		if gd and not seen[gd] then
+			seen[gd] = true
+			ordered[#ordered + 1] = gd
+		end
+	end
+	table.sort(compatible, function(a, b) return a.name < b.name end)
+	for _, gd in ipairs(compatible) do
+		if not seen[gd] then
+			seen[gd] = true
+			ordered[#ordered + 1] = gd
+		end
+	end
+	local max_candidates = tonumber(params.max_candidates) or 40
+	local max_supports = tonumber(params.max_supports) or 5
+	local free = math.max(0, max_supports - support_count)
+	local weakest = current[1]
+	local mode = free > 0 and "add" or (weakest and "replace" or "add")
+
+	local function with_gems(adds, replaces, fn)
+		local saved = {}
+		for i, gd in ipairs(replaces) do
+			saved[i] = group.gemList[gd.index]
+			group.gemList[gd.index] = new_gem_instance(gd.gem_data)
+		end
+		local n = #group.gemList
+		for _, gd in ipairs(adds) do
+			group.gemList[#group.gemList + 1] = new_gem_instance(gd)
+		end
+		local ok, res = pcall(fn)
+		for i = #group.gemList, n + 1, -1 do
+			group.gemList[i] = nil
+		end
+		for i, gd in ipairs(replaces) do
+			group.gemList[gd.index] = saved[i]
+		end
+		if not ok then error(res, 0) end
+		return res
+	end
+
+	local results, skipped = {}, {}
+	local evaluated, truncated = 0, false
+	for _, gd in ipairs(ordered) do
+		if evaluated >= max_candidates then
+			truncated = true
+			break
+		end
+		if elapsed_ms(t0) > limit_ms then
+			truncated = true
+			break
+		end
+		local fam = gd.gemFamily
+		local clash = fam and families[fam]
+		if clash and not (mode == "replace" and weakest and clash == weakest.index) then
+			skipped[#skipped + 1] = { name = gd.name, reason = "SAME_FAMILY", family = fam }
+		else
+			local adds, reps = {}, {}
+			if mode == "add" then adds = { gd } else reps = { { index = weakest.index, gem_data = gd } } end
+			local ok, raw = pcall(with_gems, adds, reps, measure)
+			evaluated = evaluated + 1
+			if ok then
+				local score, d, e = objective_score(objective, metric, base, raw)
+				results[#results + 1] = {
+					name = gd.name,
+					family = fam,
+					level = new_gem_instance(gd).level,
+					mode = mode,
+					replaces = mode == "replace" and weakest.name or nil,
+					score = score,
+					damage_change = d,
+					defense_change = e,
+					used_elsewhere = used_elsewhere[gd.name:lower()],
+					lineage = gd.tags and gd.tags.lineage and true or nil,
+					after = pick(raw, fields),
+				}
+			else
+				skipped[#skipped + 1] = { name = gd.name, reason = "CALC_FAILED", message = type(raw) == "table" and raw.message or tostring(raw) }
+			end
+		end
+	end
+	table.sort(results, function(a, b) return a.score > b.score end)
+
+	-- Small combinations: pairs among the best singles (two free slots: add both; one: add the better, replace the
+	-- weakest with the other; none: replace the two weakest).
+	local combos = {}
+	local pairs_evaluated = 0
+	if params.combo and #results >= 2 then
+		local top = {}
+		for i = 1, math.min(5, #results) do top[i] = by_name[results[i].name:lower()] end
+		local combo_mode = free >= 2 and "add" or (free == 1 and "mixed" or "replace")
+		if combo_mode ~= "replace" or #current >= 2 then
+			for i = 1, #top - 1 do
+				for j = i + 1, #top do
+					if elapsed_ms(t0) > limit_ms then
+						truncated = true
+						break
+					end
+					local a, b = top[i], top[j]
+					if not (a.gemFamily and a.gemFamily == b.gemFamily) then
+						local adds, reps, replaced = {}, {}, {}
+						if combo_mode == "add" then
+							adds = { a, b }
+						elseif combo_mode == "mixed" then
+							adds = { a }
+							reps = { { index = weakest.index, gem_data = b } }
+							replaced = { weakest.name }
+						else
+							reps = { { index = current[1].index, gem_data = a }, { index = current[2].index, gem_data = b } }
+							replaced = { current[1].name, current[2].name }
+						end
+						local ok, raw = pcall(with_gems, adds, reps, measure)
+						pairs_evaluated = pairs_evaluated + 1
+						if ok then
+							local score, d, e = objective_score(objective, metric, base, raw)
+							combos[#combos + 1] = { names = { a.name, b.name }, mode = combo_mode, replaces = replaced, score = score, damage_change = d, defense_change = e, after = pick(raw, fields) }
+						end
+					end
+				end
+			end
+			table.sort(combos, function(x, y) return x.score > y.score end)
+		end
+	end
+
+	build.mainSocketGroup = main_before
+	return {
+		group = {
+			index = gi,
+			label = group.label or "",
+			active_skill = active_gem and gem_name(active_gem) or (active.activeEffect and active.activeEffect.grantedEffect and active.activeEffect.grantedEffect.name) or "?",
+			is_main = main_before == gi,
+			support_count = support_count,
+		},
+		metric = metric,
+		objective = objective,
+		mode = mode,
+		max_supports = max_supports,
+		base = pick(base, fields),
+		current = current,
+		results = results,
+		combos = combos,
+		skipped = skipped,
+		compatible_total = #ordered,
+		evaluated = evaluated,
+		pairs_evaluated = pairs_evaluated,
+		truncated = truncated,
+		time_ms = elapsed_ms(t0),
+		time_limit_ms = limit_ms,
+	}
+end
+
+local NON_TARGET_TYPES = { ClassStart = true, AscendClassStart = true, Mastery = true, Socket = true }
+
+local function attribute_index(spec, wanted)
+	if not wanted then return nil end
+	local word = ({ str = "strength", dex = "dexterity", int = "intelligence" })[tostring(wanted):lower()]
+	if not word then return nil end
+	for _, node in pairs(spec.nodes) do
+		if node.isAttribute and node.options then
+			for i, opt in ipairs(node.options) do
+				if tostring(opt.dn or opt.name or ""):lower():find(word, 1, true) then return i end
+			end
+			return nil
+		end
+	end
+	return nil
+end
+
+local function unallocated_path(node)
+	local out = {}
+	for _, n in ipairs(node.path or {}) do
+		if not n.alloc then out[#out + 1] = n end
+	end
+	return out
+end
+
+-- Reachable passive targets within max_cost points: notables and keystones up to max_cost, small nodes up to small_reach.
+local function passive_candidates(spec, max_cost, small_reach, exclude)
+	local granted = build.calcsTab.mainEnv and build.calcsTab.mainEnv.grantedPassives or {}
+	local out = {}
+	for id, node in pairs(spec.nodes) do
+		local t = node.type or "Normal"
+		if not node.alloc and not node.ascendancyName and not NON_TARGET_TYPES[t] and not node.isJewelSocket
+			and not node.containJewelSocket and not node.isAttribute and not node.isMultipleChoiceOption
+			and not node.unlockConstraint and (node.modKey or "") ~= "" and not granted[id] and not exclude[id]
+			and node.path and #node.path > 0 then
+			local path = unallocated_path(node)
+			local cost = #path
+			if cost > 0 and cost <= max_cost and (t ~= "Normal" or cost <= small_reach) then
+				out[#out + 1] = { node = node, path = path, cost = cost, rank = (t == "Keystone" or t == "Notable") and 0 or 1 }
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		if a.cost ~= b.cost then return a.cost < b.cost end
+		if a.rank ~= b.rank then return a.rank < b.rank end
+		return a.node.id < b.node.id
+	end)
+	return out
+end
+
+local function node_brief(node)
+	return { id = node.id, sid = node.stringId, name = node.dn or node.name or "", type = node.type or "Normal", attribute = node.isAttribute and true or nil }
+end
+
+-- Greedy passive search: each step measures the whole path to every candidate target (calculator with addNodes, as
+-- PoB's path power) and allocates the best gain per point for real; the next step starts from the new tree.
+-- params: points, objective, metric, max_candidates, small_reach, attribute, exclude, time_limit_ms, fields, alternatives.
+function M.passive_search(params)
+	local t0 = os.clock()
+	local limit_ms = tonumber(params.time_limit_ms) or 20000
+	local spec = build.spec
+	local points = math.max(0, math.floor(tonumber(params.points) or 0))
+	local objective = tostring(params.objective or "damage")
+	local metric = tostring(params.metric or "CombinedDPS")
+	local fields = params.fields
+	local max_candidates = tonumber(params.max_candidates) or 60
+	local small_reach = tonumber(params.small_reach) or 2
+	local use_full = metric == "FullDPS"
+	local skip_ehp = objective == "damage"
+	local exclude = {}
+	for _, id in ipairs(params.exclude or {}) do exclude[tonumber(id) or -1] = true end
+	local attr = attribute_index(spec, params.attribute)
+	if attr then spec.attributeIndex = attr end
+	spec.allocMode = 0
+
+	local before = bridge_call("get_metrics", {}).raw
+	local remaining = points
+	local steps, first_scan = {}, nil
+	local evaluated, considered, stop_reason = 0, 0, nil
+	local capped, timed_out = false, false
+	while remaining > 0 do
+		if elapsed_ms(t0) > limit_ms then
+			timed_out = true
+			break
+		end
+		local cands = passive_candidates(spec, remaining, small_reach, exclude)
+		if #cands == 0 then
+			stop_reason = "NO_REACHABLE_TARGET"
+			break
+		end
+		considered = considered + #cands
+		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+		local base = metrics_of(calcBase)
+		local scored = {}
+		for i, c in ipairs(cands) do
+			if i > max_candidates then
+				capped = true
+				break
+			end
+			if elapsed_ms(t0) > limit_ms then
+				timed_out = true
+				break
+			end
+			local set = {}
+			for _, n in ipairs(c.path) do set[n] = true end
+			local ok, out = pcall(calcFunc, { addNodes = set }, use_full, nil, skip_ehp)
+			evaluated = evaluated + 1
+			if ok and out then
+				local raw = metrics_of(out)
+				local score, d, e = objective_score(objective, metric, base, raw)
+				scored[#scored + 1] = { c = c, score = score, per_point = score / c.cost, damage_change = d, defense_change = e, raw = raw }
+			end
+		end
+		table.sort(scored, function(a, b)
+			if a.per_point ~= b.per_point then return a.per_point > b.per_point end
+			return a.c.cost < b.c.cost
+		end)
+		if not first_scan then
+			first_scan = {}
+			for i = 1, math.min(tonumber(params.alternatives) or 8, #scored) do
+				local s = scored[i]
+				local path = {}
+				for _, n in ipairs(s.c.path) do path[#path + 1] = node_brief(n) end
+				first_scan[i] = { target = node_brief(s.c.node), path = path, cost = s.c.cost, score = s.score, per_point = s.per_point, damage_change = s.damage_change, defense_change = s.defense_change, after = pick(s.raw, fields) }
+			end
+		end
+		local best = scored[1]
+		if not best or best.score <= 0 then
+			stop_reason = "NO_POSITIVE_GAIN"
+			break
+		end
+		local path = {}
+		for _, n in ipairs(best.c.path) do path[#path + 1] = node_brief(n) end
+		spec:AllocNode(best.c.node)
+		spec:BuildAllDependsAndPaths()
+		recalc()
+		local after = bridge_call("get_metrics", {}).raw
+		remaining = remaining - best.c.cost
+		steps[#steps + 1] = {
+			target = node_brief(best.c.node),
+			path = path,
+			cost = best.c.cost,
+			predicted_score = best.score,
+			predicted_damage_change = best.damage_change,
+			predicted_defense_change = best.defense_change,
+			after = pick(after, fields),
+			points_left = remaining,
+		}
+		if timed_out then break end
+	end
+	if timed_out then stop_reason = "TIME_LIMIT" end
+	local after = bridge_call("get_metrics", {}).raw
+	return {
+		points = points,
+		points_spent = points - remaining,
+		objective = objective,
+		metric = metric,
+		attribute_index = spec.attributeIndex or 1,
+		attribute_requested = params.attribute,
+		before = pick(before, fields),
+		after = pick(after, fields),
+		steps = steps,
+		first_scan = first_scan or {},
+		evaluated = evaluated,
+		considered = considered,
+		candidates_capped = capped,
+		truncated = capped or timed_out,
+		stop_reason = stop_reason or (remaining <= 0 and "POINTS_SPENT" or nil),
+		time_ms = elapsed_ms(t0),
+		time_limit_ms = limit_ms,
+	}
+end
+
+-- Usable level of a gem at a character level: the highest gem level whose requirement is met, capped at the level the
+-- build uses. Attribute needs follow PoB's calcLib.getGemStatRequirement (as CalcSetup does).
+local function gem_at_level(gem, char_level)
+	local gd = gem.gemData
+	local levels = gd and gd.grantedEffect and gd.grantedEffect.levels or {}
+	local cap = math.min(tonumber(gem.level) or 1, #levels > 0 and #levels or 1)
+	local best = nil
+	for n = 1, cap do
+		local l = levels[n]
+		if l and (l.levelRequirement or 0) <= char_level then best = n end
+	end
+	if not best then return nil end
+	local req = levels[best].levelRequirement or 0
+	return {
+		gem_level = best,
+		str = calcLib.getGemStatRequirement(req, gd.reqStr or 0, false),
+		dex = calcLib.getGemStatRequirement(req, gd.reqDex or 0, false),
+		int = calcLib.getGemStatRequirement(req, gd.reqInt or 0, false),
+	}
+end
+
+-- Data for a progression plan of the loaded (target) build: passive order, key-node importance, gems by level.
+-- params: levels (checkpoint character levels), objective, metric, time_limit_ms, fields.
+function M.plan_data(params)
+	local t0 = os.clock()
+	local limit_ms = tonumber(params.time_limit_ms) or 20000
+	local spec = build.spec
+	local objective = tostring(params.objective or "balanced")
+	local metric = tostring(params.metric or "CombinedDPS")
+	local use_full = metric == "FullDPS"
+
+	local start, nodes, asc_nodes, asc_start = nil, {}, {}, nil
+	for id, node in pairs(spec.allocNodes) do
+		local t = node.type or "Normal"
+		if t == "ClassStart" then
+			start = node
+		elseif node.ascendancyName then
+			if t == "AscendClassStart" then asc_start = node else asc_nodes[id] = node end
+		elseif type(id) == "number" and id < 65536 then
+			nodes[id] = node
+		end
+	end
+	if not start then
+		error({ code = "NO_CLASS_START", message = "the passive tree has no allocated class start" })
+	end
+
+	-- Importance of each notable/keystone in the finished build: what is lost when only that node is removed.
+	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+	local base = metrics_of(calcBase)
+	local importance, keys, truncated = {}, {}, false
+	for id, node in pairs(nodes) do
+		local t = node.type or "Normal"
+		if t == "Notable" or t == "Keystone" then
+			keys[#keys + 1] = node
+		end
+	end
+	table.sort(keys, function(a, b) return a.id < b.id end)
+	for _, node in ipairs(keys) do
+		if elapsed_ms(t0) > limit_ms then
+			truncated = true
+			break
+		end
+		local ok, out = pcall(calcFunc, { removeNodes = { [node] = true } }, use_full, nil, false)
+		if ok and out then
+			local raw = metrics_of(out)
+			local d = rel_change(metric_value(raw, metric), metric_value(base, metric))
+			local e = rel_change(defense_value(raw), defense_value(base))
+			importance[node.id] = { damage = d and -d or nil, defense = e and -e or nil }
+		end
+	end
+	local function weight(node)
+		local imp = importance[node.id]
+		if not imp then return 0 end
+		local d, e = math.max(imp.damage or 0, 0), math.max(imp.defense or 0, 0)
+		if objective == "damage" then return d end
+		if objective == "defense" then return e end
+		return (d + e) / 2
+	end
+
+	-- Order: from the class start, repeatedly take the key node with the best importance per point of path (within the
+	-- finished tree), with its path; then whatever is left, nearest first.
+	local taken, sequence = { [start.id] = true }, {}
+	local function bfs()
+		local dist, parent, queue, head = {}, {}, {}, 1
+		for id in pairs(taken) do
+			dist[id] = 0
+			queue[#queue + 1] = id
+		end
+		while head <= #queue do
+			local id = queue[head]
+			head = head + 1
+			local node = spec.nodes[id]
+			for _, nb in ipairs(node and node.linked or {}) do
+				if nodes[nb.id] and dist[nb.id] == nil then
+					dist[nb.id] = dist[id] + 1
+					parent[nb.id] = id
+					queue[#queue + 1] = nb.id
+				end
+			end
+		end
+		return dist, parent
+	end
+	local function take_path(id, parent, key)
+		local chain = {}
+		local cur = id
+		while cur and not taken[cur] do
+			table.insert(chain, 1, cur)
+			cur = parent[cur]
+		end
+		for _, nid in ipairs(chain) do
+			taken[nid] = true
+			local node = spec.nodes[nid]
+			local row = node_brief(node)
+			row.weapon_set = (node.allocMode or 0) > 0 and node.allocMode or nil
+			if node.isAttribute then
+				local ov = spec.hashOverrides and spec.hashOverrides[nid]
+				row.attribute_choice = ov and (ov.dn or ov.name) or nil
+			end
+			row.for_key = key
+			sequence[#sequence + 1] = row
+		end
+	end
+	local pending = {}
+	for _, node in ipairs(keys) do pending[node.id] = node end
+	while next(pending) do
+		local dist, parent = bfs()
+		local best, best_value, best_cost = nil, -1, math.huge
+		for id, node in pairs(pending) do
+			local cost = dist[id]
+			if cost and cost > 0 then
+				local value = (weight(node) + 1e-6) / cost
+				if value > best_value or (value == best_value and cost < best_cost) then
+					best, best_value, best_cost = node, value, cost
+				end
+			end
+		end
+		if not best then break end
+		pending[best.id] = nil
+		take_path(best.id, parent, best.id)
+	end
+	while true do
+		local dist, parent = bfs()
+		local best, best_cost = nil, math.huge
+		for id in pairs(nodes) do
+			if not taken[id] and dist[id] and dist[id] < best_cost then
+				best, best_cost = id, dist[id]
+			end
+		end
+		if not best then break end
+		take_path(best, parent, nil)
+	end
+	local unreachable = {}
+	for id, node in pairs(nodes) do
+		if not taken[id] then unreachable[#unreachable + 1] = node_brief(node) end
+	end
+
+	-- Ascendancy nodes: path order from the ascendancy start.
+	local asc_order = {}
+	if asc_start then
+		local seen, queue, head = { [asc_start.id] = true }, { asc_start }, 1
+		while head <= #queue do
+			local node = queue[head]
+			head = head + 1
+			for _, nb in ipairs(node.linked or {}) do
+				if asc_nodes[nb.id] and not seen[nb.id] then
+					seen[nb.id] = true
+					queue[#queue + 1] = nb
+					asc_order[#asc_order + 1] = node_brief(nb)
+				end
+			end
+		end
+	end
+
+	local key_rows = {}
+	for _, node in ipairs(keys) do
+		local row = node_brief(node)
+		local imp = importance[node.id]
+		row.damage_loss = imp and imp.damage or nil
+		row.defense_loss = imp and imp.defense or nil
+		key_rows[#key_rows + 1] = row
+	end
+
+	-- Gems per socket group, with the usable gem level and attribute needs at each checkpoint level.
+	local levels = params.levels or {}
+	local groups = {}
+	for gi, group in ipairs(build.skillsTab.socketGroupList) do
+		local gems = {}
+		for _, gem in ipairs(group.gemList or {}) do
+			if gem.gemData then
+				local ge = gem.gemData.grantedEffect
+				local lv1 = ge and ge.levels and ge.levels[1]
+				local at = {}
+				for i, lvl in ipairs(levels) do
+					at[i] = gem_at_level(gem, tonumber(lvl) or 1) or false
+				end
+				gems[#gems + 1] = {
+					name = gem_name(gem),
+					game_id = gem.gemData.gameId,
+					support = is_support_instance(gem),
+					enabled = gem.enabled ~= false,
+					level = gem.level,
+					quality = gem.quality,
+					required_level = lv1 and lv1.levelRequirement or 0,
+					at_levels = at,
+				}
+			end
+		end
+		groups[#groups + 1] = {
+			index = gi,
+			label = group.label or "",
+			enabled = group.enabled ~= false,
+			is_main = build.mainSocketGroup == gi,
+			slot = group.slot,
+			source = group.source,
+			gems = gems,
+		}
+	end
+
+	local used, asc_used = spec:CountAllocNodes()
+	return {
+		character_level = build.characterLevel,
+		points_used = used,
+		ascendancy_points_used = asc_used,
+		tree_version = spec.treeVersion,
+		sequence = sequence,
+		unreachable = unreachable,
+		keys = key_rows,
+		ascendancy_order = asc_order,
+		groups = groups,
+		levels = levels,
+		base = pick(base, params.fields),
+		importance_truncated = truncated,
+		time_ms = elapsed_ms(t0),
+	}
+end
+
+-- In-game BuildPlanner file (.build JSON, format "Build" version 1, experimental) through PoB2's own exporter
+-- (Modules/BuildExportPoE2.lua, PoB2 >= 0.24). Read-only: nothing is written here; the copilot writes the file only
+-- through its confirmed save tool.
+function M.export_build_planner(params)
+	local ok, exporter = pcall(require, "Modules.BuildExportPoE2")
+	if not ok or type(exporter) ~= "table" or not exporter.Export then
+		error({ code = "EXPORTER_UNAVAILABLE", message = "this PoB2 version has no BuildPlanner exporter (Modules/BuildExportPoE2.lua, PoB2 0.24.0 or newer)", details = { err = tostring(exporter) } })
+	end
+	local treeTab, skillsTab, itemsTab = build.treeTab, build.skillsTab, build.itemsTab
+	local function main_nodes(spec)
+		local n = 0
+		for id, node in pairs(spec and spec.allocNodes or {}) do
+			if not node.ascendancyName and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and type(id) == "number" and id < 65536 then n = n + 1 end
+		end
+		return n
+	end
+	-- The build's own sets, listed before a conversion adds its temporary tree set.
+	local sets = { trees = {}, skill_sets = {}, item_sets = {} }
+	for index, s in ipairs(treeTab.specList) do
+		sets.trees[#sets.trees + 1] = { id = index, title = s.title or "Default", tree_version = s.treeVersion, active = index == treeTab.activeSpec }
+	end
+	for _, id in ipairs(skillsTab.skillSetOrderList or {}) do
+		local s = skillsTab.skillSets[id]
+		if s then sets.skill_sets[#sets.skill_sets + 1] = { id = id, title = s.title or "Default", active = id == skillsTab.activeSkillSetId } end
+	end
+	for _, id in ipairs(itemsTab.itemSetOrderList or {}) do
+		local s = itemsTab.itemSets[id]
+		if s then sets.item_sets[#sets.item_sets + 1] = { id = id, title = s.title or "Default", active = id == itemsTab.activeItemSetId } end
+	end
+	local source_tree_set = tonumber(params.tree_set) or treeTab.activeSpec
+	-- Only the current tree has the passive string ids the game reads. PoB2's own conversion (as its "Convert" button)
+	-- makes a converted copy of the tree set; passives that no longer exist are dropped. Mutating: the host unloads the
+	-- build afterwards (export_build_planner_convert).
+	local converted = nil
+	if params.convert_tree then
+		local target = params.convert_tree == "latest" and latestTreeVersion or tostring(params.convert_tree)
+		local known = false
+		for _, v in ipairs(treeVersionList) do
+			if v == target then known = true end
+		end
+		if not known then
+			error({ code = "INVALID_TREE_VERSION", message = "unknown passive tree version: " .. target, details = { versions = treeVersionList } })
+		end
+		if tonumber(params.tree_set) and tonumber(params.tree_set) ~= treeTab.activeSpec then
+			treeTab:SetActiveSpec(tonumber(params.tree_set))
+		end
+		local from = build.spec
+		if from.treeVersion ~= target then
+			local before = main_nodes(from)
+			treeTab:ConvertToVersion(target, false, false, true)
+			recalc()
+			converted = { from = from.treeVersion, to = build.spec.treeVersion, passives_before = before, passives_after = main_nodes(build.spec) }
+		end
+		params.tree_set = treeTab.activeSpec
+	end
+	local selection = {
+		specIndex = tonumber(params.tree_set) or treeTab.activeSpec,
+		skillSetId = tonumber(params.skill_set) or skillsTab.activeSkillSetId,
+		itemSetId = tonumber(params.item_set) or itemsTab.activeItemSetId,
+	}
+	local spec, skillSet, itemSet = exporter.ResolveSelection(build, selection)
+	if not spec or not skillSet or not itemSet then
+		error({ code = "INVALID_SET", message = "tree, skill or item set not found", details = { tree_set = selection.specIndex, skill_set = selection.skillSetId, item_set = selection.itemSetId } })
+	end
+	local metadata = {
+		name = params.name,
+		author = params.author,
+		description = params.description,
+		useGeneratedItemText = params.use_generated_item_text ~= false,
+	}
+	local text, err = exporter.Export(build, metadata, selection)
+	if not text then
+		error({ code = "EXPORT_FAILED", message = tostring(err) })
+	end
+	local name = (metadata.name and metadata.name ~= "") and metadata.name or ((build.buildName and build.buildName ~= "") and build.buildName or "Unnamed")
+	local suggested = exporter.BuildPath(name, spec.treeVersion, "dir/")
+	-- Ids as the file will carry them. PoB2 0.25.0's 1_0 tree data has the display name as stringId (PoB2 issue
+	-- #2728), counted here so the tool can warn.
+	local passive_ids, without_sid, name_ids = {}, 0, 0
+	for id, node in pairs(spec.allocNodes or {}) do
+		if type(id) == "number" and id < 65536 and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
+			if node.stringId then
+				passive_ids[node.stringId] = id
+				if node.stringId == (node.dn or node.name) then name_ids = name_ids + 1 end
+			else
+				without_sid = without_sid + 1
+			end
+		end
+	end
+	return {
+		json = text,
+		file_name = suggested:match("([^/\\]+)$"),
+		tree_version = spec.treeVersion,
+		latest_tree_version = latestTreeVersion,
+		main_passives_in_tree = main_nodes(spec),
+		passives_without_game_id = without_sid,
+		passive_ids_equal_names = name_ids,
+		tree_versions = treeVersionList,
+		passive_ids = passive_ids,
+		converted = converted,
+		selection = { tree_set = source_tree_set, skill_set = selection.skillSetId, item_set = selection.itemSetId },
+		sets = sets,
+		pob_default_dir = exporter.DefaultDir(),
+	}
+end
+
+function M.export_build_planner_convert(params)
+	params.convert_tree = params.convert_tree or "latest"
+	return M.export_build_planner(params)
+end
+
 function lodestar_copilot_dispatch(json_text)
 	local req = json.decode(json_text)
 	local ok, result = xpcall(function()
