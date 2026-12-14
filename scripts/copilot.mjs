@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { createCopilot, defaultDataDir } = require('../main/src/copilot/index.cjs');
+const { createCurrencyExchange } = require('../main/src/economy/currency-exchange.cjs');
 
 const HELP = fs
   .readFileSync(new URL(import.meta.url), 'utf8')
@@ -131,7 +132,11 @@ async function main() {
   }
 
   const log = opts.verbose ? (msg, meta) => process.stderr.write(`[copilot] ${msg} ${meta ? JSON.stringify(meta) : ''}\n`) : () => {};
-  const copilot = createCopilot({ dataDir: opts.dataDir || defaultDataDir(), pobPath: opts.pob || undefined, log });
+  const dataDir = opts.dataDir || defaultDataDir();
+  let cxClient = null;
+  // GGG's official exchange as a second market source, like the app and the chat (fetched only when a market tool asks).
+  const cx = () => (cxClient ??= createCurrencyExchange({ userDataDir: dataDir, ...(opts.verbose ? { log } : {}) }));
+  const copilot = createCopilot({ dataDir, pobPath: opts.pob || undefined, log, cx });
   const ref = { ...(opts.build ? { build: opts.build } : {}), ...(opts.revision ? { revision: opts.revision } : {}) };
   const callOpts = opts.timeout ? { timeoutMs: Number(opts.timeout) } : {};
   let tool;
