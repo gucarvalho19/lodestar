@@ -34,11 +34,13 @@ function renderAppContext(normalized, maxChars = MAX_CONTEXT_CHARS) {
   return `<app_context>\n${text}\n</app_context>`;
 }
 
-// The user turn as the model sees it: the app's context block, then the
-// player's own words.
-function buildUserText(text, context, { now, maxContextChars } = {}) {
+// The user turn as the model sees it: the player notes (only on the turn
+// being sent, never on history turns, so the model always sees the notes
+// as they are now), the app's context block, then the player's own words.
+function buildUserText(text, context, { now, maxContextChars, notesBlock } = {}) {
   const ctx = normalizeContext(context, now);
-  return `${renderAppContext(ctx, maxContextChars)}\n\n${String(text ?? '')}`;
+  const notes = typeof notesBlock === 'string' && notesBlock.trim() ? `${notesBlock.trim()}\n\n` : '';
+  return `${notes}${renderAppContext(ctx, maxContextChars)}\n\n${String(text ?? '')}`;
 }
 
 module.exports = { systemPrompt, normalizeContext, renderAppContext, buildUserText, PROMPT_FILE };

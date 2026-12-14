@@ -613,6 +613,299 @@ await test('MCP: lists and calls tools over an in-memory transport', async () =>
   await server.close();
 });
 
+// ---- player notes (memory between conversations, docs/decisoes.md D15) ------------------------------------------------
+const { createNotes, renderBlock, LIMITS: NOTE_LIMITS } = require('../main/src/copilot/notes/notes.cjs');
+const rejects = async (promise, code) => {
+  const err = await promise.then(() => null, (e) => e);
+  assert.ok(err && isCopilotError(err), 'a CopilotError was expected, code ' + code);
+  assert.equal(err.code, code, err.message);
+  return err;
+};
+// A build register the test controls: which builds exist and which one is active.
+function fakeBuilds(initial = {}) {
+  const state = { builds: new Map(Object.entries(initial)), active: null };
+  return {
+    state,
+    resolve(ref) {
+      const id = ref || state.active;
+      if (!id) throw new CopilotError(CODES.NO_BUILD_LOADED, 'No active build.');
+      const byName = [...state.builds].find(([, name]) => name === id);
+      const hit = state.builds.has(id) ? id : byName?.[0];
+      if (!hit) throw new CopilotError(CODES.NOT_FOUND, 'Build not found.');
+      return { id: hit, name: state.builds.get(hit) };
+    },
+    has: (id) => state.builds.has(id),
+  };
+}
+
+await test('notes: files, shape of a note, add/update/remove/restore, one line of plain text', async () => {
+  const dir = path.join(TMP, 'notes-a');
+  const builds = fakeBuilds({ 'pob-1': 'Titan' });
+  const notes = createNotes({ dir, builds });
+  const changes = [];
+  notes.onChange((c) => changes.push(c));
+  assert.deepEqual(await notes.list({ scope: 'player' }), { scope: 'player', build: null, notes: [], chars: 0, unreadable: false });
+  assert.ok(!fs.existsSync(dir), 'reading creates nothing');
+
+  const a = (await notes.add({ scope: 'player', text: '  Jogo SSF\r\n hardcore\t\u0007 ', origin: 'player' })).note;
+  assert.equal(a.text, 'Jogo SSF hardcore', 'line breaks, tabs and control characters become one space');
+  assert.match(a.id, /^n_[a-z0-9]{10}$/);
+  assert.deepEqual(Object.keys(a).sort(), ['created_at', 'id', 'origin', 'scope', 'text', 'updated_at']);
+  assert.equal(a.origin, 'player');
+  assert.equal(a.scope, 'player');
+  assert.equal(a.created_at, a.updated_at);
+  assert.ok(!Number.isNaN(Date.parse(a.created_at)));
+  const b = (await notes.add({ scope: 'build', build: 'pob-1', text: 'Objetivo: mapas T15 com Tempest Flurry', origin: 'copilot' })).note;
+  assert.equal(b.build_id, 'pob-1');
+  assert.equal(b.origin, 'copilot');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['builds', 'player.json']);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'builds')), ['pob-1.json']);
+  const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'builds', 'pob-1.json'), 'utf8'));
+  assert.deepEqual({ v: onDisk.v, scope: onDisk.scope, build_id: onDisk.build_id, n: onDisk.notes.length }, { v: 1, scope: 'build', build_id: 'pob-1', n: 1 });
+  assert.deepEqual(Object.keys(onDisk.notes[0]).sort(), ['created_at', 'id', 'origin', 'text', 'updated_at']);
+
+  // The same text is not saved twice; scope 'build' without a build is the active one.
+  assert.equal((await notes.add({ scope: 'player', text: 'jogo ssf HARDCORE', origin: 'copilot' })).duplicate, true);
+  assert.equal((await notes.list({ scope: 'player' })).notes.length, 1);
+  await rejects(notes.add({ scope: 'build', text: 'x', origin: 'copilot' }), CODES.NO_BUILD_LOADED);
+  builds.state.active = 'pob-1';
+  assert.equal((await notes.list({ scope: 'build' })).build.name, 'Titan');
+
+  // update: the origin becomes who wrote the new text; restore puts the old note back exactly.
+  const up = await notes.update({ scope: 'player', id: a.id, text: 'Jogo trade softcore', origin: 'copilot' });
+  assert.equal(up.note.origin, 'copilot');
+  assert.equal(up.previous.text, 'Jogo SSF hardcore');
+  assert.equal(up.note.created_at, a.created_at);
+  assert.equal((await notes.update({ scope: 'player', id: a.id, text: 'Jogo trade softcore', origin: 'player' })).unchanged, true);
+  const back = await notes.restore({ scope: 'player', note: up.previous });
+  assert.deepEqual(back.note, a);
+  assert.deepEqual((await notes.list({ scope: 'player' })).notes, [a]);
+  const gone = await notes.remove({ scope: 'player', id: a.id, origin: 'copilot' });
+  assert.deepEqual(gone.removed, a);
+  assert.equal((await notes.list({ scope: 'player' })).notes.length, 0);
+  await notes.restore({ scope: 'player', note: gone.removed });
+  assert.deepEqual((await notes.list({ scope: 'player' })).notes, [a], 'a removed note comes back with its id, origin and dates');
+
+  await rejects(notes.update({ scope: 'player', id: 'n_000000', text: 'x', origin: 'player' }), CODES.NOT_FOUND);
+  await rejects(notes.remove({ scope: 'player', id: 'n_000000', origin: 'player' }), CODES.NOT_FOUND);
+  await rejects(notes.add({ scope: 'player', text: '   ', origin: 'player' }), CODES.INVALID_ARGS);
+  await rejects(notes.add({ scope: 'player', text: 42, origin: 'player' }), CODES.INVALID_ARGS);
+  await rejects(notes.add({ scope: 'other', text: 'x', origin: 'player' }), CODES.INVALID_ARGS);
+  await rejects(notes.add({ scope: 'player', text: 'x', origin: 'system' }), CODES.INVALID_ARGS);
+  await rejects(notes.add({ scope: 'build', build: '../player', text: 'x', origin: 'player' }), CODES.NOT_FOUND);
+  await rejects(notes.restore({ scope: 'player', note: { id: 'n_abcdef', text: 'x' } }), CODES.INVALID_ARGS);
+
+  assert.deepEqual(changes.map((c) => c.action + ':' + c.by), ['add:player', 'add:copilot', 'update:copilot', 'restore:player', 'remove:copilot', 'restore:player']);
+  assert.equal(changes[1].build_id, 'pob-1');
+  assert.equal(changes[2].previous.text, 'Jogo SSF hardcore');
+  assert.equal(changes[4].note, null);
+});
+
+await test('notes: firm limits refuse with a clear error and save nothing', async () => {
+  const dir = path.join(TMP, 'notes-limits');
+  const notes = createNotes({ dir });
+  assert.deepEqual(NOTE_LIMITS, { note_chars: 280, scope_notes: 20, scope_chars: 2000 });
+  const long = await rejects(notes.add({ scope: 'player', text: 'a'.repeat(281), origin: 'player' }), 'NOTE_TOO_LONG');
+  assert.deepEqual(long.details, { limit: 280, length: 281 });
+  assert.match(long.message, /281 characters; the limit is 280/);
+  assert.ok(!fs.existsSync(path.join(dir, 'player.json')), 'a refused note writes nothing');
+  assert.ok((await notes.add({ scope: 'player', text: 'ç'.repeat(280), origin: 'player' })).note, 'the limit counts characters, not bytes');
+
+  // Total of the scope: 7 notes of 280 characters fit in 2000, the 8th does not; a short one still does.
+  for (let i = 1; i < 7; i++) await notes.add({ scope: 'player', text: String(i).padEnd(280, 'x'), origin: 'copilot' });
+  const before = fs.readFileSync(path.join(dir, 'player.json'), 'utf8');
+  const full = await rejects(notes.add({ scope: 'player', text: 'z'.repeat(280), origin: 'copilot' }), 'NOTES_FULL');
+  assert.deepEqual({ limit_notes: full.details.limit_notes, limit_chars: full.details.limit_chars, notes: full.details.notes, chars: full.details.chars }, { limit_notes: 20, limit_chars: 2000, notes: 8, chars: 2240 });
+  assert.match(full.message, /Nothing was saved/);
+  assert.equal(fs.readFileSync(path.join(dir, 'player.json'), 'utf8'), before, 'the file is untouched after a refusal');
+  const short = (await notes.add({ scope: 'player', text: 'curta', origin: 'copilot' })).note;
+  await rejects(notes.update({ scope: 'player', id: short.id, text: 'y'.repeat(100), origin: 'copilot' }), 'NOTES_FULL');
+  assert.equal((await notes.list({ scope: 'player' })).notes.at(-1).text, 'curta', 'an update that does not fit changes nothing');
+
+  // Number of notes: the 21st is refused.
+  const many = createNotes({ dir: path.join(TMP, 'notes-count') });
+  for (let i = 0; i < 20; i++) await many.add({ scope: 'player', text: 'nota ' + i, origin: 'player' });
+  const count = await rejects(many.add({ scope: 'player', text: 'nota 20', origin: 'player' }), 'NOTES_FULL');
+  assert.equal(count.details.notes, 21);
+  assert.equal((await many.list({ scope: 'player' })).notes.length, 20);
+
+  // What goes to the model stays small: the two fullest scopes possible, rendered.
+  const big = (n) => Array.from({ length: 20 }, (_, i) => ({ id: 'n_' + String(i).padStart(10, '0'), text: '<'.repeat(100), origin: 'copilot', updated_at: '2026-12-14T00:00:00.000Z' })).slice(0, n);
+  const worst = renderBlock({ player: big(20), build: { id: 'pob-1', name: 'N'.repeat(200), notes: big(20) } });
+  assert.ok(worst.length < 6500, 'worst-case block has ' + worst.length + ' characters');
+  assert.equal(worst.split('<').length - 1, 2, 'a note cannot open or close a tag: only the block tags have <');
+  assert.ok(worst.startsWith('<player_notes>\n') && worst.endsWith('\n</player_notes>'));
+});
+
+await test('notes: concurrent writes are serialized and atomic', async () => {
+  const dir = path.join(TMP, 'notes-race');
+  const notes = createNotes({ dir });
+  const added = await Promise.all(Array.from({ length: 20 }, (_, i) => notes.add({ scope: 'player', text: 'paralela ' + i, origin: i % 2 ? 'player' : 'copilot' })));
+  const listed = (await notes.list({ scope: 'player' })).notes;
+  assert.equal(listed.length, 20, 'no write was lost');
+  assert.equal(new Set(listed.map((n) => n.id)).size, 20);
+  assert.deepEqual(listed.map((n) => n.text).sort(), added.map((a) => a.note.text).sort());
+  await Promise.all([...listed.slice(0, 10).map((n) => notes.remove({ scope: 'player', id: n.id, origin: 'player' })), ...listed.slice(10).map((n) => notes.update({ scope: 'player', id: n.id, text: n.text + '!', origin: 'player' }))]);
+  const after = JSON.parse(fs.readFileSync(path.join(dir, 'player.json'), 'utf8'));
+  assert.equal(after.notes.length, 10);
+  assert.ok(after.notes.every((n) => n.text.endsWith('!')));
+  assert.deepEqual(fs.readdirSync(dir), ['player.json'], 'no temp file left behind');
+});
+
+await test('notes: an unreadable file does not break anything; it is reported and kept aside on the next write', async () => {
+  const dir = path.join(TMP, 'notes-bad');
+  const logs = [];
+  const builds = fakeBuilds({ 'pob-1': 'Titan' });
+  builds.state.active = 'pob-1';
+  const notes = createNotes({ dir, builds, log: (msg, meta) => logs.push(msg + ' ' + JSON.stringify(meta || {})) });
+  fs.mkdirSync(path.join(dir, 'builds'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'player.json'), '{"v":1,"notes":[{"id":"n_abc', 'utf8');
+  fs.writeFileSync(path.join(dir, 'builds', 'pob-1.json'), JSON.stringify({ v: 1, notes: [{ id: 'n_good000001', text: 'boa', origin: 'player', created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z' }, { id: 'bad', text: 5 }, null] }), 'utf8');
+
+  const p = await notes.list({ scope: 'player' });
+  assert.deepEqual({ notes: p.notes, unreadable: p.unreadable }, { notes: [], unreadable: true });
+  assert.ok(logs.some((l) => /unreadable file/.test(l) && l.includes('player.json')), logs.join('\n'));
+  const b = await notes.list({ scope: 'build' });
+  assert.deepEqual(b.notes.map((n) => n.id), ['n_good000001'], 'valid notes of a partly bad file are kept');
+  assert.ok(logs.some((l) => /invalid entries ignored/.test(l)));
+  const block = await notes.contextBlock();
+  assert.match(block.text, /About the player \(every build\):\n\(no notes yet\)/);
+  assert.match(block.text, /boa/);
+  assert.deepEqual(block.info, { player: 0, build: 1, build_id: 'pob-1' });
+  assert.equal((await notes.overview()).player.unreadable, true);
+
+  const added = await notes.add({ scope: 'player', text: 'nova', origin: 'player' });
+  assert.equal(added.note.text, 'nova');
+  const files = fs.readdirSync(dir).filter((n) => n.startsWith('player.json'));
+  assert.equal(files.length, 2, files.join(', '));
+  const aside = files.find((n) => /^player\.json\.corrupt-\d+$/.test(n));
+  assert.equal(fs.readFileSync(path.join(dir, aside), 'utf8'), '{"v":1,"notes":[{"id":"n_abc', 'the bad file is kept, not thrown away');
+  assert.equal((await notes.list({ scope: 'player' })).unreadable, false);
+});
+
+await test('notes: a build that no longer exists keeps its file but is never in the model context nor reachable', async () => {
+  const dir = path.join(TMP, 'notes-orphan');
+  const builds = fakeBuilds({ 'pob-1': 'Titan', 'pob-2': 'Deadeye' });
+  builds.state.active = 'pob-1';
+  const notes = createNotes({ dir, builds });
+  const t = (await notes.add({ scope: 'build', text: 'Titan: foco em armadura', origin: 'copilot' })).note;
+  await notes.add({ scope: 'build', build: 'Deadeye', text: 'Deadeye: Lightning Arrow', origin: 'player' });
+  await notes.add({ scope: 'player', text: 'Orçamento: até 5 divines por peça', origin: 'player' });
+  let block = await notes.contextBlock();
+  assert.match(block.text, /About the active build "Titan" \(build id pob-1\):\n- \[n_[a-z0-9]+ \| copilot \| \d{4}-\d{2}-\d{2}\] Titan: foco em armadura/);
+  assert.match(block.text, /- \[n_[a-z0-9]+ \| player \| \d{4}-\d{2}-\d{2}\] Orçamento: até 5 divines por peça/);
+  assert.ok(!block.text.includes('Lightning Arrow'), 'only the active build goes in the block');
+  assert.equal((await notes.overview()).orphans.length, 0);
+  await rejects(notes.clearOrphan('pob-1'), CODES.CONFLICT);
+
+  // The player deletes the Titan in the Upgrader: its notes are orphans.
+  builds.state.builds.delete('pob-1');
+  builds.state.active = null;
+  block = await notes.contextBlock();
+  assert.ok(!block.text.includes('armadura') && !block.text.includes('Lightning Arrow'));
+  assert.match(block.text, /there is no active build/);
+  assert.deepEqual(block.info, { player: 1, build: 0, build_id: null });
+  await rejects(notes.list({ scope: 'build', build: 'pob-1' }), CODES.NOT_FOUND);
+  await rejects(notes.find(t.id, { build: 'pob-1' }), CODES.NOT_FOUND);
+  await rejects(notes.find(t.id), CODES.NOT_FOUND);
+  assert.ok(fs.existsSync(path.join(dir, 'builds', 'pob-1.json')), 'the file stays until the player clears it');
+  const view = await notes.overview();
+  assert.equal(view.build, null);
+  assert.deepEqual(view.orphans.map((o) => [o.build_id, o.notes.map((n) => n.text)]), [['pob-1', ['Titan: foco em armadura']]]);
+  assert.deepEqual((await notes.overview({ build: 'pob-2' })).build.notes.map((n) => n.text), ['Deadeye: Lightning Arrow']);
+  // The build comes back (the same Upgrader profile restored): so do its notes.
+  builds.state.builds.set('pob-1', 'Titan');
+  assert.equal((await notes.overview()).orphans.length, 0);
+  builds.state.builds.delete('pob-1');
+  assert.deepEqual(await notes.clearOrphan('pob-1'), { build_id: 'pob-1', removed: 1 });
+  assert.ok(!fs.existsSync(path.join(dir, 'builds', 'pob-1.json')));
+  assert.equal((await notes.overview()).orphans.length, 0);
+});
+
+await test('notes tools: 4 tools in the toolbox, origin copilot, the real build register, data dir isolation', async () => {
+  const dirA = fs.mkdtempSync(path.join(TMP, 'notes-tools-a-'));
+  const dirB = fs.mkdtempSync(path.join(TMP, 'notes-tools-b-'));
+  const a = createCopilot({ dataDir: dirA, pobPath: FAKE_POB, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  const b = createCopilot({ dataDir: dirB, pobPath: FAKE_POB, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  try {
+    const groups = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g]));
+    assert.deepEqual({ status: groups.notes.status, tools: groups.notes.tools }, { status: 'loaded', tools: 4 });
+    assert.deepEqual(a.toolbox.list({ group: 'notes' }).map((t) => t.name), ['list_notes', 'add_note', 'update_note', 'remove_note']);
+    assert.equal(a.toolbox.list().length, 49, 'total tools: 22 build + 9 knowledge + 5 market + 9 plan + 4 notes');
+    assert.ok(a.toolbox.groups().every((g) => g.status === 'loaded'), JSON.stringify(a.toolbox.groups()));
+    const tcall = (name, args = {}) => a.toolbox.call(name, args, { conversationId: 'c_test', source: 'agent' });
+    const changes = [];
+    a.services.notes.onChange((c) => changes.push(c));
+
+    // No build yet: player notes work, build notes say why not.
+    const p = await tcall('add_note', { scope: 'player', text: 'Prefere builds de arco; não gosta de minions' });
+    assert.equal(p.ok, true, JSON.stringify(p));
+    assert.equal(p.data.note.origin, 'copilot');
+    assert.equal(p.data.saved, true);
+    assert.deepEqual(p.data.usage, { notes: 1, chars: 44, limit_notes: 20, limit_chars: 2000 });
+    assert.match(p.data.summary, /^nota salva \(jogador\): "Prefere builds de arco/);
+    assert.equal(changes[0].conversation_id, 'c_test', 'the change says which conversation wrote it');
+    assert.equal((await tcall('add_note', { scope: 'build', text: 'x' })).code, CODES.NO_BUILD_LOADED);
+    assert.equal((await tcall('list_notes')).data.build, null);
+
+    const imp = await tcall('import_build', { input: TITAN });
+    assert.equal(imp.ok, true, JSON.stringify(imp).slice(0, 300));
+    const buildId = imp.data.build.id;
+    const bn = await tcall('add_note', { scope: 'build', text: 'Objetivo: chegar em mapas T15 antes de trocar o corpo' });
+    assert.equal(bn.data.note.build_id, buildId);
+    assert.equal(bn.data.build.id, buildId);
+    assert.ok(fs.existsSync(path.join(dirA, 'copilot', 'notes', 'builds', buildId + '.json')));
+    assert.equal((await tcall('add_note', { scope: 'build', text: 'objetivo: chegar em mapas T15 antes de trocar o corpo' })).data.duplicate, true);
+
+    const listed = (await tcall('list_notes')).data;
+    assert.deepEqual([listed.player.notes.length, listed.build.notes.length, listed.build.id], [1, 1, buildId]);
+    assert.deepEqual(listed.limits, NOTE_LIMITS);
+    assert.ok(listed.source && listed.as_of);
+    assert.equal((await tcall('list_notes', { scope: 'player' })).data.build, undefined);
+    assert.equal((await tcall('list_notes', { build: 'nope' })).code, CODES.NOT_FOUND);
+
+    // Changing a copilot note needs nobody; a note the player wrote asks first (the gate reads confirmationFor).
+    const mine = p.data.note.id;
+    assert.equal(await a.toolbox.confirmationFor('update_note', { id: mine, text: 'x' }), null);
+    assert.equal(await a.toolbox.confirmationFor('remove_note', { id: mine }), null);
+    assert.equal(await a.toolbox.confirmationFor('add_note', { scope: 'player', text: 'x' }), null);
+    assert.equal(await a.toolbox.confirmationFor('calc_stats', {}), null);
+    const theirs = (await a.services.notes.add({ scope: 'player', text: 'Liga: Standard', origin: 'player' })).note.id;
+    assert.equal(await a.toolbox.confirmationFor('update_note', { id: theirs, text: 'Liga: a da temporada' }), 'Alterar nota escrita pelo jogador (jogador): "Liga: Standard" → "Liga: a da temporada"');
+    assert.equal(await a.toolbox.confirmationFor('remove_note', { id: theirs }), 'Apagar nota escrita pelo jogador (jogador): "Liga: Standard"');
+    assert.equal(await a.toolbox.confirmationFor('remove_note', { id: 'n_missing000' }), null, 'a note that is gone is reported by the call itself');
+
+    const up = await tcall('update_note', { id: mine, text: 'Prefere builds de arco' });
+    assert.deepEqual([up.data.updated, up.data.note.text, up.data.previous.text, up.data.note.origin], [true, 'Prefere builds de arco', 'Prefere builds de arco; não gosta de minions', 'copilot']);
+    const rm = await tcall('remove_note', { id: bn.data.note.id });
+    assert.equal(rm.data.removed.text, 'Objetivo: chegar em mapas T15 antes de trocar o corpo');
+    assert.equal((await tcall('remove_note', { id: bn.data.note.id })).code, CODES.NOT_FOUND);
+    assert.equal((await tcall('update_note', { id: 'bad id', text: 'x' })).code, CODES.INVALID_ARGS);
+    const tooLong = await tcall('add_note', { scope: 'player', text: 'x'.repeat(300) });
+    assert.deepEqual([tooLong.ok, tooLong.code], [false, 'NOTE_TOO_LONG']);
+
+    // The real register: once the build is removed, its notes leave the context and the tools.
+    await tcall('add_note', { scope: 'build', text: 'Decidido: manter o martelo de duas mãos' });
+    assert.match((await a.services.notes.contextBlock()).text, /martelo de duas mãos/);
+    await a.engine.removeBuild(buildId);
+    const block = (await a.services.notes.contextBlock()).text;
+    assert.ok(!block.includes('martelo'), block);
+    assert.equal((await tcall('list_notes', { build: buildId })).code, CODES.NOT_FOUND);
+    assert.equal((await a.services.notes.overview()).orphans[0].build_id, buildId);
+
+    // The other data folder never saw any of it (--data-dir / LODESTAR_COPILOT_DATA isolate the notes).
+    assert.deepEqual((await b.toolbox.call('list_notes', {})).data.player.notes, []);
+    assert.ok(!fs.existsSync(path.join(dirB, 'copilot', 'notes')));
+    assert.equal(a.services.notes.dir, path.join(dirA, 'copilot', 'notes'));
+    const viaEnv = createCopilot({ engineOptions: { worker: fakeWorker(), env: { LODESTAR_COPILOT_DATA: dirB }, discover: false } });
+    assert.equal(viaEnv.services.notes.dir, path.join(dirB, 'copilot', 'notes'));
+    await viaEnv.shutdown();
+  } finally {
+    await a.shutdown();
+    await b.shutdown();
+  }
+});
+
 await copilot.shutdown();
 fs.rmSync(TMP, { recursive: true, force: true });
 

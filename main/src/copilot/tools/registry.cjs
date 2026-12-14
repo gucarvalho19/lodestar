@@ -14,7 +14,7 @@
 const path = require('node:path');
 const { CopilotError, CODES, toCopilotError } = require('../errors.cjs');
 
-const DEFAULT_GROUPS = Object.freeze(['build', 'knowledge', 'market', 'plan']);
+const DEFAULT_GROUPS = Object.freeze(['build', 'knowledge', 'market', 'plan', 'notes']);
 const DEFAULT_TIMEOUT_MS = 120_000;
 const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
 
@@ -188,7 +188,7 @@ function jsonSafe(data) {
 
 /**
  * @param {object} opts
- * @param {Array} [opts.groups] group entries, default ['build', 'knowledge', 'market', 'plan']
+ * @param {Array} [opts.groups] group entries, default ['build', 'knowledge', 'market', 'plan', 'notes']
  * @param {object} [opts.services] { engine, store, knowledge, market, ... }; passed to createTools and to every handler
  * @param {Function} [opts.log] (message, meta) => void
  * @param {number} [opts.defaultTimeoutMs] used when neither the call nor the tool sets one
@@ -255,7 +255,8 @@ function createToolbox({ groups = DEFAULT_GROUPS, services = {}, log = () => {},
         onAbort = () => controller.abort();
         opts.signal.addEventListener('abort', onAbort, { once: true });
       }
-      const ctx = { services, log: logFn, signal: controller.signal, tool: tool.name };
+      // conversationId and source say who is calling (the agent's tool gate passes them); tools may record them.
+      const ctx = { services, log: logFn, signal: controller.signal, tool: tool.name, conversationId: opts.conversationId || null, source: opts.source || null };
       const stop = new Promise((_, reject) => {
         timer = setTimeout(() => {
           // Reject first: abort() fires the listener below synchronously and the first settle wins.
@@ -275,9 +276,24 @@ function createToolbox({ groups = DEFAULT_GROUPS, services = {}, log = () => {},
     }
   }
 
+  /**
+   * Whether this call needs the player's go-ahead even though the tool is not a write tool by name: a tool may export
+   * confirm(args, ctx) => string | null (the text shown to the player). null = no. The agent's tool gate asks this
+   * before call(); callers without a gate (the app's own screens, the stdio MCP server) do not.
+   */
+  async function confirmationFor(name, args) {
+    const tool = tools.get(String(name));
+    if (!tool || typeof tool.confirm !== 'function') return null;
+    const { value, errors } = validateSchema(tool.inputSchema, args === undefined || args === null ? {} : args);
+    if (errors.length) return null; // call() reports the bad arguments
+    const text = await tool.confirm(value, { services, log: logFn, tool: tool.name });
+    return typeof text === 'string' && text ? text : null;
+  }
+
   return {
     list,
     call,
+    confirmationFor,
     has: (name) => tools.has(String(name)),
     /** Diagnostics: which groups loaded, were missing or failed. */
     groups: () => groupInfo.map((g) => ({ ...g })),
