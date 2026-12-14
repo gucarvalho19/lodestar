@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { adapt, answer, tool } from '../renderer/src/web/copilot/adapter.ts';
+import { createCopilotHost } from '../main/src/copilot/app-host.cjs';
+import { adapt, answer, tool, comparison, overview } from '../renderer/src/web/copilot/adapter.ts';
 import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
 
 const block = adapt({
@@ -35,6 +36,43 @@ assert.equal(
 await assert.rejects(tool({ call: async () => ({ ok: false, error: 'BAD' }) }, 'example'), /BAD/);
 console.log('OK adapter: deltas, caps, requirements, malformed data, stream, failure');
 
+const live = overview(
+  {
+    main_skill: 'Spark',
+    skill_groups: [{ enabled: true, skills: ['Spark'], supports: ['Pierce'] }],
+    items: { Helmet: { name: 'A' } },
+  },
+  {
+    stats: {
+      offense: { primary: { field: 'CombinedDPS', value: 423.1 } },
+      requirements: { dex: 12 },
+      attributes: { dex: 16 },
+    },
+  },
+  {
+    defenses: {
+      ehp: 4567,
+      pools: { life: 1234 },
+      resistances: { fire: { value: 75, cap: 75, total_uncapped: 91 } },
+    },
+  },
+  { issues: [{ message: 'warning' }] },
+);
+assert.equal(live.metrics.find((m) => m.key === 'dps').n, 423.1);
+assert.equal(live.metrics.find((m) => m.key === 'fire').extra, 16);
+assert.deepEqual(live.skills, ['Spark · Pierce']);
+assert.deepEqual(live.items, ['Helmet · A']);
+assert.deepEqual(live.warnings, ['warning']);
+const result = {
+  recommended_slot: 'Ring 2',
+  results: [
+    { slot: 'Ring 1', primary: { field: 'CombinedDPS', before: 42, after: 0 } },
+    { slot: 'Ring 2', deltas: [{ field: 'TotalEHP', before: 10, after: 13 }] },
+  ],
+};
+assert.equal(comparison(result).changes[0].delta, 3);
+assert.equal(comparison(result, 'Ring 1').changes[0].delta, -42);
+console.log('OK PoB2: overview, warnings, overcap, primary metric, slot selection');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-ui-'));
 const handlers = new Map();
 const ipcMain = { handle: (name, fn) => handlers.set(name, fn) };
@@ -111,4 +149,42 @@ try {
 } finally {
   await stop();
   fs.rmSync(dataDir, { force: true, recursive: true });
+}
+
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-host-ui-'));
+const host = createCopilotHost({
+  userDataDir,
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: () => Buffer.from('fixture'),
+    decryptString: () => '',
+  },
+});
+const shutdown = registerCopilot({ ...deps, host, mock: false });
+try {
+  const { config, tools } = await invoke('status');
+  assert(tools.includes('simulate_item'));
+  assert.equal(config.enabled, false);
+  const next = await invoke('save', {
+    ...config,
+    provider: 'claude-code',
+    model: 'haiku',
+    enabled: true,
+  });
+  assert.equal(next.config.model, 'haiku');
+  assert.equal(host.config.get().claudeCode.model, 'haiku');
+  assert(next.providers.some((p) => p.id === 'claude-code'));
+  assert.equal((await invoke('call', 'list_builds', {})).data.builds.length, 0);
+  await assert.rejects(
+    from(overlay)('call', 'simulate_item', { item_text: 'ring', build: 'other' }),
+  );
+  await assert.rejects(invoke('call', 'save_build_planner_file', { confirm: true }));
+  const saved = await invoke('save', { ...config, provider: 'anthropic' }, 'fake-key');
+  assert(saved.keys.includes('anthropic'));
+  assert(!JSON.stringify(saved).includes('fake-key'));
+  assert(!(await invoke('save', saved.config, null)).keys.includes('anthropic'));
+  console.log('OK real host: settings, providers, tools, secret storage and overlay restrictions');
+} finally {
+  await shutdown();
+  fs.rmSync(userDataDir, { recursive: true, force: true });
 }
