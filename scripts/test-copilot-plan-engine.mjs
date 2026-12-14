@@ -96,6 +96,23 @@ try {
     assert.equal(storm.summary.critical, 0);
   });
 
+  // The Deadeye fixture fights with weapon set 2 (PoB2 0.25 keeps it as activeItemSet.weaponSet); its spear and
+  // sceptre sit in "Weapon 1 Swap"/"Weapon 2 Swap" and the logical Weapon 1/2 must resolve to them.
+  await test('weapon set 2: the active set weapons count as equipped (diagnose, validate, summary)', async () => {
+    const d = ok(await call('import_build', { input: fs.readFileSync(path.join(FIX, 'builds', 'ranger-deadeye.xml'), 'utf8') }));
+    const build = d.build.id;
+    const weaponSlot = (p) => /^Weapon [12]/.test(String(p.evidence?.slot || p.data?.slot || ''));
+    const diag = ok(await call('diagnose_build', { build }));
+    assert.deepEqual(diag.problems.filter((p) => p.code === 'EMPTY_SLOT' && weaponSlot(p)), []);
+    const val = ok(await call('validate_build', { build }));
+    assert.deepEqual(val.issues.filter((i) => i.code === 'EMPTY_SLOT' && weaponSlot(i)), []);
+    const sum = ok(await call('get_build_summary', { build }));
+    assert.ok(!sum.empty_main_slots.includes('Weapon 1'), JSON.stringify(sum.empty_main_slots));
+    const item = (slot) => `${sum.items[slot]?.name} / ${sum.items[slot]?.base}`;
+    assert.match(item('Weapon 1'), /Akoyan Spear/);
+    assert.match(item('Weapon 2'), /Shrine Sceptre/);
+  });
+
   await test('optimize_supports: ranked within the limit, build unchanged, same answer twice', async () => {
     const before = await stats(ids.titan);
     const a = ok(await timed('optimize_supports', () => call('optimize_supports', { build: ids.titan, top: 8 })));
