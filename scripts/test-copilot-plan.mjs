@@ -205,7 +205,8 @@ async function newCopilot({ worker = fakeWorker(), knowledge, market } = {}) {
   const extraServices = {};
   if (knowledge) extraServices.knowledge = knowledge;
   if (market) extraServices.market = market;
-  const c = createCopilot({ dataDir, pobPath: FAKE_POB, extraServices, engineOptions: { worker, env: {}, discover: false } });
+  // knowledge/market: false = only the fakes given here (createCopilot would build the real ones, and the market goes to the network).
+  const c = createCopilot({ dataDir, pobPath: FAKE_POB, extraServices, knowledge: false, market: false, engineOptions: { worker, env: {}, discover: false } });
   const imp = await c.toolbox.call('import_build', { input: TITAN });
   assert.equal(imp.ok, true, JSON.stringify(imp));
   return { c, worker, dataDir };
