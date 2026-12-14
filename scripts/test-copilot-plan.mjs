@@ -173,7 +173,7 @@ function fakeWorker({ raw = BASE, lua = LUA } = {}) {
         return { ok: true, data: { result: { compatible_slots: ['Ring 1', 'Ring 2'], item: { name: 'Storm Coil, Sapphire Ring', base_name: 'Sapphire Ring', rarity: 'RARE', type: 'Ring' } } } };
       }
       if (method === 'copilot_bridge' && params.method === 'evaluate_item_slots') {
-        const boost = /\+99 to maximum Life/.test(params.params.item_raw) ? 300 : 100;
+        const boost = /\+99 to maximum Life/.test(params.params.item_raw) ? 300 : /Corroded/.test(params.params.item_raw) ? -100 : 100;
         const slots = params.params.slots.map((slot) => ({ slot, slot_item: equipment.find((e) => e.slot === slot), candidate: { metrics: { ...raw, Life: raw.Life + boost, TotalEHP: raw.TotalEHP + boost * 10, CombinedDPS: raw.CombinedDPS + (slot === 'Ring 1' ? 0 : -5) } } }));
         return { ok: true, data: { result: { baseline: { metrics: { ...raw } }, slots } } };
       }
@@ -332,6 +332,7 @@ await test('rank_upgrade_candidates: ranking, conversion, gain per currency, bud
       { text: better, label: 'divine ring', price: { amount: 1, currency: 'div' } },
       { text: 'Rarity: Rare\nNot An Item\nSomething', label: 'junk' },
       { text: RING, label: 'mirror ring', price: { amount: 1, currency: 'mirror' } },
+      { text: `${RING}\nCorroded`, label: 'worse ring', price: { amount: 1, currency: 'ex' } },
     ],
     budget: { amount: 50, currency: 'exalted orb' },
     objective: 'defense',
@@ -349,9 +350,10 @@ await test('rank_upgrade_candidates: ranking, conversion, gain per currency, bud
   assert.equal(d.best_gain_per_currency[0].label, 'cheap ring');
   assert.equal(d.ranking.find((x) => x.label === 'mirror ring').price.conversion_error, 'NOT_FOUND');
   assert.deepEqual(d.failed.map((f) => f.label), ['junk']);
-  assert.deepEqual(d.pareto_front.items.map((p) => p.label).sort(), ['cheap ring', 'divine ring']);
-  assert.equal(d.search.candidates_evaluated, 3);
-  assert.equal(d.search.candidates_considered, 4);
+  assert.deepEqual(d.pareto_front.items.map((p) => p.label).sort(), ['cheap ring', 'divine ring'], 'the cheapest ring is worse than the current gear: not a choice');
+  assert.equal(d.ranking.at(-1).label, 'worse ring');
+  assert.equal(d.search.candidates_evaluated, 4);
+  assert.equal(d.search.candidates_considered, 5);
   await c.shutdown();
 });
 

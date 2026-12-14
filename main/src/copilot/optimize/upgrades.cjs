@@ -7,6 +7,8 @@
 const C = require('./common.cjs');
 
 const DEFAULTS = { timeLimitS: 90, maxItems: 20 };
+// Smallest damage or defense gain (%) that counts as an improvement for the Pareto front.
+const MIN_GAIN_PCT = 0.5;
 
 // Same-currency check without the market service (the market resolves anything else).
 const CURRENCY_ALIASES = {
@@ -144,7 +146,12 @@ async function rankUpgradeCandidates(ctx, args = {}) {
   const ranking = [...ok].sort((a, b) => notViable(a) - notViable(b) || (b.score_pct ?? -Infinity) - (a.score_pct ?? -Infinity));
   const priced = ok.filter((r) => r.price?.in_target != null);
   const perUnit = priced.filter((r) => r.gain_per_unit != null && r.score_pct > 0).sort((a, b) => b.gain_per_unit - a.gain_per_unit);
-  const points = ok.map((r) => ({ r, dmg: r.damage.pct ?? 0, def: r.defense.pct ?? 0, cost: r.price?.in_target ?? null }));
+  // Keeping the current gear is a free point at (0, 0): an item that improves neither axis by more than noise, or
+  // fails a hard requirement, is never a reasonable choice.
+  const points = ok
+    .filter((r) => r.verdict !== 'NOT_VIABLE')
+    .map((r) => ({ r, dmg: r.damage.pct ?? 0, def: r.defense.pct ?? 0, cost: r.price?.in_target ?? null }))
+    .filter((p) => p.dmg >= MIN_GAIN_PCT || p.def >= MIN_GAIN_PCT);
   const withCost = points.filter((p) => p.cost !== null);
   const front = withCost.length >= 2 ? paretoFront(withCost, { withCost: true }) : paretoFront(points, { withCost: false });
 
@@ -163,7 +170,9 @@ async function rankUpgradeCandidates(ctx, args = {}) {
       pareto_front: {
         axes: withCost.length >= 2 ? ['damage %', 'defense %', `cost (${target})`] : ['damage %', 'defense %'],
         items: front.map((p) => ({ index: p.r.index, label: p.r.label, damage_pct: p.dmg, defense_pct: p.def, ...(p.cost !== null ? { cost: p.cost } : {}) })),
-        note: 'Items no other item beats on every axis at once: the reasonable choices; pick by what matters more.',
+        note: front.length
+          ? `Items that improve damage or defense by at least ${MIN_GAIN_PCT}% and that no other item beats on every axis at once: the reasonable choices; pick by what matters more.`
+          : `No listed item improves damage or defense by at least ${MIN_GAIN_PCT}% over the current gear without failing a hard requirement.`,
       },
       failed: rows.filter((r) => r.error).map((r) => ({ index: r.index, label: r.label, ...r.error })),
       search: C.searchReport({
