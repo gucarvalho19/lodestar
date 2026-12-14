@@ -170,7 +170,8 @@ exports.registerCopilot = ({
             (key === null || (string(key, 8192) && key.trim())),
         );
       const old = host.config.get();
-      if (old.openaiCompatible.baseUrl !== c.url) host.secrets.remove('openai-compatible.apiKey');
+      if (provider === 'openai-compatible' && old.openaiCompatible.baseUrl !== c.url)
+        host.secrets.remove('openai-compatible.apiKey');
       host.config.set({
         provider,
         enabled: c.enabled,

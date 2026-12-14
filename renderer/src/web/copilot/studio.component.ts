@@ -32,6 +32,22 @@ export class StudioComponent {
   a = '';
   b = '';
   budget = 30;
+  candidates = '';
+  actions = [
+    'diagnose_build',
+    'create_progression_plan',
+    'get_progression_plan',
+    'suggest_passives',
+    'optimize_supports',
+    'export_build_planner',
+  ];
+  rank() {
+    const items = this.candidates
+      .trim()
+      .split(/\r?\n\s*\r?\n/)
+      .map((text) => ({ text }));
+    this.query('rank_upgrade_candidates', { items });
+  }
   restoring = false;
   exported = '';
   constructor() {
@@ -79,7 +95,7 @@ export class StudioComponent {
     this.error.set('');
     this.restoring = false;
     if (this.build && tab === 'revisions') this.run(() => this.loadRevisions());
-    if (this.build && tab === 'plan') this.query('create_progression_plan');
+    if (this.build && tab === 'plan' && !this.status()?.mock) this.query('diagnose_build');
   }
   change(name: string, args: Args) {
     this.run(async () => {
@@ -107,9 +123,19 @@ export class StudioComponent {
   query(name: string, args: Args = {}) {
     this.run(async () => {
       this.result = undefined;
-      if (!this.status()?.tools.includes(name)) throw Error('UNAVAILABLE');
+      if (
+        !this.status()?.tools.includes(
+          name === 'get_market_prices' && !this.status()?.mock ? 'convert_currency' : name,
+        )
+      )
+        throw Error('UNAVAILABLE');
       this.simulated = this.item;
       this.result = await this.call(name, args);
+      if (name === 'export_build_planner' && this.result.code)
+        this.exported = await bridge.files.saveExport(
+          'Planner-' + Date.now() + '.json',
+          this.result.code,
+        );
     });
   }
   export() {
@@ -134,6 +160,9 @@ export class StudioComponent {
   label(key: string) {
     const t = this.i.t('cp.' + key);
     return t === 'cp.' + key ? key : t;
+  }
+  metric(n: number) {
+    return n.toLocaleString(this.i.locale(), { maximumFractionDigits: Math.abs(n) > 999 ? 0 : 2 });
   }
   num(n: number) {
     return n.toLocaleString(this.i.locale());

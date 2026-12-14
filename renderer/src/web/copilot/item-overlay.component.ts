@@ -27,7 +27,7 @@ import { tool, type Block } from './adapter';
     @if (result(); as r) {
       <section class="panel" (mouseenter)="interactive(true)" (mouseleave)="interactive(false)">
         <div class="row">
-          <b class="grow">{{ 'cp.' + r.verdict | t }} {{r.slot}}</b
+          <b class="grow">{{ 'cp.' + r.verdict | t }} {{ r.slot }}</b
           ><button [disabled]="busy()" (click)="explain()">{{ 'cp.short' | t }}</button>
         </div>
         <div class="row">
@@ -98,7 +98,7 @@ export class ItemOverlayComponent {
       const s = await this.api.status();
       if (id !== this.session || !s.config.enabled) return;
       this.message.set(this.i.t('cp.wait'));
-      const r = await tool(this.api, 'simulate_item', { item: text },s.mock);
+      const r = await tool(this.api, 'simulate_item', { item: text }, s.mock);
       if (id === this.session) {
         this.result.set(r);
         this.message.set('');
@@ -115,7 +115,7 @@ export class ItemOverlayComponent {
     this.busy.set(true);
     this.message.set('');
     try {
-      await this.api!.send(id, this.i.t('cp.explain'), { mode: 'overlay', item: this.item });
+      await this.api!.send(id, this.i.t('cp.overlayPrompt'), { mode: 'overlay', item: this.item });
     } catch {
       if (this.session === id) this.message.set(this.i.t('cp.failed'));
     } finally {

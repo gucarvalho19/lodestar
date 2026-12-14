@@ -65,11 +65,12 @@
                   <h2 class="grow">{{ 'cp.stats' | t }}</h2>
                   <small>{{ stamp(block) }}</small>
                 </div>
-                <small>{{block.primary}}</small><div class="metrics">
+                <small>{{ block.primary }}</small>
+                <div class="metrics">
                   @for (m of block.metrics; track m.key) {
                     <div class="metric">
                       <small>{{ label(m.key) }}</small>
-                      <b>{{ num(m.n) }}{{ m.cap !== null ? '%' : '' }}</b>
+                      <b>{{ metric(m.n) }}{{ m.cap !== null ? '%' : '' }}</b>
                       @if (m.cap !== null) {
                         <small [class.warn]="m.extra < 0"
                           >{{ 'cp.cap' | t }} {{ m.cap }}% · {{ m.extra > 0 ? '+' : ''
@@ -122,8 +123,7 @@
                   [placeholder]="'cp.paste' | t"
                 ></textarea>
                 <div class="row">
-                  <button [disabled]="busy()" (click)="last()">{{ 'cp.last' | t }}</button
-                  ><button
+                  <button [disabled]="busy()" (click)="last()">{{ 'cp.last' | t }}</button><button
                     class="primary"
                     [disabled]="busy() || !item.trim()"
                     (click)="query('simulate_item', { item })"
@@ -199,6 +199,24 @@
                 }
               </section>
             }
+            @case ('plan') {
+              <section class="panel">
+                <h2>{{ 'cp.plan' | t }}</h2>
+                <div class="row">
+                  @for (action of actions; track action) {
+                    <button
+                      [disabled]="busy()"
+                      (click)="query(action, action === 'suggest_passives' ? { points: 3 } : {})"
+                    >
+                      {{ label(action) }}
+                    </button>
+                  }
+                </div>
+                @if (exported) {
+                  <small>{{ exported }}</small>
+                }
+              </section>
+            }
             @case ('market') {
               <section class="panel">
                 <h2>{{ 'cp.budget' | t }}</h2>
@@ -217,13 +235,17 @@
                   >
                     {{ 'cp.quote' | t }}
                   </button>
+                  <textarea [(ngModel)]="candidates" [placeholder]="'cp.candidates' | t"></textarea
+                  ><button [disabled]="busy() || !candidates.trim()" (click)="rank()">
+                    {{ 'cp.rank' | t }}
+                  </button>
                 </div>
               </section>
             }
           }
           @if (result; as r) {
             <section class="panel">
-              <h2>{{ label(r.verdict || tab) }} {{r.slot}}</h2>
+              <h2>{{ label(r.verdict || tab) }} {{ r.slot }}</h2>
               <small>{{ stamp(r) }}</small>
               @if (r.changes.length) {
                 <table>
