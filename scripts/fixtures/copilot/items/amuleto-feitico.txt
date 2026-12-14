@@ -1,0 +1,17 @@
+Item Class: Amulets
+Rarity: Rare
+Rune Charm
+Lapis Amulet
+--------
+Requires: Level 70
+--------
+Item Level: 82
+--------
++13 to Intelligence (implicit)
+--------
++3 to Level of all Spell Skills
+45% increased Spell Damage
+32% increased Cast Speed
++152 to maximum Mana
++35% to Lightning Resistance
++30% to Cold Resistance
