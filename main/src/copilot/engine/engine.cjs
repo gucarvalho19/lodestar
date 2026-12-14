@@ -1,39 +1,651 @@
 'use strict';
 /**
- * Simulation engine of the copilot over the inherited PoB2 headless worker (main/src/pob/pob-worker.cjs).
- * Work in progress: signatures are final, bodies land in the next commits.
+ * Simulation engine of the copilot, over the inherited PoB2 headless worker (main/src/pob/pob-worker.cjs).
+ *
+ * - Keeps imported builds and their revisions in <dataDir>/copilot/builds (store/build-store.cjs) and remembers the
+ *   active one (config.json).
+ * - Resolves the PoB2 folder: argument, saved config, LODESTAR_POB_PATH, automatic discovery.
+ * - Serializes engine work: every public call runs alone, so a multi-step operation (load, then simulate) is atomic.
+ * - Every result carries source and as_of; numbers come from PoB2 only.
+ *
+ * The worker process starts on the first call that needs it and stops itself after 5 idle minutes (PobWorker).
+ * Pure Node.js; inside Electron the worker uses utilityProcess by itself.
  */
+const path = require('node:path');
 const { CopilotError, CODES } = require('../errors.cjs');
+const { createJsonStore } = require('../store/json-store.cjs');
+const { createBuildStore, sha256 } = require('../store/build-store.cjs');
+const xmlUtil = require('./xml.cjs');
+const metrics = require('./metrics.cjs');
+const { judgeSlot } = require('../../pob/pob-verdict.cjs');
+const { parseSkillSets, parseTreeSpecs, parseItems, parseNotes, isPobXml } = require('../../pob/pob-build-data.cjs');
 
-function notYet(name) {
-  return async () => {
-    throw new CopilotError(CODES.UNAVAILABLE, `engine.${name} is not implemented yet.`);
-  };
+const CONTEXT_KEYS = ['enemyIsBoss', 'enemyLevel', 'enemyFireResist', 'enemyColdResist', 'enemyLightningResist', 'enemyChaosResist'];
+const BOSS_VALUES = ['None', 'Boss', 'Pinnacle', 'Uber'];
+const DEFAULT_SIMULATION = Object.freeze({ context: 'MAP', boss: null, enemy_level: null, enemy_resists: null, pob_config: {} });
+// What bridge.lua forces for each context (bridge.lua CONTEXTS), repeated here so results can state their assumptions.
+const CONTEXT_ASSUMPTIONS = {
+  MAP: { enemyIsBoss: 'None', enemyLevel: 82, enemyFireResist: 40, enemyColdResist: 40, enemyLightningResist: 40, enemyChaosResist: 20 },
+  BOSS: { enemyIsBoss: 'Boss', enemyLevel: 84, enemyFireResist: 50, enemyColdResist: 50, enemyLightningResist: 50, enemyChaosResist: 30 },
+};
+const NON_ENGLISH_ITEM = /^(?:Classe do Item|Raridade|Classe d'objet|Raret[ée]|Gegenstandsklasse|Seltenheit|Clase de objeto|Rareza|Класс предмета|Редкость|アイテムクラス|아이템 종류)\s*:/mu;
+const SNAPSHOT_CACHE_MAX = 24;
+const SESSION_TIMEOUT_MS = 240_000;
+
+function iso(d = new Date()) {
+  return d.toISOString();
 }
 
-function createEngine({ dataDir, pobPath, log = () => {}, store } = {}) {
-  void dataDir;
-  void pobPath;
-  void log;
-  void store;
+function briefMeta(meta) {
   return {
-    status: notYet('status'),
-    resolvePobPath: notYet('resolvePobPath'),
-    setPobPath: notYet('setPobPath'),
-    importBuild: notYet('importBuild'),
-    listBuilds: notYet('listBuilds'),
-    loadBuild: notYet('loadBuild'),
-    exportBuild: notYet('exportBuild'),
-    snapshot: notYet('snapshot'),
-    simulateItem: notYet('simulateItem'),
-    compare: notYet('compare'),
-    saveRevision: notYet('saveRevision'),
-    listRevisions: notYet('listRevisions'),
-    restoreRevision: notYet('restoreRevision'),
-    getSimulationConfig: notYet('getSimulationConfig'),
-    setSimulationConfig: notYet('setSimulationConfig'),
-    shutdown: async () => {},
+    id: meta.id,
+    name: meta.name,
+    class: meta.class,
+    ascendancy: meta.ascendancy,
+    level: meta.level,
+    source: meta.source,
+    current_revision: meta.current_revision,
+    revision_count: meta.revisions.length,
+    created_at: meta.created_at,
+    updated_at: meta.updated_at,
   };
 }
 
-module.exports = { createEngine };
+function engineError(res, fallback = CODES.ENGINE_ERROR) {
+  const engineCode = String(res?.code || 'ENGINE_ERROR');
+  let code = fallback;
+  if (engineCode === 'POB_PATH_INVALID' || engineCode === 'POB_BOOT_FAILED') code = CODES.POB_NOT_CONFIGURED;
+  else if (engineCode === 'ITEM_PARSE_FAILED' || engineCode === 'ITEM_UNSUPPORTED') code = CODES.ITEM_PARSE_FAILED;
+  else if (engineCode === 'NO_BUILD_LOADED' || engineCode === 'BUILD_NOT_FOUND') code = CODES.NO_BUILD_LOADED;
+  else if (engineCode === 'GEM_NOT_FOUND' || engineCode === 'NODE_NOT_FOUND') code = CODES.NOT_FOUND;
+  else if (engineCode === 'INVALID_GROUP' || engineCode === 'INVALID_GEM_INDEX' || engineCode === 'SLOT_INVALID') code = CODES.INVALID_ARGS;
+  else if (engineCode === 'WORKER_UNHEALTHY' && /Timeout/i.test(String(res?.error || ''))) code = CODES.TIMEOUT;
+  return new CopilotError(code, String(res?.error || 'PoB2 engine error.'), { engine_code: engineCode, ...(res?.details ? { engine_details: res.details } : {}) });
+}
+
+/**
+ * @param {object} opts
+ * @param {string} [opts.dataDir] app data folder (copilot files in <dataDir>/copilot); not needed when store is given
+ * @param {string|Function} [opts.pobPath] PoB2 folder, or a function returning it (the app's current setting)
+ * @param {Function} [opts.log]
+ * @param {object} [opts.store] json store (store/json-store.cjs); default <dataDir>/copilot
+ * @param {object} [opts.worker] a PobWorker-like object ({ request, shutdown, getStatus }); default: own PobWorker
+ * @param {Function} [opts.importer] async (input) => xml, for build links Node alone cannot read (app-only sites)
+ * @param {object} [opts.env] environment (default process.env)
+ */
+function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importer, env = process.env, now = () => new Date() } = {}) {
+  const logFn = typeof log === 'function' ? log : () => {};
+  if (!store) {
+    if (!dataDir) throw new CopilotError(CODES.INVALID_ARGS, 'createEngine needs dataDir or store.');
+    store = createJsonStore({ dir: path.join(path.resolve(dataDir), 'copilot'), log: logFn });
+  }
+  const builds = createBuildStore({ store, now });
+  const snapshotCache = new Map();
+  const xmlConfigCache = new Map();
+  let ownWorker = null;
+  let discovery = null; // { path } cached: discovery scans the disk and the registry
+  let pobCache = null; // { key, value }
+
+  // ---- config --------------------------------------------------------------------------------------------------------
+  function readConfig() {
+    const cfg = store.readJson('config.json', {}) || {};
+    return { pob_path: '', active: null, simulation: { ...DEFAULT_SIMULATION }, ...cfg, simulation: { ...DEFAULT_SIMULATION, ...(cfg.simulation || {}) } };
+  }
+  function writeConfig(patch) {
+    const next = { ...readConfig(), ...patch };
+    store.writeJson('config.json', next);
+    return next;
+  }
+
+  // ---- serialization -------------------------------------------------------------------------------------------------
+  let chain = Promise.resolve();
+  function exclusive(fn) {
+    const run = chain.then(fn, fn);
+    chain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  // ---- PoB2 folder ---------------------------------------------------------------------------------------------------
+  function discovery_() {
+    if (discovery) return discovery.path;
+    let found = '';
+    try {
+      found = require('../../pob/pob-discovery.cjs').detectCommonPobInstallation() || '';
+    } catch (err) {
+      logFn('copilot engine: PoB2 discovery failed', { error: String(err?.message || err) });
+    }
+    discovery = { path: found };
+    return found;
+  }
+
+  /** { path, source, version } of the first valid candidate; POB_NOT_CONFIGURED when none is valid. */
+  function resolvePobPath() {
+    const { validatePobPath } = require('../../pob/pob-discovery.cjs');
+    const explicit = typeof pobPath === 'function' ? String(pobPath() || '') : String(pobPath || '');
+    const candidates = [
+      ['argument', explicit],
+      ['config', readConfig().pob_path || ''],
+      ['env', String(env.LODESTAR_POB_PATH || '')],
+    ];
+    const key = JSON.stringify(candidates);
+    if (pobCache && pobCache.key === key) return pobCache.value;
+    const attempts = [];
+    for (const [source, p] of candidates) {
+      if (!p.trim()) continue;
+      const v = validatePobPath(p.trim());
+      if (v.valid) {
+        const value = { path: v.path, source, version: v.version || null, layout: v.layout || null };
+        pobCache = { key, value };
+        return value;
+      }
+      attempts.push({ source, path: p, problem: v.message || v.code });
+    }
+    const found = discovery_();
+    if (found) {
+      const v = validatePobPath(found);
+      if (v.valid) {
+        const value = { path: v.path, source: 'discovery', version: v.version || null, layout: v.layout || null };
+        pobCache = { key, value };
+        return value;
+      }
+      attempts.push({ source: 'discovery', path: found, problem: v.message || v.code });
+    }
+    throw new CopilotError(
+      CODES.POB_NOT_CONFIGURED,
+      'Path of Building 2 (PoE2) folder not configured. Set it in the app settings, pass --pob, or set LODESTAR_POB_PATH to the PoB2 folder (the one with "Path of Building-PoE2.exe" and lua51.dll).',
+      { attempts },
+    );
+  }
+
+  function setPobPath(p) {
+    const { validatePobPath } = require('../../pob/pob-discovery.cjs');
+    const raw = String(p || '').trim();
+    if (!raw) {
+      writeConfig({ pob_path: '' });
+      pobCache = null;
+      return { path: '', cleared: true };
+    }
+    const v = validatePobPath(raw);
+    if (!v.valid) throw new CopilotError(CODES.INVALID_ARGS, `Not a PoB2 folder: ${v.message || v.code}`, { path: raw });
+    writeConfig({ pob_path: v.path });
+    pobCache = null;
+    return { path: v.path, version: v.version || null };
+  }
+
+  // ---- worker --------------------------------------------------------------------------------------------------------
+  function getWorker() {
+    if (worker) return worker;
+    if (!ownWorker) {
+      const { PobWorker } = require('../../pob/pob-worker.cjs');
+      ownWorker = new PobWorker(path.join(store.dir, 'pob-worker'), logFn);
+    }
+    return ownWorker;
+  }
+
+  async function hostCall(method, params, timeoutMs = SESSION_TIMEOUT_MS, fallback) {
+    const res = await getWorker().request(method, params, timeoutMs);
+    if (!res || !res.ok) throw engineError(res, fallback);
+    return res.data;
+  }
+
+  function sourceLabel(pob) {
+    return `PoB2 headless ${pob.version || '?'} (Path of Building Community PoE2, via Lodestar)`;
+  }
+
+  // ---- builds --------------------------------------------------------------------------------------------------------
+  /** Build meta + revision for a ref; no ref = the active build (or the only one). */
+  function resolveBuild(ref, revision) {
+    let meta;
+    if (ref) meta = builds.resolveRef(ref);
+    else {
+      const active = readConfig().active;
+      if (active?.build_id) {
+        try {
+          meta = builds.get(active.build_id);
+        } catch {
+          meta = null;
+        }
+      }
+      if (!meta) {
+        const all = builds.list();
+        if (all.length === 1) meta = all[0];
+        else {
+          throw new CopilotError(CODES.NO_BUILD_LOADED, all.length ? 'No active build. Call load_build with one of the saved builds.' : 'No build imported yet. Call import_build first.', {
+            builds: all.map((m) => ({ id: m.id, name: m.name })),
+          });
+        }
+      }
+    }
+    const rev = builds.getRevision(meta, revision || meta.current_revision);
+    return { meta, rev };
+  }
+
+  function xmlOf(meta, rev) {
+    return builds.readXml(meta.id, rev.id).xml;
+  }
+
+  function simulationOf(override) {
+    const sim = { ...readConfig().simulation, ...(override || {}) };
+    return { ...DEFAULT_SIMULATION, ...sim, pob_config: { ...(sim.pob_config || {}) } };
+  }
+
+  function configInputsOf(meta, rev) {
+    const key = `${meta.id}|${rev.id}|${rev.sha256}`;
+    if (!xmlConfigCache.has(key)) {
+      if (xmlConfigCache.size > 32) xmlConfigCache.clear();
+      xmlConfigCache.set(key, xmlUtil.parseConfigInputs(xmlOf(meta, rev)));
+    }
+    return xmlConfigCache.get(key);
+  }
+
+  /** Simulation config -> bridge context + PoB config inputs to set/unset on top of it. */
+  function overridesFor(sim, meta, rev) {
+    const set = {};
+    const unset = [];
+    if (sim.context === 'BUILD') {
+      const inputs = configInputsOf(meta, rev);
+      for (const k of CONTEXT_KEYS) {
+        if (inputs[k] !== undefined) set[k] = inputs[k];
+        else unset.push(k);
+      }
+    }
+    if (sim.boss) set.enemyIsBoss = sim.boss;
+    if (Number.isFinite(sim.enemy_level)) set.enemyLevel = sim.enemy_level;
+    const r = sim.enemy_resists || {};
+    for (const el of ['fire', 'cold', 'lightning', 'chaos']) {
+      if (Number.isFinite(r[el])) set[`enemy${el[0].toUpperCase()}${el.slice(1)}Resist`] = r[el];
+    }
+    for (const [k, v] of Object.entries(sim.pob_config || {})) {
+      if (v === null) {
+        delete set[k];
+        if (!unset.includes(k)) unset.push(k);
+      } else set[k] = v;
+    }
+    for (const k of Object.keys(set)) {
+      const i = unset.indexOf(k);
+      if (i >= 0) unset.splice(i, 1);
+    }
+    return { context: sim.context === 'BOSS' ? 'BOSS' : 'MAP', set, unset };
+  }
+
+  function assumptionsFor(sim, meta, rev) {
+    const o = overridesFor(sim, meta, rev);
+    const base = { ...CONTEXT_ASSUMPTIONS[o.context] };
+    for (const k of o.unset) base[k] = '(PoB default)';
+    return {
+      context: sim.context,
+      enemy: { ...base, ...o.set },
+      note:
+        sim.context === 'BUILD'
+          ? "Enemy settings from the build's own PoB Configuration tab."
+          : `Lodestar ${o.context} preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own.`,
+    };
+  }
+
+  function sessionFor(meta, rev, simOverride, xmlPathOverride) {
+    const pob = resolvePobPath();
+    const sim = simulationOf(simOverride);
+    const o = overridesFor(sim, meta, rev);
+    return {
+      pob,
+      sim,
+      session: { pob_path: pob.path, build_path: xmlPathOverride || builds.xmlPath(meta.id, rev.id), context: o.context, config: { set: o.set, unset: o.unset } },
+    };
+  }
+
+  function cacheKey(meta, rev, sim, extra = '') {
+    return `${meta.id}|${rev.id}|${rev.sha256}|${JSON.stringify(sim)}|${extra}`;
+  }
+
+  async function snapshotUnlocked(ref, { revision, simulation, withTree = false, withConfig = false, fresh = false } = {}) {
+    const { meta, rev } = resolveBuild(ref, revision);
+    const { pob, sim, session } = sessionFor(meta, rev, simulation);
+    const key = cacheKey(meta, rev, sim, `${withTree}|${withConfig}`);
+    if (!fresh && snapshotCache.has(key)) {
+      const hit = snapshotCache.get(key);
+      return { ...hit, timings: { ...hit.timings, cached: true } };
+    }
+    const t0 = Date.now();
+    const data = await hostCall('copilot_session', { session, with_tree: withTree, with_config: withConfig });
+    const snap = {
+      build: briefMeta(meta),
+      revision: rev,
+      info: data.build || {},
+      raw: data.metrics || {},
+      equipment: data.equipment || [],
+      slots: data.slots || [],
+      presets: data.presets || {},
+      tree: data.tree || null,
+      pob_config: data.config?.input || null,
+      simulation: sim,
+      assumptions: assumptionsFor(sim, meta, rev),
+      source: sourceLabel(pob),
+      pob: { path: pob.path, version: pob.version, source: pob.source },
+      as_of: iso(now()),
+      timings: { total_ms: Date.now() - t0, host_ms: data.host_ms ?? null, reloaded: !!data.reloaded, cached: false },
+    };
+    if (snapshotCache.size >= SNAPSHOT_CACHE_MAX) snapshotCache.delete(snapshotCache.keys().next().value);
+    snapshotCache.set(key, snap);
+    return snap;
+  }
+
+  // ---- import --------------------------------------------------------------------------------------------------------
+  async function fetchBuildText(input) {
+    const { classifyInput } = require('../../follow/import-input.cjs');
+    const target = classifyInput(input);
+    if (target.error) throw new CopilotError(CODES.IMPORT_FAILED, `Unsupported build input (${target.error}). Use a PoB2 code, PoB2 XML or a pobb.in / poe.ninja PoB / poe2db / pastebin / rentry link.`);
+    if (target.kind === 'pob-code') return { text: target.code, kind: 'code' };
+    if (target.kind === 'pob-xml') return { text: target.xml, kind: 'xml' };
+    if (target.kind === 'paste') {
+      const { fetchText } = require('../../follow/import-net.cjs');
+      try {
+        const text = await fetchText(target.rawUrl, { hosts: [target.host] });
+        return { text, kind: target.sourceKind, url: target.url };
+      } catch (err) {
+        throw new CopilotError(CODES.IMPORT_FAILED, `Could not download the build from ${target.host}: ${err?.message || err}`, { url: target.url, reason: err?.code || null });
+      }
+    }
+    if (typeof importer === 'function') {
+      const text = await importer(input, target);
+      return { text, kind: target.kind, url: target.url };
+    }
+    throw new CopilotError(CODES.UNAVAILABLE, `Links from ${target.kind} need the app's site importer; paste the PoB2 code instead.`, { kind: target.kind });
+  }
+
+  function xmlFromText(text) {
+    const t = String(text || '').trim();
+    const xml = t.startsWith('<') ? t : xmlUtil.decodePobCode(t);
+    if (!isPobXml(xml)) throw new CopilotError(CODES.IMPORT_FAILED, 'Not a Path of Building build (missing <PathOfBuilding2> root).');
+    if (!/<\/PathOfBuilding2?>\s*$/.test(xml.trim())) throw new CopilotError(CODES.IMPORT_FAILED, 'Build XML is truncated (no closing tag).');
+    return xml.trim() + '\n';
+  }
+
+  function infoFromXml(xml) {
+    const a = xmlUtil.parseBuildAttrs(xml);
+    const asc = /^none$/i.test(a.ascendClassName || '') ? '' : a.ascendClassName || '';
+    return { class: a.className || '', ascendancy: asc, level: Number(a.level) || null, target_version: a.targetVersion || '' };
+  }
+
+  async function importBuildUnlocked({ input, name, activate = true } = {}) {
+    const fetched = await fetchBuildText(input);
+    const xml = xmlFromText(fetched.text);
+    const info = infoFromXml(xml);
+    const defaultName = `${info.ascendancy || info.class || 'Build'}${info.level ? ` Lv ${info.level}` : ''}`;
+    const meta = builds.create({ xml, name: name || defaultName, info, source: { kind: fetched.kind, url: fetched.url } });
+    const warnings = [];
+    let snap = null;
+    try {
+      snap = await snapshotUnlocked(meta.id, {});
+    } catch (err) {
+      if (err?.code === CODES.POB_NOT_CONFIGURED) {
+        warnings.push('Saved without engine validation: PoB2 is not configured.');
+      } else {
+        builds.remove(meta.id);
+        throw new CopilotError(CODES.IMPORT_FAILED, `PoB2 could not load this build: ${err?.message || err}`, { engine: err?.details || null });
+      }
+    }
+    let finalMeta = builds.get(meta.id);
+    const skillLabel = String(snap?.info?.main_skill_identity?.display_label || snap?.info?.main_skill || '').replace(/^[-\s]+|[-\s]+$/g, '');
+    if (!name && skillLabel) finalMeta = builds.rename(meta.id, `${defaultName} · ${skillLabel}`);
+    if (activate) writeConfig({ active: { build_id: meta.id, set_at: iso(now()) } });
+    return { build: briefMeta(finalMeta), snapshot: snap, warnings };
+  }
+
+  // ---- item simulation -----------------------------------------------------------------------------------------------
+  async function simulateItemUnlocked({ itemText, slot, ref, revision, simulation } = {}) {
+    const text = String(itemText || '').replace(/\r\n/g, '\n').trim();
+    if (!text) throw new CopilotError(CODES.INVALID_ARGS, 'Item text is empty.');
+    if (NON_ENGLISH_ITEM.test(text)) {
+      throw new CopilotError(CODES.ITEM_PARSE_FAILED, 'The item text is not in English. PoB2 only reads items copied from the English game client.', { reason: 'UNSUPPORTED_GAME_LANGUAGE' });
+    }
+    const snap = await snapshotUnlocked(ref, { revision, simulation });
+    const { meta, rev } = resolveBuild(ref, revision);
+    const { session } = sessionFor(meta, rev, simulation);
+    const parsed = (await hostCall('copilot_bridge', { session, method: 'parse_item', params: { item_raw: text } }, undefined, CODES.ITEM_PARSE_FAILED)).result;
+    const compatible = Array.isArray(parsed.compatible_slots) ? parsed.compatible_slots : [];
+    const warnings = [];
+    let slots = compatible.slice();
+    if (slot) {
+      if (compatible.includes(slot)) slots = [slot];
+      else warnings.push(`SLOT_INCOMPATIBLE: '${slot}' is not a valid slot for this item; evaluated ${compatible.length ? compatible.join(', ') : 'no slot'} instead.`);
+    }
+    if (!slots.length) {
+      throw new CopilotError(CODES.ITEM_PARSE_FAILED, `No compatible equipment slot in this build for '${parsed.display_name || parsed.category || 'item'}'.`, {
+        reason: 'NO_COMPATIBLE_SLOT',
+        item: parsed.item || null,
+        weapon_layout: parsed.weapon_layout || null,
+        weapon_layout_reason: parsed.weapon_layout_reason || null,
+      });
+    }
+    if (parsed.weapon_layout && parsed.weapon_layout !== 'SUPPORTED' && parsed.weapon_layout_reason) warnings.push(`WEAPON_LAYOUT: ${parsed.weapon_layout_reason}`);
+    const t0 = Date.now();
+    const ev = (await hostCall('copilot_bridge', { session, method: 'evaluate_item_slots', params: { slots, item_raw: text, context: session.context } })).result;
+    return { snap, parsed, compatible, warnings, evaluation: ev, eval_ms: Date.now() - t0 };
+  }
+
+  // ---- public API ----------------------------------------------------------------------------------------------------
+  const api = {
+    store,
+    builds,
+    resolvePobPath,
+    setPobPath: (p) => exclusive(async () => setPobPath(p)),
+
+    async status() {
+      let pob = null;
+      let pobError = null;
+      try {
+        pob = resolvePobPath();
+      } catch (err) {
+        pobError = { code: err.code, message: err.message, details: err.details };
+      }
+      const cfg = readConfig();
+      return {
+        data_dir: store.dir,
+        pob,
+        pob_error: pobError,
+        active: cfg.active,
+        simulation: simulationOf(),
+        build_count: builds.list().length,
+        worker: (worker || ownWorker)?.getStatus?.() || { state: 'idle', running: false },
+      };
+    },
+
+    importBuild: (opts) => exclusive(() => importBuildUnlocked(opts)),
+
+    listBuilds() {
+      const active = readConfig().active?.build_id || null;
+      return builds.list().map((m) => ({ ...briefMeta(m), active: m.id === active }));
+    },
+
+    getBuild(ref) {
+      return resolveBuild(ref).meta;
+    },
+
+    activeBuild() {
+      const active = readConfig().active;
+      if (!active?.build_id) return null;
+      try {
+        return briefMeta(builds.get(active.build_id));
+      } catch {
+        return null;
+      }
+    },
+
+    loadBuild: (ref, opts = {}) =>
+      exclusive(async () => {
+        const { meta } = resolveBuild(ref);
+        const snap = await snapshotUnlocked(meta.id, { revision: opts.revision });
+        writeConfig({ active: { build_id: meta.id, set_at: iso(now()) } });
+        return snap;
+      }),
+
+    removeBuild: (ref) =>
+      exclusive(async () => {
+        const { meta } = resolveBuild(ref);
+        builds.remove(meta.id);
+        if (readConfig().active?.build_id === meta.id) writeConfig({ active: null });
+        return { removed: meta.id };
+      }),
+
+    exportBuild(ref, { revision } = {}) {
+      const { meta, rev } = resolveBuild(ref, revision);
+      const xml = xmlOf(meta, rev);
+      return { build: briefMeta(meta), revision: rev, xml, code: xmlUtil.encodePobCode(xml) };
+    },
+
+    /** XML-only facts (no engine): skill sets, tree specs, items, notes, saved PlayerStat. */
+    xmlFacts(ref, { revision } = {}) {
+      const { meta, rev } = resolveBuild(ref, revision);
+      const xml = xmlOf(meta, rev);
+      return { meta, rev, xml, skillSets: parseSkillSets(xml), treeSpecs: parseTreeSpecs(xml), items: parseItems(xml), notes: parseNotes(xml), playerStats: xmlUtil.parsePlayerStats(xml), config: xmlUtil.parseConfigInputs(xml) };
+    },
+
+    snapshot: (ref, opts) => exclusive(() => snapshotUnlocked(ref, opts)),
+
+    simulateItem: (opts) => exclusive(() => simulateItemUnlocked(opts)),
+
+    /** Two builds/revisions under the same simulation config. */
+    compare: ({ a, b, simulation } = {}) =>
+      exclusive(async () => {
+        const left = await snapshotUnlocked(a?.build, { revision: a?.revision, simulation });
+        const right = await snapshotUnlocked(b?.build, { revision: b?.revision, simulation });
+        return { a: left, b: right };
+      }),
+
+    saveRevision: (ref, { label = '', code, xml } = {}) =>
+      exclusive(async () => {
+        const { meta, rev } = resolveBuild(ref);
+        let text = xmlOf(meta, rev);
+        let reason = 'checkpoint';
+        if (code || xml) {
+          text = xmlFromText(code || xml);
+          reason = 'external';
+        }
+        const out = builds.addRevision(meta.id, text, { label, reason, info: infoFromXml(text) });
+        if (reason === 'external') {
+          try {
+            await snapshotUnlocked(meta.id, {});
+          } catch (err) {
+            if (err?.code !== CODES.POB_NOT_CONFIGURED) {
+              throw new CopilotError(CODES.IMPORT_FAILED, `Saved revision ${out.revision.id}, but PoB2 could not load it: ${err?.message || err}. Use restore_revision to go back.`);
+            }
+          }
+        }
+        return { build: briefMeta(out.meta), revision: out.revision };
+      }),
+
+    listRevisions(ref) {
+      const { meta } = resolveBuild(ref);
+      return { build: briefMeta(meta), current: meta.current_revision, revisions: meta.revisions.slice().reverse() };
+    },
+
+    restoreRevision: (ref, revId, { label } = {}) =>
+      exclusive(async () => {
+        const { meta, rev } = resolveBuild(ref, revId);
+        if (rev.id === meta.current_revision) return { build: briefMeta(meta), revision: rev, unchanged: true };
+        const xml = xmlOf(meta, rev);
+        const out = builds.addRevision(meta.id, xml, { label: label || `restore of ${rev.id}`, reason: 'restore', info: infoFromXml(xml) });
+        return { build: briefMeta(out.meta), revision: out.revision, restored_from: rev.id };
+      }),
+
+    getSimulationConfig() {
+      return simulationOf();
+    },
+
+    setSimulationConfig: (patch = {}) =>
+      exclusive(async () => {
+        const cur = simulationOf();
+        const next = { ...cur };
+        if (patch.reset) Object.assign(next, DEFAULT_SIMULATION, { pob_config: {} });
+        if (patch.context !== undefined) {
+          const c = String(patch.context).toUpperCase();
+          if (!['MAP', 'BOSS', 'BUILD'].includes(c)) throw new CopilotError(CODES.INVALID_ARGS, `Unknown context '${patch.context}'.`);
+          next.context = c;
+        }
+        if (patch.boss !== undefined) {
+          if (patch.boss !== null && !BOSS_VALUES.includes(patch.boss)) throw new CopilotError(CODES.INVALID_ARGS, `boss must be one of ${BOSS_VALUES.join(', ')} or null.`);
+          next.boss = patch.boss;
+        }
+        if (patch.enemy_level !== undefined) next.enemy_level = patch.enemy_level === null ? null : Number(patch.enemy_level);
+        if (patch.enemy_resists !== undefined) next.enemy_resists = patch.enemy_resists === null ? null : { ...(cur.enemy_resists || {}), ...patch.enemy_resists };
+        if (patch.pob_config !== undefined) {
+          const merged = { ...(patch.reset ? {} : cur.pob_config) };
+          for (const [k, v] of Object.entries(patch.pob_config || {})) {
+            if (v === undefined) continue;
+            merged[k] = v;
+          }
+          next.pob_config = merged;
+        }
+        writeConfig({ simulation: next });
+        return next;
+      }),
+
+    /** Allowlisted bridge.lua call on a build (read-only or transactional). */
+    bridge: (method, params, { build, revision, simulation } = {}) =>
+      exclusive(async () => {
+        const { meta, rev } = resolveBuild(build, revision);
+        const { session } = sessionFor(meta, rev, simulation);
+        return (await hostCall('copilot_bridge', { session, method, params })).result;
+      }),
+
+    /** copilot_bridge.lua call on a build. */
+    lua: (method, params, { build, revision, simulation } = {}) =>
+      exclusive(async () => {
+        const { meta, rev } = resolveBuild(build, revision);
+        const { session, pob } = sessionFor(meta, rev, simulation);
+        const out = await hostCall('copilot_lua', { session, method, params });
+        return { result: out.result, meta, rev, source: sourceLabel(pob), as_of: iso(now()) };
+      }),
+
+    /** Writes an item into a slot as a new revision (verified by the engine before it is kept). */
+    equipItem: ({ itemText, slot, build, label } = {}) =>
+      exclusive(async () => {
+        const text = String(itemText || '').replace(/\r\n/g, '\n').trim();
+        if (!text) throw new CopilotError(CODES.INVALID_ARGS, 'Item text is empty.');
+        const { meta, rev } = resolveBuild(build);
+        const { session, pob } = sessionFor(meta, rev);
+        const parsed = (await hostCall('copilot_bridge', { session, method: 'parse_item', params: { item_raw: text } }, undefined, CODES.ITEM_PARSE_FAILED)).result;
+        const compatible = parsed.compatible_slots || [];
+        const target = slot || compatible[0];
+        if (!target || !compatible.includes(target)) {
+          throw new CopilotError(CODES.INVALID_ARGS, `Slot '${target || '?'}' is not valid for this item.`, { compatible_slots: compatible });
+        }
+        if (/^Jewel /.test(target)) throw new CopilotError(CODES.UNAVAILABLE, 'equip_item does not write jewel sockets yet.');
+        const norm = (await hostCall('copilot_lua', { session, method: 'normalize_item', params: { item_raw: text } }, undefined, CODES.ITEM_PARSE_FAILED)).result;
+        const xml = xmlOf(meta, rev);
+        const edited = xmlUtil.setSlotItem(xml, target, norm.raw);
+        // Verify on a pending file first: a revision is only kept when PoB2 loads it with the item in place.
+        const pendingRel = `builds/${meta.id}/pending-${process.pid}.xml`;
+        store.writeText(pendingRel, edited.xml);
+        let check;
+        try {
+          const { session: s2 } = sessionFor(meta, rev, undefined, store.resolve(pendingRel));
+          check = await hostCall('copilot_session', { session: s2 });
+        } finally {
+          store.remove(pendingRel);
+        }
+        const placed = (check.equipment || []).find((e) => e.slot === target);
+        if (!placed || !placed.equipped || placed.base_name !== norm.base_name) {
+          throw new CopilotError(CODES.ENGINE_ERROR, `PoB2 did not keep the item in ${target}; revision not saved.`, { placed: placed || null, expected: norm.base_name });
+        }
+        const out = builds.addRevision(meta.id, edited.xml, { label: label || `equip ${norm.name || norm.base_name} in ${target}`, reason: 'equip_item' });
+        return { build: briefMeta(out.meta), revision: out.revision, previous_revision: rev.id, slot: target, item: norm, source: sourceLabel(pob), as_of: iso(now()) };
+      }),
+
+    async shutdown() {
+      const w = ownWorker;
+      ownWorker = null;
+      snapshotCache.clear();
+      if (w) await w.shutdown();
+    },
+  };
+
+  // Helpers the tool layer needs (pure).
+  api.helpers = { metrics, judgeSlot, xml: xmlUtil, sha256, briefMeta, assumptionsFor, CONTEXT_ASSUMPTIONS, BOSS_VALUES };
+  return api;
+}
+
+module.exports = { createEngine, DEFAULT_SIMULATION, CONTEXT_KEYS };
