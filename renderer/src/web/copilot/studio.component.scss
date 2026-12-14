@@ -1,6 +1,15 @@
 :host {
   padding: var(--space-sm) var(--page-x) var(--space-xl);
 }
+.nopob-banner {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--copper-dim);
+  background: rgba(201, 138, 82, 0.1);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1.18fr) minmax(360px, 1fr);
