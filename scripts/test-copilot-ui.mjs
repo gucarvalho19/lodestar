@@ -4,7 +4,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createCopilotHost } from '../main/src/copilot/app-host.cjs';
-import { adapt, answer, tool, comparison, overview } from '../renderer/src/web/copilot/adapter.ts';
+import { PT_BR } from '../renderer/src/web/i18n/pt-BR.ts';
+import { EN } from '../renderer/src/web/i18n/en.ts';
+import {
+  adapt,
+  answer,
+  tool,
+  comparison,
+  overview,
+  warningText,
+  issueText,
+  displayNumber,
+} from '../renderer/src/web/copilot/adapter.ts';
 import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
 
 import { markdown, inline, externalUrl } from '../renderer/src/web/copilot/markdown.ts';
@@ -26,6 +37,33 @@ for (const unsafe of [
 ])
   assert.equal(externalUrl(unsafe), '');
 console.log('OK markdown: blocks, emphasis, safe external links, inert HTML');
+const language = (dict, locale) => ({
+  locale: () => locale,
+  t: (key, params = {}) => (dict[key] || key).replace(/\{(\w+)\}/g, (_, k) => params[k]),
+});
+const pt = language(PT_BR, 'pt-BR'),
+  en = language(EN, 'en-US');
+const warning = 'RES_CAP_LOST: cold_res drops below cap (75 -> 66, cap 75)';
+assert.match(warningText(pt, warning), /frio cai de 75% para 66%/);
+assert.match(warningText(en, warning), /drops from 75% to 66%/);
+assert.equal(warningText(pt, 'OTHER: unknown'), 'OTHER: unknown');
+assert.equal(issueText(pt, { code: 'OTHER', message: 'original' }), 'original');
+assert.match(
+  issueText(pt, { code: 'OVER_RESERVED', data: { field: 'SpiritUnreserved', value: -91 } }),
+  /Espírito.*91/,
+);
+assert.equal(displayNumber(2529885.431, 'pt-BR'), '2.529.885');
+assert.equal(displayNumber(12.34, 'pt-BR', true, true), '+12,3%');
+assert.equal(adapt({ before: { life: 0 }, after: { life: 1 } }).changes[0].pct, null);
+const rings = comparison({
+  recommended_slot: 'Ring 2',
+  results: [
+    { slot: 'Ring 1', warnings: ['a'] },
+    { slot: 'Ring 2', warnings: ['b'] },
+  ],
+});
+assert.deepEqual(comparison(rings.rawComparison, 'Ring 1').warnings, ['a']);
+console.log('OK localization: engine codes, fallback, percentages, slot-specific warnings');
 const block = adapt({
   before: { life: 20, es: 0, cold: 60 },
   after: { life: 0, es: 20, cold: null },
