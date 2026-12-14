@@ -245,13 +245,13 @@
           }
           @if (result; as r) {
             <section class="panel">
-              <h2>{{ label(r.verdict || tab) }} {{ r.slot }}</h2>
+              <h2>{{ label(r.verdict || tab) }} {{ label(r.slot) }}</h2>
               <small>{{ stamp(r) }}</small>
               @if (r.slots.length > 1) {
                 <div class="row">
                   @for (slot of r.slots; track slot) {
                     <button [class.primary]="slot === r.slot" (click)="selectSlot(slot)">
-                      {{ slot }}
+                      {{ label(slot) }}
                     </button>
                   }
                 </div>

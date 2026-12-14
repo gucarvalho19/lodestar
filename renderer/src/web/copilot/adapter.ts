@@ -1,4 +1,51 @@
 import type { Args, CopilotApi, Turn } from '../../../../ipc/copilot';
+type Data=Record<string,unknown>
+export interface Translator{locale:()=>string;t:(key:string,params?:Record<string,string|number>)=>string}
+export function engineText(i:Translator,key:string,fallback=key){
+ const ring=/^Ring (\d+)$/.exec(key)
+ if(ring)return i.t('cp.ring',{n:ring[1]})
+ const t=i.t('cp.'+key)
+ return t==='cp.'+key?fallback:t
+}
+export function issueText(i:Translator|undefined,issue:Data){
+ const original=String(issue['message']||[issue['title'],issue['suggestion']].filter(Boolean).join(' · '))
+ if(!i)return original
+ const data=(issue['data']||issue['evidence']||{}) as Data
+ const key=String(issue['code'])
+ const n=(x:unknown)=>Number(x).toLocaleString(i.locale(),{maximumFractionDigits:1})
+ const label=(x:unknown)=>engineText(i,String(x).replace('Unreserved','').toLowerCase())
+ const params={resource:label(data['field']),attribute:label(data['attribute']),element:label(data['element']||data['type']),slot:engineText(i,String(data['slot'])),have:n(data['have']),need:n(data['need']),value:n(key==='OVER_RESERVED'?-Number(data['value']):data['value']??data['max_hit']),cap:n(data['cap']),cost:n(data['cost']??data['cost_per_second']),regen:n(data['regen']??data['regen_per_second']),leech:n(data['leech_per_second'])}
+ const id='cp.'+(key==='MANA_NOT_SUSTAINED'&&issue['evidence']?'manaDiagnosis':key)
+ const translated=i.t(id,params)
+ return translated===id||translated.includes('NaN')?original:translated
+}
+export function warningText(i:Translator,value:string):string{
+ const [code,...parts]=value.split(': ')
+ const detail=parts.join(': ')
+ const n=(s:string)=>Number(s).toLocaleString(i.locale(),{maximumFractionDigits:1})
+ const label=(s:string)=>engineText(i,s.replace(/_res$/,''))
+ const nums=detail.match(/-?\d+(?:\.\d+)?/g)||[]
+ const [a,b,c]=nums.map(n)
+ const word=detail.split(' ')[0]
+ switch(code){
+ case 'RES_CAP_LOST':case 'RES_DEFICIT_WORSENED':
+ if(c)return i.t('cp.'+code,{element:label(word),before:a,after:b,cap:c})
+ break
+ case 'RESIST_BELOW_CAP':
+ if(detail.includes('->')&&c)return i.t('cp.RES_CAP_LOST',{element:label(word),before:a,after:b,cap:c})
+ if(b)return i.t('cp.RESIST_BELOW_CAP',{element:label(word),value:a,cap:b})
+ break
+ case 'ATTRIBUTE_REQUIREMENT_UNMET':case 'EQUIP_REQUIREMENT_NOT_MET':
+ if(b)return i.t('cp.ATTRIBUTE_REQUIREMENT_UNMET',{attribute:label(code==='EQUIP_REQUIREMENT_NOT_MET'?detail.split(' ')[2]:word),have:code==='EQUIP_REQUIREMENT_NOT_MET'?b:a,need:code==='EQUIP_REQUIREMENT_NOT_MET'?a:b})
+ break
+ case 'RESOURCE_FAILURE':if(b)return i.t('cp.RESOURCE_FAILURE',{resource:label(word),cost:a,regen:b});break
+ case 'SPIRIT_OVER_RESERVED':if(a)return i.t('cp.OVER_RESERVED',{resource:label('spirit'),value:a.replace(/^-/,'')});break
+ case 'LINEAGE_SUPPORT':return i.t('cp.lineage')
+ case 'MAIN_SKILL_CHANGED':case 'MAIN_SKILL_INVALID':return i.t('cp.'+code)
+ }
+ return engineText(i,value)
+}
+
 type Stats = Record<string, number>;
 type Row = { id: string; name: string };
 function object(value: unknown): Args {
@@ -33,7 +80,7 @@ export function adapt(value: unknown) {
     rows,
     slot: str(d['slot']),
     slots: list(d['results']).map((r) => str(r['slot'])),
-    rawComparison: d['results'] ? d : null,
+    rawComparison: d['comparison'] as Args|undefined,
     primary: str(d['primary']),
     active: str(d['active']),
     id: str(d['id']),
@@ -75,7 +122,7 @@ async function raw(api: CopilotApi, name: string, args: Args) {
   if (!r.ok) throw Error(r.code === 'NO_BUILD_LOADED' ? 'NO_BUILD' : r.error);
   return object(r.data);
 }
-export function overview(summary: Args, calc: Args, defenses: Args, validation: Args) {
+export function overview(summary: Args, calc: Args, defenses: Args, validation: Args,i?:Translator) {
   const stat = obj(calc['stats']),
     def = obj(defenses['defenses']),
     pool = obj(def['pools']),
@@ -115,14 +162,14 @@ export function overview(summary: Args, calc: Args, defenses: Args, validation: 
   const warnings = [
     ...new Set([
       ...strings(summary['warnings']),
-      ...strings(calc['warnings']),
-      ...strings(defenses['warnings']),
+      ...strings(calc['warnings']).filter(w=>!list(validation['issues']).some(v=>w.startsWith(v['code']+':'))),
+      ...strings(defenses['warnings']).filter(w=>!list(validation['issues']).some(v=>w.startsWith(v['code']+':'))),
       ...strings(validation['warnings']),
-      ...list(validation['issues']).map((i) => str(i['message'])),
+      ...list(validation['issues']).map((v) => issueText(i,v)),
     ]),
   ];
   return adapt({
-    ...summary,
+    ...summary, 
     stats,
     caps,
     surplus,
@@ -130,7 +177,7 @@ export function overview(summary: Args, calc: Args, defenses: Args, validation: 
     skills,
     items,
     warnings,
-    primary: [summary['main_skill'], primary['field'], obj(calc['assumptions'])['context']]
+    primary: [summary['main_skill'], i?engineText(i,str(primary['field'])):primary['field'], obj(calc['assumptions'])['context']]
       .filter(Boolean)
       .join(' · '),
   });
@@ -141,7 +188,7 @@ export function comparison(d: Args, selected?: string) {
   const before: Args = {},
     after: Args = {};
   const aliases: Record<string, string> = {
-    TotalEHP: 'ehp',
+    Str:'str',Dex:'dex',Int:'int',TotalEHP: 'ehp',
     Life: 'life',
     EnergyShield: 'es',
     Mana: 'mana',
@@ -155,7 +202,7 @@ export function comparison(d: Args, selected?: string) {
     const field = str(x['field']);
     if (!field) continue;
     const k =
-      field === obj(r['primary'])['field'] ? 'dps' : aliases[field] || str(x['label']) || field;
+      field === obj(r['primary'])['field'] ? 'dps' : aliases[field] || field;
     before[k] = x['before'];
     after[k] = x['after'];
   }
@@ -170,7 +217,7 @@ export function comparison(d: Args, selected?: string) {
     ...d,
     before,
     after,
-    slot: r['slot'],
+    comparison:d,slot: r['slot'],
     verdict: r['verdict'],
     warnings: [
       ...new Set(
@@ -179,7 +226,7 @@ export function comparison(d: Args, selected?: string) {
     ],
   });
 }
-export async function tool(api: CopilotApi, name: string, args: Args = {}, mock = false) {
+export async function tool(api: CopilotApi, name: string, args: Args = {}, mock = false,i?:Translator) {
   if (mock) return adapt(await raw(api, name, args));
   const { buildId, item, a, b, id, budget, ...rest } = args;
   const ref = buildId ? { build: buildId } : {};
@@ -190,7 +237,7 @@ export async function tool(api: CopilotApi, name: string, args: Args = {}, mock 
     const [stats, def, validation] = await Promise.all(
       ['calc_stats', 'get_defenses', 'validate_build'].map((n) => raw(api, n, snapshot)),
     );
-    return overview(summary, stats, def, validation);
+    return overview(summary, stats, def, validation,i);
   }
   if (name === 'compare_builds')
     return comparison(
@@ -234,7 +281,7 @@ export async function tool(api: CopilotApi, name: string, args: Args = {}, mock 
       ...d,
       verdict: name,
       lines: list(d['problems']).map((p) =>
-        [p['severity'], p['basis'], p['title'], p['suggestion']].join(' · '),
+        [i?engineText(i,str(p['severity'])):p['severity'],i?engineText(i,p['basis']==='engine'?'basisEngine':'basisEstimate'):p['basis'],issueText(i,p)].join(' · '),
       ),
     });
   if (name === 'export_build_planner')
@@ -255,7 +302,7 @@ export async function tool(api: CopilotApi, name: string, args: Args = {}, mock 
           .map((k) => obj(e[k]))
           .filter((x) => typeof x['pct'] === 'number')
           .map((x) => x['field'] + ' ' + x['pct'] + '%'),
-        ...strings(e['warnings']),
+        ...strings(e['warnings']).map(w=>i?warningText(i,w):w),
       ]
         .filter((x) => typeof x === 'string' && x)
         .join(' · '),
@@ -285,7 +332,7 @@ export async function tool(api: CopilotApi, name: string, args: Args = {}, mock 
               .filter(Boolean)
               .join(', '),
         ),
-        ...list(plan['target_diagnosis']).map((x) => str(x['title'])),
+        ...list(plan['target_diagnosis']).map((x) => issueText(i,x)),
       ],
       warnings: d['warnings'],
     });

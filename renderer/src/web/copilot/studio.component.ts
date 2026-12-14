@@ -5,7 +5,7 @@ import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
 import { TPipe, I18n } from '../i18n/i18n';
 import { ChatComponent } from './chat.component';
-import { comparison, tool, type Block } from './adapter';
+import { warningText,comparison, tool, type Block } from './adapter';
 import type { Status, Args } from '../../../../ipc/copilot';
 @Component({
   imports: [FormsModule, RouterLink, PageHeadComponent, TPipe, ChatComponent],
@@ -68,7 +68,7 @@ export class StudioComponent {
       .finally(() => this.busy.set(false));
   }
   call(name: string, args: Args = {}) {
-    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock);
+    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock,this.i);
   }
   selectSlot(slot: string) {
     if (this.result?.rawComparison) this.result = comparison(this.result.rawComparison, slot);
@@ -165,8 +165,7 @@ export class StudioComponent {
     );
   }
   label(key: string) {
-    const t = this.i.t('cp.' + key);
-    return t === 'cp.' + key ? key : t;
+    return warningText(this.i,key);
   }
   metric(n: number) {
     return n.toLocaleString(this.i.locale(), { maximumFractionDigits: Math.abs(n) > 999 ? 0 : 2 });

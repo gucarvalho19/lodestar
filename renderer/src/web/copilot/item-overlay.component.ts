@@ -3,7 +3,7 @@ import { ItemInfoComponent } from '../item-check/item-info.component';
 import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
-import { tool, type Block } from './adapter';
+import {engineText,tool, type Block } from './adapter';
 @Component({
   imports: [MarkdownComponent, ItemInfoComponent, TPipe],
   selector: 'app-item-wrapper',
@@ -28,7 +28,7 @@ import { tool, type Block } from './adapter';
     @if (result(); as r) {
       <section class="panel" (mouseenter)="interactive(true)" (mouseleave)="interactive(false)">
         <div class="row">
-          <b class="grow">{{ 'cp.' + r.verdict | t }} {{ r.slot }}</b
+          <b class="grow">{{ 'cp.' + r.verdict | t }} {{ slot(r.slot) }}</b
           ><button [disabled]="busy()" (click)="explain()">{{ 'cp.short' | t }}</button>
         </div>
         <div class="row">
@@ -62,6 +62,7 @@ export class ItemOverlayComponent {
   item = '';
   session = '';
   interactive = bridge.item.interactive;
+  slot(s:string){return engineText(this.i,s)}
   show(key: string) {
     return ['dps', 'ehp', 'fire', 'cold', 'lightning', 'chaos'].includes(key);
   }
