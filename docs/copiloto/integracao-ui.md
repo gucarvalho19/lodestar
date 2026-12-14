@@ -229,8 +229,8 @@ Regras que valem para a UI:
 - Grupo `plan` (a tela de plano liga aqui; formas de `data` e exemplos em `ferramentas-referencia.md`):
   - `diagnose_build({ build?, revision? })`: `summary` (contagem por gravidade), `problems[]` em ordem de
     gravidade (`severity` critical/high/medium/low, `code`, `title`, `evidence` com os números do PoB2, `basis`
-    `engine` ou `heuristic`, `suggestion`) e `numbers` (vida, ES, EHP, maior golpe por tipo, resistências). Rápido (milissegundos
-    com o motor já de pé).
+    `engine` ou `heuristic`, `suggestion`) e `numbers` (vida, ES, EHP, maior golpe por tipo, resistências).
+    Rápido (milissegundos com o motor já de pé).
   - `suggest_passives({ points, objective?, attribute?, exclude? })`: `steps[]` (caminho na árvore ponto a ponto, com o
     ganho de cada passo), `total`, `side_effects` e `alternatives_first_step`. Leva de 3 a 5 s.
   - `optimize_supports({ build?, group?, objective?, top? })`: `current_supports`, `ranking[]` (um suporte por família,
@@ -466,9 +466,10 @@ Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODE
 - `check:i18n` passa porque o checador agora confere dicionários locais (`copilot/voice/voice-i18n.ts`) nos arquivos
   da mesma pasta. Se a UI mover esses textos para `i18n/pt-BR.ts` e `i18n/en.ts`, mantenha as chaves.
 
-- Defeito conhecido: builds com o conjunto de armas 2 ou 3 ativo (ex.: a Deadeye de teste) aparecem com
-  `Weapon 1`/`Weapon 2` vazios para `diagnose_build` e `validate_build`, porque o `bridge.lua` herdado ainda lê o
-  campo antigo `useSecondWeaponSet`, e o PoB2 0.25 usa `weaponSet` numérico. Correção em andamento nesta branch.
+- Conjunto de armas: o PoB2 0.25 guarda o conjunto ativo em `weaponSet` (1 a 3). O `bridge.lua` agora lê esse campo,
+  e `Weapon 1`/`Weapon 2` correspondem aos slots do conjunto ativo (`Weapon 1 Swap`, `Weapon 1 Set 3`...). Na Deadeye
+  de teste (conjunto 2), `items` do `get_build_summary` traz a arma em `Weapon 1` e em `Weapon 1 Swap`. A UI deve
+  mostrar o slot lógico.
 
 Para conferir à mão sem subir o app (`--tool-log <arquivo>` grava cada chamada de ferramenta com o resultado inteiro,
 para conferir os números da resposta):
