@@ -592,9 +592,20 @@ test('IPC: envelopes like toolbox.call, events go to subscribed windows only', a
   assert.equal(a.sent[0][0], VOICE_CHANNELS.event);
   assert.equal(a.sent[0][1].action, 'start');
   assert.equal(b.sent.length, 0);
-  a.emit('destroyed');
+  // A second window subscribes: push-to-talk goes only to it, config events to both.
+  await call(VOICE_CHANNELS.subscribe, undefined, b);
   voice.ptt('stop');
   assert.equal(a.sent.length, 1);
+  assert.equal(b.sent.at(-1)[1].action, 'stop');
+  voice.recordingEnded();
+  assert.equal(a.sent.at(-1)[1].type, 'recording-ended');
+  assert.equal(b.sent.at(-1)[1].type, 'recording-ended');
+  await call(VOICE_CHANNELS.unsubscribe, undefined, b);
+  voice.ptt('start');
+  assert.equal(a.sent.at(-1)[1].action, 'start');
+  a.emit('destroyed');
+  voice.ptt('stop');
+  assert.equal(a.sent.length, 3);
   assert.equal(reg.subscribers(), 0);
   reg.dispose();
   assert.equal(ipc.handlers.size, 0);

@@ -13,10 +13,13 @@
 //   copilot-voice:keys          -                                   -> { openai: boolean, elevenlabs: boolean }
 //   copilot-voice:set-key       { which: 'openai'|'elevenlabs', value: string|null } -> keys
 //   copilot-voice:subscribe     -                                   -> true (this window gets copilot-voice:event)
+//   copilot-voice:unsubscribe   -                                   -> true
 // Renderer -> main (send):
 //   copilot-voice:recording-ended   the renderer stopped recording by itself
 // Main -> renderer (send, to subscribed windows):
 //   copilot-voice:event         { type: 'ptt', action: 'start'|'stop', at } | { type: 'config', config } | { type: 'recording-ended', at }
+// Push-to-talk events go only to the most recent subscriber (the window that last mounted a voice button), so two
+// windows never record at once; the other events go to every subscriber.
 
 const { isCopilotError } = require('./errors.cjs');
 
@@ -30,6 +33,7 @@ const CH = Object.freeze({
   keys: 'copilot-voice:keys',
   setKey: 'copilot-voice:set-key',
   subscribe: 'copilot-voice:subscribe',
+  unsubscribe: 'copilot-voice:unsubscribe',
   recordingEnded: 'copilot-voice:recording-ended',
   event: 'copilot-voice:event',
 });
@@ -80,10 +84,16 @@ function registerVoiceIpc(ipcMain, voice, opts = {}) {
     CH.subscribe,
     guard((_arg, e) => {
       const wc = e.sender;
-      if (!subs.has(wc)) {
-        subs.add(wc);
-        wc.once('destroyed', () => subs.delete(wc));
-      }
+      if (subs.has(wc)) subs.delete(wc); // re-subscribing moves the window to the end: it becomes the ptt target
+      else wc.once('destroyed', () => subs.delete(wc));
+      subs.add(wc);
+      return true;
+    }),
+  );
+  ipcMain.handle(
+    CH.unsubscribe,
+    guard((_arg, e) => {
+      subs.delete(e.sender);
       return true;
     }),
   );
@@ -93,20 +103,16 @@ function registerVoiceIpc(ipcMain, voice, opts = {}) {
   ipcMain.on(CH.recordingEnded, onEnded);
 
   const off = voice.onEvent((evt) => {
-    for (const wc of subs) {
-      if (wc.isDestroyed()) {
-        subs.delete(wc);
-        continue;
-      }
-      wc.send(CH.event, evt);
-    }
+    for (const wc of [...subs]) if (wc.isDestroyed()) subs.delete(wc);
+    const targets = evt.type === 'ptt' ? [...subs].slice(-1) : [...subs];
+    for (const wc of targets) wc.send(CH.event, evt);
   });
 
   return {
     subscribers: () => subs.size,
     dispose() {
       off();
-      for (const ch of [CH.status, CH.getConfig, CH.setConfig, CH.transcribe, CH.synthesize, CH.warmup, CH.keys, CH.setKey, CH.subscribe]) ipcMain.removeHandler(ch);
+      for (const ch of [CH.status, CH.getConfig, CH.setConfig, CH.transcribe, CH.synthesize, CH.warmup, CH.keys, CH.setKey, CH.subscribe, CH.unsubscribe]) ipcMain.removeHandler(ch);
       ipcMain.removeListener(CH.recordingEnded, onEnded);
       subs.clear();
     },
