@@ -358,6 +358,16 @@ function M.pristine_stats(params)
 	return { player = player, minion = minion }
 end
 
+-- Diagnostics: Lua heap in KB, optionally after a full collection.
+function M.lua_memory(params)
+	local before = collectgarbage("count")
+	local t0 = os.clock()
+	if params.collect then
+		collectgarbage("collect")
+	end
+	return { before_kb = before, after_kb = collectgarbage("count"), gc_ms = (os.clock() - t0) * 1000 }
+end
+
 function lodestar_copilot_dispatch(json_text)
 	local req = json.decode(json_text)
 	local ok, result = xpcall(function()

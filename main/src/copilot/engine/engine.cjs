@@ -72,8 +72,10 @@ function engineError(res, fallback = CODES.ENGINE_ERROR) {
  * @param {object} [opts.worker] a PobWorker-like object ({ request, shutdown, getStatus }); default: own PobWorker
  * @param {Function} [opts.importer] async (input) => xml, for build links Node alone cannot read (app-only sites)
  * @param {object} [opts.env] environment (default process.env)
+ * @param {boolean|Function} [opts.discover] look for an installed PoB2 when nothing is configured (default true), or a
+ *   function returning a candidate folder
  */
-function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importer, env = process.env, now = () => new Date() } = {}) {
+function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importer, env = process.env, now = () => new Date(), discover = true } = {}) {
   const logFn = typeof log === 'function' ? log : () => {};
   if (!store) {
     if (!dataDir) throw new CopilotError(CODES.INVALID_ARGS, 'createEngine needs dataDir or store.');
@@ -112,8 +114,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   function discovery_() {
     if (discovery) return discovery.path;
     let found = '';
+    if (discover === false) return '';
     try {
-      found = require('../../pob/pob-discovery.cjs').detectCommonPobInstallation() || '';
+      found = (typeof discover === 'function' ? discover() : require('../../pob/pob-discovery.cjs').detectCommonPobInstallation()) || '';
     } catch (err) {
       logFn('copilot engine: PoB2 discovery failed', { error: String(err?.message || err) });
     }
