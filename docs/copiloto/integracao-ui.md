@@ -231,8 +231,10 @@ Regras que valem para a UI:
     gravidade (`severity` critical/high/medium/low, `code`, `title`, `evidence` com os números do PoB2, `basis`
     `engine` ou `heuristic`, `suggestion`) e `numbers` (vida, ES, EHP, maior golpe por tipo, resistências).
     Rápido (milissegundos com o motor já de pé).
-  - `suggest_passives({ points, objective?, attribute?, exclude? })`: `steps[]` (caminho na árvore ponto a ponto, com o
-    ganho de cada passo), `total`, `side_effects` e `alternatives_first_step`. Leva de 3 a 5 s.
+  - `suggest_passives({ points, objective?, attribute?, exclude?, verify_top? })`: `steps[]` (caminho na árvore ponto a
+    ponto, com o ganho de cada passo), `total`, `side_effects` e `alternatives_first_step`. Ganhos, custos e
+    alternativas são medidos com o cálculo completo do PoB2 (os `verify_top` melhores de cada passo, padrão 6, são
+    alocados de verdade e desfeitos); `predicted_score_pct` é só a estimativa que podou a busca. Leva de 6 a 13 s.
   - `optimize_supports({ build?, group?, objective?, top? })`: `current_supports`, `ranking[]` (um suporte por família,
     simulado no PoB2) e `combos[]` (pares). Leva cerca de 2 s.
   - `rank_upgrade_candidates({ candidates: [{ text, label?, price?, slot? }], budget?, currency? })`: `ranking[]`
