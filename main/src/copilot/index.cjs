@@ -6,7 +6,7 @@
  *
  * dataDir is the app's data folder (app.getPath('userData') in the app; --data-dir or LODESTAR_COPILOT_DATA in scripts);
  * the copilot keeps its files in <dataDir>/copilot. Services: engine (PoB2), store, notes (the player notes, the
- * memory between conversations), knowledge (PoB2 data files, guides) and market (poe.ninja, plus GGG's official exchange when cx is given). Nothing starts until a tool needs it: the PoB2
+ * memory between conversations), knowledge (PoB2 data files, guides), wiki (poe2wiki.net lookups, only when a tool asks) and market (poe.ninja, plus GGG's official exchange when cx is given). Nothing starts until a tool needs it: the PoB2
  * engine process is spawned on the first engine call, the knowledge index is built on the first knowledge call and the
  * market fetches only when a market tool asks. Pure Node.js (no require('electron') here or below, except the PoB worker, which
  * uses utilityProcess only when it runs inside Electron).
@@ -64,7 +64,9 @@ function cxProviderFrom(cx) {
  * @param {object} [opts.engineOptions] extra options for createEngine (worker, env, timeouts, importer)
  * @param {boolean} [opts.knowledge] build the knowledge service (default true)
  * @param {boolean} [opts.market] build the market service (default true)
- * @param {Function} [opts.fetchImpl] network for the market (Electron net.fetch in the app; Node fetch by default)
+ * @param {boolean|Function} [opts.wiki] wiki lookups (default true); false, or a function returning false, turns them
+ *   off (the tools then answer UNAVAILABLE)
+ * @param {Function} [opts.fetchImpl] network for the market and the wiki (Electron net.fetch in the app; Node fetch by default)
  * @param {string|Function} [opts.league] market league when a call names none (default: the current trade league)
  * @param {object|Function} [opts.cx] the app's CurrencyExchange (or a getter): adds GGG's official exchange to the market
  */
@@ -77,6 +79,7 @@ function createCopilot({
   engineOptions = {},
   knowledge: withKnowledge = true,
   market: withMarket = true,
+  wiki: withWiki = true,
   fetchImpl,
   league,
   cx,
@@ -103,6 +106,11 @@ function createCopilot({
       }
     };
     services.knowledge = createKnowledge({ pobPath: enginePob, dataDir: root, log: logFn });
+  }
+  if (services.wiki === undefined && withKnowledge) {
+    // Community wiki, asked only when a tool calls it; `wiki: false` (or a getter returning false) keeps it off.
+    const { createWiki } = require('./knowledge/wiki.cjs');
+    services.wiki = createWiki({ dataDir: root, fetchImpl, log: logFn, enabled: withWiki });
   }
   if (services.market === undefined && withMarket) {
     const { createMarket } = require('./market/market.cjs');

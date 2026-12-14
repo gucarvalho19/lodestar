@@ -95,7 +95,7 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   importado de novo, pelo import do Upgrader (D14). Fora do
   app (CLI, MCP, testes) vale o cadastro próprio.
 - `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
-  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `notes/` (notas do jogador, D15), `tools/` (49 ferramentas), `agent/` (provedores
+  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `notes/` (notas do jogador, D15), `tools/` (51 ferramentas), `agent/` (provedores
   `claude-code`, `anthropic`,
   `openai-compatible`), `voice/` (sidecar Python opcional), `mcp/`. Os números vêm do motor e das fontes, nunca do modelo.
 - Rodar (o Node 24.11 basta para scripts; o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
@@ -105,7 +105,7 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   em testes, aponte para uma pasta própria.
 - Testes: `npm run test:copilot-core`, `-upgrader` (builds do Upgrader, D13), `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
   `-plan`, `-plan-engine` (com PoB2), `-ui` (ponte IPC com o host real), `test:cx`, `check:ipc`. Com Electron:
-  `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
+  `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
   logado e PoB2; pula com aviso sem eles). `node scripts/copilot-tools-doc.mjs` regenera
   `docs/copiloto/ferramentas-referencia.md`.
 - App empacotado: `npm run dist` gera `release\Lodestar-<versão>-portatil.exe` e o instalador (Node 24.21.0 sozinho

@@ -1,5 +1,7 @@
 // Usage: npm run test:copilot-knowledge  (real PoB2 part: set LODESTAR_POB_PATH to a PoB2 folder; skipped with a warning otherwise)
 // Part 1, always: a tiny synthetic PoB2 folder (parsers, support rule, cache and its invalidation, tools).
+// Also always (scripts/test-copilot-knowledge-mechanics.mjs): the gems' stat lines, the search by mechanic term and the wiki
+// lookup with a fake network.
 // Part 2, with LODESTAR_POB_PATH: the real index; known searches must return the expected entries.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -334,7 +336,7 @@ await test('tools: names, schemas, paging limits, missing service = UNAVAILABLE'
   const tools = knowledgeTools.createTools();
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'get_game_version_info'],
+    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'search_wiki', 'get_wiki_page', 'get_game_version_info'],
   );
   for (const t of tools) {
     assert.equal(t.inputSchema.type, 'object');
@@ -352,6 +354,10 @@ await test('tools: names, schemas, paging limits, missing service = UNAVAILABLE'
   const v = await tools.find((t) => t.name === 'get_game_version_info').handler({}, ctx);
   assert.deepEqual(v.classes, ['Witch (Lich)']);
 });
+
+// --- mechanics: gem stat lines, search by mechanic term, wiki lookup with a fake network ---
+
+await (await import('./test-copilot-knowledge-mechanics.mjs')).run({ test, tmp, write, fakePob, noNames });
 
 // --- real PoB2 ---
 
@@ -398,6 +404,17 @@ if (!real || !reader.programFolder(real)) {
     assert.ok(mods.results.every((m) => /Fire Resistance/i.test(m.text)));
     const sup = k.listSupportGems({ skill: 'Ice Nova', limit: 5 });
     assert.equal(sup.results.length, 5);
+  });
+
+  await test('real: a mechanic term finds the gems that mention it, with the sentence; gems carry their stat lines', () => {
+    const r = k.search('Cold Infusion', { limit: 15 });
+    const nova = r.results.find((x) => x.name === 'Ice Nova');
+    assert.ok(nova, r.results.map((x) => x.name).join(', '));
+    assert.match(nova.text, /Cold Infusion/);
+    const g = k.getSkillGem('Ice Nova');
+    const lines = g.stat_sets.flatMap((x) => [...x.stats, ...Object.values(x.by_level || {}).flat()]);
+    assert.ok(lines.length > 0, JSON.stringify(g.stat_sets));
+    assert.ok(lines.every((l) => typeof l === 'string' && l && !/[{}]/.test(l)), lines.join(' / '));
   });
 
   await test('real: index cached on disk, reload is fast', () => {

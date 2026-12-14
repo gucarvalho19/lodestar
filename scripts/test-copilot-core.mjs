@@ -904,7 +904,7 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
     const groups = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g]));
     assert.deepEqual({ status: groups.notes.status, tools: groups.notes.tools }, { status: 'loaded', tools: 4 });
     assert.deepEqual(a.toolbox.list({ group: 'notes' }).map((t) => t.name), ['list_notes', 'add_note', 'update_note', 'remove_note']);
-    assert.equal(a.toolbox.list().length, 49, 'total tools: 22 build + 9 knowledge + 5 market + 9 plan + 4 notes');
+    assert.equal(a.toolbox.list().length, 51, 'total tools: 22 build + 11 knowledge + 5 market + 9 plan + 4 notes');
     assert.ok(a.toolbox.groups().every((g) => g.status === 'loaded'), JSON.stringify(a.toolbox.groups()));
     const tcall = (name, args = {}) => a.toolbox.call(name, args, { conversationId: 'c_test', source: 'agent' });
     const changes = [];

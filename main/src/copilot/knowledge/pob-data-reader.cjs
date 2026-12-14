@@ -34,9 +34,13 @@ function programFolder(pobPath) {
   }
 }
 
+/** Stat description tables every skill scope ends in (the per-skill ones change together with these). */
+const STAT_DESCRIPTION_FILES = ['skill_stat_descriptions', 'active_skill_gem_stat_descriptions', 'gem_stat_descriptions', 'stat_descriptions'];
+
 /** Files whose size and mtime make up the cache key: a PoB2 update changes them. */
 function sourceFiles(program) {
   const files = ['manifest.xml', 'changelog.txt', path.join('Data', 'Gems.lua')];
+  for (const f of STAT_DESCRIPTION_FILES) files.push(path.join('Data', 'StatDescriptions', `${f}.lua`));
   for (const f of SKILL_FILES) files.push(path.join('Data', 'Skills', `${f}.lua`));
   for (const f of [...Object.keys(MOD_FILES), 'ModRunes', 'CurrencyNames']) files.push(path.join('Data', `${f}.lua`));
   for (const dir of ['Bases', 'Uniques']) {
@@ -222,6 +226,47 @@ function costOf(level) {
   return Object.keys(c).length ? c : null;
 }
 
+/** Array part of a Lua table that may also have named keys ({ 6, 8, actorLevel = 1 }), in order. */
+function seq(v) {
+  if (Array.isArray(v)) return v;
+  if (!v || typeof v !== 'object') return [];
+  const out = [];
+  for (let k = 1; v[k] !== undefined; k++) out.push(v[k]);
+  return out;
+}
+
+/** `{ "stat_id", value }` pairs of constantStats / qualityStats. */
+function statPairs(v) {
+  return seq(v)
+    .map((p) => seq(p))
+    .filter((p) => typeof p[0] === 'string' && typeof p[1] === 'number')
+    .map((p) => [p[0], p[1]]);
+}
+
+/**
+ * statSets of a granted effect: the parts of a skill the gem shows apart ("Ice Nova", "Cold-Infused"), each with its
+ * description scope, constant stats, stat ids and the per-level values of the first ids (the rest are flags).
+ */
+function statSetsOf(s) {
+  return seq(s.statSets)
+    .filter((x) => x && typeof x === 'object')
+    .map((x) => {
+      const levels = {};
+      const raw = x.levels && typeof x.levels === 'object' ? x.levels : {};
+      for (const [n, l] of Array.isArray(raw) ? raw.map((l, i) => [i + 1, l]) : Object.entries(raw)) {
+        const vals = seq(l).filter((y) => typeof y === 'number');
+        if (vals.length) levels[Number(n)] = vals;
+      }
+      return {
+        label: typeof x.label === 'string' ? x.label : '',
+        scope: typeof x.statDescriptionScope === 'string' ? x.statDescriptionScope : '',
+        constantStats: statPairs(x.constantStats),
+        stats: seq(x.stats).filter((y) => typeof y === 'string'),
+        levels,
+      };
+    });
+}
+
 /** Data/Skills/*.lua: granted effects (active and support), keyed by id. Only what the copilot needs. */
 function readSkills(program) {
   const out = {};
@@ -256,6 +301,8 @@ function readSkills(program) {
         ignoreMinionTypes: !!s.ignoreMinionTypes,
         castTime: typeof s.castTime === 'number' ? s.castTime : null,
         levels: lv,
+        statSets: statSetsOf(s),
+        qualityStats: statPairs(s.qualityStats),
       };
     }
   }

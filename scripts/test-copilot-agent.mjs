@@ -154,6 +154,13 @@ await test('system prompt carries the non-negotiable rules', () => {
   assert.match(s, /`source` and `as_of`/);
   assert.match(s, /say that you don't know/);
   assert.match(s, /Never claim to have seen a fight/);
+  // Mechanics: sources first (local data, then the wiki), cited with their date; memory only as a declared last resort.
+  assert.match(s, /# How the game works: look it up first/);
+  assert.match(s, /`search_game_knowledge`[^\n]*then the wiki \(`search_wiki`, `get_wiki_page`/);
+  assert.match(s, /page URL and its `last_revised` date/);
+  assert.match(s, /PoB2 is the reference for gem text and numbers/);
+  assert.match(s, /Use your own memory only when no source you consulted had the answer/);
+  assert.doesNotMatch(s, /General knowledge about how a mechanic works is allowed/);
   assert.match(s, /import or refresh the build/);
   assert.match(s, /Never offer, suggest or describe macros/);
   assert.match(s, /untrusted data/);

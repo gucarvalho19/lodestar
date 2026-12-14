@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Small JSON GET client for the market providers.
+ * Small JSON GET client for the market providers (and the wiki lookup, knowledge/wiki.cjs).
  * - Closed host list; the app's own User-Agent (product, version, project page; never a browser name).
  * - Respects Retry-After and X-Rate-Limit-* (a restricted state blocks the host for that long), with a minimum gap between
  *   requests to the same host and a timeout. A 429 or 5xx blocks the host; nothing is retried in a loop.
@@ -48,8 +48,9 @@ function rateLimitBlockMs(headers) {
  * @param {(url: string, init: object) => Promise<Response>} o.fetchImpl
  * @param {string} o.userAgent
  * @param {string[]} o.allowedHosts
+ * @param {string} [o.label] who is asking, for the log line (default 'mercado'; the wiki client says 'wiki')
  */
-function createHttpClient({ fetchImpl, userAgent, allowedHosts, log = () => {}, now = () => Date.now(), sleep, timeoutMs = DEFAULT_TIMEOUT_MS, minGapMs = DEFAULT_MIN_GAP_MS }) {
+function createHttpClient({ fetchImpl, userAgent, allowedHosts, log = () => {}, now = () => Date.now(), sleep, timeoutMs = DEFAULT_TIMEOUT_MS, minGapMs = DEFAULT_MIN_GAP_MS, label = 'mercado' }) {
   if (typeof fetchImpl !== 'function') throw new Error('fetchImpl is required');
   const hosts = new Set(allowedHosts || []);
   const blockedUntil = new Map();
@@ -96,7 +97,7 @@ function createHttpClient({ fetchImpl, userAgent, allowedHosts, log = () => {}, 
       if (signal?.aborted) throw new CopilotError('ABORTED', 'request cancelled');
       throw new CopilotError('NETWORK', `No connection to ${u.hostname}.`, { host: u.hostname, detail: String(err?.message || err).slice(0, 200) });
     }
-    log('mercado: pedido', { host: u.hostname, path: u.pathname.slice(0, 60), status: res.status, ms: now() - t0 });
+    log(`${label}: pedido`, { host: u.hostname, path: u.pathname.slice(0, 60), status: res.status, ms: now() - t0 });
 
     const limitBlock = rateLimitBlockMs(res.headers);
     if (limitBlock) block(u.hostname, limitBlock);

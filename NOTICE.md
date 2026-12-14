@@ -202,7 +202,17 @@ baixados do Hugging Face pelo jogador. O extra `gpu` instala pacotes da NVIDIA (
 `nvidia-cudnn-cu12`, `nvidia-cuda-nvrtc-cu12`) sob licença proprietária da NVIDIA, que o app não redistribui.
 
 O motor do copiloto usa a instalação do Path of Building Community (PoE2) do próprio jogador (licença acima); o app não
-embute nem baixa o PoB2.
+embute nem baixa o PoB2. Duas regras do PoB2 (MIT) foram reimplementadas em JavaScript, sem copiar código: a de
+compatibilidade de suportes (`Modules/CalcTools.lua`) e a que monta o texto de um stat a partir das tabelas de
+`Data/StatDescriptions` (`Modules/StatDescriber.lua`), em `main/src/copilot/knowledge/`.
+
+## Copiloto: Path of Exile 2 Wiki
+
+Para perguntas de mecânica, o copiloto consulta a [Path of Exile 2 Wiki](https://www.poe2wiki.net) pela API pública
+do site, só quando o jogador pergunta. O conteúdo da wiki é da comunidade, sob
+[CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). O app não embute nem redistribui esse texto:
+ele é baixado a pedido, fica só no cache da máquina do jogador e é mostrado com a página de origem e a data da
+última revisão. Este repositório não contém texto da wiki. Detalhes em `docs/copiloto/dados.md`.
 
 ---
 

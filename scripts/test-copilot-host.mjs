@@ -319,6 +319,40 @@ await test('PoB2 folder and league: copilot setting, then the app setting', asyn
   await host.shutdown();
 });
 
+await test('wiki lookup: on by default; the setting turns it off (no request at all) and back on', async () => {
+  const dir = path.join(TMP, 'wiki');
+  const calls = [];
+  const host = createCopilotHost({
+    userDataDir: dir,
+    safeStorage: fakeSafeStorage(),
+    env: {},
+    fetchImpl: async (url, init) => {
+      calls.push({ url, ua: init?.headers?.['User-Agent'] });
+      return new Response(JSON.stringify({ query: { searchinfo: { totalhits: 0 }, search: [] } }), { status: 200 });
+    },
+    copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
+    voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
+  });
+  assert.equal(host.config.get().wiki, true);
+  assert.equal(host.config.defaults().wiki, true);
+  assert.equal(calls.length, 0, 'nothing is asked until a tool is called');
+  host.config.set({ wiki: false });
+  assert.equal(JSON.parse(fs.readFileSync(host.config.file, 'utf8')).wiki, false);
+  const off = await host.copilot.toolbox.call('search_wiki', { query: 'Freeze' });
+  assert.deepEqual([off.ok, off.code], [false, 'UNAVAILABLE']);
+  assert.equal((await host.copilot.toolbox.call('get_wiki_page', { title: 'Freeze' })).code, 'UNAVAILABLE');
+  assert.equal(calls.length, 0);
+  assert.equal((await host.status()).wiki.enabled, false);
+  host.config.set({ wiki: true });
+  const on = await host.copilot.toolbox.call('search_wiki', { query: 'Freeze' });
+  assert.equal(on.ok, true, JSON.stringify(on));
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.startsWith('https://www.poe2wiki.net/api.php?'));
+  assert.match(calls[0].ua, /^Lodestar\//);
+  assert.equal(new URL(calls[0].url).searchParams.get('srsearch'), 'Freeze', 'only the term goes out');
+  await host.shutdown();
+});
+
 await test('voice: off by default, settings in the same file, keys encrypted through the host', async () => {
   const dir = path.join(TMP, 'voice');
   const { host } = newHost(dir);
@@ -382,7 +416,7 @@ await test('player notes: local with the copilot off, sent only with a message t
   assert.deepEqual([edited.note.text, edited.previous.text], ['Jogo SSF', 'Jogo SSF; não gosto de minions']);
   assert.deepEqual((await host.notes.restore({ scope: 'player', note: removed.removed })).note, removed.removed);
   assert.deepEqual((await host.notes.list()).player.notes.map((n) => [n.text, n.origin]), [['Jogo SSF', 'player'], ['Orçamento por peça: até 5 divines', 'copilot']]);
-  assert.equal((await host.status()).tools.count, 49);
+  assert.equal((await host.status()).tools.count, 51);
   await host.shutdown();
 });
 
