@@ -678,7 +678,7 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 - **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `wiki`, `market`, `groups`, `engineOptions` e
   devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
 - **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
-- **Ferramentas:** 51 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D16). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+- **Ferramentas:** 51 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D17). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
   `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. No grupo `plan`,
   `get_upgrade_candidates` se chama `rank_upgrade_candidates`, e há também `diagnose_build`, `suggest_passives`,
   `get/update_progression_plan`, `export_build_planner` e `save_build_planner_file`. `optimize_runes` não existe.

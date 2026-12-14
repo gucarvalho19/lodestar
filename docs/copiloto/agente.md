@@ -165,14 +165,14 @@ definições e os resultados das ferramentas vão para esse servidor.
 
 ### Mecânicas: fonte consultada antes da memória do modelo
 
-Desde 2026-12-14 (D16) o `system-prompt.md` tem a seção "How the game works: look it up first": para como uma
+Desde 2026-12-14 (D17) o `system-prompt.md` tem a seção "How the game works: look it up first": para como uma
 mecânica, skill, suporte ou palavra-chave funciona, ou o que um patch mudou, o modelo consulta primeiro os dados
 locais (`search_game_knowledge`, `get_skill_gem`) e depois a wiki (`search_wiki`, `get_wiki_page`), diz de onde veio
 cada afirmação e de quando (versão do PoB2 e `game_version`; URL e `last_revised` da página), mostra as duas versões
 quando wiki e PoB2 discordam e só usa a própria memória quando nenhuma fonte consultada tinha a resposta, avisando
 que é conhecimento geral que pode estar desatualizado. A regra antiga, que liberava "conhecimento geral de
 mecânica" sem consulta, saiu. É regra de prompt: `test:copilot-agent` confere que o texto está lá; o comportamento
-foi medido com perguntas reais (D16). Cada consulta gasta uma das 8 chamadas de ferramenta do turno.
+foi medido com perguntas reais (D17). Cada consulta gasta uma das 8 chamadas de ferramenta do turno.
 
 Com a wiki ligada, o termo de busca e o título da página que o modelo escolhe vão para `www.poe2wiki.net`
 (`dados.md`, fonte 5). Isso se soma a "o que sai da máquina" de cada provedor acima.

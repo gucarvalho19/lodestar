@@ -1,6 +1,6 @@
 # Copiloto: camada de dados (conhecimento do jogo, wiki e mercado)
 
-Estado em 2026-12-14 (wiki e linhas de stat: `docs/decisoes.md` D16). Código em `main/src/copilot/knowledge/`, `main/src/copilot/market/` e nas ferramentas
+Estado em 2026-12-14 (wiki e linhas de stat: `docs/decisoes.md` D17). Código em `main/src/copilot/knowledge/`, `main/src/copilot/market/` e nas ferramentas
 `main/src/copilot/tools/knowledge-tools.cjs` e `market-tools.cjs`. Tudo em Node puro (sem `require('electron')`); a rede e as
 pastas são injetadas.
 
@@ -49,7 +49,7 @@ serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo t
 - **Regra de suporte**: reimplementação de `calcLib.canGrantedEffectSupportActiveSkill` e `doesTypeExpressionMatch`
   (`Modules/CalcTools.lua` do PoB2, MIT): expressão pós-fixa com `AND`, `OR`, `NOT`. Fórmula de requisito de atributo:
   `calcLib.getGemStatRequirement`.
-- **Linhas de stat** (`knowledge/stat-text.cjs`, D16): reimplementação, em JavaScript, da regra de
+- **Linhas de stat** (`knowledge/stat-text.cjs`, D17): reimplementação, em JavaScript, da regra de
   `Modules/StatDescriber.lua` do PoB2 (MIT): escolhe a variante cujo limite casa com o valor, aplica os
   conversores (`divide_by_*`, `milliseconds_to_seconds*`, `per_minute_to_per_second*`, `negate` e afins), segue a
   cadeia `parent` dos arquivos e ignora o que não conhece (conversor desconhecido = sem linha, nunca um número
@@ -115,7 +115,7 @@ serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo t
 
 ### 5. Path of Exile 2 Wiki (poe2wiki.net): mecânicas, só quando o modelo consulta
 
-Entrou em 2026-12-14 (D16) para perguntas de mecânica que os dados do PoB2 não respondem (regra geral de um efeito,
+Entrou em 2026-12-14 (D17) para perguntas de mecânica que os dados do PoB2 não respondem (regra geral de um efeito,
 o que um patch mudou).
 
 - **O que é pedido** (observado, `knowledge/wiki.cjs`): só `https://www.poe2wiki.net/api.php`, a API MediaWiki do site.
@@ -273,6 +273,6 @@ Falta ou é limitado:
   `currencyExchange` de `economy/cx-ipc.cjs` (ver `integracao-ui.md`).
 - A wiki entra junto com o conhecimento: `createCopilot({ wiki })` (padrão ligada; `false` ou um getter desliga) cria
   `services.wiki` com o mesmo `fetchImpl`. No app, o host passa a chave `wiki` da configuração.
-- Registrado em `docs/decisoes.md` (D11, D16) e `docs/README.md`.
+- Registrado em `docs/decisoes.md` (D11, D17) e `docs/README.md`.
 - `content/guides/**/*.json` entrou em `build.files` do `package.json`, para os guias entrarem no conhecimento do app
   empacotado (não testado com `npm run dist`).

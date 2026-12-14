@@ -480,7 +480,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Para o usuário decidir:** os valores dos limites; a política de confirmação acima; se o Copiloto pode alterar
   nota do jogador (hoje pode, com confirmação); se as notas da build ativa devem ir também no modo overlay (hoje vão).
 
-## D16: Mecânica se responde por fonte consultada; wiki do PoE2 sob demanda (implementada na branch, 2026-12-14; tela e merge pendentes)
+## D17: Mecânica se responde por fonte consultada; wiki do PoE2 sob demanda (implementada na branch, 2026-12-14; tela e merge pendentes)
 - **Pedido do usuário:** o Copiloto explicou a interação de Cold Infusion com Ice Nova pela memória do modelo, e a
   resposta estava errada para o jogo atual. "Eu quero que você faça o que for necessário para que ele me dê a
   resposta mais precisa e atualizada possível."
