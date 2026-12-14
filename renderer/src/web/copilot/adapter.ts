@@ -10,13 +10,23 @@ export function engineText(i: Translator, key: string, fallback = key) {
   const t = i.t('cp.' + key);
   return t === 'cp.' + key ? fallback : t;
 }
-export function issueText(i: Translator | undefined, issue: Data) {
+export function versionLabel(v?: string | null) {
+  return v && v !== 'unknown' ? ' ' + v : '';
+}
+export function issueText(i: Translator | undefined, issue: Data, version?: string | null) {
   const original = String(
     issue['message'] || [issue['title'], issue['suggestion']].filter(Boolean).join(' · '),
   );
   if (!i) return original;
   const data = (issue['data'] || issue['evidence'] || {}) as Data;
   const key = String(issue['code']);
+  if (key === 'UNRECOGNIZED_GEM' && data['name'])
+    return i.t('cp.UNRECOGNIZED_GEM', {
+      version: versionLabel(version),
+      name: String(data['name']),
+      group: String(data['group']),
+      index: String(data['gem_index']),
+    });
   const n = (x: unknown) => Number(x).toLocaleString(i.locale(), { maximumFractionDigits: 1 });
   const label = (x: unknown) => engineText(i, String(x).replace('Unreserved', '').toLowerCase());
   const params = {
@@ -182,6 +192,12 @@ export function adapt(value: unknown) {
       })),
     warnings: strings(d['warnings']),
     skills: strings(d['skills']),
+    gemGroups: list(d['groups']).filter((g) => g['enabled']).map((g) =>
+      list(g['gems']).map((gem) => ({
+        name: str(gem['name']),
+        unknown: gem['unrecognized'] === true,
+      })),
+    ),
     items: strings(d['items']),
     lines: strings(d['lines']),
     verdict: str(d['verdict']),
@@ -202,12 +218,19 @@ async function raw(api: CopilotApi, name: string, args: Args) {
   if (!r.ok) throw Error(r.code === 'NO_BUILD_LOADED' ? 'NO_BUILD' : r.error);
   return object(r.data);
 }
+function remainingWarnings(d: Args, issues: Data[]) {
+  return strings(d['warnings']).filter((w) =>
+    !issues.some((v) => w.startsWith(v['code'] + ':') ||
+      (v['code'] === 'UNRECOGNIZED_GEM' && w.startsWith('UNRECOGNIZED_GEMS:'))),
+  );
+}
 export function overview(
   summary: Args,
   calc: Args,
   defenses: Args,
   validation: Args,
   i?: Translator,
+  version?: string | null,
 ) {
   const stat = obj(calc['stats']),
     def = obj(defenses['defenses']),
@@ -245,18 +268,10 @@ export function overview(
   const items = Object.entries(obj(summary['items']))
     .filter(([k]) => !/^Weapon .* (Swap|Set [0-9]+)$/.test(k))
     .map(([k, v]) => k + ' · ' + (obj(v)['name'] || obj(v)['base']));
+  const issues = list(validation['issues']);
   const warnings = [
-    ...new Set([
-      ...strings(summary['warnings']),
-      ...strings(calc['warnings']).filter(
-        (w) => !list(validation['issues']).some((v) => w.startsWith(v['code'] + ':')),
-      ),
-      ...strings(defenses['warnings']).filter(
-        (w) => !list(validation['issues']).some((v) => w.startsWith(v['code'] + ':')),
-      ),
-      ...strings(validation['warnings']),
-      ...list(validation['issues']).map((v) => issueText(i, v)),
-    ]),
+    ...new Set([summary, calc, defenses, validation].flatMap((d) => remainingWarnings(d, issues))),
+    ...issues.map((v) => issueText(i, v, version)),
   ];
   return adapt({
     ...summary,
@@ -388,18 +403,34 @@ export async function tool(
   args: Args = {},
   mock = false,
   i?: Translator,
+  version?: string | null,
 ) {
-  if (mock) return adapt(await raw(api, name, args));
+  if (mock && name !== 'get_build_summary' && name !== 'export_build_planner')
+    return adapt(await raw(api, name, args));
   const { buildId, item, a, b, id, budget, ...rest } = args;
   const ref = buildId ? { build: buildId } : {};
   if (name === 'get_build_summary') {
-    const summary = await raw(api, name, ref);
+    const summary = await raw(api, name, mock ? args : ref);
     const revision = obj(summary['build'])['revision'];
     const snapshot = { ...ref, revision };
-    const [stats, def, validation] = await Promise.all(
-      ['calc_stats', 'get_defenses', 'validate_build'].map((n) => raw(api, n, snapshot)),
-    );
-    return overview(summary, stats, def, validation, i);
+    const [stats, def, validation] = await Promise.all([
+      mock ? {} : raw(api, 'calc_stats', snapshot),
+      mock ? {} : raw(api, 'get_defenses', snapshot),
+      raw(api, 'validate_build', mock ? args : snapshot),
+    ]);
+    const issues = list(validation['issues']);
+    const block = mock
+      ? adapt({ ...summary, warnings: [
+          ...remainingWarnings(summary, issues),
+          ...issues.map((v) => issueText(i, v, version)),
+        ] })
+      : overview(summary, stats, def, validation, i, version);
+    if (issues.some((v) => v['code'] === 'UNRECOGNIZED_GEM')) {
+      // Keep the summary and its warning even if the detailed gem list is unavailable.
+      const skills = await raw(api, 'list_skills', mock ? args : snapshot).catch(() => null);
+      if (skills) block.gemGroups = adapt(skills).gemGroups;
+    }
+    return block;
   }
   if (name === 'compare_builds')
     return comparison(
@@ -425,7 +456,7 @@ export async function tool(
   const d = await raw(
     api,
     name,
-    name === 'list_builds' || name === 'import_build'
+    mock ? args : name === 'list_builds' || name === 'import_build'
       ? rest
       : { ...ref, ...rest, ...(id ? { revision: id } : {}) },
   );
@@ -445,21 +476,34 @@ export async function tool(
     return adapt({
       ...d,
       verdict: name,
+      warnings: remainingWarnings(d, list(d['problems'])),
       lines: list(d['problems']).map((p) =>
         [
           i ? engineText(i, str(p['severity'])) : p['severity'],
           i ? engineText(i, p['basis'] === 'engine' ? 'basisEngine' : 'basisEstimate') : p['basis'],
-          issueText(i, p),
+          issueText(i, p, version),
         ].join(' · '),
       ),
     });
-  if (name === 'export_build_planner')
+  if (name === 'export_build_planner') {
+    const gems = list(d['unrecognized_gems']);
+    let warnings = strings(d['warnings']);
+    if (i && gems.length) {
+      warnings = warnings.filter((w) => !/^UNRECOGNIZED_GEMS(_NOT_EXPORTED)?:/.test(w));
+      warnings.push(i.t(gems.length === 1 ? 'cp.omittedGem' : 'cp.omittedGems', {
+        n: gems.length,
+        name: gems.map((g) => g['name']).join(', '),
+        version: versionLabel(version),
+      }));
+    }
     return adapt({
       ...d,
+      warnings,
       verdict: name,
       code: d['content'],
       lines: [d['file_name'], ...strings(d['limitations'])],
     });
+  }
   if (name === 'suggest_passives') return adapt(passiveSteps(d, i));
   if (['optimize_supports', 'rank_upgrade_candidates'].includes(name)) {
     const entries = list(d['ranking']);
@@ -507,9 +551,9 @@ export async function tool(
               .filter(Boolean)
               .join(', '),
         ),
-        ...list(plan['target_diagnosis']).map((x) => issueText(i, x)),
+        ...list(plan['target_diagnosis']).map((x) => issueText(i, x, version)),
       ],
-      warnings: d['warnings'],
+      warnings: remainingWarnings(d, list(plan['target_diagnosis'])),
     });
   }
   return adapt(d);

@@ -61,7 +61,7 @@
       </select></label
     >
     <hr />
-    <label>{{ 'cp.path' | t }}<input id="cp-pob" [(ngModel)]="cfg.pobPath" /></label>
+    <label>{{ 'cp.path' | t }}<input id="cp-pob" [(ngModel)]="cfg.pobPath" (ngModelChange)="message.set('')" /></label>
     <div class="row">
       <button [disabled]="busy()" (click)="pick()">{{ 'cp.pick' | t }}</button><button
         [disabled]="busy() || !cfg.pobPath"

@@ -1,8 +1,8 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { CopilotVoiceSettingsComponent } from './voice/copilot-voice-settings.component';
 import { FormsModule } from '@angular/forms';
 import { bridge } from '../background/bridge';
-import { TPipe } from '../i18n/i18n';
+import { I18n, TPipe } from '../i18n/i18n';
 import type { Status, Config } from '../../../../ipc/copilot';
 @Component({
   selector: 'app-copilot-settings',
@@ -12,6 +12,7 @@ import type { Status, Config } from '../../../../ipc/copilot';
   templateUrl: './settings.component.html',
 })
 export class CopilotSettingsComponent {
+  i = inject(I18n);
   api = bridge.copilot!;
   state = signal<Status | null>(null);
   cfg!: Config;
@@ -53,8 +54,21 @@ export class CopilotSettingsComponent {
   validate() {
     void this.run(async () => {
       const r = await bridge.pob.validate(this.cfg.pobPath);
-      this.detail.set(r.ok ? r.data.version || r.data.message || '' : r.error);
-      return r.ok && r.data.valid ? 'valid' : 'failed';
+      if (!r.ok || !r.data.valid) {
+        this.detail.set(r.ok ? r.data.message || '' : r.error);
+        return 'failed';
+      }
+      const p = r.data;
+      if (p.tested === 'unknown') return 'unknownVersion';
+      const v = p.version || '';
+      const latest = p.tested_latest || '';
+      this.detail.set([
+        p.tested === 'newer' || p.tested === 'older' ? v + '.' : v,
+        p.tested === 'newer' && this.i.t('cp.newer', { v, latest }),
+        p.tested === 'older' && this.i.t('cp.older', { latest }),
+        p.build_planner_export === false && this.i.t('cp.noPlanner', { since: p.build_planner_export_since || '' }),
+      ].filter(Boolean).join(' '));
+      return 'valid';
     });
   }
   save(action = 'save') {

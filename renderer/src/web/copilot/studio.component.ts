@@ -13,6 +13,7 @@ import {
   displayNumber,
   percentageField,
   warningText,
+  versionLabel,
   comparison,
   tool,
   type Block,
@@ -112,8 +113,16 @@ export class StudioComponent {
         if (this.refreshPending) this.requestRefresh();
       });
   }
+  gemVersion = computed(() => versionLabel(this.status()?.pob?.version));
+  async dismissChange() {
+    try {
+      this.status.set(await this.api.dismissPobChange());
+    } catch {
+      this.error.set('failed');
+    }
+  }
   call(name: string, args: Args = {}) {
-    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock, this.i);
+    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock, this.i, this.status()?.pob?.version);
   }
   selectSlot(slot: string) {
     if (this.result?.rawComparison) this.result = comparison(this.result.rawComparison, slot);

@@ -360,6 +360,27 @@ try {
   const exported = (await call('export_build_planner')).data;
   assert.deepEqual(exported.unrecognized_gems.map((g) => [g.group, g.gem_index, g.name]), [[1, 2, 'Lightning Penetration']]);
   assert.ok(exported.warnings.some((w) => w.startsWith('UNRECOGNIZED_GEMS_NOT_EXPORTED:')));
+  const validation = (await call('validate_build')).data;
+  const gem = validation.issues[0];
+  const diagnosis = { problems: [{ code: gem.code, evidence: gem.data, severity: 'high' }], warnings: skills.warnings };
+  for (const [lang, ignored, omitted] of [
+    [pt, /não conta nos números/, /fora do arquivo/],
+    [en, /does not count/, /left out of the file/],
+  ]) {
+    const summary = overview(skills, skills, skills, validation, lang, st.pob.version);
+    assert.equal(summary.warnings.length, 1);
+    assert.match(summary.warnings[0], ignored);
+    assert.match(summary.warnings[0], /0\.27\.0.*Lightning Penetration/);
+    const mockBuild = await tool({ call }, 'get_build_summary', {}, true, lang, st.pob.version);
+    assert.deepEqual(mockBuild.gemGroups[0].map((g) => g.unknown), [false, true, false]);
+    assert.ok(mockBuild.warnings.includes(summary.warnings[0]));
+    const diag = await tool({ call: async () => ({ ok: true, data: diagnosis }) }, 'diagnose_build', {}, false, lang, st.pob.version);
+    assert.deepEqual(diag.warnings, []);
+    assert.match(diag.lines[0], ignored);
+    const planner = await tool({ call }, 'export_build_planner', {}, true, lang, st.pob.version);
+    assert.equal(planner.warnings.length, 1);
+    assert.match(planner.warnings[0], omitted);
+  }
   const engineTool = (await call('get_engine_status')).data;
   assert.deepEqual([engineTool.pob.tested, engineTool.pob_change.from], ['newer', '0.26.0']);
   await assert.rejects(from(overlay)('dismiss-pob-change'), 'the notice is closed from the main window only');

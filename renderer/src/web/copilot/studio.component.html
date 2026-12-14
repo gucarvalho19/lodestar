@@ -31,6 +31,18 @@
       }
     </section>
   }
+  @if (s.pob?.tested === 'newer') {
+    <p class="row nopob-banner" role="status">
+      <app-icon name="info" [size]="16" />
+      <span class="grow">{{ 'cp.newer' | t: { v: s.pob!.version!, latest: s.pob!.tested_latest } }}</span>
+    </p>
+  }
+  @if (s.pobChange; as change) {
+    <div class="row nopob-banner" role="status">
+      <span class="grow">{{ 'cp.pobChanged' | t: { from: change.from, to: change.to } }}</span>
+      <button (click)="dismissChange()">{{ 'cp.dismiss' | t }}</button>
+    </div>
+  }
   @if (follow.withoutPob()) {
     <p class="row nopob-banner" role="status">
       <app-icon name="info" [size]="16" />
@@ -150,10 +162,23 @@
                     <h3 class="grow">{{ label(group.key) }}</h3>
                     <small>{{ stamp(block) }}</small>
                   </div>
-                  @for (row of group.rows; track $index) {
-                    <p>{{ row }}</p>
-                  } @empty {
-                    <small>{{ 'cp.UNAVAILABLE' | t }}</small>
+                  @if (group.key === 'skills' && block.gemGroups.length) {
+                    @for (gems of block.gemGroups; track $index) {
+                      <p>
+                        @for (gem of gems; track $index) {
+                          @if (!$first) { · }
+                          @if (gem.unknown) {
+                            <span class="warn" [title]="'cp.unknownGem' | t: { version: gemVersion() }">⚠ {{ gem.name }}</span>
+                          } @else { {{ gem.name }} }
+                        }
+                      </p>
+                    }
+                  } @else {
+                    @for (row of group.rows; track $index) {
+                      <p>{{ row }}</p>
+                    } @empty {
+                      <small>{{ 'cp.UNAVAILABLE' | t }}</small>
+                    }
                   }
                 </section>
               }
@@ -237,7 +262,10 @@
                         ><button (click)="restoring = false">{{ 'cp.cancel' | t }}</button>
                       </div>
                     }
-                    @if (exported) {
+                    @if (s.pob?.build_planner_export === false) {
+                  <small>{{ 'cp.noPlanner' | t: { since: s.pob!.build_planner_export_since } }}</small>
+                }
+                @if (exported) {
                       <small>{{ exported }}</small>
                     }
                   } @else {
@@ -347,7 +375,9 @@
                 @for (line of r.lines; track $index) {
                   <p>{{ label(line) }}</p>
                 } @empty {
-                  <small>{{ 'cp.UNAVAILABLE' | t }}</small>
+                  @if (r.verdict !== 'export_build_planner' || !r.warnings.length) {
+                    <small>{{ 'cp.UNAVAILABLE' | t }}</small>
+                  }
                 }
               }
               @for (w of r.warnings; track $index) {
