@@ -157,10 +157,19 @@ local function slot_names()
 	return names
 end
 
--- PoB keeps four physical weapon slots; map logical Weapon 1/2 to the active set's slot, as CalcSetup.lua does.
+-- Active weapon set. PoB2 0.25 keeps it as the number activeItemSet.weaponSet (1-3, ItemsTab.lua loadWeaponSet);
+-- older versions had only the useSecondWeaponSet flag.
+local function weapon_set_number()
+	local set = build.itemsTab.activeItemSet
+	return tonumber(set.weaponSet) or (set.useSecondWeaponSet and 2 or 1)
+end
+
+local WEAPON_SET_SUFFIX = { [2] = " Swap", [3] = " Set 3" }
+
+-- PoB keeps a physical slot per weapon set; map logical Weapon 1/2 to the active set's slot, as CalcSetup.lua does.
 local function active_weapon_slot(slot_name)
-	if (slot_name == "Weapon 1" or slot_name == "Weapon 2") and build.itemsTab.activeItemSet.useSecondWeaponSet then
-		return slot_name .. " Swap"
+	if slot_name == "Weapon 1" or slot_name == "Weapon 2" then
+		return slot_name .. (WEAPON_SET_SUFFIX[weapon_set_number()] or "")
 	end
 	return slot_name
 end
@@ -172,20 +181,17 @@ local function slot_item_raw(slot_name)
 	return item and item.raw or nil
 end
 
--- The weapon set is the per-item-set useSecondWeaponSet flag; its effects flow through a full recalc.
+-- The weapon set belongs to the item set (weapon_set_number); its effects flow through a full recalc.
 local PHYSICAL_WEAPON_SLOTS = {
 	["Weapon 1"] = 1, ["Weapon 2"] = 1,
 	["Weapon 1 Swap"] = 2, ["Weapon 2 Swap"] = 2,
+	["Weapon 1 Set 3"] = 3, ["Weapon 2 Set 3"] = 3,
 }
-
-local function weapon_set_number()
-	return (build.itemsTab.activeItemSet.useSecondWeaponSet and 2 or 1)
-end
 
 local function weapon_set_context()
 	return {
 		weapon_set = weapon_set_number(),
-		use_second_weapon_set = build.itemsTab.activeItemSet.useSecondWeaponSet and true or false,
+		use_second_weapon_set = weapon_set_number() == 2,
 		active_item_set_id = build.itemsTab.activeItemSetId,
 		active_skill_set_id = build.skillsTab and build.skillsTab.activeSkillSetId or nil,
 	}
@@ -193,12 +199,15 @@ end
 
 -- Mirrors PoB's weapon swap buttons minus AddUndoState (UI history only).
 local function apply_weapon_set(target)
-	local want_second = (target == 2)
 	local it = build.itemsTab
-	if ((it.activeItemSet.useSecondWeaponSet and true or false) == want_second) then
+	if weapon_set_number() == target then
 		return false
 	end
-	it.activeItemSet.useSecondWeaponSet = want_second
+	if tonumber(it.activeItemSet.weaponSet) then
+		it.activeItemSet.weaponSet = target
+	else
+		it.activeItemSet.useSecondWeaponSet = (target == 2)
+	end
 	build.buildFlag = true
 	local main = build.skillsTab.socketGroupList[build.mainSocketGroup]
 	if main and main.slot and it.slots[main.slot] and it.slots[main.slot].weaponSet
@@ -1893,7 +1902,7 @@ local function build_info()
 		active_item_set_id = STATE.active_item_set_id or build.itemsTab.activeItemSetId,
 		-- Ordinary Item Check never switches the weapon set; explicit contextual requests do.
 		weapon_set = weapon_set_number(),
-		use_second_weapon_set = build.itemsTab.activeItemSet.useSecondWeaponSet and true or false,
+		use_second_weapon_set = weapon_set_number() == 2,
 		active_skill_set_id = build.skillsTab and build.skillsTab.activeSkillSetId or nil,
 	}
 end
@@ -1999,7 +2008,7 @@ function M.fingerprint_components()
 		active_item_set_id = STATE.active_item_set_id or (build.itemsTab and build.itemsTab.activeItemSetId or nil),
 		-- Part of the fingerprint so a set-1 result is never reused for set-2.
 		weapon_set = weapon_set_number(),
-		use_second_weapon_set = build.itemsTab.activeItemSet.useSecondWeaponSet and true or false,
+		use_second_weapon_set = weapon_set_number() == 2,
 		active_skill_set_id = build.skillsTab and build.skillsTab.activeSkillSetId or nil,
 	}
 end

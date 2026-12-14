@@ -1,0 +1,108 @@
+:host {
+  display: block;
+}
+
+.set-group.gap {
+  margin-top: 30px;
+}
+
+.set-intro {
+  margin: var(--space-sm) 0 var(--space-xs);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.sections.off {
+  opacity: 0.55;
+}
+
+.d.ok {
+  color: var(--ok) !important;
+}
+.d.warn {
+  color: var(--warn) !important;
+}
+.d.cloud {
+  color: var(--copper-2) !important;
+}
+.d.rec {
+  color: var(--danger) !important;
+}
+
+.d.path {
+  max-width: 520px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  code {
+    font-size: var(--fs-xs);
+  }
+}
+
+input.text {
+  width: 300px;
+  &.short {
+    width: 190px;
+  }
+  &.tiny {
+    width: 90px;
+  }
+}
+
+input.num {
+  width: 90px;
+  text-align: right;
+}
+
+.hk {
+  width: 150px;
+  text-align: center;
+  cursor: pointer;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: #14110e;
+  color: var(--text);
+  font-size: var(--fs-md);
+  &:focus {
+    outline: none;
+    border-color: var(--copper-2);
+  }
+}
+
+.howto {
+  padding: var(--space-sm) 0 var(--space-md);
+  border-bottom: 1px solid var(--line);
+  pre {
+    margin: var(--space-xs) 0 0;
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    color: var(--text-2);
+    font-size: var(--fs-xs);
+    white-space: pre-wrap;
+    word-break: break-all;
+    user-select: text;
+  }
+}
+
+.meter {
+  display: block;
+  width: 220px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  span {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--ok), var(--warn));
+    transition: width 60ms linear;
+  }
+}
+
+.set-note {
+  padding-top: var(--space-sm);
+}

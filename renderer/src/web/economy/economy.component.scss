@@ -44,6 +44,15 @@
   background: #7bd88f;
 }
 
+/* Third item of the footer (official exchange of GGG): wraps on narrow windows. */
+.foot {
+  flex-wrap: wrap;
+}
+
+.foot .dot.cx {
+  background: #d9a45b;
+}
+
 // Currency view: the table and the detail scroll on their own; search, quotes and footer stay put.
 @media (min-width: 901px) {
   .eco.split {

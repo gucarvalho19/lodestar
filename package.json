@@ -39,11 +39,15 @@
     "test:follow-import": "node --no-warnings scripts/test-follow-import.mjs",
     "test:copilot-ui": "node --no-warnings scripts/test-copilot-ui.mjs",
     "test:worker": "node --no-warnings scripts/test-pob-worker.mjs",
+    "test:copilot-knowledge": "node --no-warnings scripts/test-copilot-knowledge.mjs",
+    "test:copilot-market": "node --no-warnings scripts/test-copilot-market.mjs",
+    "test:copilot-market-live": "node --no-warnings scripts/test-copilot-market-live.mjs",
     "test:obs": "node --no-warnings scripts/test-obs-server.mjs",
     "test:runes": "node --no-warnings scripts/test-runes.mjs",
     "test:help": "node --no-warnings scripts/test-help.mjs",
     "test:log-paths": "node --no-warnings scripts/test-log-paths.mjs",
     "test:rec": "node --no-warnings scripts/test-rec-control.mjs",
+    "test:cx": "node --no-warnings scripts/test-currency-exchange.mjs",
     "test:hotkeys": "node --no-warnings scripts/test-hotkey-swap.mjs",
     "test:obs-focus": "node --no-warnings scripts/test-obs-focus.mjs",
     "test:log-stream": "node --no-warnings scripts/test-log-stream.mjs",
@@ -62,6 +66,20 @@
     "test:lootfilter-text": "node --no-warnings scripts/test-lootfilter-text.mjs",
     "test:compare-text": "node --no-warnings scripts/test-compare-text.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
+    "test:copilot-core": "node --no-warnings scripts/test-copilot-core.mjs",
+    "test:copilot-engine": "node --no-warnings scripts/test-copilot-engine.mjs",
+    "test:copilot-plan": "node --no-warnings scripts/test-copilot-plan.mjs",
+    "test:copilot-plan-engine": "node --no-warnings scripts/test-copilot-plan-engine.mjs",
+    "copilot": "node scripts/copilot.mjs",
+    "copilot:mcp": "node main/src/copilot/mcp/server.cjs",
+    "test:copilot-agent": "node --no-warnings scripts/test-copilot-agent.mjs",
+    "test:copilot-host": "node --no-warnings scripts/test-copilot-host.mjs",
+    "test:copilot-e2e": "node --no-warnings scripts/test-copilot-e2e.mjs",
+    "test:copilot-agent-live": "node --no-warnings scripts/test-copilot-agent-live.mjs",
+    "copilot:chat": "node --no-warnings scripts/copilot-chat.mjs",
+    "test:copilot-voice": "node --no-warnings scripts/test-copilot-voice.mjs",
+    "test:copilot-voice-capture": "node --no-warnings scripts/test-copilot-voice-capture.mjs",
+    "copilot:voice-demo": "node scripts/copilot-voice-demo.mjs",
     "runes:data": "node dataParser/import-poe2db-runeshape.mjs",
     "regex:data": "node dataParser/import-poe2db-regex.mjs",
     "craft:data": "node dataParser/import-poe2db-craft.mjs",
@@ -74,6 +92,7 @@
     "icons:bases": "node dataParser/build-base-icons.mjs",
     "icons:equipment": "node dataParser/build-equipment-icons.mjs",
     "icons:quest": "node dataParser/import-quest-icons.mjs",
+    "cx:data": "node dataParser/import-cx-items.mjs",
     "electron": "electron .",
     "app": "npm run build && electron .",
     "dev": "npm run content && concurrently -k -n ng,electron \"ng serve --port 4300\" \"wait-on http-get://localhost:4300 && node scripts/dev-electron.mjs\"",
@@ -85,7 +104,9 @@
   "private": true,
   "packageManager": "npm@11.20.0",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@fontsource/source-sans-3": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "koffi": "^3.3.8"
   },
   "devDependencies": {
@@ -133,6 +154,8 @@
     },
     "files": [
       "main/src/**",
+      "!main/src/copilot/voice/sidecar/.venv/**",
+      "content/guides/**/*.json",
       "dist/lodestar/browser/**",
       "package.json",
       "LICENSE",
@@ -141,7 +164,8 @@
     "asarUnpack": [
       "node_modules/koffi/**",
       "node_modules/@koromix/**",
-      "main/src/pob/lua/**"
+      "main/src/pob/lua/**",
+      "main/src/copilot/voice/sidecar/**"
     ],
     "electronFuses": {
       "runAsNode": false,

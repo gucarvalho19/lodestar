@@ -1,0 +1,16 @@
+Item Class: Body Armours
+Rarity: Rare
+Titan Shell
+Glorious Plate
+--------
+Armour: 1234 (augmented)
+--------
+Requires: Level 65, 121 Str
+--------
+Item Level: 80
+--------
++180 to maximum Life
+110% increased Armour
++45% to Fire Resistance
++40% to Cold Resistance
++38 to Strength

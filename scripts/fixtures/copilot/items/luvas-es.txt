@@ -1,0 +1,16 @@
+Item Class: Gloves
+Rarity: Rare
+Ghoul Grip
+Vaal Gloves
+--------
+Energy Shield: 160 (augmented)
+--------
+Requires: Level 75, 94 Int
+--------
+Item Level: 80
+--------
++61 to maximum Energy Shield
+82% increased Energy Shield
++75 to maximum Life
++36% to Fire Resistance
++33% to Cold Resistance

@@ -1,0 +1,3383 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build characterLevelAutoMode="true" viewMode="IMPORT" level="97" className="Mercenary" ascendClassName="Witchhunter" mainSocketGroup="3" targetVersion="0_1">
+		<PlayerStat stat="AverageDamage" value="28259.738400218"/>
+		<PlayerStat stat="AverageBurstDamage" value="28259.738400218"/>
+		<PlayerStat stat="Speed" value="2.3992770434502"/>
+		<PlayerStat stat="FiringRate" value="3.154"/>
+		<PlayerStat stat="ReloadTime" value="0.4070796460177"/>
+		<PlayerStat stat="PreEffectiveCritChance" value="5.5"/>
+		<PlayerStat stat="CritChance" value="5.5"/>
+		<PlayerStat stat="CritMultiplier" value="2"/>
+		<PlayerStat stat="HitChance" value="100"/>
+		<PlayerStat stat="TotalDPS" value="67802.941597552"/>
+		<PlayerStat stat="TotalDot" value="0"/>
+		<PlayerStat stat="WithBleedDPS" value="67802.941597552"/>
+		<PlayerStat stat="WithIgniteDPS" value="67802.941597552"/>
+		<PlayerStat stat="WithPoisonDPS" value="67802.941597552"/>
+		<PlayerStat stat="TotalDotDPS" value="0"/>
+		<PlayerStat stat="CullingDPS" value="5103.4472170201"/>
+		<PlayerStat stat="ReservationDPS" value="0"/>
+		<PlayerStat stat="CombinedDPS" value="72906.388814573"/>
+		<PlayerStat stat="AreaOfEffectRadiusMetres" value="3"/>
+		<PlayerStat stat="ManaCost" value="99"/>
+		<PlayerStat stat="ManaPercentCost" value="0"/>
+		<PlayerStat stat="ManaPerSecondCost" value="83.134949555551"/>
+		<PlayerStat stat="ManaPercentPerSecondCost" value="0"/>
+		<PlayerStat stat="LifeCost" value="0"/>
+		<PlayerStat stat="LifePercentCost" value="0"/>
+		<PlayerStat stat="LifePerSecondCost" value="0"/>
+		<PlayerStat stat="LifePercentPerSecondCost" value="0"/>
+		<PlayerStat stat="ESCost" value="0"/>
+		<PlayerStat stat="ESPerSecondCost" value="0"/>
+		<PlayerStat stat="ESPercentPerSecondCost" value="0"/>
+		<PlayerStat stat="RageCost" value="0"/>
+		<PlayerStat stat="SoulCost" value="0"/>
+		<PlayerStat stat="Str" value="127"/>
+		<PlayerStat stat="ReqStr" value="103"/>
+		<PlayerStat stat="Dex" value="161"/>
+		<PlayerStat stat="ReqDex" value="121"/>
+		<PlayerStat stat="Int" value="118"/>
+		<PlayerStat stat="ReqInt" value="86"/>
+		<PlayerStat stat="Devotion" value="0"/>
+		<PlayerStat stat="Tribute" value="0"/>
+		<PlayerStat stat="TotalEHP" value="27475.960384979"/>
+		<PlayerStat stat="PhysicalMaximumHitTaken" value="6282"/>
+		<PlayerStat stat="LightningMaximumHitTaken" value="22266"/>
+		<PlayerStat stat="FireMaximumHitTaken" value="22266"/>
+		<PlayerStat stat="ColdMaximumHitTaken" value="22266"/>
+		<PlayerStat stat="ChaosMaximumHitTaken" value="6187"/>
+		<PlayerStat stat="MainHandAccuracy" value="1426"/>
+		<PlayerStat stat="Darkness" value="0"/>
+		<PlayerStat stat="ReservedDarkness" value="0"/>
+		<PlayerStat stat="Life" value="1833"/>
+		<PlayerStat stat="Spec:LifeInc" value="5"/>
+		<PlayerStat stat="LifeUnreserved" value="1833"/>
+		<PlayerStat stat="LifeRecoverable" value="1833"/>
+		<PlayerStat stat="LifeUnreservedPercent" value="100"/>
+		<PlayerStat stat="LifeRegenRecovery" value="24.4"/>
+		<PlayerStat stat="LifeLeechGainRate" value="0"/>
+		<PlayerStat stat="Mana" value="836"/>
+		<PlayerStat stat="Spec:ManaInc" value="0"/>
+		<PlayerStat stat="ManaUnreserved" value="836"/>
+		<PlayerStat stat="ManaUnreservedPercent" value="100"/>
+		<PlayerStat stat="ManaRegenRecovery" value="51.5"/>
+		<PlayerStat stat="ManaLeechGainRate" value="0"/>
+		<PlayerStat stat="Spirit" value="162"/>
+		<PlayerStat stat="SpiritUnreserved" value="3"/>
+		<PlayerStat stat="SpiritUnreservedPercent" value="1.8518518518519"/>
+		<PlayerStat stat="EnergyShield" value="85"/>
+		<PlayerStat stat="EnergyShieldRecoveryCap" value="85"/>
+		<PlayerStat stat="Spec:EnergyShieldInc" value="0"/>
+		<PlayerStat stat="EnergyShieldRegenRecovery" value="0"/>
+		<PlayerStat stat="EnergyShieldLeechGainRate" value="0"/>
+		<PlayerStat stat="Rage" value="44"/>
+		<PlayerStat stat="RageRegenRecovery" value="3.5"/>
+		<PlayerStat stat="Evasion" value="11873"/>
+		<PlayerStat stat="Spec:EvasionInc" value="358"/>
+		<PlayerStat stat="EvadeChance" value="55"/>
+		<PlayerStat stat="MeleeEvadeChance" value="55"/>
+		<PlayerStat stat="ProjectileEvadeChance" value="55"/>
+		<PlayerStat stat="SpellEvadeChance" value="55"/>
+		<PlayerStat stat="SpellProjectileEvadeChance" value="55"/>
+		<PlayerStat stat="DeflectionRating" value="0"/>
+		<PlayerStat stat="DeflectChance" value="0"/>
+		<PlayerStat stat="Armour" value="434"/>
+		<PlayerStat stat="Spec:ArmourInc" value="168"/>
+		<PlayerStat stat="PhysicalDamageReduction" value="5"/>
+		<PlayerStat stat="EffectiveBlockChance" value="0"/>
+		<PlayerStat stat="EffectiveSpellBlockChance" value="0"/>
+		<PlayerStat stat="AttackDodgeChance" value="0"/>
+		<PlayerStat stat="SpellDodgeChance" value="0"/>
+		<PlayerStat stat="EffectiveSpellSuppressionChance" value="0"/>
+		<PlayerStat stat="FireResist" value="75"/>
+		<PlayerStat stat="FireResistOverCap" value="4"/>
+		<PlayerStat stat="ColdResist" value="75"/>
+		<PlayerStat stat="ColdResistOverCap" value="7"/>
+		<PlayerStat stat="LightningResist" value="75"/>
+		<PlayerStat stat="LightningResistOverCap" value="8"/>
+		<PlayerStat stat="ChaosResist" value="0"/>
+		<PlayerStat stat="ChaosResistOverCap" value="0"/>
+		<PlayerStat stat="EffectiveMovementSpeedMod" value="1.465"/>
+		<PlayerStat stat="MovementSpeedWhileUsingSkill" value="0.511285"/>
+		<PlayerStat stat="PresenceRadiusMetres" value="4"/>
+		<PlayerStat stat="FullDPS" value="75585.051314573"/>
+		<PlayerStat stat="FullDotDPS" value="0"/>
+		<FullDPSSkill stat="Permafrost Bolts" skillPart="" source="" value="67802.941597552"/>
+		<FullDPSSkill stat="Full Culling DPS" skillPart="" source="" value="5290.9535920201"/>
+		<FullDPSSkill stat="Load Permafrost Bolts" skillPart="" source="" value="2491.156125"/>
+		<PlayerStat stat="PowerCharges" value="0"/>
+		<PlayerStat stat="PowerChargesMax" value="3"/>
+		<PlayerStat stat="FrenzyCharges" value="0"/>
+		<PlayerStat stat="FrenzyChargesMax" value="3"/>
+		<PlayerStat stat="EnduranceCharges" value="0"/>
+		<PlayerStat stat="EnduranceChargesMax" value="3"/>
+		<Buffs curseList="Freezing Mark" combatList="" buffList="EternalRage, Freezing Mark, Herald of Ice, Ice Bite, Load Permafrost Bolts, Permafrost Bolts, Rage, Sorcery Ward"/>
+		<TimelessData searchList="" searchListFallback="" socketFilterDistance="0" devotionVariant1="1" devotionVariant2="1"/>
+	</Build>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<Input name="questAct 2Valley of the TitansMedallion" string="30% increased Charm Effect Duration
+	+1 Charm Slot"/>
+			<Input name="questAct 4Halls Of The DeadTasalio&apos;s Test" string="+5 to Intelligence"/>
+			<Input name="multiplierRage" number="44"/>
+			<Input name="conditionEnemyChilled" boolean="true"/>
+			<Input name="conditionFrozenEnemyRecently" boolean="true"/>
+			<Input name="conditionEnemyImmobilised" boolean="true"/>
+			<Input name="enemyDistance" number="2"/>
+			<Input name="conditionEnemyIntimidated" boolean="true"/>
+			<Input name="questAct 4Abandoned PrisonGoddess of Justice" string="30% increased Life Recovery from Flasks"/>
+			<Input name="questAct 3Venom CryptsVenom Draught" string="25% increased Stun Threshold"/>
+			<Input name="questAct 4Eye of HinekoraTribal Medicine" string="30% increased Global Armour, Evasion and Energy Shield"/>
+			<Input name="conditionEnemyFrozen" boolean="true"/>
+			<Input name="questAct 4Halls Of The DeadNgamahu&apos;s Test" string="+5 to Strength"/>
+			<Input name="conditionEnemyShocked" boolean="true"/>
+			<Input name="conditionReloadedRecently" boolean="true"/>
+			<Input name="questAct 4Halls Of The DeadTawhoa&apos;s Test" string="+5 to Dexterity"/>
+			<Input name="questInterlude 2QimahSeven Pillars" string="+5% to all Elemental Resistances"/>
+			<Placeholder name="ChillStacks" number="1"/>
+			<Placeholder name="enemyLevel" number="82"/>
+			<Placeholder name="enemyLightningDamage" number="965"/>
+			<Placeholder name="enemyArmour" number="8063"/>
+			<Placeholder name="enemyColdResist" number="50"/>
+			<Placeholder name="enemyFireResist" number="50"/>
+			<Placeholder name="enemyLightningResist" number="50"/>
+			<Placeholder name="enemyCritChance" number="5"/>
+			<Placeholder name="ShockStacks" number="1"/>
+			<Placeholder name="multiplierDifferentGrenadeFired" number="1"/>
+			<Placeholder name="multiplierDifferentAmmoFired" number="1"/>
+			<Placeholder name="enemyDistance" number="20"/>
+			<Placeholder name="sigilOfPowerStages" number="1"/>
+			<Placeholder name="enemyLightningPen" number="3"/>
+			<Placeholder name="configBossFaceBroken" number="59"/>
+			<Placeholder name="enemyDamageRollRange" number="70"/>
+			<Placeholder name="multiplierWitheredStackCountSelf" number="15"/>
+			<Placeholder name="enemyFirePen" number="3"/>
+			<Placeholder name="enemyEvasion" number="1175"/>
+			<Placeholder name="enemyColdPen" number="3"/>
+			<Placeholder name="enemyChaosResist" number="0"/>
+			<Placeholder name="multiplierStunnedRecently" number="1"/>
+			<Placeholder name="ScorchStacks" number="1"/>
+			<Placeholder name="demonFormStacks" number="10"/>
+			<Placeholder name="conditionCorruptingCryStages" number="10"/>
+			<Placeholder name="enemyColdDamage" number="965"/>
+			<Placeholder name="enemyChaosDamage" number="386"/>
+			<Placeholder name="multiplierWarcryUsedRecently" number="1"/>
+			<Placeholder name="enemySpeed" number="700"/>
+			<Placeholder name="enemyCritDamage" number="30"/>
+			<Placeholder name="enemyCriticalWeaknessStacks" number="20"/>
+			<Placeholder name="enemyFireDamage" number="965"/>
+			<Placeholder name="enemyPhysicalDamage" number="965"/>
+			<Placeholder name="multiplierCurrentEnergyShield" number="100"/>
+		</ConfigSet>
+	</Config>
+	<TreeView showStatDifferences="true" searchStr="" zoomX="-1091.0615253333" zoomY="-440.64730488889" zoomLevel="9"/>
+	<Items activeItemSet="1" useSecondWeaponSet="false" showStatDifferences="true">
+		<Item id="1">
+			Rarity: RARE
+Kraken Star
+Emerald
+Unique ID: a2b40ae6554a4b910872a558c770339b94eb788a5550633f99888ee602299d5b
+Item Level: 80
+LevelReq: 0
+Implicits: 0
+4% increased Attack Speed
+10% increased Accuracy Rating
+12% increased Damage with Crossbows
+4% increased Attack Speed with Crossbows
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+		</Item>
+		<Item id="2">
+			Rarity: RARE
+Viper Ornament
+Emerald
+Unique ID: 24c1c5172c93a168d6473bbbb7bc84af25113a10d5dff3b372c6a87f79a7354c
+Item Level: 80
+LevelReq: 0
+Implicits: 0
+14% increased Attack Damage
+20% increased Damage with Hits against Rare and Unique Enemies
+4% increased Attack Speed with Crossbows
+15% increased Crossbow Reload Speed
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+		</Item>
+		<Item id="3">
+			Rarity: UNIQUE
+Heart of the Well
+Diamond
+Unique ID: be7cf846ed1cb50bf594b150c39d55abf6ee68fda230ea7bfc947e6cc2586540
+Item Level: 82
+LevelReq: 0
+Limited to: 1
+Implicits: 0
+{desecrated}8% increased Skill Speed
+{desecrated}Gain 15% of Damage as Extra Cold Damage
+{desecrated}11% increased Critical Spell Damage Bonus
+{desecrated}2% increased Attack Speed
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+		</Item>
+		<Item id="4">
+			Rarity: UNIQUE
+Megalomaniac
+Diamond
+Unique ID: 9e8bb8a528c800b796f12b7023571909265204c4ae3f544adc65b6ae04894c01
+Item Level: 80
+LevelReq: 0
+Limited to: 1
+Implicits: 2
+{enchant}Allocates Finish Them
+{enchant}Allocates Biting Frost
+Corrupted
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+		</Item>
+		<Item id="6">
+			Rarity: RARE
+Maelstrom Spur
+Dragonscale Boots
+Evasion: 549
+Unique ID: bd0efa123e1977b2ce08f008ca70e75f52306704abe307c4717d90e2d9b7b1a2
+Item Level: 82
+Quality: 20
+Sockets: S
+Rune: Farrul&apos;s Rune of the Chase
+LevelReq: 75
+Implicits: 3
+{enchant}{rune}5% increased Movement Speed
+{enchant}{rune}Bonded: 10% increased Cooldown Recovery Rate
+{enchant}18% increased Evasion Rating
+30% increased Movement Speed
++144 to Evasion Rating
++105 to maximum Life
++43% to Fire Resistance
++29% to Cold Resistance
++40% to Lightning Resistance
+Corrupted
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+			<ModRange id="8" range="0.5"/>
+			<ModRange id="9" range="0.5"/>
+		</Item>
+		<Item id="7">
+			Rarity: UNIQUE
+Lavianga&apos;s Spirits
+Gargantuan Mana Flask
+Unique ID: 689fa330fd250d09d1990d56dcb3b785299845303b6d614572028d787636cd73
+Item Level: 80
+Quality: 17
+LevelReq: 49
+Implicits: 0
+This Flask cannot be Used but applies its Effect constantly
+78% reduced Amount Recovered
+			<ModRange id="2" range="0.5"/>
+		</Item>
+		<Item id="8">
+			Rarity: RARE
+Dusk Turn
+Sapphire Ring
+Unique ID: 95fbaa93e54bf05d194158e6ab2b2d62e7bea82c715402cca72fb87c7087c1ec
+Item Level: 81
+LevelReq: 12
+Implicits: 1
++28% to Cold Resistance
+Adds 6 to 17 Physical Damage to Attacks
+Adds 21 to 37 Cold damage to Attacks
++241 to Accuracy Rating
++31 to Intelligence
++25% to Fire Resistance
++37% to Lightning Resistance
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+		</Item>
+		<Item id="9">
+			Rarity: UNIQUE
+Nascent Hope
+Thawing Charm
+Unique ID: 617455d36de26c14aebf2ee66f9bc55266aac8c4bd7fd95f775b361e81e56d00
+Item Level: 80
+Quality: 0
+LevelReq: 12
+Implicits: 1
+Used when you become Frozen
+20% Chance to gain a Charge when you kill an enemy
+Energy Shield Recharge starts on use
+		</Item>
+		<Item id="10">
+			Rarity: RARE
+Brimstone Knuckle
+Sapphire Ring
+Unique ID: 864cd6682ff1cec78c91d721e3c073b8e475d37c5c3518799d0a616c8f80f4d5
+Item Level: 82
+LevelReq: 12
+Implicits: 1
++22% to Cold Resistance
+Adds 18 to 28 Cold damage to Attacks
+Adds 2 to 66 Lightning damage to Attacks
+28% increased Cold Damage
++31% to Cold Resistance
+15.1 Life Regeneration per second
+54% increased Mana Regeneration Rate
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+		</Item>
+		<Item id="11">
+			Rarity: RARE
+Sol Snare
+Fine Belt
+Charm Slots: 3
+Unique ID: aab95b2531297c2bceb8829855d04a9a15cef3c5d37b23969c70ceef1fca1c47
+Item Level: 82
+LevelReq: 62
+Implicits: 4
+{enchant}24% increased Evasion Rating
+{enchant}+13 to Strength
+Has 3 Charm Slots
+Flasks gain 0.17 charges per Second
++262 to Armour
++101 to maximum Life
+37% increased Flask Life Recovery rate
++44% to Fire Resistance
++34% to Lightning Resistance
+{crafted}On Corruption, Item gains two Enchantments
+Corrupted
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+			<ModRange id="8" range="0.5"/>
+			<ModRange id="9" range="0.5"/>
+		</Item>
+		<Item id="12">
+			Rarity: UNIQUE
+Beira&apos;s Anguish
+Dousing Charm
+Unique ID: 290d67515c8c6faeb2c38de692f00feb6ebecb5933a0c701d7da1d2f45bf93f8
+Item Level: 80
+Quality: 0
+LevelReq: 32
+Implicits: 1
+Used when you become Ignited
+21% Chance to gain a Charge when you kill an enemy
+Creates Ignited Ground for 4 seconds when used, Igniting enemies as though dealing Fire damage equal to 500% of your maximum Life
+		</Item>
+		<Item id="13">
+			Rarity: RARE
+Viper Noose
+Solar Amulet
+Unique ID: c916713a9bbc0aa91742d22aa21aeb4f9bd49e50f49100e7f2b114993d6205f8
+Item Level: 68
+LevelReq: 30
+Implicits: 2
+{enchant}Allocates Glaciation
++15 to Spirit
+33% increased Armour
++73 to maximum Mana
++47 to Spirit
++2 to Level of all Projectile Skills
++28 to Strength
++12% to all Elemental Resistances
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+			<ModRange id="8" range="0.5"/>
+		</Item>
+		<Item id="14">
+			Rarity: UNIQUE
+Hyrri&apos;s Ire
+Armoured Vest
+Evasion: 1548
+Unique ID: fd2391eb8b636ddfc3d0b7d2320c1d5d68d3d9efbdb28d0081452a913cd03efb
+Item Level: 79
+Quality: 20
+Sockets: S S
+Rune: Perfect Iron Rune
+Rune: Perfect Iron Rune
+LevelReq: 73
+Implicits: 4
+{enchant}{rune}40% increased Armour, Evasion and Energy Shield
+{enchant}{rune}Bonded: +40 to maximum Life
+{enchant}{rune}Bonded: +40 to maximum Mana
+31% increased Elemental Ailment Threshold
+146% increased Evasion Rating
+Gain 19% of Damage as Extra Cold Damage
++32 to Dexterity
+25% increased Freeze Duration on Enemies
+Evasion Rating is doubled if you have not been Hit Recently
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+			<ModRange id="8" range="0.5"/>
+			<ModRange id="9" range="0.5"/>
+		</Item>
+		<Item id="16">
+			Rarity: UNIQUE
+Breath of the Mountains
+Sapphire Charm
+Unique ID: bdd6ae13be905ceeb2190fb4b10f2700cd65cc8a6327c3d429df9310bc674b40
+Item Level: 80
+Quality: 0
+LevelReq: 5
+Implicits: 1
+Used when you take Cold damage from a Hit
+15% reduced Charges per use
+Grants a Power Charge on use
+			<ModRange id="3" range="0.5"/>
+		</Item>
+		<Item id="17">
+			Rarity: MAGIC
+Full-bodied Ultimate Life Flask of the Plentiful
+Unique ID: 81ef45eb8e8c1f7cb6e5e5e9ea219f0102d6ca814142a31bbb4a193a8a160597
+Item Level: 60
+Quality: 20
+LevelReq: 60
+Implicits: 0
+51% increased Amount Recovered
+41% increased Charges
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+		</Item>
+		<Item id="18">
+			Rarity: RARE
+Hate Core
+Gemini Crossbow
+Unique ID: 4facf72e2385803759cb022d6f4235b197d1f530d49392740159e106be8b62c4
+Item Level: 81
+Quality: 20
+Sockets: S S
+Rune: Perfect Iron Rune
+Rune: Perfect Iron Rune
+LevelReq: 78
+Implicits: 3
+{enchant}{rune}40% increased Physical Damage
+{enchant}{rune}Bonded: 40% increased effect of Fully Broken Armour
+Loads an additional bolt
+{fractured}Adds 54 to 89 Physical Damage
+149% increased Physical Damage
+Adds 48 to 80 Cold Damage
++28 to Dexterity
+{desecrated}19% increased Attack Speed
+{crafted}+3 to Level of all Attack Skills
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+			<ModRange id="8" range="0.5"/>
+			<ModRange id="9" range="0.5"/>
+		</Item>
+		<Item id="19">
+			Rarity: UNIQUE
+Constricting Command
+Viper Cap
+Evasion: 215
+Unique ID: 9d3cda4cf4f01d8225c3d5b193afc58d034ff8820467742407d708915350a9ce
+Item Level: 79
+Quality: 20
+Sockets: S S
+Rune: Bear Idol
+Rune: Tzamoto&apos;s Soul Core of Ferocity
+LevelReq: 50
+Implicits: 3
+{enchant}{rune}10% increased Area of Effect
+{enchant}{rune}+4 to Maximum Rage
+{enchant}{rune}Bonded: 12% increased Reservation Efficiency of Companion Skills
++86 to maximum Life
++15 to all Attributes
+9.3 Life Regeneration per second
+Require 4 fewer enemies to be Surrounded
+Corrupted
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+		</Item>
+		<Item id="5">
+			Rarity: UNIQUE
+Leopold&apos;s Applause
+Embroidered Gloves
+Energy Shield: 65
+Item Level: 80
+Quality: 0
+Sockets: S S
+Rune: The Greatwolf&apos;s Rune of Claws
+Rune: Idol of Sirrius
+LevelReq: 52
+Implicits: 4
+{enchant}{rune}Adds 5 to 12 Physical Damage to Attacks
+{enchant}{rune}8% increased Attack Speed
+{enchant}{rune}Bonded: 20% reduced Slowing Potency of Debuffs on You
+{enchant}{rune}Bonded: Fissure Skills have +2 to Limit
+{tags:energyshield}{range:0.275}(60-100)% increased Energy Shield
+{tags:mana}{range:0.225}+(60-100) to maximum Mana
+{range:0.2}(10-15)% increased Rarity of Items found
+{tags:elemental}{unscalable}Your Hits can Penetrate Elemental Resistances down to a minimum of -50%
+{tags:damage,elemental}Damage Penetrates 10% Elemental Resistances
+Corrupted
+			<ModRange id="5" range="0.275"/>
+			<ModRange id="6" range="0.225"/>
+			<ModRange id="7" range="0.2"/>
+			<ModRange id="8" range="0.5"/>
+			<ModRange id="9" range="0.5"/>
+		</Item>
+		<Item id="20">
+			Rarity: UNIQUE
+From Nothing
+Diamond
+Item Level: 81
+LevelReq: 0
+Radius: Small
+Limited to: 1
+Implicits: 0
+Passives in Radius of Chaos Inoculation can be Allocated
+without being connected to your tree
+			<ModRange id="1" range="0.5"/>
+		</Item>
+		<Item variantAlt="381" variantAlt2="874" variant="699" id="15">
+			Rarity: UNIQUE
+Megalomaniac
+Diamond
+Variant: Abasement
+Variant: Acceleration
+Variant: Adaptable Assault
+Variant: Adaptive Skin
+Variant: Admonisher
+Variant: Adrenaline Rush
+Variant: Advanced Munitions
+Variant: Adverse Growth
+Variant: Afterimage
+Variant: Aftershocks
+Variant: Against the Elements
+Variant: Aggravation
+Variant: Agile Sprinter
+Variant: Agile Succession
+Variant: Agonising Calamity
+Variant: Alchemical Oil
+Variant: All For One
+Variant: All Natural
+Variant: Altered Brain Chemistry
+Variant: Alternating Current
+Variant: Among the Hordes
+Variant: Ancestral Alacrity
+Variant: Ancestral Artifice
+Variant: Ancestral Conduits
+Variant: Ancestral Mending
+Variant: Ancestral Reach
+Variant: Ancestral Unity
+Variant: Ancient Aegis
+Variant: Anticipation
+Variant: Apocalypse
+Variant: Arcane Alchemy
+Variant: Arcane Blossom
+Variant: Arcane Intensity
+Variant: Arcane Mixtures
+Variant: Arcane Nature
+Variant: Arcane Remnants
+Variant: Archon of Undeath
+Variant: Archon of the Blizzard
+Variant: Archon of the Storm
+Variant: Arsonist
+Variant: Arsonist
+Variant: Artillery Strike
+Variant: Asceticism
+Variant: Aspiring Genius
+Variant: At your Command
+Variant: Augmented Flesh
+Variant: Authority
+Variant: Avoiding Deflection
+Variant: Back in Action
+Variant: Backup Plan
+Variant: Bannerman
+Variant: Barbaric Strength
+Variant: Barrier of Venarius
+Variant: Bashing Beast
+Variant: Bastion of Light
+Variant: Battle Fever
+Variant: Battle Trance
+Variant: Bear&apos;s Roar
+Variant: Beastial Skin
+Variant: Beef
+Variant: Behemoth
+Variant: Bestial Rage
+Variant: Bhatair&apos;s Storm
+Variant: Biting Frost
+Variant: Blade Catcher
+Variant: Blade Flurry
+Variant: Blazing Arms
+Variant: Bleeding Out
+Variant: Blessing of the Moon
+Variant: Blinding Flash
+Variant: Blinding Strike
+Variant: Blood Rush
+Variant: Blood Tearing
+Variant: Blood Transfusion
+Variant: Blood of Rage
+Variant: Blood of the Wolf
+Variant: Bloodletting
+Variant: Bloodthirsty
+Variant: Blurred Motion
+Variant: Bolstering Yell
+Variant: Bond of the Ape
+Variant: Bond of the Cat
+Variant: Bond of the Mamba
+Variant: Bond of the Owl
+Variant: Bond of the Viper
+Variant: Bond of the Wolf
+Variant: Bonded Precision
+Variant: Bone Chains
+Variant: Boon of the Beast
+Variant: Boundless Growth
+Variant: Bounty Hunter
+Variant: Brain Freeze
+Variant: Brain Storm
+Variant: Branching Bolts
+Variant: Bravado
+Variant: Breakage
+Variant: Breaking Blows
+Variant: Breaking Point
+Variant: Breath of Fire
+Variant: Breath of Ice
+Variant: Breath of Lightning
+Variant: Brinerot Ferocity
+Variant: Bringer of Order
+Variant: Briny Carapace
+Variant: Brush Off
+Variant: Brute Strength
+Variant: Building Toxins
+Variant: Burn Away
+Variant: Burning Nature
+Variant: Burning Strikes
+Variant: Burnout
+Variant: Cacophony
+Variant: Captivating Companionship
+Variant: Careful Aim
+Variant: Careful Assassin
+Variant: Careful Consideration
+Variant: Carved Earth
+Variant: Casting Cascade
+Variant: Catalysis
+Variant: Catapult
+Variant: Chakra of Breathing
+Variant: Chakra of Elements
+Variant: Chakra of Impact
+Variant: Chakra of Life
+Variant: Chakra of Rhythm
+Variant: Chakra of Sight
+Variant: Chakra of Stability
+Variant: Chakra of Thought
+Variant: Channelled Heritage
+Variant: Chilled to the Bone
+Variant: Chillproof
+Variant: Chronomancy
+Variant: Cirel of Tarth&apos;s Light
+Variant: Clear Space
+Variant: Climate Change
+Variant: Close Confines
+Variant: Cluster Bombs
+Variant: Coated Arms
+Variant: Cold Coat
+Variant: Cold Nature
+Variant: Colossal Weapon
+Variant: Coming Calamity
+Variant: Commanding Rage
+Variant: Conall the Hunted
+Variant: Concussive Attack
+Variant: Conductive Embrace
+Variant: Conservative Casting
+Variant: Consistent Intake
+Variant: Constricting
+Variant: Controlled Chaos
+Variant: Controlling Magic
+Variant: Convalescence
+Variant: Cooked
+Variant: Core of the Guardian
+Variant: Counterstancing
+Variant: Coursing Energy
+Variant: Cranial Impact
+Variant: Craving Slaughter
+Variant: Cremating Cries
+Variant: Cremation
+Variant: Crippling Toxins
+Variant: Critical Exploit
+Variant: Cross Strike
+Variant: Cruel Methods
+Variant: Crushing Judgement
+Variant: Crushing Verdict
+Variant: Crystal Elixir
+Variant: Crystalline Flesh
+Variant: Crystalline Resistance
+Variant: Crystallised Immunities
+Variant: Cull the Hordes
+Variant: Curved Weapon
+Variant: Cut to the Bone
+Variant: Dangerous Blossom
+Variant: Dark Entries
+Variant: Dark Entropy
+Variant: Dazing Blocks
+Variant: Dead can Dance
+Variant: Deadly Flourish
+Variant: Deadly Force
+Variant: Deadly Invocations
+Variant: Deafening Cries
+Variant: Death from Afar
+Variant: Decisive Retreat
+Variant: Decrepifying Curse
+Variant: Deep Freeze
+Variant: Deep Trance
+Variant: Deep Wounds
+Variant: Defensive Reflexes
+Variant: Defensive Stance
+Variant: Defiance
+Variant: Delayed Danger
+Variant: Demolitionist
+Variant: Dependable Ward
+Variant: Desensitisation
+Variant: Desert&apos;s Scorn
+Variant: Desperate Times
+Variant: Deterioration
+Variant: Determined Precision
+Variant: Devastation
+Variant: Dimensional Weakspot
+Variant: Direct Approach
+Variant: Disciplined Training
+Variant: Disorientation
+Variant: Dispatch Foes
+Variant: Distant Dreamer
+Variant: Distracted Target
+Variant: Distracting Presence
+Variant: Dizzying Hits
+Variant: Dizzying Sweep
+Variant: Dominion
+Variant: Dominus&apos; Providence
+Variant: Doomsayer
+Variant: Draiocht Cleansing
+Variant: Dread Engineer&apos;s Concoction
+Variant: Dreamcatcher
+Variant: Drenched
+Variant: Dynamism
+Variant: Easy Going
+Variant: Easy Target
+Variant: Echoing Flames
+Variant: Echoing Frost
+Variant: Echoing Pulse
+Variant: Echoing Thunder
+Variant: Effervescent
+Variant: Efficient Alchemy
+Variant: Efficient Casting
+Variant: Efficient Contraptions
+Variant: Efficient Inscriptions
+Variant: Efficient Killing
+Variant: Efficient Loading
+Variant: Eldritch Will
+Variant: Electric Amplification
+Variant: Electric Blood
+Variant: Electrified Claw
+Variant: Electrifying Daze
+Variant: Electrifying Nature
+Variant: Electrocuting Exposure
+Variant: Electrocution
+Variant: Electrotherapy
+Variant: Embodiment of Death
+Variant: Embodiment of Frost
+Variant: Embodiment of Lightning
+Variant: Emboldened Avatar
+Variant: Emboldening Casts
+Variant: Emboldening Lead
+Variant: Embracing Frost
+Variant: Empowering Infusions
+Variant: Empowering Remains
+Variant: Empowering Remnants
+Variant: Encompassing Domain
+Variant: Endless Blizzard
+Variant: Endless Circuit
+Variant: Endurance
+Variant: Endured Suffering
+Variant: Enduring Archon
+Variant: Enduring Deflection
+Variant: Energise
+Variant: Energising Archon
+Variant: Energising Deflection
+Variant: Engineered Blaze
+Variant: Enhanced Barrier
+Variant: Enhanced Reflexes
+Variant: Enhancing Attacks
+Variant: Entropic Incarnation
+Variant: Enveloping Presence
+Variant: Equilibrium
+Variant: Eroding Chains
+Variant: Erraticism
+Variant: Escalating Mayhem
+Variant: Escalating Toxins
+Variant: Escalation
+Variant: Escape Strategy
+Variant: Escape Velocity
+Variant: Essence Infusion
+Variant: Ether Flow
+Variant: Event Horizon
+Variant: Everlasting Glory
+Variant: Everlasting Infusions
+Variant: Evocational Practitioner
+Variant: Expendable Army
+Variant: Exploit
+Variant: Exploit the Elements
+Variant: Explosive Empowerment
+Variant: Explosive Impact
+Variant: Exposed to the Cosmos
+Variant: Exposed to the Inferno
+Variant: Exposed to the Storm
+Variant: Extinguishing Exhalation
+Variant: Falcon Dive
+Variant: Falcon Technique
+Variant: Fan the Flames
+Variant: Far Sighted
+Variant: Fast Acting Toxins
+Variant: Fast Metabolism
+Variant: Fate Finding
+Variant: Fated End
+Variant: Favourable Odds
+Variant: Fearful Paralysis
+Variant: Feathered Fletching
+Variant: Feel the Earth
+Variant: Fervour
+Variant: Final Barrage
+Variant: Finality
+Variant: Finesse
+Variant: Finish Them
+Variant: Finishing Blows
+Variant: Firestarter
+Variant: First Approach
+Variant: First Principle of the Hollow
+Variant: First Teachings of the Keeper
+Variant: Flamekeeper
+Variant: Flamewalker
+Variant: Flare
+Variant: Flash Storm
+Variant: Flashy Parrying
+Variant: Fleshcrafting
+Variant: Flip the Script
+Variant: Flow of Life
+Variant: Flow of Time
+Variant: Flurry
+Variant: Focused Channel
+Variant: Focused Thrust
+Variant: For the Jugular
+Variant: Forces of Nature
+Variant: Forcewave
+Variant: Forthcoming
+Variant: Fortified Aegis
+Variant: Fortified Location
+Variant: Fortifying Blood
+Variant: Frantic Fighter
+Variant: Frantic Reach
+Variant: Frantic Swings
+Variant: Frazzled
+Variant: Freedom of Movement
+Variant: Frenetic
+Variant: Frightening Shield
+Variant: Frostwalker
+Variant: Frozen Claw
+Variant: Frozen Limit
+Variant: Full Recovery
+Variant: Full Salvo
+Variant: Fulmination
+Variant: Gem Enthusiast
+Variant: General Electric
+Variant: General&apos;s Bindings
+Variant: Giantslayer
+Variant: Gigantic Following
+Variant: Glaciation
+Variant: Glancing Deflection
+Variant: Glazed Flesh
+Variant: Glorious Anticipation
+Variant: Goring
+Variant: Grace of the Ancestors
+Variant: Gravedigger
+Variant: Greatest Defence
+Variant: Grenadier
+Variant: Grip of Evil
+Variant: Grit
+Variant: Growing Peril
+Variant: Growing Swarm
+Variant: Guided Hand
+Variant: Guts
+Variant: Guttural Roar
+Variant: Haemorrhaging Cuts
+Variant: Hail
+Variant: Hale Heart
+Variant: Hale Traveller
+Variant: Hallowed
+Variant: Hardened Wood
+Variant: Harmonic Generator
+Variant: Harness the Elements
+Variant: Harsh Winter
+Variant: Hastening Barrier
+Variant: Headshot
+Variant: Heart Tissue
+Variant: Heartbreaking
+Variant: Heartstopping
+Variant: Heartstopping Presence
+Variant: Heatproof
+Variant: Heavy Ammunition
+Variant: Heavy Armour
+Variant: Heavy Buffer
+Variant: Heavy Contact
+Variant: Heavy Drinker
+Variant: Heavy Frost
+Variant: Heavy Weaponry
+Variant: Hefty Unit
+Variant: Hidden Barb
+Variant: Hide of the Bear
+Variant: High Alert
+Variant: Hindered Capabilities
+Variant: Hindering Obstacles
+Variant: Holy Protector
+Variant: Honourless
+Variant: Howling Beast
+Variant: Hulking Smash
+Variant: Hunker Down
+Variant: Hunter
+Variant: Hunter&apos;s Talisman
+Variant: Hunting Companion
+Variant: Ice Storm
+Variant: Ice Walls
+Variant: Icebreaker
+Variant: Ichlotl&apos;s Inferno
+Variant: Ignore Pain
+Variant: Illuminated Crown
+Variant: Imbibed Power
+Variant: Immaterial
+Variant: Immolation
+Variant: Immortal Infamy
+Variant: Immortal Thirst
+Variant: Impact Area
+Variant: Impact Force
+Variant: Impair
+Variant: Impending Doom
+Variant: Impenetrable Shell
+Variant: In Your Face
+Variant: In the Thick of It
+Variant: Incendiary
+Variant: Incision
+Variant: Inescapable Cold
+Variant: Inevitable Rupture
+Variant: Infernal Limit
+Variant: Infused Flesh
+Variant: Infused Limits
+Variant: Infusing Power
+Variant: Infusion of Power
+Variant: Ingenuity
+Variant: Inherited Strength
+Variant: Initiative
+Variant: Inner Faith
+Variant: Insightfulness
+Variant: Inspiring Ally
+Variant: Inspiring Leader
+Variant: Instability
+Variant: Insulated Treads
+Variant: Insulating Hide
+Variant: Intense Dose
+Variant: Intense Flames
+Variant: Internal Bleeding
+Variant: Investing Energies
+Variant: Invigorating Archon
+Variant: Invigorating Grandeur
+Variant: Invigorating Hate
+Variant: Invocated Echoes
+Variant: Invocated Efficiency
+Variant: Invocated Limit
+Variant: Iron Slippers
+Variant: Irreparable
+Variant: Jack of all Trades
+Variant: Javelin
+Variant: Kaom&apos;s Blessing
+Variant: Kept at Bay
+Variant: Killer Instinct
+Variant: Kite Runner
+Variant: Knight of Chitus
+Variant: Knight of Izaro
+Variant: Knight of Tarcus
+Variant: Last Stand
+Variant: Lasting Boons
+Variant: Lasting Incantations
+Variant: Lasting Toxins
+Variant: Lasting Trauma
+Variant: Lavianga&apos;s Brew
+Variant: Lay Siege
+Variant: Lead by Example
+Variant: Leaping Ambush
+Variant: Leather Bound Gauntlets
+Variant: Leeching Toxins
+Variant: Left Hand of Darkness
+Variant: Left Ventricle
+Variant: Licking Wounds
+Variant: Lifelong Friend
+Variant: Light on your Feet
+Variant: Lightning Quick
+Variant: Lightning Rod
+Variant: Lightning Storm
+Variant: Lingering Horror
+Variant: Lingering Whispers
+Variant: Living Death
+Variant: Lockdown
+Variant: Locked On
+Variant: Lone Warrior
+Variant: Long Distance Relationship
+Variant: Loose Flesh
+Variant: Lord of Horrors
+Variant: Lord of the Squall
+Variant: Low Tolerance
+Variant: Lucidity
+Variant: Lucky Rabbit Foot
+Variant: Lust for Power
+Variant: Lust for Sacrifice
+Variant: Made to Last
+Variant: Madness in the Bones
+Variant: Magnum Opus
+Variant: Maiming Strike
+Variant: Manifold Method
+Variant: Marathon Runner
+Variant: Marked Agility
+Variant: Marked for Death
+Variant: Marked for Sickness
+Variant: Martial Artistry
+Variant: Mass Hysteria
+Variant: Mass Rejuvenation
+Variant: Master Fletching
+Variant: Master of Hexes
+Variant: Material Solidification
+Variant: Mauling Stuns
+Variant: Meat Recycling
+Variant: Melding
+Variant: Melting Flames
+Variant: Mending Deflection
+Variant: Mental Alacrity
+Variant: Mental Perseverance
+Variant: Mental Toughness
+Variant: Mind Eraser
+Variant: Molten Being
+Variant: Molten Carapace
+Variant: Molten Claw
+Variant: Moment of Truth
+Variant: Momentum
+Variant: Morgana, the Storm Seer
+Variant: Multi Shot
+Variant: Multitasking
+Variant: Mutewind Agility
+Variant: Mystic Avalanche
+Variant: Mystical Rage
+Variant: Natural Immunity
+Variant: Nature&apos;s Bite
+Variant: Near Sighted
+Variant: Near at Hand
+Variant: Necromantic Ward
+Variant: Necrotic Touch
+Variant: Necrotised Flesh
+Variant: Nimble Strength
+Variant: Nourishing Ally
+Variant: Nurturing Guardian
+Variant: Off-Balancing Retort
+Variant: One For All
+Variant: One With Flame
+Variant: One with the River
+Variant: One with the Storm
+Variant: Overexposure
+Variant: Overflowing Power
+Variant: Overheating Blow
+Variant: Overload
+Variant: Overwhelm
+Variant: Overwhelming Strike
+Variant: Overzealous
+Variant: Pack Encouragement
+Variant: Paragon
+Variant: Paranoia
+Variant: Passthrough Rounds
+Variant: Patient Barrier
+Variant: Perfect Opportunity
+Variant: Perfectly Placed Knife
+Variant: Perforation
+Variant: Perpetual Freeze
+Variant: Personal Touch
+Variant: Pierce the Heart
+Variant: Piercing Claw
+Variant: Piercing Shot
+Variant: Pile On
+Variant: Pin and Run
+Variant: Pin their Motivation
+Variant: Pinpoint Shot
+Variant: Pliable Flesh
+Variant: Pocket Sand
+Variant: Polished Iron
+Variant: Polymathy
+Variant: Potent Incantation
+Variant: Power Conduction
+Variant: Power Shots
+Variant: Precise Invocations
+Variant: Precise Point
+Variant: Precise Volatility
+Variant: Precision Salvo
+Variant: Preemptive Strike
+Variant: Presence Present
+Variant: Preservation
+Variant: Pressure Points
+Variant: Price of Freedom
+Variant: Primal Growth
+Variant: Primal Protection
+Variant: Primal Rage
+Variant: Primal Sundering
+Variant: Primed to Explode
+Variant: Prism Guard
+Variant: Profane Commander
+Variant: Proficiency
+Variant: Projectile Bulwark
+Variant: Proliferating Weeds
+Variant: Prolonged Assault
+Variant: Prolonged Fury
+Variant: Protraction
+Variant: Psychic Fragmentation
+Variant: Punctured Lung
+Variant: Puppet Master chance
+Variant: Puppet Master chance
+Variant: Pure Chaos
+Variant: Pure Power
+Variant: Push the Advantage
+Variant: Quick Fingers
+Variant: Quick Recovery
+Variant: Rallying Form
+Variant: Rallying Icon
+Variant: Rapid Reload
+Variant: Rapid Strike
+Variant: Rattled
+Variant: Raw Mana
+Variant: Reaching Strike
+Variant: Reaving
+Variant: Redblade Discipline
+Variant: Refills
+Variant: Refocus
+Variant: Regenerative Flesh
+Variant: Reinforced Rallying
+Variant: Reinvigoration
+Variant: Relentless Fallen
+Variant: Remnant Attraction
+Variant: Repeating Explosives
+Variant: Replenishing Horde
+Variant: Reprisal
+Variant: Repulsion
+Variant: Resolute Reach
+Variant: Resolute Reprisal
+Variant: Resolution
+Variant: Restless Dead
+Variant: Resurging Archon
+Variant: Retaliation
+Variant: Return to Nature
+Variant: Reusable Ammunition
+Variant: Revenge
+Variant: Reverberating Parry
+Variant: Reverberation
+Variant: Rhythm of Fire
+Variant: Rhythm of Ice
+Variant: Right Hand of Darkness
+Variant: Roaring Cries
+Variant: Roil
+Variant: Roll and Strike
+Variant: Ruin
+Variant: Ruinic Helm
+Variant: Run and Gun
+Variant: Rupturing Pins
+Variant: Rusted Pins
+Variant: Sacrificial Blood
+Variant: Sand in the Eyes
+Variant: Sanguimantic Rituals
+Variant: Sanguine Tolerance
+Variant: Saqawal&apos;s Guidance
+Variant: Saqawal&apos;s Hide
+Variant: Saqawal&apos;s Talon
+Variant: Savagery
+Variant: Savoured Blood
+Variant: Savouring
+Variant: Scales of the Wyvern
+Variant: Searing Heat
+Variant: Secrets of the Orb
+Variant: Seeing Stars
+Variant: Self Immolation
+Variant: Self Mortification
+Variant: Serrated Edges
+Variant: Shadow Dancing
+Variant: Sharp Sight
+Variant: Sharpened Claw
+Variant: Shatter Palm
+Variant: Shattered Crystal
+Variant: Shattering
+Variant: Shattering Blow
+Variant: Shattering Daze
+Variant: Shedding Skin
+Variant: Shield Expertise
+Variant: Shifted Strikes
+Variant: Shimmering
+Variant: Shimmering Mirage
+Variant: Shocking Limit
+Variant: Shockproof
+Variant: Shockwaves
+Variant: Short Shot
+Variant: Shrapnel
+Variant: Shredding Contraptions
+Variant: Shredding Force
+Variant: Sic &apos;Em
+Variant: Sigil of Fire
+Variant: Sigil of Ice
+Variant: Sigil of Lightning
+Variant: Silent Guardian
+Variant: Singular Purpose
+Variant: Siphon
+Variant: Sitting Duck
+Variant: Skullcrusher
+Variant: Sling Shots
+Variant: Slippery Ice
+Variant: Slow Burn
+Variant: Smoke Inhalation
+Variant: Sniper
+Variant: Snowpiercer
+Variant: Soul Bloom
+Variant: Spaghettification
+Variant: Specialised Shots
+Variant: Spectral Ward
+Variant: Spell Haste
+Variant: Spellblade
+Variant: Spike Pit
+Variant: Spiked Armour
+Variant: Spiked Shield
+Variant: Spiral into Depression
+Variant: Spiral into Insanity
+Variant: Spiral into Mania
+Variant: Spirit Bond
+Variant: Spirit of the Bear
+Variant: Spirit of the Wolf
+Variant: Spirit of the Wyvern
+Variant: Splintering Force
+Variant: Splinters
+Variant: Split Shot
+Variant: Split the Earth
+Variant: Splitting Ground
+Variant: Spray and Pray
+Variant: Spreading Shocks
+Variant: Stacking Toxins
+Variant: Staggering Palm
+Variant: Staggering Wounds
+Variant: Stand Ground
+Variant: Stand and Deliver
+Variant: Stars Aligned
+Variant: Staunch Deflection
+Variant: Staunching
+Variant: Steadfast Resolve
+Variant: Steady Footing
+Variant: Stigmata
+Variant: Stimulants
+Variant: Storm Driven
+Variant: Storm Surge
+Variant: Storm Swell
+Variant: Storm&apos;s Rebuke
+Variant: Stormbreaker
+Variant: Stormcharged
+Variant: Stormkeeper
+Variant: Stormwalker
+Variant: Strike True
+Variant: Stripped Defences
+Variant: Strong Chin
+Variant: Struck Through
+Variant: Stupefy
+Variant: Sturdy Ally
+Variant: Stylebender
+Variant: Subterfuge Mask
+Variant: Succour
+Variant: Sudden Escalation
+Variant: Sudden Infuriation
+Variant: Suffusion
+Variant: Sundering
+Variant: Supportive Ancestors
+Variant: Surging Beast
+Variant: Surging Currents
+Variant: Swift Blocking
+Variant: Swift Claw
+Variant: Swift Flight
+Variant: Swift Interruption
+Variant: Symbol of Defiance
+Variant: Tactical Retreat
+Variant: Tainted Strike
+Variant: Taste for Blood
+Variant: Taut Flesh
+Variant: Tempered Defences
+Variant: Tempered Mind
+Variant: Temporal Mastery
+Variant: Tenfold Attacks
+Variant: Thaumaturgic Generator
+Variant: The Ancient Serpent
+Variant: The Fabled Stag
+Variant: The Frenzied Bear
+Variant: The Great Boar
+Variant: The Howling Primate
+Variant: The Molten One&apos;s Gift
+Variant: The Noble Wolf
+Variant: The Power Within
+Variant: The Quick Fox
+Variant: The Raging Ox
+Variant: The Soul Meridian
+Variant: The Spring Hare
+Variant: The Wild Cat
+Variant: The Winter Owl
+Variant: Thickened Arteries
+Variant: Thicket Warding
+Variant: Thin Ice
+Variant: Thirst for Endurance
+Variant: Thirst for Power
+Variant: Thirsting Ally
+Variant: Thornhide
+Variant: Thousand Cuts
+Variant: Thrill of Battle
+Variant: Thrill of the Fight
+Variant: Throatseeker
+Variant: Thunderstruck
+Variant: Tides of Change
+Variant: Time Manipulation
+Variant: Titanic
+Variant: Tolerant Equipment
+Variant: Total Incineration
+Variant: Touch the Arcane
+Variant: Towering Shield
+Variant: Toxic Sludge
+Variant: Toxic Tolerance
+Variant: Trained Deflection
+Variant: Trained Turrets
+Variant: Tribal Fury
+Variant: Trick Shot
+Variant: True Strike
+Variant: Tukohama&apos;s Brew
+Variant: Turn the Clock Back
+Variant: Turn the Clock Forward
+Variant: Unbending
+Variant: Unbothering Cold
+Variant: Unbound Forces
+Variant: Unbreakable
+Variant: Unbreaking
+Variant: Unerring Impact
+Variant: Unexpected Finesse
+Variant: Unfettered
+Variant: Unforgiving
+Variant: Unhindered
+Variant: Unimpeded
+Variant: Unleash Fire
+Variant: Unnatural Resilience
+Variant: Unsight
+Variant: Unspoken Bond
+Variant: Unstable Bond
+Variant: Unstoppable Barrier
+Variant: Unyielding
+Variant: Urgent Call
+Variant: Utility Ordnance
+Variant: Utmost Offering
+Variant: Vale Shelter
+Variant: Vengeance
+Variant: Vengeful Fury
+Variant: Versatile Arms
+Variant: Viciousness
+Variant: Vigilance
+Variant: Vigorous Remnants
+Variant: Vile Mending
+Variant: Vocal Empowerment
+Variant: Void
+Variant: Volatile Grenades
+Variant: Volcanic Skin
+Variant: Voll&apos;s Protection
+Variant: Voracious
+Variant: Vulgar Methods
+Variant: Waning Hindrances
+Variant: Warding Fetish
+Variant: Warding Potions
+Variant: Warlord Berserker
+Variant: Warlord Leader
+Variant: Warm the Heart
+Variant: Wary Dodging
+Variant: Wasting
+Variant: Wasting Casts
+Variant: Watchtowers
+Variant: Waters of Life
+Variant: Well of Power
+Variant: Wellspring
+Variant: Whirling Assault
+Variant: Wide Barrier
+Variant: Widespread Coverage
+Variant: Wild Storm
+Variant: Wither Away
+Variant: Wolf&apos;s Howl
+Variant: Woodland Aspect
+Variant: Wrapped Quiver
+Variant: Wyvern&apos;s Breath
+Variant: Zone of Control
+Selected Variant: 699
+Has Alt Variant: true
+Selected Alt Variant: 381
+Has Alt Variant Two: true
+Selected Alt Variant Two: 874
+LevelReq: 0
+Limited to: 1
+Implicits: 0
+{variant:1}Allocates Abasement
+{variant:2}Allocates Acceleration
+{variant:3}Allocates Adaptable Assault
+{variant:4}Allocates Adaptive Skin
+{variant:5}Allocates Admonisher
+{variant:6}Allocates Adrenaline Rush
+{variant:7}Allocates Advanced Munitions
+{variant:8}Allocates Adverse Growth
+{variant:9}Allocates Afterimage
+{variant:10}Allocates Aftershocks
+{variant:11}Allocates Against the Elements
+{variant:12}Allocates Aggravation
+{variant:13}Allocates Agile Sprinter
+{variant:14}Allocates Agile Succession
+{variant:15}Allocates Agonising Calamity
+{variant:16}Allocates Alchemical Oil
+{variant:17}Allocates All For One
+{variant:18}Allocates All Natural
+{variant:19}Allocates Altered Brain Chemistry
+{variant:20}Allocates Alternating Current
+{variant:21}Allocates Among the Hordes
+{variant:22}Allocates Ancestral Alacrity
+{variant:23}Allocates Ancestral Artifice
+{variant:24}Allocates Ancestral Conduits
+{variant:25}Allocates Ancestral Mending
+{variant:26}Allocates Ancestral Reach
+{variant:27}Allocates Ancestral Unity
+{variant:28}Allocates Ancient Aegis
+{variant:29}Allocates Anticipation
+{variant:30}Allocates Apocalypse
+{variant:31}Allocates Arcane Alchemy
+{variant:32}Allocates Arcane Blossom
+{variant:33}Allocates Arcane Intensity
+{variant:34}Allocates Arcane Mixtures
+{variant:35}Allocates Arcane Nature
+{variant:36}Allocates Arcane Remnants
+{variant:37}Allocates Archon of Undeath
+{variant:38}Allocates Archon of the Blizzard
+{variant:39}Allocates Archon of the Storm
+{variant:40}Allocates Arsonist
+{variant:41}Allocates Arsonist
+{variant:42}Allocates Artillery Strike
+{variant:43}Allocates Asceticism
+{variant:44}Allocates Aspiring Genius
+{variant:45}Allocates At your Command
+{variant:46}Allocates Augmented Flesh
+{variant:47}Allocates Authority
+{variant:48}Allocates Avoiding Deflection
+{variant:49}Allocates Back in Action
+{variant:50}Allocates Backup Plan
+{variant:51}Allocates Bannerman
+{variant:52}Allocates Barbaric Strength
+{variant:53}Allocates Barrier of Venarius
+{variant:54}Allocates Bashing Beast
+{variant:55}Allocates Bastion of Light
+{variant:56}Allocates Battle Fever
+{variant:57}Allocates Battle Trance
+{variant:58}Allocates Bear&apos;s Roar
+{variant:59}Allocates Beastial Skin
+{variant:60}Allocates Beef
+{variant:61}Allocates Behemoth
+{variant:62}Allocates Bestial Rage
+{variant:63}Allocates Bhatair&apos;s Storm
+{variant:64}Allocates Biting Frost
+{variant:65}Allocates Blade Catcher
+{variant:66}Allocates Blade Flurry
+{variant:67}Allocates Blazing Arms
+{variant:68}Allocates Bleeding Out
+{variant:69}Allocates Blessing of the Moon
+{variant:70}Allocates Blinding Flash
+{variant:71}Allocates Blinding Strike
+{variant:72}Allocates Blood Rush
+{variant:73}Allocates Blood Tearing
+{variant:74}Allocates Blood Transfusion
+{variant:75}Allocates Blood of Rage
+{variant:76}Allocates Blood of the Wolf
+{variant:77}Allocates Bloodletting
+{variant:78}Allocates Bloodthirsty
+{variant:79}Allocates Blurred Motion
+{variant:80}Allocates Bolstering Yell
+{variant:81}Allocates Bond of the Ape
+{variant:82}Allocates Bond of the Cat
+{variant:83}Allocates Bond of the Mamba
+{variant:84}Allocates Bond of the Owl
+{variant:85}Allocates Bond of the Viper
+{variant:86}Allocates Bond of the Wolf
+{variant:87}Allocates Bonded Precision
+{variant:88}Allocates Bone Chains
+{variant:89}Allocates Boon of the Beast
+{variant:90}Allocates Boundless Growth
+{variant:91}Allocates Bounty Hunter
+{variant:92}Allocates Brain Freeze
+{variant:93}Allocates Brain Storm
+{variant:94}Allocates Branching Bolts
+{variant:95}Allocates Bravado
+{variant:96}Allocates Breakage
+{variant:97}Allocates Breaking Blows
+{variant:98}Allocates Breaking Point
+{variant:99}Allocates Breath of Fire
+{variant:100}Allocates Breath of Ice
+{variant:101}Allocates Breath of Lightning
+{variant:102}Allocates Brinerot Ferocity
+{variant:103}Allocates Bringer of Order
+{variant:104}Allocates Briny Carapace
+{variant:105}Allocates Brush Off
+{variant:106}Allocates Brute Strength
+{variant:107}Allocates Building Toxins
+{variant:108}Allocates Burn Away
+{variant:109}Allocates Burning Nature
+{variant:110}Allocates Burning Strikes
+{variant:111}Allocates Burnout
+{variant:112}Allocates Cacophony
+{variant:113}Allocates Captivating Companionship
+{variant:114}Allocates Careful Aim
+{variant:115}Allocates Careful Assassin
+{variant:116}Allocates Careful Consideration
+{variant:117}Allocates Carved Earth
+{variant:118}Allocates Casting Cascade
+{variant:119}Allocates Catalysis
+{variant:120}Allocates Catapult
+{variant:121}Allocates Chakra of Breathing
+{variant:122}Allocates Chakra of Elements
+{variant:123}Allocates Chakra of Impact
+{variant:124}Allocates Chakra of Life
+{variant:125}Allocates Chakra of Rhythm
+{variant:126}Allocates Chakra of Sight
+{variant:127}Allocates Chakra of Stability
+{variant:128}Allocates Chakra of Thought
+{variant:129}Allocates Channelled Heritage
+{variant:130}Allocates Chilled to the Bone
+{variant:131}Allocates Chillproof
+{variant:132}Allocates Chronomancy
+{variant:133}Allocates Cirel of Tarth&apos;s Light
+{variant:134}Allocates Clear Space
+{variant:135}Allocates Climate Change
+{variant:136}Allocates Close Confines
+{variant:137}Allocates Cluster Bombs
+{variant:138}Allocates Coated Arms
+{variant:139}Allocates Cold Coat
+{variant:140}Allocates Cold Nature
+{variant:141}Allocates Colossal Weapon
+{variant:142}Allocates Coming Calamity
+{variant:143}Allocates Commanding Rage
+{variant:144}Allocates Conall the Hunted
+{variant:145}Allocates Concussive Attack
+{variant:146}Allocates Conductive Embrace
+{variant:147}Allocates Conservative Casting
+{variant:148}Allocates Consistent Intake
+{variant:149}Allocates Constricting
+{variant:150}Allocates Controlled Chaos
+{variant:151}Allocates Controlling Magic
+{variant:152}Allocates Convalescence
+{variant:153}Allocates Cooked
+{variant:154}Allocates Core of the Guardian
+{variant:155}Allocates Counterstancing
+{variant:156}Allocates Coursing Energy
+{variant:157}Allocates Cranial Impact
+{variant:158}Allocates Craving Slaughter
+{variant:159}Allocates Cremating Cries
+{variant:160}Allocates Cremation
+{variant:161}Allocates Crippling Toxins
+{variant:162}Allocates Critical Exploit
+{variant:163}Allocates Cross Strike
+{variant:164}Allocates Cruel Methods
+{variant:165}Allocates Crushing Judgement
+{variant:166}Allocates Crushing Verdict
+{variant:167}Allocates Crystal Elixir
+{variant:168}Allocates Crystalline Flesh
+{variant:169}Allocates Crystalline Resistance
+{variant:170}Allocates Crystallised Immunities
+{variant:171}Allocates Cull the Hordes
+{variant:172}Allocates Curved Weapon
+{variant:173}Allocates Cut to the Bone
+{variant:174}Allocates Dangerous Blossom
+{variant:175}Allocates Dark Entries
+{variant:176}Allocates Dark Entropy
+{variant:177}Allocates Dazing Blocks
+{variant:178}Allocates Dead can Dance
+{variant:179}Allocates Deadly Flourish
+{variant:180}Allocates Deadly Force
+{variant:181}Allocates Deadly Invocations
+{variant:182}Allocates Deafening Cries
+{variant:183}Allocates Death from Afar
+{variant:184}Allocates Decisive Retreat
+{variant:185}Allocates Decrepifying Curse
+{variant:186}Allocates Deep Freeze
+{variant:187}Allocates Deep Trance
+{variant:188}Allocates Deep Wounds
+{variant:189}Allocates Defensive Reflexes
+{variant:190}Allocates Defensive Stance
+{variant:191}Allocates Defiance
+{variant:192}Allocates Delayed Danger
+{variant:193}Allocates Demolitionist
+{variant:194}Allocates Dependable Ward
+{variant:195}Allocates Desensitisation
+{variant:196}Allocates Desert&apos;s Scorn
+{variant:197}Allocates Desperate Times
+{variant:198}Allocates Deterioration
+{variant:199}Allocates Determined Precision
+{variant:200}Allocates Devastation
+{variant:201}Allocates Dimensional Weakspot
+{variant:202}Allocates Direct Approach
+{variant:203}Allocates Disciplined Training
+{variant:204}Allocates Disorientation
+{variant:205}Allocates Dispatch Foes
+{variant:206}Allocates Distant Dreamer
+{variant:207}Allocates Distracted Target
+{variant:208}Allocates Distracting Presence
+{variant:209}Allocates Dizzying Hits
+{variant:210}Allocates Dizzying Sweep
+{variant:211}Allocates Dominion
+{variant:212}Allocates Dominus&apos; Providence
+{variant:213}Allocates Doomsayer
+{variant:214}Allocates Draiocht Cleansing
+{variant:215}Allocates Dread Engineer&apos;s Concoction
+{variant:216}Allocates Dreamcatcher
+{variant:217}Allocates Drenched
+{variant:218}Allocates Dynamism
+{variant:219}Allocates Easy Going
+{variant:220}Allocates Easy Target
+{variant:221}Allocates Echoing Flames
+{variant:222}Allocates Echoing Frost
+{variant:223}Allocates Echoing Pulse
+{variant:224}Allocates Echoing Thunder
+{variant:225}Allocates Effervescent
+{variant:226}Allocates Efficient Alchemy
+{variant:227}Allocates Efficient Casting
+{variant:228}Allocates Efficient Contraptions
+{variant:229}Allocates Efficient Inscriptions
+{variant:230}Allocates Efficient Killing
+{variant:231}Allocates Efficient Loading
+{variant:232}Allocates Eldritch Will
+{variant:233}Allocates Electric Amplification
+{variant:234}Allocates Electric Blood
+{variant:235}Allocates Electrified Claw
+{variant:236}Allocates Electrifying Daze
+{variant:237}Allocates Electrifying Nature
+{variant:238}Allocates Electrocuting Exposure
+{variant:239}Allocates Electrocution
+{variant:240}Allocates Electrotherapy
+{variant:241}Allocates Embodiment of Death
+{variant:242}Allocates Embodiment of Frost
+{variant:243}Allocates Embodiment of Lightning
+{variant:244}Allocates Emboldened Avatar
+{variant:245}Allocates Emboldening Casts
+{variant:246}Allocates Emboldening Lead
+{variant:247}Allocates Embracing Frost
+{variant:248}Allocates Empowering Infusions
+{variant:249}Allocates Empowering Remains
+{variant:250}Allocates Empowering Remnants
+{variant:251}Allocates Encompassing Domain
+{variant:252}Allocates Endless Blizzard
+{variant:253}Allocates Endless Circuit
+{variant:254}Allocates Endurance
+{variant:255}Allocates Endured Suffering
+{variant:256}Allocates Enduring Archon
+{variant:257}Allocates Enduring Deflection
+{variant:258}Allocates Energise
+{variant:259}Allocates Energising Archon
+{variant:260}Allocates Energising Deflection
+{variant:261}Allocates Engineered Blaze
+{variant:262}Allocates Enhanced Barrier
+{variant:263}Allocates Enhanced Reflexes
+{variant:264}Allocates Enhancing Attacks
+{variant:265}Allocates Entropic Incarnation
+{variant:266}Allocates Enveloping Presence
+{variant:267}Allocates Equilibrium
+{variant:268}Allocates Eroding Chains
+{variant:269}Allocates Erraticism
+{variant:270}Allocates Escalating Mayhem
+{variant:271}Allocates Escalating Toxins
+{variant:272}Allocates Escalation
+{variant:273}Allocates Escape Strategy
+{variant:274}Allocates Escape Velocity
+{variant:275}Allocates Essence Infusion
+{variant:276}Allocates Ether Flow
+{variant:277}Allocates Event Horizon
+{variant:278}Allocates Everlasting Glory
+{variant:279}Allocates Everlasting Infusions
+{variant:280}Allocates Evocational Practitioner
+{variant:281}Allocates Expendable Army
+{variant:282}Allocates Exploit
+{variant:283}Allocates Exploit the Elements
+{variant:284}Allocates Explosive Empowerment
+{variant:285}Allocates Explosive Impact
+{variant:286}Allocates Exposed to the Cosmos
+{variant:287}Allocates Exposed to the Inferno
+{variant:288}Allocates Exposed to the Storm
+{variant:289}Allocates Extinguishing Exhalation
+{variant:290}Allocates Falcon Dive
+{variant:291}Allocates Falcon Technique
+{variant:292}Allocates Fan the Flames
+{variant:293}Allocates Far Sighted
+{variant:294}Allocates Fast Acting Toxins
+{variant:295}Allocates Fast Metabolism
+{variant:296}Allocates Fate Finding
+{variant:297}Allocates Fated End
+{variant:298}Allocates Favourable Odds
+{variant:299}Allocates Fearful Paralysis
+{variant:300}Allocates Feathered Fletching
+{variant:301}Allocates Feel the Earth
+{variant:302}Allocates Fervour
+{variant:303}Allocates Final Barrage
+{variant:304}Allocates Finality
+{variant:305}Allocates Finesse
+{variant:306}Allocates Finish Them
+{variant:307}Allocates Finishing Blows
+{variant:308}Allocates Firestarter
+{variant:309}Allocates First Approach
+{variant:310}Allocates First Principle of the Hollow
+{variant:311}Allocates First Teachings of the Keeper
+{variant:312}Allocates Flamekeeper
+{variant:313}Allocates Flamewalker
+{variant:314}Allocates Flare
+{variant:315}Allocates Flash Storm
+{variant:316}Allocates Flashy Parrying
+{variant:317}Allocates Fleshcrafting
+{variant:318}Allocates Flip the Script
+{variant:319}Allocates Flow of Life
+{variant:320}Allocates Flow of Time
+{variant:321}Allocates Flurry
+{variant:322}Allocates Focused Channel
+{variant:323}Allocates Focused Thrust
+{variant:324}Allocates For the Jugular
+{variant:325}Allocates Forces of Nature
+{variant:326}Allocates Forcewave
+{variant:327}Allocates Forthcoming
+{variant:328}Allocates Fortified Aegis
+{variant:329}Allocates Fortified Location
+{variant:330}Allocates Fortifying Blood
+{variant:331}Allocates Frantic Fighter
+{variant:332}Allocates Frantic Reach
+{variant:333}Allocates Frantic Swings
+{variant:334}Allocates Frazzled
+{variant:335}Allocates Freedom of Movement
+{variant:336}Allocates Frenetic
+{variant:337}Allocates Frightening Shield
+{variant:338}Allocates Frostwalker
+{variant:339}Allocates Frozen Claw
+{variant:340}Allocates Frozen Limit
+{variant:341}Allocates Full Recovery
+{variant:342}Allocates Full Salvo
+{variant:343}Allocates Fulmination
+{variant:344}Allocates Gem Enthusiast
+{variant:345}Allocates General Electric
+{variant:346}Allocates General&apos;s Bindings
+{variant:347}Allocates Giantslayer
+{variant:348}Allocates Gigantic Following
+{variant:349}Allocates Glaciation
+{variant:350}Allocates Glancing Deflection
+{variant:351}Allocates Glazed Flesh
+{variant:352}Allocates Glorious Anticipation
+{variant:353}Allocates Goring
+{variant:354}Allocates Grace of the Ancestors
+{variant:355}Allocates Gravedigger
+{variant:356}Allocates Greatest Defence
+{variant:357}Allocates Grenadier
+{variant:358}Allocates Grip of Evil
+{variant:359}Allocates Grit
+{variant:360}Allocates Growing Peril
+{variant:361}Allocates Growing Swarm
+{variant:362}Allocates Guided Hand
+{variant:363}Allocates Guts
+{variant:364}Allocates Guttural Roar
+{variant:365}Allocates Haemorrhaging Cuts
+{variant:366}Allocates Hail
+{variant:367}Allocates Hale Heart
+{variant:368}Allocates Hale Traveller
+{variant:369}Allocates Hallowed
+{variant:370}Allocates Hardened Wood
+{variant:371}Allocates Harmonic Generator
+{variant:372}Allocates Harness the Elements
+{variant:373}Allocates Harsh Winter
+{variant:374}Allocates Hastening Barrier
+{variant:375}Allocates Headshot
+{variant:376}Allocates Heart Tissue
+{variant:377}Allocates Heartbreaking
+{variant:378}Allocates Heartstopping
+{variant:379}Allocates Heartstopping Presence
+{variant:380}Allocates Heatproof
+{variant:381}Allocates Heavy Ammunition
+{variant:382}Allocates Heavy Armour
+{variant:383}Allocates Heavy Buffer
+{variant:384}Allocates Heavy Contact
+{variant:385}Allocates Heavy Drinker
+{variant:386}Allocates Heavy Frost
+{variant:387}Allocates Heavy Weaponry
+{variant:388}Allocates Hefty Unit
+{variant:389}Allocates Hidden Barb
+{variant:390}Allocates Hide of the Bear
+{variant:391}Allocates High Alert
+{variant:392}Allocates Hindered Capabilities
+{variant:393}Allocates Hindering Obstacles
+{variant:394}Allocates Holy Protector
+{variant:395}Allocates Honourless
+{variant:396}Allocates Howling Beast
+{variant:397}Allocates Hulking Smash
+{variant:398}Allocates Hunker Down
+{variant:399}Allocates Hunter
+{variant:400}Allocates Hunter&apos;s Talisman
+{variant:401}Allocates Hunting Companion
+{variant:402}Allocates Ice Storm
+{variant:403}Allocates Ice Walls
+{variant:404}Allocates Icebreaker
+{variant:405}Allocates Ichlotl&apos;s Inferno
+{variant:406}Allocates Ignore Pain
+{variant:407}Allocates Illuminated Crown
+{variant:408}Allocates Imbibed Power
+{variant:409}Allocates Immaterial
+{variant:410}Allocates Immolation
+{variant:411}Allocates Immortal Infamy
+{variant:412}Allocates Immortal Thirst
+{variant:413}Allocates Impact Area
+{variant:414}Allocates Impact Force
+{variant:415}Allocates Impair
+{variant:416}Allocates Impending Doom
+{variant:417}Allocates Impenetrable Shell
+{variant:418}Allocates In Your Face
+{variant:419}Allocates In the Thick of It
+{variant:420}Allocates Incendiary
+{variant:421}Allocates Incision
+{variant:422}Allocates Inescapable Cold
+{variant:423}Allocates Inevitable Rupture
+{variant:424}Allocates Infernal Limit
+{variant:425}Allocates Infused Flesh
+{variant:426}Allocates Infused Limits
+{variant:427}Allocates Infusing Power
+{variant:428}Allocates Infusion of Power
+{variant:429}Allocates Ingenuity
+{variant:430}Allocates Inherited Strength
+{variant:431}Allocates Initiative
+{variant:432}Allocates Inner Faith
+{variant:433}Allocates Insightfulness
+{variant:434}Allocates Inspiring Ally
+{variant:435}Allocates Inspiring Leader
+{variant:436}Allocates Instability
+{variant:437}Allocates Insulated Treads
+{variant:438}Allocates Insulating Hide
+{variant:439}Allocates Intense Dose
+{variant:440}Allocates Intense Flames
+{variant:441}Allocates Internal Bleeding
+{variant:442}Allocates Investing Energies
+{variant:443}Allocates Invigorating Archon
+{variant:444}Allocates Invigorating Grandeur
+{variant:445}Allocates Invigorating Hate
+{variant:446}Allocates Invocated Echoes
+{variant:447}Allocates Invocated Efficiency
+{variant:448}Allocates Invocated Limit
+{variant:449}Allocates Iron Slippers
+{variant:450}Allocates Irreparable
+{variant:451}Allocates Jack of all Trades
+{variant:452}Allocates Javelin
+{variant:453}Allocates Kaom&apos;s Blessing
+{variant:454}Allocates Kept at Bay
+{variant:455}Allocates Killer Instinct
+{variant:456}Allocates Kite Runner
+{variant:457}Allocates Knight of Chitus
+{variant:458}Allocates Knight of Izaro
+{variant:459}Allocates Knight of Tarcus
+{variant:460}Allocates Last Stand
+{variant:461}Allocates Lasting Boons
+{variant:462}Allocates Lasting Incantations
+{variant:463}Allocates Lasting Toxins
+{variant:464}Allocates Lasting Trauma
+{variant:465}Allocates Lavianga&apos;s Brew
+{variant:466}Allocates Lay Siege
+{variant:467}Allocates Lead by Example
+{variant:468}Allocates Leaping Ambush
+{variant:469}Allocates Leather Bound Gauntlets
+{variant:470}Allocates Leeching Toxins
+{variant:471}Allocates Left Hand of Darkness
+{variant:472}Allocates Left Ventricle
+{variant:473}Allocates Licking Wounds
+{variant:474}Allocates Lifelong Friend
+{variant:475}Allocates Light on your Feet
+{variant:476}Allocates Lightning Quick
+{variant:477}Allocates Lightning Rod
+{variant:478}Allocates Lightning Storm
+{variant:479}Allocates Lingering Horror
+{variant:480}Allocates Lingering Whispers
+{variant:481}Allocates Living Death
+{variant:482}Allocates Lockdown
+{variant:483}Allocates Locked On
+{variant:484}Allocates Lone Warrior
+{variant:485}Allocates Long Distance Relationship
+{variant:486}Allocates Loose Flesh
+{variant:487}Allocates Lord of Horrors
+{variant:488}Allocates Lord of the Squall
+{variant:489}Allocates Low Tolerance
+{variant:490}Allocates Lucidity
+{variant:491}Allocates Lucky Rabbit Foot
+{variant:492}Allocates Lust for Power
+{variant:493}Allocates Lust for Sacrifice
+{variant:494}Allocates Made to Last
+{variant:495}Allocates Madness in the Bones
+{variant:496}Allocates Magnum Opus
+{variant:497}Allocates Maiming Strike
+{variant:498}Allocates Manifold Method
+{variant:499}Allocates Marathon Runner
+{variant:500}Allocates Marked Agility
+{variant:501}Allocates Marked for Death
+{variant:502}Allocates Marked for Sickness
+{variant:503}Allocates Martial Artistry
+{variant:504}Allocates Mass Hysteria
+{variant:505}Allocates Mass Rejuvenation
+{variant:506}Allocates Master Fletching
+{variant:507}Allocates Master of Hexes
+{variant:508}Allocates Material Solidification
+{variant:509}Allocates Mauling Stuns
+{variant:510}Allocates Meat Recycling
+{variant:511}Allocates Melding
+{variant:512}Allocates Melting Flames
+{variant:513}Allocates Mending Deflection
+{variant:514}Allocates Mental Alacrity
+{variant:515}Allocates Mental Perseverance
+{variant:516}Allocates Mental Toughness
+{variant:517}Allocates Mind Eraser
+{variant:518}Allocates Molten Being
+{variant:519}Allocates Molten Carapace
+{variant:520}Allocates Molten Claw
+{variant:521}Allocates Moment of Truth
+{variant:522}Allocates Momentum
+{variant:523}Allocates Morgana, the Storm Seer
+{variant:524}Allocates Multi Shot
+{variant:525}Allocates Multitasking
+{variant:526}Allocates Mutewind Agility
+{variant:527}Allocates Mystic Avalanche
+{variant:528}Allocates Mystical Rage
+{variant:529}Allocates Natural Immunity
+{variant:530}Allocates Nature&apos;s Bite
+{variant:531}Allocates Near Sighted
+{variant:532}Allocates Near at Hand
+{variant:533}Allocates Necromantic Ward
+{variant:534}Allocates Necrotic Touch
+{variant:535}Allocates Necrotised Flesh
+{variant:536}Allocates Nimble Strength
+{variant:537}Allocates Nourishing Ally
+{variant:538}Allocates Nurturing Guardian
+{variant:539}Allocates Off-Balancing Retort
+{variant:540}Allocates One For All
+{variant:541}Allocates One With Flame
+{variant:542}Allocates One with the River
+{variant:543}Allocates One with the Storm
+{variant:544}Allocates Overexposure
+{variant:545}Allocates Overflowing Power
+{variant:546}Allocates Overheating Blow
+{variant:547}Allocates Overload
+{variant:548}Allocates Overwhelm
+{variant:549}Allocates Overwhelming Strike
+{variant:550}Allocates Overzealous
+{variant:551}Allocates Pack Encouragement
+{variant:552}Allocates Paragon
+{variant:553}Allocates Paranoia
+{variant:554}Allocates Passthrough Rounds
+{variant:555}Allocates Patient Barrier
+{variant:556}Allocates Perfect Opportunity
+{variant:557}Allocates Perfectly Placed Knife
+{variant:558}Allocates Perforation
+{variant:559}Allocates Perpetual Freeze
+{variant:560}Allocates Personal Touch
+{variant:561}Allocates Pierce the Heart
+{variant:562}Allocates Piercing Claw
+{variant:563}Allocates Piercing Shot
+{variant:564}Allocates Pile On
+{variant:565}Allocates Pin and Run
+{variant:566}Allocates Pin their Motivation
+{variant:567}Allocates Pinpoint Shot
+{variant:568}Allocates Pliable Flesh
+{variant:569}Allocates Pocket Sand
+{variant:570}Allocates Polished Iron
+{variant:571}Allocates Polymathy
+{variant:572}Allocates Potent Incantation
+{variant:573}Allocates Power Conduction
+{variant:574}Allocates Power Shots
+{variant:575}Allocates Precise Invocations
+{variant:576}Allocates Precise Point
+{variant:577}Allocates Precise Volatility
+{variant:578}Allocates Precision Salvo
+{variant:579}Allocates Preemptive Strike
+{variant:580}Allocates Presence Present
+{variant:581}Allocates Preservation
+{variant:582}Allocates Pressure Points
+{variant:583}Allocates Price of Freedom
+{variant:584}Allocates Primal Growth
+{variant:585}Allocates Primal Protection
+{variant:586}Allocates Primal Rage
+{variant:587}Allocates Primal Sundering
+{variant:588}Allocates Primed to Explode
+{variant:589}Allocates Prism Guard
+{variant:590}Allocates Profane Commander
+{variant:591}Allocates Proficiency
+{variant:592}Allocates Projectile Bulwark
+{variant:593}Allocates Proliferating Weeds
+{variant:594}Allocates Prolonged Assault
+{variant:595}Allocates Prolonged Fury
+{variant:596}Allocates Protraction
+{variant:597}Allocates Psychic Fragmentation
+{variant:598}Allocates Punctured Lung
+{variant:599}Allocates Puppet Master chance
+{variant:600}Allocates Puppet Master chance
+{variant:601}Allocates Pure Chaos
+{variant:602}Allocates Pure Power
+{variant:603}Allocates Push the Advantage
+{variant:604}Allocates Quick Fingers
+{variant:605}Allocates Quick Recovery
+{variant:606}Allocates Rallying Form
+{variant:607}Allocates Rallying Icon
+{variant:608}Allocates Rapid Reload
+{variant:609}Allocates Rapid Strike
+{variant:610}Allocates Rattled
+{variant:611}Allocates Raw Mana
+{variant:612}Allocates Reaching Strike
+{variant:613}Allocates Reaving
+{variant:614}Allocates Redblade Discipline
+{variant:615}Allocates Refills
+{variant:616}Allocates Refocus
+{variant:617}Allocates Regenerative Flesh
+{variant:618}Allocates Reinforced Rallying
+{variant:619}Allocates Reinvigoration
+{variant:620}Allocates Relentless Fallen
+{variant:621}Allocates Remnant Attraction
+{variant:622}Allocates Repeating Explosives
+{variant:623}Allocates Replenishing Horde
+{variant:624}Allocates Reprisal
+{variant:625}Allocates Repulsion
+{variant:626}Allocates Resolute Reach
+{variant:627}Allocates Resolute Reprisal
+{variant:628}Allocates Resolution
+{variant:629}Allocates Restless Dead
+{variant:630}Allocates Resurging Archon
+{variant:631}Allocates Retaliation
+{variant:632}Allocates Return to Nature
+{variant:633}Allocates Reusable Ammunition
+{variant:634}Allocates Revenge
+{variant:635}Allocates Reverberating Parry
+{variant:636}Allocates Reverberation
+{variant:637}Allocates Rhythm of Fire
+{variant:638}Allocates Rhythm of Ice
+{variant:639}Allocates Right Hand of Darkness
+{variant:640}Allocates Roaring Cries
+{variant:641}Allocates Roil
+{variant:642}Allocates Roll and Strike
+{variant:643}Allocates Ruin
+{variant:644}Allocates Ruinic Helm
+{variant:645}Allocates Run and Gun
+{variant:646}Allocates Rupturing Pins
+{variant:647}Allocates Rusted Pins
+{variant:648}Allocates Sacrificial Blood
+{variant:649}Allocates Sand in the Eyes
+{variant:650}Allocates Sanguimantic Rituals
+{variant:651}Allocates Sanguine Tolerance
+{variant:652}Allocates Saqawal&apos;s Guidance
+{variant:653}Allocates Saqawal&apos;s Hide
+{variant:654}Allocates Saqawal&apos;s Talon
+{variant:655}Allocates Savagery
+{variant:656}Allocates Savoured Blood
+{variant:657}Allocates Savouring
+{variant:658}Allocates Scales of the Wyvern
+{variant:659}Allocates Searing Heat
+{variant:660}Allocates Secrets of the Orb
+{variant:661}Allocates Seeing Stars
+{variant:662}Allocates Self Immolation
+{variant:663}Allocates Self Mortification
+{variant:664}Allocates Serrated Edges
+{variant:665}Allocates Shadow Dancing
+{variant:666}Allocates Sharp Sight
+{variant:667}Allocates Sharpened Claw
+{variant:668}Allocates Shatter Palm
+{variant:669}Allocates Shattered Crystal
+{variant:670}Allocates Shattering
+{variant:671}Allocates Shattering Blow
+{variant:672}Allocates Shattering Daze
+{variant:673}Allocates Shedding Skin
+{variant:674}Allocates Shield Expertise
+{variant:675}Allocates Shifted Strikes
+{variant:676}Allocates Shimmering
+{variant:677}Allocates Shimmering Mirage
+{variant:678}Allocates Shocking Limit
+{variant:679}Allocates Shockproof
+{variant:680}Allocates Shockwaves
+{variant:681}Allocates Short Shot
+{variant:682}Allocates Shrapnel
+{variant:683}Allocates Shredding Contraptions
+{variant:684}Allocates Shredding Force
+{variant:685}Allocates Sic &apos;Em
+{variant:686}Allocates Sigil of Fire
+{variant:687}Allocates Sigil of Ice
+{variant:688}Allocates Sigil of Lightning
+{variant:689}Allocates Silent Guardian
+{variant:690}Allocates Singular Purpose
+{variant:691}Allocates Siphon
+{variant:692}Allocates Sitting Duck
+{variant:693}Allocates Skullcrusher
+{variant:694}Allocates Sling Shots
+{variant:695}Allocates Slippery Ice
+{variant:696}Allocates Slow Burn
+{variant:697}Allocates Smoke Inhalation
+{variant:698}Allocates Sniper
+{variant:699}Allocates Snowpiercer
+{variant:700}Allocates Soul Bloom
+{variant:701}Allocates Spaghettification
+{variant:702}Allocates Specialised Shots
+{variant:703}Allocates Spectral Ward
+{variant:704}Allocates Spell Haste
+{variant:705}Allocates Spellblade
+{variant:706}Allocates Spike Pit
+{variant:707}Allocates Spiked Armour
+{variant:708}Allocates Spiked Shield
+{variant:709}Allocates Spiral into Depression
+{variant:710}Allocates Spiral into Insanity
+{variant:711}Allocates Spiral into Mania
+{variant:712}Allocates Spirit Bond
+{variant:713}Allocates Spirit of the Bear
+{variant:714}Allocates Spirit of the Wolf
+{variant:715}Allocates Spirit of the Wyvern
+{variant:716}Allocates Splintering Force
+{variant:717}Allocates Splinters
+{variant:718}Allocates Split Shot
+{variant:719}Allocates Split the Earth
+{variant:720}Allocates Splitting Ground
+{variant:721}Allocates Spray and Pray
+{variant:722}Allocates Spreading Shocks
+{variant:723}Allocates Stacking Toxins
+{variant:724}Allocates Staggering Palm
+{variant:725}Allocates Staggering Wounds
+{variant:726}Allocates Stand Ground
+{variant:727}Allocates Stand and Deliver
+{variant:728}Allocates Stars Aligned
+{variant:729}Allocates Staunch Deflection
+{variant:730}Allocates Staunching
+{variant:731}Allocates Steadfast Resolve
+{variant:732}Allocates Steady Footing
+{variant:733}Allocates Stigmata
+{variant:734}Allocates Stimulants
+{variant:735}Allocates Storm Driven
+{variant:736}Allocates Storm Surge
+{variant:737}Allocates Storm Swell
+{variant:738}Allocates Storm&apos;s Rebuke
+{variant:739}Allocates Stormbreaker
+{variant:740}Allocates Stormcharged
+{variant:741}Allocates Stormkeeper
+{variant:742}Allocates Stormwalker
+{variant:743}Allocates Strike True
+{variant:744}Allocates Stripped Defences
+{variant:745}Allocates Strong Chin
+{variant:746}Allocates Struck Through
+{variant:747}Allocates Stupefy
+{variant:748}Allocates Sturdy Ally
+{variant:749}Allocates Stylebender
+{variant:750}Allocates Subterfuge Mask
+{variant:751}Allocates Succour
+{variant:752}Allocates Sudden Escalation
+{variant:753}Allocates Sudden Infuriation
+{variant:754}Allocates Suffusion
+{variant:755}Allocates Sundering
+{variant:756}Allocates Supportive Ancestors
+{variant:757}Allocates Surging Beast
+{variant:758}Allocates Surging Currents
+{variant:759}Allocates Swift Blocking
+{variant:760}Allocates Swift Claw
+{variant:761}Allocates Swift Flight
+{variant:762}Allocates Swift Interruption
+{variant:763}Allocates Symbol of Defiance
+{variant:764}Allocates Tactical Retreat
+{variant:765}Allocates Tainted Strike
+{variant:766}Allocates Taste for Blood
+{variant:767}Allocates Taut Flesh
+{variant:768}Allocates Tempered Defences
+{variant:769}Allocates Tempered Mind
+{variant:770}Allocates Temporal Mastery
+{variant:771}Allocates Tenfold Attacks
+{variant:772}Allocates Thaumaturgic Generator
+{variant:773}Allocates The Ancient Serpent
+{variant:774}Allocates The Fabled Stag
+{variant:775}Allocates The Frenzied Bear
+{variant:776}Allocates The Great Boar
+{variant:777}Allocates The Howling Primate
+{variant:778}Allocates The Molten One&apos;s Gift
+{variant:779}Allocates The Noble Wolf
+{variant:780}Allocates The Power Within
+{variant:781}Allocates The Quick Fox
+{variant:782}Allocates The Raging Ox
+{variant:783}Allocates The Soul Meridian
+{variant:784}Allocates The Spring Hare
+{variant:785}Allocates The Wild Cat
+{variant:786}Allocates The Winter Owl
+{variant:787}Allocates Thickened Arteries
+{variant:788}Allocates Thicket Warding
+{variant:789}Allocates Thin Ice
+{variant:790}Allocates Thirst for Endurance
+{variant:791}Allocates Thirst for Power
+{variant:792}Allocates Thirsting Ally
+{variant:793}Allocates Thornhide
+{variant:794}Allocates Thousand Cuts
+{variant:795}Allocates Thrill of Battle
+{variant:796}Allocates Thrill of the Fight
+{variant:797}Allocates Throatseeker
+{variant:798}Allocates Thunderstruck
+{variant:799}Allocates Tides of Change
+{variant:800}Allocates Time Manipulation
+{variant:801}Allocates Titanic
+{variant:802}Allocates Tolerant Equipment
+{variant:803}Allocates Total Incineration
+{variant:804}Allocates Touch the Arcane
+{variant:805}Allocates Towering Shield
+{variant:806}Allocates Toxic Sludge
+{variant:807}Allocates Toxic Tolerance
+{variant:808}Allocates Trained Deflection
+{variant:809}Allocates Trained Turrets
+{variant:810}Allocates Tribal Fury
+{variant:811}Allocates Trick Shot
+{variant:812}Allocates True Strike
+{variant:813}Allocates Tukohama&apos;s Brew
+{variant:814}Allocates Turn the Clock Back
+{variant:815}Allocates Turn the Clock Forward
+{variant:816}Allocates Unbending
+{variant:817}Allocates Unbothering Cold
+{variant:818}Allocates Unbound Forces
+{variant:819}Allocates Unbreakable
+{variant:820}Allocates Unbreaking
+{variant:821}Allocates Unerring Impact
+{variant:822}Allocates Unexpected Finesse
+{variant:823}Allocates Unfettered
+{variant:824}Allocates Unforgiving
+{variant:825}Allocates Unhindered
+{variant:826}Allocates Unimpeded
+{variant:827}Allocates Unleash Fire
+{variant:828}Allocates Unnatural Resilience
+{variant:829}Allocates Unsight
+{variant:830}Allocates Unspoken Bond
+{variant:831}Allocates Unstable Bond
+{variant:832}Allocates Unstoppable Barrier
+{variant:833}Allocates Unyielding
+{variant:834}Allocates Urgent Call
+{variant:835}Allocates Utility Ordnance
+{variant:836}Allocates Utmost Offering
+{variant:837}Allocates Vale Shelter
+{variant:838}Allocates Vengeance
+{variant:839}Allocates Vengeful Fury
+{variant:840}Allocates Versatile Arms
+{variant:841}Allocates Viciousness
+{variant:842}Allocates Vigilance
+{variant:843}Allocates Vigorous Remnants
+{variant:844}Allocates Vile Mending
+{variant:845}Allocates Vocal Empowerment
+{variant:846}Allocates Void
+{variant:847}Allocates Volatile Grenades
+{variant:848}Allocates Volcanic Skin
+{variant:849}Allocates Voll&apos;s Protection
+{variant:850}Allocates Voracious
+{variant:851}Allocates Vulgar Methods
+{variant:852}Allocates Waning Hindrances
+{variant:853}Allocates Warding Fetish
+{variant:854}Allocates Warding Potions
+{variant:855}Allocates Warlord Berserker
+{variant:856}Allocates Warlord Leader
+{variant:857}Allocates Warm the Heart
+{variant:858}Allocates Wary Dodging
+{variant:859}Allocates Wasting
+{variant:860}Allocates Wasting Casts
+{variant:861}Allocates Watchtowers
+{variant:862}Allocates Waters of Life
+{variant:863}Allocates Well of Power
+{variant:864}Allocates Wellspring
+{variant:865}Allocates Whirling Assault
+{variant:866}Allocates Wide Barrier
+{variant:867}Allocates Widespread Coverage
+{variant:868}Allocates Wild Storm
+{variant:869}Allocates Wither Away
+{variant:870}Allocates Wolf&apos;s Howl
+{variant:871}Allocates Woodland Aspect
+{variant:872}Allocates Wrapped Quiver
+{variant:873}Allocates Wyvern&apos;s Breath
+{variant:874}Allocates Zone of Control
+Corrupted
+			<ModRange id="1" range="0.5"/>
+			<ModRange id="2" range="0.5"/>
+			<ModRange id="3" range="0.5"/>
+			<ModRange id="4" range="0.5"/>
+			<ModRange id="5" range="0.5"/>
+			<ModRange id="6" range="0.5"/>
+			<ModRange id="7" range="0.5"/>
+			<ModRange id="8" range="0.5"/>
+			<ModRange id="9" range="0.5"/>
+			<ModRange id="10" range="0.5"/>
+			<ModRange id="11" range="0.5"/>
+			<ModRange id="12" range="0.5"/>
+			<ModRange id="13" range="0.5"/>
+			<ModRange id="14" range="0.5"/>
+			<ModRange id="15" range="0.5"/>
+			<ModRange id="16" range="0.5"/>
+			<ModRange id="17" range="0.5"/>
+			<ModRange id="18" range="0.5"/>
+			<ModRange id="19" range="0.5"/>
+			<ModRange id="20" range="0.5"/>
+			<ModRange id="21" range="0.5"/>
+			<ModRange id="22" range="0.5"/>
+			<ModRange id="23" range="0.5"/>
+			<ModRange id="24" range="0.5"/>
+			<ModRange id="25" range="0.5"/>
+			<ModRange id="26" range="0.5"/>
+			<ModRange id="27" range="0.5"/>
+			<ModRange id="28" range="0.5"/>
+			<ModRange id="29" range="0.5"/>
+			<ModRange id="30" range="0.5"/>
+			<ModRange id="31" range="0.5"/>
+			<ModRange id="32" range="0.5"/>
+			<ModRange id="33" range="0.5"/>
+			<ModRange id="34" range="0.5"/>
+			<ModRange id="35" range="0.5"/>
+			<ModRange id="36" range="0.5"/>
+			<ModRange id="37" range="0.5"/>
+			<ModRange id="38" range="0.5"/>
+			<ModRange id="39" range="0.5"/>
+			<ModRange id="40" range="0.5"/>
+			<ModRange id="41" range="0.5"/>
+			<ModRange id="42" range="0.5"/>
+			<ModRange id="43" range="0.5"/>
+			<ModRange id="44" range="0.5"/>
+			<ModRange id="45" range="0.5"/>
+			<ModRange id="46" range="0.5"/>
+			<ModRange id="47" range="0.5"/>
+			<ModRange id="48" range="0.5"/>
+			<ModRange id="49" range="0.5"/>
+			<ModRange id="50" range="0.5"/>
+			<ModRange id="51" range="0.5"/>
+			<ModRange id="52" range="0.5"/>
+			<ModRange id="53" range="0.5"/>
+			<ModRange id="54" range="0.5"/>
+			<ModRange id="55" range="0.5"/>
+			<ModRange id="56" range="0.5"/>
+			<ModRange id="57" range="0.5"/>
+			<ModRange id="58" range="0.5"/>
+			<ModRange id="59" range="0.5"/>
+			<ModRange id="60" range="0.5"/>
+			<ModRange id="61" range="0.5"/>
+			<ModRange id="62" range="0.5"/>
+			<ModRange id="63" range="0.5"/>
+			<ModRange id="64" range="0.5"/>
+			<ModRange id="65" range="0.5"/>
+			<ModRange id="66" range="0.5"/>
+			<ModRange id="67" range="0.5"/>
+			<ModRange id="68" range="0.5"/>
+			<ModRange id="69" range="0.5"/>
+			<ModRange id="70" range="0.5"/>
+			<ModRange id="71" range="0.5"/>
+			<ModRange id="72" range="0.5"/>
+			<ModRange id="73" range="0.5"/>
+			<ModRange id="74" range="0.5"/>
+			<ModRange id="75" range="0.5"/>
+			<ModRange id="76" range="0.5"/>
+			<ModRange id="77" range="0.5"/>
+			<ModRange id="78" range="0.5"/>
+			<ModRange id="79" range="0.5"/>
+			<ModRange id="80" range="0.5"/>
+			<ModRange id="81" range="0.5"/>
+			<ModRange id="82" range="0.5"/>
+			<ModRange id="83" range="0.5"/>
+			<ModRange id="84" range="0.5"/>
+			<ModRange id="85" range="0.5"/>
+			<ModRange id="86" range="0.5"/>
+			<ModRange id="87" range="0.5"/>
+			<ModRange id="88" range="0.5"/>
+			<ModRange id="89" range="0.5"/>
+			<ModRange id="90" range="0.5"/>
+			<ModRange id="91" range="0.5"/>
+			<ModRange id="92" range="0.5"/>
+			<ModRange id="93" range="0.5"/>
+			<ModRange id="94" range="0.5"/>
+			<ModRange id="95" range="0.5"/>
+			<ModRange id="96" range="0.5"/>
+			<ModRange id="97" range="0.5"/>
+			<ModRange id="98" range="0.5"/>
+			<ModRange id="99" range="0.5"/>
+			<ModRange id="100" range="0.5"/>
+			<ModRange id="101" range="0.5"/>
+			<ModRange id="102" range="0.5"/>
+			<ModRange id="103" range="0.5"/>
+			<ModRange id="104" range="0.5"/>
+			<ModRange id="105" range="0.5"/>
+			<ModRange id="106" range="0.5"/>
+			<ModRange id="107" range="0.5"/>
+			<ModRange id="108" range="0.5"/>
+			<ModRange id="109" range="0.5"/>
+			<ModRange id="110" range="0.5"/>
+			<ModRange id="111" range="0.5"/>
+			<ModRange id="112" range="0.5"/>
+			<ModRange id="113" range="0.5"/>
+			<ModRange id="114" range="0.5"/>
+			<ModRange id="115" range="0.5"/>
+			<ModRange id="116" range="0.5"/>
+			<ModRange id="117" range="0.5"/>
+			<ModRange id="118" range="0.5"/>
+			<ModRange id="119" range="0.5"/>
+			<ModRange id="120" range="0.5"/>
+			<ModRange id="121" range="0.5"/>
+			<ModRange id="122" range="0.5"/>
+			<ModRange id="123" range="0.5"/>
+			<ModRange id="124" range="0.5"/>
+			<ModRange id="125" range="0.5"/>
+			<ModRange id="126" range="0.5"/>
+			<ModRange id="127" range="0.5"/>
+			<ModRange id="128" range="0.5"/>
+			<ModRange id="129" range="0.5"/>
+			<ModRange id="130" range="0.5"/>
+			<ModRange id="131" range="0.5"/>
+			<ModRange id="132" range="0.5"/>
+			<ModRange id="133" range="0.5"/>
+			<ModRange id="134" range="0.5"/>
+			<ModRange id="135" range="0.5"/>
+			<ModRange id="136" range="0.5"/>
+			<ModRange id="137" range="0.5"/>
+			<ModRange id="138" range="0.5"/>
+			<ModRange id="139" range="0.5"/>
+			<ModRange id="140" range="0.5"/>
+			<ModRange id="141" range="0.5"/>
+			<ModRange id="142" range="0.5"/>
+			<ModRange id="143" range="0.5"/>
+			<ModRange id="144" range="0.5"/>
+			<ModRange id="145" range="0.5"/>
+			<ModRange id="146" range="0.5"/>
+			<ModRange id="147" range="0.5"/>
+			<ModRange id="148" range="0.5"/>
+			<ModRange id="149" range="0.5"/>
+			<ModRange id="150" range="0.5"/>
+			<ModRange id="151" range="0.5"/>
+			<ModRange id="152" range="0.5"/>
+			<ModRange id="153" range="0.5"/>
+			<ModRange id="154" range="0.5"/>
+			<ModRange id="155" range="0.5"/>
+			<ModRange id="156" range="0.5"/>
+			<ModRange id="157" range="0.5"/>
+			<ModRange id="158" range="0.5"/>
+			<ModRange id="159" range="0.5"/>
+			<ModRange id="160" range="0.5"/>
+			<ModRange id="161" range="0.5"/>
+			<ModRange id="162" range="0.5"/>
+			<ModRange id="163" range="0.5"/>
+			<ModRange id="164" range="0.5"/>
+			<ModRange id="165" range="0.5"/>
+			<ModRange id="166" range="0.5"/>
+			<ModRange id="167" range="0.5"/>
+			<ModRange id="168" range="0.5"/>
+			<ModRange id="169" range="0.5"/>
+			<ModRange id="170" range="0.5"/>
+			<ModRange id="171" range="0.5"/>
+			<ModRange id="172" range="0.5"/>
+			<ModRange id="173" range="0.5"/>
+			<ModRange id="174" range="0.5"/>
+			<ModRange id="175" range="0.5"/>
+			<ModRange id="176" range="0.5"/>
+			<ModRange id="177" range="0.5"/>
+			<ModRange id="178" range="0.5"/>
+			<ModRange id="179" range="0.5"/>
+			<ModRange id="180" range="0.5"/>
+			<ModRange id="181" range="0.5"/>
+			<ModRange id="182" range="0.5"/>
+			<ModRange id="183" range="0.5"/>
+			<ModRange id="184" range="0.5"/>
+			<ModRange id="185" range="0.5"/>
+			<ModRange id="186" range="0.5"/>
+			<ModRange id="187" range="0.5"/>
+			<ModRange id="188" range="0.5"/>
+			<ModRange id="189" range="0.5"/>
+			<ModRange id="190" range="0.5"/>
+			<ModRange id="191" range="0.5"/>
+			<ModRange id="192" range="0.5"/>
+			<ModRange id="193" range="0.5"/>
+			<ModRange id="194" range="0.5"/>
+			<ModRange id="195" range="0.5"/>
+			<ModRange id="196" range="0.5"/>
+			<ModRange id="197" range="0.5"/>
+			<ModRange id="198" range="0.5"/>
+			<ModRange id="199" range="0.5"/>
+			<ModRange id="200" range="0.5"/>
+			<ModRange id="201" range="0.5"/>
+			<ModRange id="202" range="0.5"/>
+			<ModRange id="203" range="0.5"/>
+			<ModRange id="204" range="0.5"/>
+			<ModRange id="205" range="0.5"/>
+			<ModRange id="206" range="0.5"/>
+			<ModRange id="207" range="0.5"/>
+			<ModRange id="208" range="0.5"/>
+			<ModRange id="209" range="0.5"/>
+			<ModRange id="210" range="0.5"/>
+			<ModRange id="211" range="0.5"/>
+			<ModRange id="212" range="0.5"/>
+			<ModRange id="213" range="0.5"/>
+			<ModRange id="214" range="0.5"/>
+			<ModRange id="215" range="0.5"/>
+			<ModRange id="216" range="0.5"/>
+			<ModRange id="217" range="0.5"/>
+			<ModRange id="218" range="0.5"/>
+			<ModRange id="219" range="0.5"/>
+			<ModRange id="220" range="0.5"/>
+			<ModRange id="221" range="0.5"/>
+			<ModRange id="222" range="0.5"/>
+			<ModRange id="223" range="0.5"/>
+			<ModRange id="224" range="0.5"/>
+			<ModRange id="225" range="0.5"/>
+			<ModRange id="226" range="0.5"/>
+			<ModRange id="227" range="0.5"/>
+			<ModRange id="228" range="0.5"/>
+			<ModRange id="229" range="0.5"/>
+			<ModRange id="230" range="0.5"/>
+			<ModRange id="231" range="0.5"/>
+			<ModRange id="232" range="0.5"/>
+			<ModRange id="233" range="0.5"/>
+			<ModRange id="234" range="0.5"/>
+			<ModRange id="235" range="0.5"/>
+			<ModRange id="236" range="0.5"/>
+			<ModRange id="237" range="0.5"/>
+			<ModRange id="238" range="0.5"/>
+			<ModRange id="239" range="0.5"/>
+			<ModRange id="240" range="0.5"/>
+			<ModRange id="241" range="0.5"/>
+			<ModRange id="242" range="0.5"/>
+			<ModRange id="243" range="0.5"/>
+			<ModRange id="244" range="0.5"/>
+			<ModRange id="245" range="0.5"/>
+			<ModRange id="246" range="0.5"/>
+			<ModRange id="247" range="0.5"/>
+			<ModRange id="248" range="0.5"/>
+			<ModRange id="249" range="0.5"/>
+			<ModRange id="250" range="0.5"/>
+			<ModRange id="251" range="0.5"/>
+			<ModRange id="252" range="0.5"/>
+			<ModRange id="253" range="0.5"/>
+			<ModRange id="254" range="0.5"/>
+			<ModRange id="255" range="0.5"/>
+			<ModRange id="256" range="0.5"/>
+			<ModRange id="257" range="0.5"/>
+			<ModRange id="258" range="0.5"/>
+			<ModRange id="259" range="0.5"/>
+			<ModRange id="260" range="0.5"/>
+			<ModRange id="261" range="0.5"/>
+			<ModRange id="262" range="0.5"/>
+			<ModRange id="263" range="0.5"/>
+			<ModRange id="264" range="0.5"/>
+			<ModRange id="265" range="0.5"/>
+			<ModRange id="266" range="0.5"/>
+			<ModRange id="267" range="0.5"/>
+			<ModRange id="268" range="0.5"/>
+			<ModRange id="269" range="0.5"/>
+			<ModRange id="270" range="0.5"/>
+			<ModRange id="271" range="0.5"/>
+			<ModRange id="272" range="0.5"/>
+			<ModRange id="273" range="0.5"/>
+			<ModRange id="274" range="0.5"/>
+			<ModRange id="275" range="0.5"/>
+			<ModRange id="276" range="0.5"/>
+			<ModRange id="277" range="0.5"/>
+			<ModRange id="278" range="0.5"/>
+			<ModRange id="279" range="0.5"/>
+			<ModRange id="280" range="0.5"/>
+			<ModRange id="281" range="0.5"/>
+			<ModRange id="282" range="0.5"/>
+			<ModRange id="283" range="0.5"/>
+			<ModRange id="284" range="0.5"/>
+			<ModRange id="285" range="0.5"/>
+			<ModRange id="286" range="0.5"/>
+			<ModRange id="287" range="0.5"/>
+			<ModRange id="288" range="0.5"/>
+			<ModRange id="289" range="0.5"/>
+			<ModRange id="290" range="0.5"/>
+			<ModRange id="291" range="0.5"/>
+			<ModRange id="292" range="0.5"/>
+			<ModRange id="293" range="0.5"/>
+			<ModRange id="294" range="0.5"/>
+			<ModRange id="295" range="0.5"/>
+			<ModRange id="296" range="0.5"/>
+			<ModRange id="297" range="0.5"/>
+			<ModRange id="298" range="0.5"/>
+			<ModRange id="299" range="0.5"/>
+			<ModRange id="300" range="0.5"/>
+			<ModRange id="301" range="0.5"/>
+			<ModRange id="302" range="0.5"/>
+			<ModRange id="303" range="0.5"/>
+			<ModRange id="304" range="0.5"/>
+			<ModRange id="305" range="0.5"/>
+			<ModRange id="306" range="0.5"/>
+			<ModRange id="307" range="0.5"/>
+			<ModRange id="308" range="0.5"/>
+			<ModRange id="309" range="0.5"/>
+			<ModRange id="310" range="0.5"/>
+			<ModRange id="311" range="0.5"/>
+			<ModRange id="312" range="0.5"/>
+			<ModRange id="313" range="0.5"/>
+			<ModRange id="314" range="0.5"/>
+			<ModRange id="315" range="0.5"/>
+			<ModRange id="316" range="0.5"/>
+			<ModRange id="317" range="0.5"/>
+			<ModRange id="318" range="0.5"/>
+			<ModRange id="319" range="0.5"/>
+			<ModRange id="320" range="0.5"/>
+			<ModRange id="321" range="0.5"/>
+			<ModRange id="322" range="0.5"/>
+			<ModRange id="323" range="0.5"/>
+			<ModRange id="324" range="0.5"/>
+			<ModRange id="325" range="0.5"/>
+			<ModRange id="326" range="0.5"/>
+			<ModRange id="327" range="0.5"/>
+			<ModRange id="328" range="0.5"/>
+			<ModRange id="329" range="0.5"/>
+			<ModRange id="330" range="0.5"/>
+			<ModRange id="331" range="0.5"/>
+			<ModRange id="332" range="0.5"/>
+			<ModRange id="333" range="0.5"/>
+			<ModRange id="334" range="0.5"/>
+			<ModRange id="335" range="0.5"/>
+			<ModRange id="336" range="0.5"/>
+			<ModRange id="337" range="0.5"/>
+			<ModRange id="338" range="0.5"/>
+			<ModRange id="339" range="0.5"/>
+			<ModRange id="340" range="0.5"/>
+			<ModRange id="341" range="0.5"/>
+			<ModRange id="342" range="0.5"/>
+			<ModRange id="343" range="0.5"/>
+			<ModRange id="344" range="0.5"/>
+			<ModRange id="345" range="0.5"/>
+			<ModRange id="346" range="0.5"/>
+			<ModRange id="347" range="0.5"/>
+			<ModRange id="348" range="0.5"/>
+			<ModRange id="349" range="0.5"/>
+			<ModRange id="350" range="0.5"/>
+			<ModRange id="351" range="0.5"/>
+			<ModRange id="352" range="0.5"/>
+			<ModRange id="353" range="0.5"/>
+			<ModRange id="354" range="0.5"/>
+			<ModRange id="355" range="0.5"/>
+			<ModRange id="356" range="0.5"/>
+			<ModRange id="357" range="0.5"/>
+			<ModRange id="358" range="0.5"/>
+			<ModRange id="359" range="0.5"/>
+			<ModRange id="360" range="0.5"/>
+			<ModRange id="361" range="0.5"/>
+			<ModRange id="362" range="0.5"/>
+			<ModRange id="363" range="0.5"/>
+			<ModRange id="364" range="0.5"/>
+			<ModRange id="365" range="0.5"/>
+			<ModRange id="366" range="0.5"/>
+			<ModRange id="367" range="0.5"/>
+			<ModRange id="368" range="0.5"/>
+			<ModRange id="369" range="0.5"/>
+			<ModRange id="370" range="0.5"/>
+			<ModRange id="371" range="0.5"/>
+			<ModRange id="372" range="0.5"/>
+			<ModRange id="373" range="0.5"/>
+			<ModRange id="374" range="0.5"/>
+			<ModRange id="375" range="0.5"/>
+			<ModRange id="376" range="0.5"/>
+			<ModRange id="377" range="0.5"/>
+			<ModRange id="378" range="0.5"/>
+			<ModRange id="379" range="0.5"/>
+			<ModRange id="380" range="0.5"/>
+			<ModRange id="381" range="0.5"/>
+			<ModRange id="382" range="0.5"/>
+			<ModRange id="383" range="0.5"/>
+			<ModRange id="384" range="0.5"/>
+			<ModRange id="385" range="0.5"/>
+			<ModRange id="386" range="0.5"/>
+			<ModRange id="387" range="0.5"/>
+			<ModRange id="388" range="0.5"/>
+			<ModRange id="389" range="0.5"/>
+			<ModRange id="390" range="0.5"/>
+			<ModRange id="391" range="0.5"/>
+			<ModRange id="392" range="0.5"/>
+			<ModRange id="393" range="0.5"/>
+			<ModRange id="394" range="0.5"/>
+			<ModRange id="395" range="0.5"/>
+			<ModRange id="396" range="0.5"/>
+			<ModRange id="397" range="0.5"/>
+			<ModRange id="398" range="0.5"/>
+			<ModRange id="399" range="0.5"/>
+			<ModRange id="400" range="0.5"/>
+			<ModRange id="401" range="0.5"/>
+			<ModRange id="402" range="0.5"/>
+			<ModRange id="403" range="0.5"/>
+			<ModRange id="404" range="0.5"/>
+			<ModRange id="405" range="0.5"/>
+			<ModRange id="406" range="0.5"/>
+			<ModRange id="407" range="0.5"/>
+			<ModRange id="408" range="0.5"/>
+			<ModRange id="409" range="0.5"/>
+			<ModRange id="410" range="0.5"/>
+			<ModRange id="411" range="0.5"/>
+			<ModRange id="412" range="0.5"/>
+			<ModRange id="413" range="0.5"/>
+			<ModRange id="414" range="0.5"/>
+			<ModRange id="415" range="0.5"/>
+			<ModRange id="416" range="0.5"/>
+			<ModRange id="417" range="0.5"/>
+			<ModRange id="418" range="0.5"/>
+			<ModRange id="419" range="0.5"/>
+			<ModRange id="420" range="0.5"/>
+			<ModRange id="421" range="0.5"/>
+			<ModRange id="422" range="0.5"/>
+			<ModRange id="423" range="0.5"/>
+			<ModRange id="424" range="0.5"/>
+			<ModRange id="425" range="0.5"/>
+			<ModRange id="426" range="0.5"/>
+			<ModRange id="427" range="0.5"/>
+			<ModRange id="428" range="0.5"/>
+			<ModRange id="429" range="0.5"/>
+			<ModRange id="430" range="0.5"/>
+			<ModRange id="431" range="0.5"/>
+			<ModRange id="432" range="0.5"/>
+			<ModRange id="433" range="0.5"/>
+			<ModRange id="434" range="0.5"/>
+			<ModRange id="435" range="0.5"/>
+			<ModRange id="436" range="0.5"/>
+			<ModRange id="437" range="0.5"/>
+			<ModRange id="438" range="0.5"/>
+			<ModRange id="439" range="0.5"/>
+			<ModRange id="440" range="0.5"/>
+			<ModRange id="441" range="0.5"/>
+			<ModRange id="442" range="0.5"/>
+			<ModRange id="443" range="0.5"/>
+			<ModRange id="444" range="0.5"/>
+			<ModRange id="445" range="0.5"/>
+			<ModRange id="446" range="0.5"/>
+			<ModRange id="447" range="0.5"/>
+			<ModRange id="448" range="0.5"/>
+			<ModRange id="449" range="0.5"/>
+			<ModRange id="450" range="0.5"/>
+			<ModRange id="451" range="0.5"/>
+			<ModRange id="452" range="0.5"/>
+			<ModRange id="453" range="0.5"/>
+			<ModRange id="454" range="0.5"/>
+			<ModRange id="455" range="0.5"/>
+			<ModRange id="456" range="0.5"/>
+			<ModRange id="457" range="0.5"/>
+			<ModRange id="458" range="0.5"/>
+			<ModRange id="459" range="0.5"/>
+			<ModRange id="460" range="0.5"/>
+			<ModRange id="461" range="0.5"/>
+			<ModRange id="462" range="0.5"/>
+			<ModRange id="463" range="0.5"/>
+			<ModRange id="464" range="0.5"/>
+			<ModRange id="465" range="0.5"/>
+			<ModRange id="466" range="0.5"/>
+			<ModRange id="467" range="0.5"/>
+			<ModRange id="468" range="0.5"/>
+			<ModRange id="469" range="0.5"/>
+			<ModRange id="470" range="0.5"/>
+			<ModRange id="471" range="0.5"/>
+			<ModRange id="472" range="0.5"/>
+			<ModRange id="473" range="0.5"/>
+			<ModRange id="474" range="0.5"/>
+			<ModRange id="475" range="0.5"/>
+			<ModRange id="476" range="0.5"/>
+			<ModRange id="477" range="0.5"/>
+			<ModRange id="478" range="0.5"/>
+			<ModRange id="479" range="0.5"/>
+			<ModRange id="480" range="0.5"/>
+			<ModRange id="481" range="0.5"/>
+			<ModRange id="482" range="0.5"/>
+			<ModRange id="483" range="0.5"/>
+			<ModRange id="484" range="0.5"/>
+			<ModRange id="485" range="0.5"/>
+			<ModRange id="486" range="0.5"/>
+			<ModRange id="487" range="0.5"/>
+			<ModRange id="488" range="0.5"/>
+			<ModRange id="489" range="0.5"/>
+			<ModRange id="490" range="0.5"/>
+			<ModRange id="491" range="0.5"/>
+			<ModRange id="492" range="0.5"/>
+			<ModRange id="493" range="0.5"/>
+			<ModRange id="494" range="0.5"/>
+			<ModRange id="495" range="0.5"/>
+			<ModRange id="496" range="0.5"/>
+			<ModRange id="497" range="0.5"/>
+			<ModRange id="498" range="0.5"/>
+			<ModRange id="499" range="0.5"/>
+			<ModRange id="500" range="0.5"/>
+			<ModRange id="501" range="0.5"/>
+			<ModRange id="502" range="0.5"/>
+			<ModRange id="503" range="0.5"/>
+			<ModRange id="504" range="0.5"/>
+			<ModRange id="505" range="0.5"/>
+			<ModRange id="506" range="0.5"/>
+			<ModRange id="507" range="0.5"/>
+			<ModRange id="508" range="0.5"/>
+			<ModRange id="509" range="0.5"/>
+			<ModRange id="510" range="0.5"/>
+			<ModRange id="511" range="0.5"/>
+			<ModRange id="512" range="0.5"/>
+			<ModRange id="513" range="0.5"/>
+			<ModRange id="514" range="0.5"/>
+			<ModRange id="515" range="0.5"/>
+			<ModRange id="516" range="0.5"/>
+			<ModRange id="517" range="0.5"/>
+			<ModRange id="518" range="0.5"/>
+			<ModRange id="519" range="0.5"/>
+			<ModRange id="520" range="0.5"/>
+			<ModRange id="521" range="0.5"/>
+			<ModRange id="522" range="0.5"/>
+			<ModRange id="523" range="0.5"/>
+			<ModRange id="524" range="0.5"/>
+			<ModRange id="525" range="0.5"/>
+			<ModRange id="526" range="0.5"/>
+			<ModRange id="527" range="0.5"/>
+			<ModRange id="528" range="0.5"/>
+			<ModRange id="529" range="0.5"/>
+			<ModRange id="530" range="0.5"/>
+			<ModRange id="531" range="0.5"/>
+			<ModRange id="532" range="0.5"/>
+			<ModRange id="533" range="0.5"/>
+			<ModRange id="534" range="0.5"/>
+			<ModRange id="535" range="0.5"/>
+			<ModRange id="536" range="0.5"/>
+			<ModRange id="537" range="0.5"/>
+			<ModRange id="538" range="0.5"/>
+			<ModRange id="539" range="0.5"/>
+			<ModRange id="540" range="0.5"/>
+			<ModRange id="541" range="0.5"/>
+			<ModRange id="542" range="0.5"/>
+			<ModRange id="543" range="0.5"/>
+			<ModRange id="544" range="0.5"/>
+			<ModRange id="545" range="0.5"/>
+			<ModRange id="546" range="0.5"/>
+			<ModRange id="547" range="0.5"/>
+			<ModRange id="548" range="0.5"/>
+			<ModRange id="549" range="0.5"/>
+			<ModRange id="550" range="0.5"/>
+			<ModRange id="551" range="0.5"/>
+			<ModRange id="552" range="0.5"/>
+			<ModRange id="553" range="0.5"/>
+			<ModRange id="554" range="0.5"/>
+			<ModRange id="555" range="0.5"/>
+			<ModRange id="556" range="0.5"/>
+			<ModRange id="557" range="0.5"/>
+			<ModRange id="558" range="0.5"/>
+			<ModRange id="559" range="0.5"/>
+			<ModRange id="560" range="0.5"/>
+			<ModRange id="561" range="0.5"/>
+			<ModRange id="562" range="0.5"/>
+			<ModRange id="563" range="0.5"/>
+			<ModRange id="564" range="0.5"/>
+			<ModRange id="565" range="0.5"/>
+			<ModRange id="566" range="0.5"/>
+			<ModRange id="567" range="0.5"/>
+			<ModRange id="568" range="0.5"/>
+			<ModRange id="569" range="0.5"/>
+			<ModRange id="570" range="0.5"/>
+			<ModRange id="571" range="0.5"/>
+			<ModRange id="572" range="0.5"/>
+			<ModRange id="573" range="0.5"/>
+			<ModRange id="574" range="0.5"/>
+			<ModRange id="575" range="0.5"/>
+			<ModRange id="576" range="0.5"/>
+			<ModRange id="577" range="0.5"/>
+			<ModRange id="578" range="0.5"/>
+			<ModRange id="579" range="0.5"/>
+			<ModRange id="580" range="0.5"/>
+			<ModRange id="581" range="0.5"/>
+			<ModRange id="582" range="0.5"/>
+			<ModRange id="583" range="0.5"/>
+			<ModRange id="584" range="0.5"/>
+			<ModRange id="585" range="0.5"/>
+			<ModRange id="586" range="0.5"/>
+			<ModRange id="587" range="0.5"/>
+			<ModRange id="588" range="0.5"/>
+			<ModRange id="589" range="0.5"/>
+			<ModRange id="590" range="0.5"/>
+			<ModRange id="591" range="0.5"/>
+			<ModRange id="592" range="0.5"/>
+			<ModRange id="593" range="0.5"/>
+			<ModRange id="594" range="0.5"/>
+			<ModRange id="595" range="0.5"/>
+			<ModRange id="596" range="0.5"/>
+			<ModRange id="597" range="0.5"/>
+			<ModRange id="598" range="0.5"/>
+			<ModRange id="599" range="0.5"/>
+			<ModRange id="600" range="0.5"/>
+			<ModRange id="601" range="0.5"/>
+			<ModRange id="602" range="0.5"/>
+			<ModRange id="603" range="0.5"/>
+			<ModRange id="604" range="0.5"/>
+			<ModRange id="605" range="0.5"/>
+			<ModRange id="606" range="0.5"/>
+			<ModRange id="607" range="0.5"/>
+			<ModRange id="608" range="0.5"/>
+			<ModRange id="609" range="0.5"/>
+			<ModRange id="610" range="0.5"/>
+			<ModRange id="611" range="0.5"/>
+			<ModRange id="612" range="0.5"/>
+			<ModRange id="613" range="0.5"/>
+			<ModRange id="614" range="0.5"/>
+			<ModRange id="615" range="0.5"/>
+			<ModRange id="616" range="0.5"/>
+			<ModRange id="617" range="0.5"/>
+			<ModRange id="618" range="0.5"/>
+			<ModRange id="619" range="0.5"/>
+			<ModRange id="620" range="0.5"/>
+			<ModRange id="621" range="0.5"/>
+			<ModRange id="622" range="0.5"/>
+			<ModRange id="623" range="0.5"/>
+			<ModRange id="624" range="0.5"/>
+			<ModRange id="625" range="0.5"/>
+			<ModRange id="626" range="0.5"/>
+			<ModRange id="627" range="0.5"/>
+			<ModRange id="628" range="0.5"/>
+			<ModRange id="629" range="0.5"/>
+			<ModRange id="630" range="0.5"/>
+			<ModRange id="631" range="0.5"/>
+			<ModRange id="632" range="0.5"/>
+			<ModRange id="633" range="0.5"/>
+			<ModRange id="634" range="0.5"/>
+			<ModRange id="635" range="0.5"/>
+			<ModRange id="636" range="0.5"/>
+			<ModRange id="637" range="0.5"/>
+			<ModRange id="638" range="0.5"/>
+			<ModRange id="639" range="0.5"/>
+			<ModRange id="640" range="0.5"/>
+			<ModRange id="641" range="0.5"/>
+			<ModRange id="642" range="0.5"/>
+			<ModRange id="643" range="0.5"/>
+			<ModRange id="644" range="0.5"/>
+			<ModRange id="645" range="0.5"/>
+			<ModRange id="646" range="0.5"/>
+			<ModRange id="647" range="0.5"/>
+			<ModRange id="648" range="0.5"/>
+			<ModRange id="649" range="0.5"/>
+			<ModRange id="650" range="0.5"/>
+			<ModRange id="651" range="0.5"/>
+			<ModRange id="652" range="0.5"/>
+			<ModRange id="653" range="0.5"/>
+			<ModRange id="654" range="0.5"/>
+			<ModRange id="655" range="0.5"/>
+			<ModRange id="656" range="0.5"/>
+			<ModRange id="657" range="0.5"/>
+			<ModRange id="658" range="0.5"/>
+			<ModRange id="659" range="0.5"/>
+			<ModRange id="660" range="0.5"/>
+			<ModRange id="661" range="0.5"/>
+			<ModRange id="662" range="0.5"/>
+			<ModRange id="663" range="0.5"/>
+			<ModRange id="664" range="0.5"/>
+			<ModRange id="665" range="0.5"/>
+			<ModRange id="666" range="0.5"/>
+			<ModRange id="667" range="0.5"/>
+			<ModRange id="668" range="0.5"/>
+			<ModRange id="669" range="0.5"/>
+			<ModRange id="670" range="0.5"/>
+			<ModRange id="671" range="0.5"/>
+			<ModRange id="672" range="0.5"/>
+			<ModRange id="673" range="0.5"/>
+			<ModRange id="674" range="0.5"/>
+			<ModRange id="675" range="0.5"/>
+			<ModRange id="676" range="0.5"/>
+			<ModRange id="677" range="0.5"/>
+			<ModRange id="678" range="0.5"/>
+			<ModRange id="679" range="0.5"/>
+			<ModRange id="680" range="0.5"/>
+			<ModRange id="681" range="0.5"/>
+			<ModRange id="682" range="0.5"/>
+			<ModRange id="683" range="0.5"/>
+			<ModRange id="684" range="0.5"/>
+			<ModRange id="685" range="0.5"/>
+			<ModRange id="686" range="0.5"/>
+			<ModRange id="687" range="0.5"/>
+			<ModRange id="688" range="0.5"/>
+			<ModRange id="689" range="0.5"/>
+			<ModRange id="690" range="0.5"/>
+			<ModRange id="691" range="0.5"/>
+			<ModRange id="692" range="0.5"/>
+			<ModRange id="693" range="0.5"/>
+			<ModRange id="694" range="0.5"/>
+			<ModRange id="695" range="0.5"/>
+			<ModRange id="696" range="0.5"/>
+			<ModRange id="697" range="0.5"/>
+			<ModRange id="698" range="0.5"/>
+			<ModRange id="699" range="0.5"/>
+			<ModRange id="700" range="0.5"/>
+			<ModRange id="701" range="0.5"/>
+			<ModRange id="702" range="0.5"/>
+			<ModRange id="703" range="0.5"/>
+			<ModRange id="704" range="0.5"/>
+			<ModRange id="705" range="0.5"/>
+			<ModRange id="706" range="0.5"/>
+			<ModRange id="707" range="0.5"/>
+			<ModRange id="708" range="0.5"/>
+			<ModRange id="709" range="0.5"/>
+			<ModRange id="710" range="0.5"/>
+			<ModRange id="711" range="0.5"/>
+			<ModRange id="712" range="0.5"/>
+			<ModRange id="713" range="0.5"/>
+			<ModRange id="714" range="0.5"/>
+			<ModRange id="715" range="0.5"/>
+			<ModRange id="716" range="0.5"/>
+			<ModRange id="717" range="0.5"/>
+			<ModRange id="718" range="0.5"/>
+			<ModRange id="719" range="0.5"/>
+			<ModRange id="720" range="0.5"/>
+			<ModRange id="721" range="0.5"/>
+			<ModRange id="722" range="0.5"/>
+			<ModRange id="723" range="0.5"/>
+			<ModRange id="724" range="0.5"/>
+			<ModRange id="725" range="0.5"/>
+			<ModRange id="726" range="0.5"/>
+			<ModRange id="727" range="0.5"/>
+			<ModRange id="728" range="0.5"/>
+			<ModRange id="729" range="0.5"/>
+			<ModRange id="730" range="0.5"/>
+			<ModRange id="731" range="0.5"/>
+			<ModRange id="732" range="0.5"/>
+			<ModRange id="733" range="0.5"/>
+			<ModRange id="734" range="0.5"/>
+			<ModRange id="735" range="0.5"/>
+			<ModRange id="736" range="0.5"/>
+			<ModRange id="737" range="0.5"/>
+			<ModRange id="738" range="0.5"/>
+			<ModRange id="739" range="0.5"/>
+			<ModRange id="740" range="0.5"/>
+			<ModRange id="741" range="0.5"/>
+			<ModRange id="742" range="0.5"/>
+			<ModRange id="743" range="0.5"/>
+			<ModRange id="744" range="0.5"/>
+			<ModRange id="745" range="0.5"/>
+			<ModRange id="746" range="0.5"/>
+			<ModRange id="747" range="0.5"/>
+			<ModRange id="748" range="0.5"/>
+			<ModRange id="749" range="0.5"/>
+			<ModRange id="750" range="0.5"/>
+			<ModRange id="751" range="0.5"/>
+			<ModRange id="752" range="0.5"/>
+			<ModRange id="753" range="0.5"/>
+			<ModRange id="754" range="0.5"/>
+			<ModRange id="755" range="0.5"/>
+			<ModRange id="756" range="0.5"/>
+			<ModRange id="757" range="0.5"/>
+			<ModRange id="758" range="0.5"/>
+			<ModRange id="759" range="0.5"/>
+			<ModRange id="760" range="0.5"/>
+			<ModRange id="761" range="0.5"/>
+			<ModRange id="762" range="0.5"/>
+			<ModRange id="763" range="0.5"/>
+			<ModRange id="764" range="0.5"/>
+			<ModRange id="765" range="0.5"/>
+			<ModRange id="766" range="0.5"/>
+			<ModRange id="767" range="0.5"/>
+			<ModRange id="768" range="0.5"/>
+			<ModRange id="769" range="0.5"/>
+			<ModRange id="770" range="0.5"/>
+			<ModRange id="771" range="0.5"/>
+			<ModRange id="772" range="0.5"/>
+			<ModRange id="773" range="0.5"/>
+			<ModRange id="774" range="0.5"/>
+			<ModRange id="775" range="0.5"/>
+			<ModRange id="776" range="0.5"/>
+			<ModRange id="777" range="0.5"/>
+			<ModRange id="778" range="0.5"/>
+			<ModRange id="779" range="0.5"/>
+			<ModRange id="780" range="0.5"/>
+			<ModRange id="781" range="0.5"/>
+			<ModRange id="782" range="0.5"/>
+			<ModRange id="783" range="0.5"/>
+			<ModRange id="784" range="0.5"/>
+			<ModRange id="785" range="0.5"/>
+			<ModRange id="786" range="0.5"/>
+			<ModRange id="787" range="0.5"/>
+			<ModRange id="788" range="0.5"/>
+			<ModRange id="789" range="0.5"/>
+			<ModRange id="790" range="0.5"/>
+			<ModRange id="791" range="0.5"/>
+			<ModRange id="792" range="0.5"/>
+			<ModRange id="793" range="0.5"/>
+			<ModRange id="794" range="0.5"/>
+			<ModRange id="795" range="0.5"/>
+			<ModRange id="796" range="0.5"/>
+			<ModRange id="797" range="0.5"/>
+			<ModRange id="798" range="0.5"/>
+			<ModRange id="799" range="0.5"/>
+			<ModRange id="800" range="0.5"/>
+			<ModRange id="801" range="0.5"/>
+			<ModRange id="802" range="0.5"/>
+			<ModRange id="803" range="0.5"/>
+			<ModRange id="804" range="0.5"/>
+			<ModRange id="805" range="0.5"/>
+			<ModRange id="806" range="0.5"/>
+			<ModRange id="807" range="0.5"/>
+			<ModRange id="808" range="0.5"/>
+			<ModRange id="809" range="0.5"/>
+			<ModRange id="810" range="0.5"/>
+			<ModRange id="811" range="0.5"/>
+			<ModRange id="812" range="0.5"/>
+			<ModRange id="813" range="0.5"/>
+			<ModRange id="814" range="0.5"/>
+			<ModRange id="815" range="0.5"/>
+			<ModRange id="816" range="0.5"/>
+			<ModRange id="817" range="0.5"/>
+			<ModRange id="818" range="0.5"/>
+			<ModRange id="819" range="0.5"/>
+			<ModRange id="820" range="0.5"/>
+			<ModRange id="821" range="0.5"/>
+			<ModRange id="822" range="0.5"/>
+			<ModRange id="823" range="0.5"/>
+			<ModRange id="824" range="0.5"/>
+			<ModRange id="825" range="0.5"/>
+			<ModRange id="826" range="0.5"/>
+			<ModRange id="827" range="0.5"/>
+			<ModRange id="828" range="0.5"/>
+			<ModRange id="829" range="0.5"/>
+			<ModRange id="830" range="0.5"/>
+			<ModRange id="831" range="0.5"/>
+			<ModRange id="832" range="0.5"/>
+			<ModRange id="833" range="0.5"/>
+			<ModRange id="834" range="0.5"/>
+			<ModRange id="835" range="0.5"/>
+			<ModRange id="836" range="0.5"/>
+			<ModRange id="837" range="0.5"/>
+			<ModRange id="838" range="0.5"/>
+			<ModRange id="839" range="0.5"/>
+			<ModRange id="840" range="0.5"/>
+			<ModRange id="841" range="0.5"/>
+			<ModRange id="842" range="0.5"/>
+			<ModRange id="843" range="0.5"/>
+			<ModRange id="844" range="0.5"/>
+			<ModRange id="845" range="0.5"/>
+			<ModRange id="846" range="0.5"/>
+			<ModRange id="847" range="0.5"/>
+			<ModRange id="848" range="0.5"/>
+			<ModRange id="849" range="0.5"/>
+			<ModRange id="850" range="0.5"/>
+			<ModRange id="851" range="0.5"/>
+			<ModRange id="852" range="0.5"/>
+			<ModRange id="853" range="0.5"/>
+			<ModRange id="854" range="0.5"/>
+			<ModRange id="855" range="0.5"/>
+			<ModRange id="856" range="0.5"/>
+			<ModRange id="857" range="0.5"/>
+			<ModRange id="858" range="0.5"/>
+			<ModRange id="859" range="0.5"/>
+			<ModRange id="860" range="0.5"/>
+			<ModRange id="861" range="0.5"/>
+			<ModRange id="862" range="0.5"/>
+			<ModRange id="863" range="0.5"/>
+			<ModRange id="864" range="0.5"/>
+			<ModRange id="865" range="0.5"/>
+			<ModRange id="866" range="0.5"/>
+			<ModRange id="867" range="0.5"/>
+			<ModRange id="868" range="0.5"/>
+			<ModRange id="869" range="0.5"/>
+			<ModRange id="870" range="0.5"/>
+			<ModRange id="871" range="0.5"/>
+			<ModRange id="872" range="0.5"/>
+			<ModRange id="873" range="0.5"/>
+			<ModRange id="874" range="0.5"/>
+		</Item>
+		<ItemSet title="Default" id="1" useSecondWeaponSet="false">
+			<SocketIdURL name="Jewel 2491" itemPbURL="" nodeId="2491"/>
+			<Slot name="Amulet" itemPbURL="" itemId="13"/>
+			<Slot name="Ring 1" itemPbURL="" itemId="8"/>
+			<Slot name="Charm 1" itemPbURL="" itemId="12"/>
+			<Slot name="Arm 2" itemPbURL="" itemId="0"/>
+			<Slot name="Charm 2" itemPbURL="" itemId="16"/>
+			<Slot name="Flask 1" itemPbURL="" itemId="17"/>
+			<Slot name="Leg 1" itemPbURL="" itemId="0"/>
+			<Slot name="Ring 2" itemPbURL="" itemId="10"/>
+			<Slot name="Ring 3" itemPbURL="" itemId="0"/>
+			<Slot name="Arm 1" itemPbURL="" itemId="0"/>
+			<SocketIdURL name="Jewel 54127" itemPbURL="" nodeId="54127"/>
+			<SocketIdURL name="Jewel 60735" itemPbURL="" nodeId="60735"/>
+			<SocketIdURL name="Jewel 46882" itemPbURL="" nodeId="46882"/>
+			<SocketIdURL name="Jewel 32763" itemPbURL="" nodeId="32763"/>
+			<Slot name="Leg 2" itemPbURL="" itemId="0"/>
+			<Slot name="Flask 2" active="true" itemPbURL="" itemId="7"/>
+			<Slot name="Charm 3" itemPbURL="" itemId="9"/>
+			<Slot name="Belt" itemPbURL="" itemId="11"/>
+			<Slot name="Gloves" itemPbURL="" itemId="5"/>
+			<Slot name="Weapon 2 Swap" itemPbURL="" itemId="0"/>
+			<Slot name="Boots" itemPbURL="" itemId="6"/>
+			<Slot name="Weapon 1 Swap" itemPbURL="" itemId="0"/>
+			<Slot name="Body Armour" itemPbURL="" itemId="14"/>
+			<Slot name="Weapon 2" itemPbURL="" itemId="0"/>
+			<Slot name="Helmet" itemPbURL="" itemId="19"/>
+			<Slot name="Weapon 1" itemPbURL="" itemId="18"/>
+		</ItemSet>
+		<TradeSearchWeights/>
+	</Items>
+	<Calcs>
+		<Input name="skill_number" number="1"/>
+		<Input name="misc_buffMode" string="EFFECTIVE"/>
+		<Section subsection="ViewSkillDetails" id="SkillSelect" collapsed="false"/>
+		<Section subsection="SkillHitDamage" id="HitDamage" collapsed="false"/>
+		<Section subsection="EmpoweredStats" id="Warcries" collapsed="false"/>
+		<Section subsection="SkillDamageoverTime" id="Dot" collapsed="false"/>
+		<Section subsection="AttackCastRate" id="Speed" collapsed="false"/>
+		<Section subsection="Crits" id="Crit" collapsed="false"/>
+		<Section subsection="Impale" id="Impale" collapsed="false"/>
+		<Section subsection="SkilltypespecificStats" id="SkillTypeStats" collapsed="false"/>
+		<Section subsection="Accuracy" id="HitChance" collapsed="false"/>
+		<Section subsection="Bleed" id="Bleed" collapsed="false"/>
+		<Section subsection="Poison" id="Poison" collapsed="false"/>
+		<Section subsection="Ignite" id="Ignite" collapsed="false"/>
+		<Section subsection="Decay" id="Decay" collapsed="false"/>
+		<Section subsection="LeechGainonHit" id="LeechGain" collapsed="false"/>
+		<Section subsection="NonDamagingAilments" id="EleAilments" collapsed="false"/>
+		<Section subsection="OtherEffects" id="MiscEffects" collapsed="false"/>
+		<Section subsection="Attributes" id="Attributes" collapsed="false"/>
+		<Section subsection="Life" id="Life" collapsed="false"/>
+		<Section subsection="Mana" id="Mana" collapsed="false"/>
+		<Section subsection="Spirit" id="Spirit" collapsed="false"/>
+		<Section subsection="EnergyShield" id="EnergyShield" collapsed="false"/>
+		<Section subsection="Resists" id="Resist" collapsed="false"/>
+		<Section subsection="Armour" id="Armour" collapsed="false"/>
+		<Section subsection="Evasion" id="Evasion" collapsed="false"/>
+		<Section subsection="DamageAvoidance" id="DamageAvoidance" collapsed="false"/>
+		<Section subsection="Block" id="DamageAvoidance" collapsed="false"/>
+		<Section subsection="Dodge" id="DamageAvoidance" collapsed="false"/>
+		<Section subsection="Deflection" id="DamageAvoidance" collapsed="false"/>
+		<Section subsection="Flasks" id="Flasks" collapsed="false"/>
+		<Section subsection="UtilityFlasks" id="Flasks" collapsed="true"/>
+		<Section subsection="LifeFlasks" id="Flasks" collapsed="true"/>
+		<Section subsection="ManaFlasks" id="Flasks" collapsed="true"/>
+		<Section subsection="Charms" id="Flasks" collapsed="true"/>
+		<Section subsection="Rage" id="Rage" collapsed="true"/>
+		<Section subsection="Charges" id="Charges" collapsed="true"/>
+		<Section subsection="Endurance" id="Charges" collapsed="true"/>
+		<Section subsection="Frenzy" id="Charges" collapsed="true"/>
+		<Section subsection="Power" id="Charges" collapsed="true"/>
+		<Section subsection="OtherDefences" id="MiscDefences" collapsed="false"/>
+		<Section subsection="StunDuration" id="MiscDefences" collapsed="false"/>
+		<Section subsection="OtherAvoidance" id="MiscDefences" collapsed="true"/>
+		<Section subsection="OtherAilmentDefences" id="MiscDefences" collapsed="true"/>
+		<Section subsection="DamageTaken" id="DamageTaken" collapsed="false"/>
+		<Section subsection="DamagingHits" id="DamageTaken" collapsed="false"/>
+		<Section subsection="EffectiveHealthPool" id="DamageTaken" collapsed="false"/>
+		<Section subsection="MaximumHitTaken" id="DamageTaken" collapsed="false"/>
+		<Section subsection="RecoupandHitTakenOverTime" id="DamageTaken" collapsed="true"/>
+		<Section subsection="DotsandBuildDegens" id="DamageTaken" collapsed="false"/>
+		<Section subsection="EnemyDegens" id="DamageTaken" collapsed="true"/>
+	</Calcs>
+	<Party append="false" destination="All" ShowAdvanceTools="false"/>
+	<Notes>
+		
+	</Notes>
+	<Tree activeSpec="1">
+		<Spec nodes="58038,58814,55149,38895,49657,16680,35901,25711,16347,53683,30082,20830,56910,61973,26068,38779,28835,62464,24786,62237,34501,64471,28304,59028,44430,38601,37220,3339,5802,11825,52373,8697,14340,19442,35743,50884,3985,27705,17854,6935,2455,4959,17955,54099,52125,17825,63888,47374,5227,43843,65176,63830,46882,55802,52556,59915,28258,54282,48773,2582,2847,9472,56714,48137,46931,54127,23736,43578,50342,51048,59208,30657,52576,27853,47150,1221,32763,10271,18923,5390,37276,23036,28175,46402,16111,24287,3652,43082,3431,13624,37078,3365,16142,59289,22532,32155,26786,13081,30820,12611,33848,7062,37389,58109,5305,2491,61897,18049,60735,11257,34201,28061,17702,24766,28044,35878,56847,59064,19722,33887,34015,64140,8493,8092,14045,54984,48116,48588,50986,41096,20787,38463,44836,59281,43155,30905,3717,7120,25700,24922,19998,4364,16484,44605,25170,17417,51463,47677,17077,2397,43131,42250,41210" classInternalId="9" treeVersion="0_5" masteryEffects="" classId="9" ascendancyInternalId="Mercenary2" secondaryAscendClassId="nil" ascendClassId="2">
+			<URL>
+				https://www.pathofexile.com/passive-skill-tree/AAAABgkCl-K25b7XbZfvwflBKIw9ZG8_29GzdYJRXt5O8hVl1Jd7cKP0AGDS8x2GxfvXbpDmlK2OlsmRZA0LFqouMcyVIfk4BEvyi5_GxA-RbDlFvhsXCZcTX0Yj01PLnUWh-ZC5DhRrq0P-mPlWtyLZ-s1M6gtuYtQKvoUKFgsfJQDdirwJt1PTb1y4qjrEpsdo50h3wc1gbM24LgTFf_soH0nrFQ6RnFn8bg-1Qj7vXt8ORKhKDWc1OJDWDSU_DueZWAR9m2iiMxl4ZDFDhDgblpIN4v0UuQm78clGge0_K_mFmW2dRSZgvm2MjCbeD-a4TQqEX4Tf-owhLR-cNt3WyLv0vcygiFEzlj-vJOeRqJN4uQ6FZGRhWk4eEQxAZK49YlJECckHuj1CtQldqHulCqD6AAA=
+			</URL>
+			<WeaponSet1 nodes="16680,53683,30082,28835,43843,9472,56714,48137,5390,3652,3365,16142,59289,22532,33848,7062,28044,56847,33887,20787,43155,17417,47677"/>
+			<WeaponSet2 nodes="26068,5802,19442,50884,3985,63888,47374,63830,28258,52576,13624,32155,30820,12611,37389,18049,28061,35878,59064,64140,41096,25700,25170"/>
+			<Sockets>
+				<Socket itemId="1" nodeId="2491"/>
+				<Socket itemId="2" nodeId="54127"/>
+				<Socket itemId="3" nodeId="60735"/>
+				<Socket itemId="4" nodeId="46882"/>
+				<Socket itemId="20" nodeId="32763"/>
+			</Sockets>
+			<Overrides>
+				<AttributeOverride dexNodes="48773,27705,30657,42250,38463,2582,16484,48116,26786,34015,24287,54984" strNodes="58814,11825,49657,14340,35901,58109,51048,17702,55802" intNodes="2847,34201,54099,52125,8493,18923,64471,28304,63888,28175,54282,24922,24786"/>
+			</Overrides>
+		</Spec>
+	</Tree>
+	<Import lastLeague="Runes of Aldur" lastRealm="PoE2" exportParty="false"/>
+	<Skills defaultGemLevel="normalMaximum" showLegacyGems="false" sortGemsByDPS="true" sortGemsByDPSField="CombinedDPS" activeSkillSet="1" showSupportGemTypes="ALL" defaultGemQuality="0">
+		<SkillSet id="1">
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="PlayerDefaultCrossbow" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SkillGemPlayerDefaultCrossbow" skillId="MeleeCrossbowPlayer" nameSpec="Crossbow Shot" enableGlobal1="true" quality="0" count="1" level="20" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="AddedColdDamageSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemColdInfusion" skillId="SupportAddedColdDamagePlayer" nameSpec="Cold Attunement" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="FreezeSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemGlaciation" skillId="SupportFreezePlayer" nameSpec="Freeze" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="SorceryWard" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SkillGemAscendancySorceryWard" skillId="SorceryWardPlayer" nameSpec="Sorcery Ward" enableGlobal1="true" quality="0" count="1" level="20" statSetIndexCalcs="nil" enableGlobal2="false"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="true">
+				<Gem statSetIndex="nil" variantId="PermafrostBolts" enabled="true" corruptLevel="1" corrupted="true" gemId="Metadata/Items/Gem/SkillGemPermafrostBolts" skillId="PermafrostBoltsAmmoPlayer" nameSpec="Permafrost Bolts" enableGlobal1="true" quality="20" count="1" level="20" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ElementalArmamentSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" skillId="SupportElementalArmamentPlayerTwo" nameSpec="Elemental Armament II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="IceBiteSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemIceBiteTwo" skillId="SupportIceBitePlayerTwo" nameSpec="Ice Bite II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ProjectileAccelerationSupportThree" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemAccelerationThree" skillId="SupportProjectileAccelerationPlayerThree" nameSpec="Projectile Acceleration III" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="TerrainChainSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SupportGemRicochetTwo" skillId="SupportRicochetPlayerTwo" nameSpec="Ricochet II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="AddedColdDamageSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemColdInfusion" skillId="SupportAddedColdDamagePlayer" nameSpec="Cold Attunement" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="RakiatasFlowSupport" enabled="false" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SupportGemRakiatasFlow" skillId="SupportRakiatasFlowPlayer" nameSpec="Rakiata&apos;s Flow" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="HeraldOfIce" enabled="true" corruptLevel="1" corrupted="true" gemId="Metadata/Items/Gems/SkillGemHeraldOfIce" skillId="HeraldOfIcePlayer" nameSpec="Herald of Ice" enableGlobal1="true" quality="20" count="1" level="20" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ExecuteSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemExecuteTwo" skillId="SupportExecutePlayerTwo" nameSpec="Execute II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ElementalArmamentSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" skillId="SupportElementalArmamentPlayerTwo" nameSpec="Elemental Armament II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="MagnifiedAreaSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" skillId="SupportMagnifiedAreaPlayerTwo" nameSpec="Magnified Area II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="AddedColdDamageSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemColdInfusion" skillId="SupportAddedColdDamagePlayer" nameSpec="Cold Attunement" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ElementalFocusSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemElementalFocus" skillId="SupportElementalFocusPlayer" nameSpec="Elemental Focus" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="EternalRage" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SkillGemEternalRage" skillId="EternalRagePlayer" nameSpec="Eternal Rage" enableGlobal1="true" quality="0" count="1" level="14" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="FreezingMark" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SkillGemFreezingMark" skillId="FreezingMarkPlayer" nameSpec="Freezing Mark" enableGlobal1="true" quality="20" count="1" level="19" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ProlongedDurationSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" skillId="ProlongedDurationSupportPlayerTwo" nameSpec="Prolonged Duration II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="EternalMarkSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemEternalMark" skillId="SupportEternalMarkPlayer" nameSpec="Eternal Mark" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ChargedMarkSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemChargedMark" skillId="SupportChargedMarkPlayer" nameSpec="Charged Mark" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="LightningExposureSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemLightningExposure" skillId="SupportLightningExposurePlayer" nameSpec="Lightning Exposure" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="MarkOfSiphoningSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemMarkOfSiphoningTwo" skillId="SupportMarkOfSiphoningPlayerTwo" nameSpec="Mark of Siphoning II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="false" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="WindDancer" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SkillGemWindDancer" skillId="WindDancerPlayer" nameSpec="Wind Dancer" enableGlobal1="true" quality="0" count="1" level="10" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="BlindSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemBlindTwo" skillId="SupportBlindPlayerTwo" nameSpec="Blind II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="MagnifiedAreaSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemMagnifiedEffectTwo" skillId="SupportMagnifiedAreaPlayerTwo" nameSpec="Magnified Area II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="FreezeSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemGlaciation" skillId="SupportFreezePlayer" nameSpec="Freeze" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="ShardScavenger" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SkillGemShardScavenger" skillId="ShardScavengerPlayer" nameSpec="Shard Scavenger" enableGlobal1="true" quality="10" count="1" level="13" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ProlongedDurationSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemPersistenceTwo" skillId="ProlongedDurationSupportPlayerTwo" nameSpec="Prolonged Duration II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="false" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="Berserk" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SkillGemBerserk" skillId="BerserkPlayer" nameSpec="Berserk" enableGlobal1="true" quality="20" count="1" level="14" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="false" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="Thunderstorm" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SkillGemThunderstorm" skillId="ThunderstormPlayer" nameSpec="Thunderstorm" enableGlobal1="true" quality="20" count="1" level="19" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="PotentExposureSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SupportGemStripAway" skillId="SupportPotentExposurePlayer" nameSpec="Potent Exposure" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="BlazingCriticalSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemBlazingCritical" skillId="SupportBlazingCriticalPlayer" nameSpec="Blazing Critical" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="InevitableCriticalsSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemInevitableCriticalTwo" skillId="SupportInevitableCriticalsPlayerTwo" nameSpec="Inexorable Critical II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ExpandSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemExpand" skillId="SupportExpandPlayer" nameSpec="Expand" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="FragmentationRounds" enabled="true" corruptLevel="1" corrupted="true" gemId="Metadata/Items/Gem/SkillGemFragmentationRounds" skillId="FragmentationRoundsAmmoPlayer" nameSpec="Fragmentation Rounds" enableGlobal1="true" quality="20" count="1" level="20" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ElementalArmamentSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemPrimalArmamentTwo" skillId="SupportElementalArmamentPlayerTwo" nameSpec="Elemental Armament II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ConcentratedAreaSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemConcentratedEffect" skillId="SupportConcentratedAreaPlayer" nameSpec="Concentrated Area" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="CloseCombatSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemCloseCombatTwo" skillId="SupportCloseCombatPlayerTwo" nameSpec="Close Combat II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="RageforgedSupportTwo" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SupportGemRageforgedTwo" skillId="SupportRageforgedPlayerTwo" nameSpec="Rageforged II" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+				<Gem statSetIndex="nil" variantId="ElementalFocusSupport" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gems/SupportGemElementalFocus" skillId="SupportElementalFocusPlayer" nameSpec="Elemental Focus" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="true"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="" enabled="true" source="Tree:38601" includeInFullDPS="false">
+				<Gem statSetIndex="nil" variantId="SorceryWard" enabled="true" corruptLevel="0" corrupted="false" gemId="Metadata/Items/Gem/SkillGemAscendancySorceryWard" skillId="SorceryWardPlayer" nameSpec="Sorcery Ward" enableGlobal1="true" quality="0" count="1" level="1" statSetIndexCalcs="nil" enableGlobal2="false"/>
+			</Skill>
+			<Skill mainActiveSkillCalcs="1" mainActiveSkill="1" label="On Kill Monster Explosion" enabled="true" source="Explode" includeInFullDPS="false">
+				<Gem enabled="true" corruptLevel="nil" corrupted="nil" skillId="EnemyExplode" nameSpec="" enableGlobal1="nil" quality="0" count="nil" level="1" enableGlobal2="nil"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+</PathOfBuilding2>

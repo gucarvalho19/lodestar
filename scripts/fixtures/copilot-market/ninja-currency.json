@@ -1,0 +1,284 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 117.2,
+   "chaos": 20.89
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "alch",
+   "primaryValue": 0.0125,
+   "volumePrimaryValue": 250.2,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.6825,
+   "sparkline": {
+    "totalChange": 265.3,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     74.56,
+     265.3
+    ]
+   }
+  },
+  {
+   "id": "exalted",
+   "primaryValue": 0.008533,
+   "volumePrimaryValue": 12304,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 117.2,
+   "sparkline": {
+    "totalChange": -63.52,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     -40.15,
+     -63.52
+    ]
+   }
+  },
+  {
+   "id": "annul",
+   "primaryValue": 0.1199,
+   "volumePrimaryValue": 398.4,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.07119,
+   "sparkline": {
+    "totalChange": 187.5,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     69.01,
+     187.5
+    ]
+   }
+  },
+  {
+   "id": "chaos",
+   "primaryValue": 0.04788,
+   "volumePrimaryValue": 27467,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 20.89,
+   "sparkline": {
+    "totalChange": -15.25,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     1.28,
+     -15.25
+    ]
+   }
+  },
+  {
+   "id": "divine",
+   "primaryValue": 1,
+   "volumePrimaryValue": 27467,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.04788,
+   "sparkline": {
+    "totalChange": 16.89,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     -1.82,
+     16.89
+    ]
+   }
+  },
+  {
+   "id": "chance",
+   "primaryValue": 0.1213,
+   "volumePrimaryValue": 718.8,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.07033,
+   "sparkline": {
+    "totalChange": 867.3,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     68.64,
+     867.3
+    ]
+   }
+  },
+  {
+   "id": "regal",
+   "primaryValue": 0.003014,
+   "volumePrimaryValue": 42.79,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 2.83,
+   "sparkline": {
+    "totalChange": 24.34,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     -23.75,
+     24.34
+    ]
+   }
+  },
+  {
+   "id": "gcp",
+   "primaryValue": 0.04143,
+   "volumePrimaryValue": 454,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.206,
+   "sparkline": {
+    "totalChange": 279.6,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     103.9,
+     279.6
+    ]
+   }
+  },
+  {
+   "id": "mirror",
+   "primaryValue": 430,
+   "volumePrimaryValue": 358.3,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.002326,
+   "sparkline": {
+    "totalChange": 169.6,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     0,
+     169.6
+    ]
+   }
+  },
+  {
+   "id": "vaal",
+   "primaryValue": 0.004486,
+   "volumePrimaryValue": 38.99,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 1.9,
+   "sparkline": {
+    "totalChange": 84.21,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     0,
+     9.24,
+     84.21
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "alch",
+   "name": "Orb of Alchemy",
+   "category": "Currency",
+   "detailsId": "orb-of-alchemy"
+  },
+  {
+   "id": "exalted",
+   "name": "Exalted Orb",
+   "category": "Currency",
+   "detailsId": "exalted-orb"
+  },
+  {
+   "id": "annul",
+   "name": "Orb of Annulment",
+   "category": "Currency",
+   "detailsId": "orb-of-annulment"
+  },
+  {
+   "id": "chaos",
+   "name": "Chaos Orb",
+   "category": "Currency",
+   "detailsId": "chaos-orb"
+  },
+  {
+   "id": "divine",
+   "name": "Divine Orb",
+   "category": "Currency",
+   "detailsId": "divine-orb"
+  },
+  {
+   "id": "chance",
+   "name": "Orb of Chance",
+   "category": "Currency",
+   "detailsId": "orb-of-chance"
+  },
+  {
+   "id": "regal",
+   "name": "Regal Orb",
+   "category": "Currency",
+   "detailsId": "regal-orb"
+  },
+  {
+   "id": "gcp",
+   "name": "Gemcutter's Prism",
+   "category": "Currency",
+   "detailsId": "gemcutters-prism"
+  },
+  {
+   "id": "mirror",
+   "name": "Mirror of Kalandra",
+   "category": "Currency",
+   "detailsId": "mirror-of-kalandra"
+  },
+  {
+   "id": "vaal",
+   "name": "Vaal Orb",
+   "category": "Currency",
+   "detailsId": "vaal-orb"
+  }
+ ]
+}

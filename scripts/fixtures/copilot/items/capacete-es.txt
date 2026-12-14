@@ -1,0 +1,18 @@
+Item Class: Helmets
+Rarity: Rare
+Doom Crown
+Ancestral Tiara
+--------
+Quality: +20% (augmented)
+Energy Shield: 412 (augmented)
+--------
+Requires: Level 80, 115 Int
+--------
+Item Level: 82
+--------
++92 to maximum Energy Shield
+121% increased Energy Shield
++71 to maximum Life
++42% to Fire Resistance
++39% to Lightning Resistance
++31% to Chaos Resistance

@@ -1,0 +1,16 @@
+Item Class: Rings
+Rarity: Rare
+Storm Coil
+Sapphire Ring
+--------
+Requires: Level 60
+--------
+Item Level: 81
+--------
++26% to Cold Resistance (implicit)
+--------
++89 to maximum Life
++41% to Fire Resistance
++38% to Lightning Resistance
++27% to Chaos Resistance
++24 to Intelligence
