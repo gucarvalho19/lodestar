@@ -31,6 +31,12 @@
       }
     </section>
   }
+  @if (follow.withoutPob()) {
+    <p class="row nopob-banner" role="status">
+      <app-icon name="info" [size]="16" />
+      <span class="grow">{{ 'cp.followNoPob' | t: { name: follow.build()!.name || ('follow.head.noName' | t) } }}</span>
+    </p>
+  }
   @if (s.error) {
     <p class="warn">{{ 'cp.engine' | t }} · {{ s.error }}</p>
   } @else if (!s.mock && !s.config.pobPath) {
