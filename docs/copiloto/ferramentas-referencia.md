@@ -2,6 +2,8 @@
 
 > Gerado por `scripts/copilot-tools-doc.mjs` em 2026-12-14T10:42:02.647Z a partir do toolbox real
 > (`createCopilot`), com o PoB2 0.25.0 e dados de mercado ao vivo. Não edite à mão: rode o script de novo.
+> O grupo `notes` foi gerado pelo mesmo script em 2026-12-14T17:14:50.657Z e juntado a esta geração: a pasta do PoB2
+> desta máquina passou a ser a 0.26.0, com a qual `export_build_planner` falha (os exemplos antigos foram mantidos).
 
 Cada ferramenta responde pelo `toolbox.call(name, args)` com `{ ok: true, data, duration_ms }` ou
 `{ ok: false, code, error, details, duration_ms }`. Abaixo: argumentos (do `inputSchema`), a forma de `data`
@@ -14,6 +16,7 @@ builds de `scripts/fixtures/copilot/` (Deadeye ativa, Titan para as ferramentas 
 | knowledge | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `get_game_version_info` |
 | market | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` |
 | plan | `optimize_supports`, `suggest_passives`, `rank_upgrade_candidates`, `diagnose_build`, `create_progression_plan`, `get_progression_plan`, `update_progression_plan`, `export_build_planner`, `save_build_planner_file` |
+| notes | `list_notes`, `add_note`, `update_note`, `remove_note` |
 
 ## Grupo `build`
 
@@ -5575,5 +5578,290 @@ Exemplo real: `save_build_planner_file({"content":"{\n  \"ascendancy\": \"Warrio
   "doc": "https://www.pathofexile.com/developer/docs/game"
  },
  "as_of": "2026-12-14T10:42:02.437Z"
+}
+```
+
+## Grupo `notes`
+
+### `list_notes`
+
+Read the player notes: what the player and you wrote down in earlier conversations (preferences, goals, decisions).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `scope` | "all" \| "player" \| "build" | não | Which notes (default all: the player notes and the notes of one build). |
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+
+Forma de `data`:
+
+```text
+{
+  limits: {
+    note_chars: number
+    scope_notes: number
+    scope_chars: number
+  }
+  source: string
+  as_of: string
+  player: {
+    notes: [
+      { id, text, origin, created_at, updated_at, scope }
+    ]
+    chars: number
+  }
+  build: {
+    id: string
+    name: string
+    notes: [
+      { id, text, origin, created_at, updated_at, scope, build_id }
+    ]
+    chars: number
+  }
+  summary: string
+}
+```
+
+Exemplo real: `list_notes({})` em 3 ms
+
+```json
+{
+ "limits": {
+  "note_chars": 280,
+  "scope_notes": 20,
+  "scope_chars": 2000
+ },
+ "source": "Lodestar player notes (local file)",
+ "as_of": "2026-12-14T17:14:50.233Z",
+ "player": {
+  "notes": [
+   {
+    "id": "n_883a9f728e",
+    "text": "Joga SSF; não gosta de builds de minion",
+    "origin": "copilot",
+    "created_at": "2026-12-14T17:14:50.208Z",
+    "updated_at": "2026-12-14T17:14:50.208Z",
+    "scope": "player"
+   }
+  ],
+  "chars": 39
+ },
+ "build": {
+  "id": "deadeye-lv-97-f79756",
+  "name": "Deadeye Lv 97 · Lightning Spear",
+  "notes": [
+   {
+    "id": "n_1f6237be61",
+    "text": "Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos",
+    "origin": "copilot",
+    "created_at": "2026-12-14T17:14:50.217Z",
+    "updated_at": "2026-12-14T17:14:50.227Z",
+    "scope": "build",
+    "build_id": "deadeye-lv-97-f79756"
+   }
+  ],
+  "chars": 74
+ },
+ "summary": "2 nota(s)"
+}
+```
+
+### `add_note`
+
+Save one short note the copilot will see in every later conversation.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `scope` | "player" \| "build" | sim |  |
+| `text` | string | sim | The note: one short fact, plain text, at most 280 characters. Longer text is refused, not cut. |
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+
+Forma de `data`:
+
+```text
+{
+  saved: boolean
+  note: {
+    id: string
+    text: string
+    origin: string
+    created_at: string
+    updated_at: string
+    scope: string
+    build_id: string
+  }
+  build: {
+    id: string
+    name: string
+  }
+  usage: {
+    notes: number
+    chars: number
+    limit_notes: number
+    limit_chars: number
+  }
+  source: string
+  summary: string
+}
+```
+
+Exemplo real: `add_note({"scope":"build","text":"Objetivo: mapas T15 com Lightning Arrow"})` em 8 ms
+
+```json
+{
+ "saved": true,
+ "note": {
+  "id": "n_1f6237be61",
+  "text": "Objetivo: mapas T15 com Lightning Arrow",
+  "origin": "copilot",
+  "created_at": "2026-12-14T17:14:50.217Z",
+  "updated_at": "2026-12-14T17:14:50.217Z",
+  "scope": "build",
+  "build_id": "deadeye-lv-97-f79756"
+ },
+ "build": {
+  "id": "deadeye-lv-97-f79756",
+  "name": "Deadeye Lv 97 · Lightning Spear"
+ },
+ "usage": {
+  "notes": 1,
+  "chars": 39,
+  "limit_notes": 20,
+  "limit_chars": 2000
+ },
+ "source": "Lodestar player notes (local file)",
+ "summary": "nota salva (build Deadeye Lv 97 · Lightning Spear): \"Objetivo: mapas T15 com Lightning Arrow\""
+}
+```
+
+### `update_note`
+
+Replace the text of an existing note (by id), when the fact changed or two notes should become one.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `id` | string | sim | Note id, as shown in the player_notes block or by list_notes. |
+| `text` | string | sim | The note: one short fact, plain text, at most 280 characters. Longer text is refused, not cut. |
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+
+Forma de `data`:
+
+```text
+{
+  updated: boolean
+  note: {
+    id: string
+    text: string
+    origin: string
+    created_at: string
+    updated_at: string
+    scope: string
+    build_id: string
+  }
+  previous: {
+    id: string
+    text: string
+    origin: string
+    created_at: string
+    updated_at: string
+    scope: string
+    build_id: string
+  }
+  usage: {
+    notes: number
+    chars: number
+    limit_notes: number
+    limit_chars: number
+  }
+  source: string
+  summary: string
+}
+```
+
+Exemplo real: `update_note({"id":"n_1f6237be61","text":"Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos"})` em 9 ms
+
+```json
+{
+ "updated": true,
+ "note": {
+  "id": "n_1f6237be61",
+  "text": "Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos",
+  "origin": "copilot",
+  "created_at": "2026-12-14T17:14:50.217Z",
+  "updated_at": "2026-12-14T17:14:50.227Z",
+  "scope": "build",
+  "build_id": "deadeye-lv-97-f79756"
+ },
+ "previous": {
+  "id": "n_1f6237be61",
+  "text": "Objetivo: mapas T15 com Lightning Arrow",
+  "origin": "copilot",
+  "created_at": "2026-12-14T17:14:50.217Z",
+  "updated_at": "2026-12-14T17:14:50.217Z",
+  "scope": "build",
+  "build_id": "deadeye-lv-97-f79756"
+ },
+ "usage": {
+  "notes": 1,
+  "chars": 74,
+  "limit_notes": 20,
+  "limit_chars": 2000
+ },
+ "source": "Lodestar player notes (local file)",
+ "summary": "nota alterada (build Deadeye Lv 97 · Lightning Spear): \"Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos\""
+}
+```
+
+### `remove_note`
+
+Delete a note (by id) that is no longer true or that the player asked you to forget.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `id` | string | sim | Note id, as shown in the player_notes block or by list_notes. |
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+
+Forma de `data`:
+
+```text
+{
+  removed: {
+    id: string
+    text: string
+    origin: string
+    created_at: string
+    updated_at: string
+    scope: string
+  }
+  usage: {
+    notes: number
+    chars: number
+    limit_notes: number
+    limit_chars: number
+  }
+  source: string
+  summary: string
+}
+```
+
+Exemplo real: `remove_note({"id":"n_b2a858fdbe"})` em 2 ms
+
+```json
+{
+ "removed": {
+  "id": "n_b2a858fdbe",
+  "text": "Nota de exemplo, apagada em seguida",
+  "origin": "copilot",
+  "created_at": "2026-12-14T17:14:50.236Z",
+  "updated_at": "2026-12-14T17:14:50.236Z",
+  "scope": "player"
+ },
+ "usage": {
+  "notes": 1,
+  "chars": 39,
+  "limit_notes": 20,
+  "limit_chars": 2000
+ },
+ "source": "Lodestar player notes (local file)",
+ "summary": "nota apagada (jogador): \"Nota de exemplo, apagada em seguida\""
 }
 ```

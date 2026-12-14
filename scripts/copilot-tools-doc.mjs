@@ -116,6 +116,13 @@ const exp = await run('export_build_planner', { build: ids.titan, plan: planId, 
 const plannerDir = path.join(dir, 'BuildPlanner');
 fs.mkdirSync(plannerDir, { recursive: true });
 await run('save_build_planner_file', { content: exp.data?.content || '{}', file_name: 'Titan.build', directory: plannerDir, confirm: true });
+// Player notes (in the throwaway folder; the Deadeye is the active build).
+await run('add_note', { scope: 'player', text: 'Joga SSF; não gosta de builds de minion' });
+const buildNote = await run('add_note', { scope: 'build', text: 'Objetivo: mapas T15 com Lightning Arrow' });
+await run('update_note', { id: buildNote.data?.note?.id, text: 'Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos' });
+await run('list_notes', {});
+const spare = await tb.call('add_note', { scope: 'player', text: 'Nota de exemplo, apagada em seguida' });
+await run('remove_note', { id: spare.data?.note?.id });
 await copilot.shutdown();
 
 // ---- markdown ----------------------------------------------------------------------------------------------------

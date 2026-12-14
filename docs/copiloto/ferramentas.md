@@ -15,6 +15,7 @@ progressão e exportação para o planner do jogo) estão em [Ferramentas de pla
 | `main/src/copilot/tools/registry.cjs` | `createToolbox({ groups, services, log })`: `list()`, `call(name, args, { timeoutMs, signal })`. Valida o JSON Schema de entrada, aplica timeout, nunca lança (devolve `{ ok, data, duration_ms }` ou `{ ok: false, code, error, details, duration_ms }`) e registra a duração. Grupos opcionais `knowledge`, `market`, `plan` são carregados de `tools/<nome>-tools.cjs` se existirem. |
 | `main/src/copilot/tools/build-tools.cjs` | As 22 ferramentas de build (tabela abaixo). |
 | `main/src/copilot/tools/plan-tools.cjs` | As 9 ferramentas de plano (grupo `plan`): esquemas e ligação com `optimize/` e `planner/`. |
+| `main/src/copilot/tools/notes-tools.cjs`, `main/src/copilot/notes/notes.cjs` | As 4 ferramentas de notas (grupo `notes`) e o serviço `notes`: as notas do jogador, a memória entre conversas ([Notas do jogador](#notas-do-jogador-grupo-notes)). |
 | `main/src/copilot/optimize/*.cjs` | Buscas limitadas e diagnóstico: `supports.cjs`, `passives.cjs`, `upgrades.cjs`, `diagnose.cjs`, `common.cjs` (objetivos, variações, avisos comparativos, relatório da busca). |
 | `main/src/copilot/planner/*.cjs` | Plano de progressão (`progression.cjs`, `plan-store.cjs`) e exportação/gravação do arquivo `.build` do planner do jogo (`build-planner.cjs`). |
 | `main/src/copilot/engine/engine.cjs` | `createEngine(...)`: builds e revisões no data dir, build ativa, fila (uma chamada por vez), caminho do PoB2, contextos de simulação, cache de snapshots. |
@@ -37,6 +38,8 @@ copilot/
   builds/<id>/meta.json       nome, classe, ascendência, nível, origem, lista de revisões (sha256, data, motivo, rótulo)
   builds/<id>/r1.xml, r2.xml  uma cópia do XML por revisão; revisões nunca são sobrescritas
   plans/plan-<build>-<n>.json planos de progressão (create/update_progression_plan), com histórico das mudanças
+  notes/player.json           notas do jogador (valem para toda build)
+  notes/builds/<id>.json      notas de uma build (o mesmo id de builds/<id>/)
   planner-backups/            cópia de um .build do jogo antes de save_build_planner_file sobrescrevê-lo
   pob-worker/                 pasta de trabalho do processo do PoB2
 ```
@@ -294,6 +297,45 @@ Faixas de 2–3 rodadas (amostras e teste real); a máquina tinha outros trabalh
 | `rank_upgrade_candidates` 5 itens | 1,5–2,9 s | 2,2 s | 1,6 s |
 | `create_progression_plan` | 0,4–0,9 s | 0,4 s | 0,2 s |
 | `export_build_planner` sem / com conversão | 9 ms / 0,14–1,1 s | 11–13 ms / 0,4 s | 8 ms / 0,3 s |
+
+## Notas do jogador (grupo `notes`)
+
+Decisão D15 (`docs/decisoes.md`). Arquivos `main/src/copilot/notes/notes.cjs` (serviço `services.notes`) e
+`main/src/copilot/tools/notes-tools.cjs`. É a memória do Copiloto entre conversas: notas curtas em dois escopos,
+`player` (sobre o jogador, valem para toda build) e `build` (sobre uma build, pelo id). O agente já entrega ao modelo
+as notas do jogador e as da build ativa em toda mensagem (`agente.md`, "Notas do jogador"); as ferramentas servem
+para escrever e para ler as notas de outra build.
+
+| Ferramenta | Entrada principal | Saída / efeito |
+|---|---|---|
+| `list_notes` | `scope?` (`all`, `player`, `build`; padrão `all`), `build?` | `player: { notes, chars }`, `build: { id, name, notes, chars }` (ou `null` sem build, com `scope: all`), `limits`, `source`, `as_of`. |
+| `add_note` | `scope`, `text`, `build?` | Grava uma nota com origem `copilot`. `{ saved, note, usage: { notes, chars, limit_notes, limit_chars } }`; texto igual a uma nota existente não duplica (`duplicate: true`). |
+| `update_note` | `id`, `text`, `build?` | Troca o texto; a origem passa a `copilot`. `{ updated, note, previous, usage }`. |
+| `remove_note` | `id`, `build?` | Apaga. `{ removed, usage }` (a nota inteira volta, para desfazer). |
+
+- **Nota:** `{ id, text, origin, created_at, updated_at, scope, build_id? }`. `origin` é `player` (o jogador escreveu na
+  tela) ou `copilot` (gravada por ferramenta); vale para quem escreveu o texto atual.
+- **Texto:** puro, uma linha. Quebras de linha, tabs e caracteres de controle viram um espaço.
+- **Limites firmes:** 280 caracteres por nota; 20 notas e 2.000 caracteres somados por escopo. Estourar devolve
+  `NOTE_TOO_LONG` (`details: { limit, length }`) ou `NOTES_FULL` (`details` com os limites e o que ficaria); nada é
+  gravado e nada é cortado.
+- **Build:** `build` aceita id ou nome, como nas outras ferramentas; sem ele, `scope: build` usa a build ativa
+  (`NO_BUILD_LOADED` sem nenhuma). `update_note` e `remove_note` acham a nota pelo id: primeiro nas notas do jogador,
+  depois nas da build ativa (ou da build passada em `build`).
+- **Build que não existe mais:** as notas ficam no disco (`notes/builds/<id>.json`), mas as ferramentas respondem
+  `NOT_FOUND` e elas não entram no contexto do modelo. A tela do app as lista como órfãs e pode apagá-las.
+- **Confirmação:** pelo agente, `add_note` nunca pede; `update_note` e `remove_note` pedem só quando a nota é de
+  origem `player` (a ferramenta exporta `confirm(args)`, lido pelo portão por `toolbox.confirmationFor`). Pela CLI e
+  pelo MCP stdio não há portão nem confirmação, como nas outras ferramentas de escrita.
+- **Arquivos:** escrita atômica e serializada por arquivo. Arquivo ilegível: aviso no log, o escopo lê como vazio
+  (`unreadable: true` em `list_notes`) e a próxima gravação guarda o arquivo ruim como `<nome>.corrupt-<hora>`.
+- **Fora do app:** as ferramentas existem na CLI e no MCP (são do toolbox). `--data-dir` e `LODESTAR_COPILOT_DATA`
+  isolam as notas como isolam builds e conversas (`test:copilot-core`):
+
+```
+npm run copilot -- call add_note --json '{"scope":"player","text":"Joga SSF"}' --data-dir <pasta>
+npm run copilot -- call list_notes --data-dir <pasta>
+```
 
 ## CLI
 

@@ -87,12 +87,15 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   `status()`). Começa desligado: nada vai a serviço de IA até o jogador escolher um provedor.
 - `site-importer.cjs`: o `importer` do app para links que só a janela de página lê (personagem do poe.ninja, Mobalytics,
   PoE Vault), em cima dos leitores de `main/src/follow` (D14).
+- Notas do jogador (D15): a memória entre conversas, em `copilot/notes/` (`player.json` e `builds/<id>.json`). O
+  agente põe o bloco `<player_notes>` na frente de toda mensagem; o modelo grava com `add_note`, `update_note` e
+  `remove_note` (mexer em nota escrita pelo jogador pede confirmação). Contrato da tela em `integracao-ui.md` §2.2.
 - Builds: dentro do app o Copiloto usa as do Upgrader (`upgrader-source.cjs`, `engine/build-source.cjs`; D13). Em
   `copilot/builds/<id do perfil>/` ficam só as revisões (cópias de trabalho); o arquivo da build só é regravado quando o mesmo link é
   importado de novo, pelo import do Upgrader (D14). Fora do
   app (CLI, MCP, testes) vale o cadastro próprio.
 - `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
-  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `tools/` (45 ferramentas), `agent/` (provedores
+  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `notes/` (notas do jogador, D15), `tools/` (49 ferramentas), `agent/` (provedores
   `claude-code`, `anthropic`,
   `openai-compatible`), `voice/` (sidecar Python opcional), `mcp/`. Os números vêm do motor e das fontes, nunca do modelo.
 - Rodar (o Node 24.11 basta para scripts; o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`

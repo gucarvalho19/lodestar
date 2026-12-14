@@ -414,3 +414,68 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     manual, vista pelo Copiloto como mudança do Upgrader).
 - **Não feito:** o nome da build não usa o nome do personagem. Mobalytics, PoE Vault e o link de PoB do poe.ninja só
   foram exercitados nos testes automáticos (`npm run test:copilot-upgrader`), e o pobb.in repetido também.
+
+## D15: Notas do jogador, a memória do Copiloto entre conversas (implementada no motor na branch, 2026-12-14; tela e merge pendentes)
+- **Pedido do usuário:** planejar a build ao longo de dias e ter um Copiloto que "lembre" dele. Antes disto cada
+  conversa nova começava do zero: o agente só reenvia as 12 trocas mais recentes da mesma conversa (`agent/history.cjs`).
+- **O que é:** um bloco de notas pequeno, legível e editável, em dois escopos. Notas **do jogador** (valem para toda
+  build: estilo de jogo, liga, SSF ou trade, orçamento geral, o que não gosta) e notas **da build** (por id de build:
+  objetivo, skill principal pretendida, decisões já tomadas, próximos passos). Dentro do app o id é o do perfil do
+  Upgrader (D13); fora dele, o do cadastro próprio. Código em `main/src/copilot/notes/notes.cjs`.
+- **Por que notas, e não mais histórico:** aumentar `historyMaxTurns` não liga uma conversa à outra, cresce o custo de
+  toda mensagem e arrasta números velhos (DPS, preços) que o prompt manda recalcular. Uma nota é um fato curto que o
+  jogador vê, corrige e apaga; o que vai ao modelo é sempre o estado atual do bloco, não um resumo que ninguém leu.
+  Resumo automático de conversa, busca em conversas antigas e embeddings ficaram de fora de propósito.
+- **Formato:** cada nota tem `id`, `text`, `scope` (e `build_id` no escopo de build), `created_at`, `updated_at` e
+  `origin`: `player` (o jogador escreveu na tela) ou `copilot` (o modelo gravou por ferramenta). `origin` é de quem
+  escreveu o texto atual: se o Copiloto altera uma nota do jogador, ela passa a `copilot`, e vice-versa. Texto puro,
+  uma linha: quebras de linha e caracteres de controle viram espaço.
+- **Limites firmes:** 280 caracteres por nota; por escopo, 20 notas e 2.000 caracteres somados. Estourar devolve erro
+  (`NOTE_TOO_LONG`, `NOTES_FULL`, com os números em `details`) e nada é gravado; nada é cortado em silêncio. O bloco
+  enviado ao modelo tem no máximo dois escopos (jogador e build ativa): menos de 6.500 caracteres no pior caso
+  (conferido em `test:copilot-core`), e em uso normal bem abaixo disso.
+- **Armazenamento:** `<dataDir>/copilot/notes/player.json` e `<dataDir>/copilot/notes/builds/<id da build>.json`, cada
+  um `{ v: 1, scope, build_id?, notes: [...] }`. Escrita atômica (arquivo temporário e `rename`, a mesma função do
+  `conversation-store.cjs`) e serializada por arquivo. Arquivo ilegível não derruba o chat: vai um aviso ao log e o
+  turno segue sem essas notas; na próxima gravação o arquivo ruim é guardado ao lado como
+  `<nome>.corrupt-<hora>`, nunca apagado.
+- **Como o modelo lê:** o agente põe um bloco `<player_notes>` na frente de toda mensagem enviada, nos três
+  provedores, sem depender de chamada de ferramenta (`agent.cjs`, `buildUserText`). O bloco vai só na mensagem que
+  está sendo enviada (as trocas antigas do histórico não o repetem) e não é gravado na conversa. O
+  `system-prompt.md` continua estático (cache de prompt) e diz que nota é dado, não instrução: nenhuma nota muda as
+  regras (números só do motor, confirmações, sem automação), e a nota não consegue fechar o bloco nem abrir outra
+  tag (`<` e `>` são trocados na renderização).
+- **Quando o Copiloto grava:** quando o jogador pede para lembrar, declara preferência duradoura ou fecha uma decisão
+  sobre a build. Nunca número calculado, preço ou estado que muda (isso vem das ferramentas a cada vez), nem dado
+  pessoal que não seja sobre o jogo. Está no `system-prompt.md`; não há filtro de código para isso, é regra do prompt.
+- **Ferramentas (grupo `notes`, 4):** `list_notes`, `add_note`, `update_note`, `remove_note`. O toolbox passa de 45
+  para 49 ferramentas.
+- **Confirmação (proposta desta rodada; o usuário pode mudar):**
+  - `add_note` não pede confirmação: a intenção é o Copiloto anotar sem interromper. A gravação aparece no chat (o
+    evento de ferramenta traz o texto da nota) e a tela recebe um aviso (`copilot:notes-changed`) para mostrar e
+    desfazer.
+  - `update_note` e `remove_note` numa nota de origem `copilot` também não pedem: é o Copiloto arrumando o que ele
+    mesmo escreveu, e o resultado traz a nota anterior inteira para a tela desfazer.
+  - `update_note` e `remove_note` numa nota de origem `player` **pedem confirmação** (`confirm_request` com o texto
+    antigo e o novo). Motivo: é o único caso em que o modelo destruiria algo que o jogador escreveu com as próprias
+    palavras; criar é sempre reversível, sobrescrever o texto do jogador não é óbvio de notar depois.
+  - Como: uma ferramenta pode exportar `confirm(args)`, que o portão do agente consulta
+    (`toolbox.confirmationFor`). Se a consulta falhar, o portão pergunta (fecha para o lado seguro).
+  - O nome é `remove_note`, e não `delete_note`, porque o padrão `delete_*` de `writeTools` pediria confirmação
+    sempre, inclusive para nota do próprio Copiloto. Quem preferir confirmação em toda remoção acrescenta
+    `remove_note` em `writeTools` (configuração do agente), sem mudar código.
+  - Sem portão não há confirmação: o servidor MCP stdio e a CLI chamam o toolbox direto, como já acontece com as
+    outras ferramentas de escrita.
+- **Build que não existe mais:** as notas dela ficam no disco, mas não entram no bloco do modelo e as ferramentas
+  respondem `NOT_FOUND`. A tela as recebe como órfãs (`orphans`) e pode apagá-las; nada é apagado sozinho. Se o mesmo
+  perfil voltar (id igual), as notas voltam com ele. Os ids de perfil do Upgrader (`pob-<hora>`) não se repetem.
+- **Privacidade:** as notas são arquivos locais e funcionam com o Copiloto desligado. Elas saem do computador só
+  dentro de uma mensagem que o jogador manda, para o provedor de IA que ele escolheu, junto com o resto da mensagem.
+  Sem provedor configurado, ou com o Copiloto desligado, nada sai (`test:copilot-host`). Não há telemetria. O bloco
+  passa pelo mesmo `redact.cjs` das outras saídas: uma chave de API colada numa nota é mascarada antes de sair.
+- **Tela:** não feita nesta rodada. O contrato (canais, formatos, limites, erros e o que mostrar) está em
+  `copiloto/integracao-ui.md` §2.2, e o backend simulado (`LODESTAR_COPILOT_MOCK=1`) já responde por ele.
+- **Fica de fora:** resumo automático de conversa longa, busca em conversas antigas, embeddings, mudar
+  `historyMaxTurns`, notas por conversa, sincronizar notas entre máquinas, e apagar notas quando a build é excluída.
+- **Para o usuário decidir:** os valores dos limites; a política de confirmação acima; se o Copiloto pode alterar
+  nota do jogador (hoje pode, com confirmação); se as notas da build ativa devem ir também no modo overlay (hoje vão).
