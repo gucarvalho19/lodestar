@@ -40,7 +40,7 @@ const BRIDGE_ALLOW = new Set([
 ]);
 
 // copilot_bridge.lua methods that leave the build mutated: the host unloads it afterwards.
-const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats']);
+const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert']);
 
 function normalizeContext(value) {
   return String(value || 'MAP').trim().toUpperCase() === 'BOSS' ? 'BOSS' : 'MAP';
@@ -203,4 +203,4 @@ function createHostHandlers() {
   };
 }
 
-module.exports = { createHostHandlers, configSignature, BRIDGE_ALLOW };
+module.exports = { createHostHandlers, configSignature, BRIDGE_ALLOW, LUA_MUTATING };
