@@ -182,6 +182,32 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Para buscar novidades:** `git fetch --no-tags upstream && git merge upstream/main`. Sem `--no-tags` o fetch é recusado,
   porque a tag local `v0.8.0` (antiga) conflita com a reescrita.
 
+## D11: Novo rumo, copiloto de IA para PoE2 (aceita, 2026-12-14)
+- **O quê:** o Lodestar deixa de mirar a paridade com o PoE2 MultiTool e passa a ser um copiloto que junta build,
+  simulação e assistência: o jogador pergunta ("quais são os pontos fracos de defesa?", "vale trocar por este anel?",
+  "quanto é 1 Divine em Exalted?") e recebe resposta com os números do motor e a fonte de cada um.
+- **MVP neste app** (Electron + Angular), reaproveitando o motor PoB2 headless que já existia (`main/src/pob/`). Código em
+  `main/src/copilot/`: motor e builds salvas (`engine/`, `store/`), conhecimento do jogo a partir dos dados do PoB2
+  (`knowledge/`), mercado com poe.ninja e a bolsa oficial da D12 (`market/`), agente (`agent/`), voz (`voice/`) e o ponto
+  único que o app chama, `app-host.cjs`. Documentação em `docs/copiloto/` (a UI liga pelo `integracao-ui.md`).
+- **A IA orquestra, o motor calcula.** O modelo escolhe e chama ferramentas (36 hoje, lista em
+  `copiloto/ferramentas-referencia.md`); DPS, vida, resistências, deltas de item e preços vêm do PoB2, dos dados do jogo e
+  do mercado, com `source` e `as_of`. O texto do modelo não é fonte de número: o `test:copilot-e2e` confere que todo
+  número de quatro dígitos ou mais da resposta aparece nos dados das ferramentas.
+- **Provedores, só por escolha do jogador:** o CLI `claude` instalado e logado pelo próprio jogador, a API da Anthropic
+  com a chave dele, ou um servidor compatível com a API da OpenAI (inclusive local, como o Ollama). O copiloto começa
+  desligado e sem provedor; até o jogador escolher, nada vai para serviço de IA. Chaves ficam cifradas com `safeStorage`
+  (DPAPI) e nunca aparecem em log, status ou arquivo de configuração. O que sai da máquina com cada provedor está em
+  `copiloto/agente.md`. O app não paga nem revende IA.
+- **Concepção** no repositório privado `lodestar-docs` (`copiloto/`). Aqui fica só o que pode ser público; a pesquisa de
+  mercado, licenças e regras está em `pesquisa/copiloto-due-diligence.md`.
+- **Continuam valendo:** D1 (clean-room em relação ao MultiTool), D2 (o copiloto não age no jogo: não manda tecla, não lê
+  tela nem log por conta própria; o item chega pela tecla do jogador; o mercado respeita os limites) e as regras de
+  privacidade (sem telemetria, conversas só no disco do jogador, o app funciona sem login e sem IA). D4 também: não há
+  servidor nosso.
+- **Merge na `main`** depende do dono do repositório. A integração do backend está na branch `feat/copilot-mvp`
+  (2026-12-14); a interface é uma frente separada.
+
 ## D12: Bolsa oficial da GGG (Currency Exchange) na aba Economia, sob demanda (implementada, 2026-12-07)
 - **O quê:** a aba Economia mostra, ao lado do preço do poe.ninja, o valor da Currency Exchange do jogo ("Bolsa oficial
   (GGG)"), sem login. Na tabela é uma coluna; no painel do item, um bloco com o valor em Divine e em Exalted, o volume, o
