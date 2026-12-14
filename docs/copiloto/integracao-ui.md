@@ -1,0 +1,439 @@
+# Copiloto: como a interface liga o backend real
+
+Estado em 2026-12-14, branch `feat/copilot-mvp`. O backend do copiloto (motor, ferramentas, conhecimento, mercado,
+agente, voz) está integrado e testado em Node puro. Falta a interface: este guia diz à frente de UI o que chamar, o
+que vem de volta e o que precisa entrar nos arquivos dela (`main/src/main.cjs`, `main/src/preload.cjs`,
+`ipc/types.ts`, `ipc/copilot.ts`, `main/src/copilot/copilot-ipc.cjs`, `main/src/shortcuts/hotkeys.cjs`,
+`package.json` › `build`). Nada disso foi editado na integração.
+
+Documentos ao lado: `ferramentas-referencia.md` (todas as ferramentas, gerado do toolbox real, com um exemplo real de
+cada), `agente.md` (provedores, isolamento do CLI, o que sai da máquina), `voz.md`, `dados.md`, `ferramentas.md`
+(motor), `poc-relatorio.md` (paridade e tempos).
+
+Fonte de tudo o que está aqui: `main/src/copilot/app-host.cjs`, `main/src/copilot/index.cjs`,
+`main/src/copilot/agent/`, `main/src/copilot/voice/` e as saídas reais de `scripts/test-copilot-host.mjs`,
+`scripts/test-copilot-e2e.mjs` e `scripts/copilot-tools-doc.mjs`.
+
+## 1. Ligar no processo principal
+
+Um objeto só: `createCopilotHost`. Ele monta o copiloto (`createCopilot`), o agente (`createAgent`) e a voz
+(`createVoice`), guarda a configuração e as chaves e não faz `require('electron')`: o `main.cjs` injeta o que é do
+Electron.
+
+```js
+// main/src/main.cjs, dentro de app.whenReady() (depois de cxIpc.registerCxIpc())
+const { safeStorage, net, ipcMain } = require('electron');
+const { createCopilotHost } = require('./copilot/app-host.cjs');
+const { currencyExchange } = require('./economy/cx-ipc.cjs');
+const { registerVoiceIpc } = require('./copilot/voice/index.cjs');
+
+const copilotHost = createCopilotHost({
+  userDataDir: app.getPath('userData'),          // o copiloto usa <userData>/copilot
+  safeStorage,                                    // chaves com DPAPI; sem cifra disponível a chave é recusada
+  log: dlog,                                      // nunca recebe segredo
+  getAppConfig: () => shared.config,              // usa pob.pobPath e price.league como padrão
+  fetchImpl: (url, init) => net.fetch(url, init), // rede do mercado (proxy do sistema, só o main fala com a rede)
+  currencyExchange,                               // getter: a aba Economia e o copiloto usam a mesma bolsa e o mesmo cache
+  // importer: <importador de links do app>,      // opcional: links que só o app sabe ler (ver ferramentas.md)
+});
+shared.copilotHost = copilotHost;
+shared.copilotVoice = copilotHost.voice;           // o hotkeys.cjs lê daqui (seção 6)
+registerVoiceIpc(ipcMain, copilotHost.voice, { isTrusted: (wc) => wc === shared.mainWin?.webContents });
+copilotHost.voice.ready.then(() => registerHotkeys());
+copilotHost.voice.onEvent((e) => { if (e.type === 'config') registerHotkeys(); });
+
+// before-quit: encerra turnos abertos, o sidecar da voz e o processo do PoB2
+app.on('before-quit', () => { copilotHost.shutdown(); });
+```
+
+O `copilot-ipc.cjs` da UI deixa de criar `createCopilot`/`createAgent` e de guardar configuração e chaves: passa a
+receber `copilotHost` e repassar as chamadas (seção 5).
+
+## 2. API do `createCopilotHost`
+
+### Opções
+
+| Opção | Obrigatória | O que é |
+|---|---|---|
+| `userDataDir` | sim | `app.getPath('userData')`. Os arquivos ficam em `<userData>/copilot/`. |
+| `safeStorage` | não | O `safeStorage` do Electron (`isEncryptionAvailable`, `encryptString`, `decryptString`). Sem ele, chaves são recusadas. |
+| `log` | não | `(msg, meta) => void`. Só metadados; chave e token nunca chegam aqui. |
+| `getAppConfig` | não | Devolve a configuração do app. Usa `pob.pobPath` (PoB2) e `price.league` (liga) como padrão. |
+| `fetchImpl` | não | Rede do mercado. No app: `net.fetch`. Sem ele, o `fetch` do Node. |
+| `currencyExchange` | não | A `CurrencyExchange` do app ou o getter `currencyExchange` de `economy/cx-ipc.cjs`. Liga a bolsa oficial ao mercado. |
+| `importer` | não | Importador de links do app, repassado ao motor. |
+| `env` | não | Ambiente (padrão `process.env`; o motor lê `LODESTAR_POB_PATH`). |
+| `copilotOptions`, `agentProviders`, `voiceOptions` | não | Para testes (serviços falsos, provedor roteirizado, sidecar falso). |
+
+### O que devolve
+
+| Campo | Uso |
+|---|---|
+| `config` | Configuração do copiloto: `get()`, `set(patch)`, `defaults()`, `onChange(fn)`, `providers` (ids aceitos), `file`. |
+| `secrets` | Chaves: `names` (objeto com os nomes aceitos), `list()`, `has(name)`, `set(name, value)`, `remove(name)`, `available()`. Não existe `get`: a chave nunca volta. |
+| `agent` | O agente com a trava de ligado/desligado (abaixo). |
+| `voice` | O serviço de voz (`voz.md`): `transcribe`, `synthesize`, `status`, `warmup`, `getConfig`, `setConfig`, `keys`, `setKey`, `onEvent`, `ptt`, `recordingEnded`, `isEnabled`, `currentConfig`, `ready`, `dispose`. |
+| `toolbox` | `list()` e `call(name, args, { signal, timeoutMs })` (seção 3). Funciona com o copiloto desligado: as telas do app (Build, simular item, revisões) usam o motor sem IA. |
+| `copilot` | O objeto de `createCopilot`: `engine`, `toolbox`, `services` (`engine`, `store`, `knowledge`, `market`), `dataDir`, `shutdown`. |
+| `status({ probeProviders })` | Retrato para a tela de configurações e o cabeçalho do chat (abaixo). |
+| `isActive()` | `true` quando há provedor escolhido e o copiloto está ligado. |
+| `shutdown()` | Cancela turnos, para a voz e o processo do PoB2. Chame no `before-quit`. |
+| `dataDir` | `<userData>/copilot`. |
+
+### Configuração (`config.get()`)
+
+Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, enabled: true })`):
+
+```json
+{
+ "v": 1, "enabled": true, "provider": "claude-code",
+ "claudeCode": { "path": "", "model": "", "effort": "" },
+ "anthropic": { "model": "", "effort": "", "baseUrl": "" },
+ "openaiCompatible": { "baseUrl": "", "model": "" },
+ "pobPath": "", "league": "", "language": "", "writeTools": null, "limits": null
+}
+```
+
+| Campo | Regra |
+|---|---|
+| `enabled` | Começa `false`. Só com `enabled: true` **e** `provider` escolhido o agente conversa. |
+| `provider` | `claude-code`, `anthropic`, `openai-compatible` ou `auto`; `null` = não escolhido (estado inicial). Valor desconhecido vira `null`. |
+| `claudeCode.path/model/effort` | Caminho do `claude.exe` (vazio = PATH e `~/.local/bin`), modelo (`haiku`, `sonnet`, `opus` ou vazio = padrão do CLI), esforço (`low`…`max`). |
+| `anthropic.model/effort/baseUrl` | Vazio = padrão do agente (`claude-opus-5-5`, `medium`, `api.anthropic.com`). |
+| `openaiCompatible.baseUrl/model` | Ex.: `http://localhost:11434/v1` e `qwen3` (Ollama, sem chave), ou `https://api.openai.com/v1` com chave. |
+| `pobPath` | Pasta do PoB2 só do copiloto. Vazio = `pob.pobPath` do app, depois `LODESTAR_POB_PATH`, depois descoberta automática. Lido a cada chamada, sem reiniciar nada. |
+| `league` | Liga do mercado. Vazio = `price.league` do app, depois a liga atual do trade (poe.ninja). |
+| `language` | Idioma das respostas (`pt-BR`, `en`…). Vai como `context.language` quando o turno não traz um. Vazio = pt-BR. |
+| `writeTools`, `limits` | `null` = padrões do agente (`agente.md`). |
+
+`config.set(patch)` mescla por seção (`{ anthropic: { model } }` muda só esse campo), valida, grava de forma atômica e
+avisa os ouvintes de `onChange` com `{ type: 'config', config }`. Desligar (`enabled: false`) cancela o turno em
+andamento. Configuração de voz não passa por aqui: use `voice.setConfig` (ela valida e re-registra o atalho).
+
+### Chaves (`secrets`)
+
+Nomes aceitos (`secrets.names` = `{ anthropic, openaiCompatible, voiceOpenai, voiceElevenlabs }`): `anthropic.apiKey`,
+`openai-compatible.apiKey`, `copilot.voice.openai`, `copilot.voice.elevenlabs`. São os nomes que o agente e a voz
+pedem.
+
+- `secrets.set(name, value)`: cifra com `safeStorage.encryptString` e grava em base64 em
+  `<userData>/copilot/copilot-secrets.json`. Valor vazio apaga. Sem cifra disponível lança
+  `CopilotError('UNAVAILABLE', …, { reason: 'NO_SECURE_STORAGE' })` e não grava nada. Nome fora da lista: `INVALID_ARGS`.
+- `secrets.list()`: `[{ name, present }]`. É o que a UI mostra ("chave salva" / "sem chave").
+- As chaves de voz também podem ser gravadas por `voice.setKey('openai' | 'elevenlabs', valor)`, que passa pelo mesmo
+  cofre.
+
+Verificado em `test:copilot-host`: o arquivo não contém a chave, nem `status()`, nem o log, nem
+`copilot-settings.json`.
+
+### Agente (`agent`)
+
+Mesma API de `createAgent` (`agente.md`), com uma trava:
+
+| Função | O que faz |
+|---|---|
+| `send({ conversationId?, text, context?, provider? })` | Async iterator de eventos (seção 4). Com o copiloto desligado devolve um único `{ type: 'error', code: 'COPILOT_DISABLED', message }` e não chama nenhum provedor. O iterador tem `.conversationId`. |
+| `cancel(conversationId)` | Para o turno de verdade (mata o processo do `claude`, aborta o HTTP). |
+| `confirm(id, approved)` | Responde a um `confirm_request`; só `true` aprova. |
+| `listConversations()` | `[{ id, title, createdAt, updatedAt, messageCount, provider }]` (mais recente primeiro). |
+| `getConversation(id)` | `{ id, title, createdAt, updatedAt, lastProvider, messages: [...] }` ou `null`. |
+| `deleteConversation(id)` | Cancela se estiver rodando e apaga. |
+| `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, egress, details?, needsSecret, default }]`. Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
+| `testProvider(id)` | Manda "Reply with exactly: OK" ao provedor. `{ ok: true, provider, model, latencyMs, text }` ou `{ ok: false, provider, code, error }`. Só no clique do jogador. |
+
+`reason` e `egress` vêm em pt-BR; para en, traduza por `reasonCode` (`CLI_NOT_FOUND`, `CLI_UNSUPPORTED`,
+`NO_API_KEY`, `NO_BASE_URL`, `NO_MODEL`, `NO_PROVIDER_READY`, `STATUS_FAILED`, `NOT_READY`).
+
+### `status()`
+
+Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vindo da configuração do app):
+
+```json
+{
+ "enabled": false, "reason": "NO_PROVIDER", "provider": null,
+ "data_dir": "<userData>/copilot",
+ "engine": {
+  "pob": { "path": "<pasta do PoB2>", "source": "argument", "version": "0.25.0", "layout": "installed" },
+  "pob_error": null, "active": null, "build_count": 0,
+  "worker": { "state": "idle", "running": false },
+  "simulation": { "context": "MAP", "boss": null, "enemy_level": null, "enemy_resists": null, "pob_config": {} }
+ },
+ "tools": { "count": 36, "groups": [
+  { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 9 },
+  { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "missing", "tools": 0 } ] },
+ "market": { "providers": [ { "provider": "poe.ninja", "categories": ["Currency", "…"] } ], "ttl_minutes": 20, "min_refresh_minutes": 5, "max_fetches_per_call": 4 },
+ "voice": { "enabled": false },
+ "secrets": [ { "name": "anthropic.apiKey", "present": false }, "…" ],
+ "secure_storage": true
+}
+```
+
+`reason`: `NO_PROVIDER` (nenhum escolhido), `DISABLED` (escolhido, mas desligado) ou `null` (ligado). Sem PoB2,
+`engine.pob` é `null` e `engine.pob_error` traz `{ code: 'POB_NOT_CONFIGURED', message, details: { attempts } }`
+(cada lugar tentado e o problema). `{ probeProviders: true }` acrescenta `providers` (o mesmo de `agent.providers()`).
+A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchange`.
+
+### Arquivos em `<userData>/copilot/`
+
+| Caminho | Dono | Conteúdo |
+|---|---|---|
+| `copilot-settings.json` | host | Configuração acima, mais a seção `voice`. |
+| `copilot-secrets.json` | host | `{ v: 1, items: { <nome>: <base64 do safeStorage> } }`. |
+| `config.json` | motor | Pasta do PoB2 salva pelo motor (`set_pob`), build ativa, cenário de simulação. |
+| `builds/<id>/` | motor | `meta.json` e revisões `r<N>.xml`. |
+| `conversations/<id>.json` | agente | Conversas. |
+| `knowledge/index.json` | conhecimento | Índice dos dados do PoB2 (refeito quando o PoB2 ou o app mudam). |
+| `market/` | mercado | Cache de cotações com idade e catálogo de nomes. |
+| `pob-worker/` | motor | Pasta de trabalho do processo do PoB2. |
+
+A bolsa oficial guarda o cache dela em `<userData>/currency-exchange/` (o mesmo da aba Economia).
+
+## 3. Ferramentas
+
+36 ferramentas em três grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
+`ferramentas-referencia.md` (gerado por `scripts/copilot-tools-doc.mjs`; rode de novo quando uma ferramenta mudar).
+
+| Grupo | Ferramentas | Serviço |
+|---|---|---|
+| build (22) | `import_build`, `list_builds`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `get_engine_status` | motor PoB2 (sobe no primeiro uso, ~5 s) |
+| knowledge (9) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~0,7 s) |
+| market (5) | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` | poe.ninja e bolsa oficial da GGG (só quando chamadas) |
+
+Regras que valem para a UI:
+
+- `toolbox.call` nunca lança: `{ ok: true, data, duration_ms }` ou `{ ok: false, code, error, details, duration_ms }`.
+  Códigos comuns: `INVALID_ARGS`, `UNKNOWN_TOOL`, `UNAVAILABLE`, `NOT_FOUND`, `TIMEOUT`, `CANCELLED`,
+  `POB_NOT_CONFIGURED`, `ENGINE_ERROR`, `NO_BUILD_LOADED`, `IMPORT_FAILED`, `ITEM_PARSE_FAILED`, `INTERNAL`; o mercado
+  usa também `NETWORK`, `RATE_LIMITED` (com `retry_after_s`), `UPSTREAM_ERROR`.
+- Números do motor e do mercado vêm com `source` e `as_of` (ISO 8601) e, quando couber, `warnings` (strings
+  `CÓDIGO: detalhe`, ex.: `RES_CAP_LOST: cold_res drops below cap (75 -> 66, cap 75)`) e `assumptions` (contexto MAP ou
+  BOSS, inimigo). Mostre origem e idade de cada bloco.
+- Argumentos com objeto, não string solta: `compare_builds({ a: { build, revision? }, b: { build, revision? } })`,
+  `get_market_prices({ items: [{ name, rarity?, category? }] })`, `estimate_budget_options({ budget: { amount,
+  currency? }, candidates: [{ name, gain?, gain_label?, ... }] })`.
+- `simulate_item({ item_text, slot?, build?, revision? })`: o texto do item como o jogo copia (cliente em inglês). Não
+  muda a build salva (`saved_build_changed: false`). `data.results[]` tem um elemento por slot possível, com
+  `verdict`, `verdict_label`, `score`, `primary` (`{ field, before, after, abs, pct }`), `deltas[]`, `resists[]` e
+  `warnings[]`.
+- Escrita: `save_revision`, `restore_revision` e `equip_item` mudam a build salva. Pelo agente elas param num
+  `confirm_request`; chamadas diretas pela UI não pedem confirmação (a tela confirma antes).
+- Item raro não tem preço agregado: `get_market_prices` devolve `price: null, confidence: 'none'` com o motivo e a
+  dica de usar o price check do app. Moedas e únicos trazem `other_sources` quando a bolsa oficial também tem o item
+  (ex.: Divine Orb: poe.ninja 119 ex, bolsa oficial 124,4 ex, cada um com `as_of`).
+- O grupo `plan` (plano de progressão) não existe ainda: `toolbox.groups()` o lista como `missing`. A tela de plano
+  mostra "indisponível". `optimize_supports` também não existe (ver `ferramentas.md`).
+
+## 4. Eventos do agente
+
+`agent.send()` devolve um async iterator. Todo turno termina com exatamente um `done` ou um `error`; sair do
+`for await` (ou `it.return()`) cancela o turno.
+
+| Evento | Campos |
+|---|---|
+| `start` | `conversationId, provider, model, newConversation` |
+| `text_delta` | `text` (juntando todos dá `message.text`) |
+| `tool_call` | `id, name, args` |
+| `confirm_request` | `id, name, args, summary`: espera `agent.confirm(id, true/false)` (5 min, depois recusa) |
+| `tool_result` | `id, name, ok, summary, durationMs`, mais `data` (o que a ferramenta devolveu, inteiro) quando `ok`, ou `code` quando falhou |
+| `done` | `message, usage`: `message` é o objeto salvo na conversa (abaixo), `message.status` é `complete` ou `step_limit` |
+| `error` | `code, message` (pt-BR, sem chave nem token) |
+
+Sequência real (provedor roteirizado sobre o toolbox real, `calc_stats` da Deadeye; `data` encurtado aqui):
+
+```json
+{"type":"start","conversationId":"c_mxmsk8fy_eOETI1Ys","provider":"scripted","model":"scripted-1","newConversation":true}
+{"type":"text_delta","text":"Vou calcular."}
+{"type":"tool_call","id":"tc_LAcYmW6TiqqS","name":"calc_stats","args":{}}
+{"type":"tool_result","id":"tc_LAcYmW6TiqqS","name":"calc_stats","ok":true,"summary":"build, main_skill, stats · fonte: PoB2 headless 0.25.0 (Path of Building … · de 2026-12-14T04:47:36.378Z","durationMs":4,"data":{"…":"(build, main_skill, stats, warnings, assumptions, source, as_of)"}}
+{"type":"text_delta","text":"\n\nSeu DPS principal é "}
+{"type":"text_delta","text":"2.529.885 (CombinedDPS)."}
+{"type":"done","message":{"id":"m_tZ_qwAEtEx23","role":"assistant","parts":[{"type":"text","text":"Vou calcular."},{"type":"tool_call","id":"tc_LAcYmW6TiqqS","name":"calc_stats","args":{},"ok":true,"summary":"…","result":"{\"build\":{…","durationMs":4},{"type":"text","text":"\n\nSeu DPS principal é 2.529.885 (CombinedDPS)."}],"text":"Vou calcular.\n\nSeu DPS principal é 2.529.885 (CombinedDPS).","status":"complete","provider":"scripted","model":"scripted-1","usage":{"input_tokens":1,"output_tokens":1},"createdAt":"2026-12-14T04:47:36.398Z","durationMs":12},"usage":{"input_tokens":1,"output_tokens":1}}
+```
+
+Com o `claude` de verdade (`test:copilot-e2e`, pergunta "Quais são os pontos fracos de defesa desta build?") a
+sequência foi `start`, `tool_call get_defenses`, `tool_result`, `tool_call validate_build`, `tool_result`, dezenas de
+`text_delta`, `done` em 6–8 s.
+
+Erros de turno (`error.code`): `COPILOT_DISABLED` (host), `PROVIDER_NOT_READY`, `NO_PROVIDER_READY`,
+`UNKNOWN_PROVIDER`, `AUTH_FAILED`, `RATE_LIMITED`, `BAD_REQUEST`, `NETWORK`, `PROVIDER_ERROR`, `MAX_TOKENS`, `TIMEOUT`,
+`CANCELLED`, `CLI_NOT_FOUND`, `CLI_UNSUPPORTED`, `CLI_FAILED`, `ISOLATION_FAILED`, `BAD_ID`, `BAD_INPUT`, `BUSY`,
+`INTERNAL`.
+
+Para ligar a resposta à chamada que a sustenta: o `message.parts` guarda texto e chamadas na ordem em que
+aconteceram; o resultado salvo em `parts[].result` é cortado em 2.000 caracteres, por isso a UI deve guardar o
+`data` do evento `tool_result` se quiser redesenhar a tabela depois.
+
+`context` do `send`: `{ mode: 'chat' | 'overlay', language?, ...dados }`. `mode: 'overlay'` pede resposta de até 4
+linhas. O resto (tela de origem, item em foco) vai ao modelo como dado num bloco `<app_context>`.
+
+## 5. IPC do copiloto: o que muda no `copilot-ipc.cjs` da UI
+
+A UI escreveu `copilot-ipc.cjs`, `ipc/copilot.ts` e o preload contra o backend simulado (trabalho ainda sem commit no
+worktree dela). Com o host, a forma recomendada é:
+
+```js
+// main/src/copilot/copilot-ipc.cjs (esboço): repassa ao host; validação de remetente e argumentos como já está
+exports.registerCopilot = ({ ipcMain, host, shared }) => {
+  handle('status', () => host.status({ probeProviders: true }));
+  handle('config:get', () => host.config.get());
+  handle('config:set', (_, patch) => host.config.set(patch));
+  handle('secrets:list', () => host.secrets.list());
+  handle('secrets:set', (_, name, value) => host.secrets.set(name, value)); // a chave entra e nunca volta
+  handle('providers', () => host.agent.providers());
+  handle('test', (_, id) => host.agent.testProvider(id ?? host.config.get().provider));
+  handle('call', (_, name, args) => host.toolbox.call(name, args));
+  handle('send', async (sender, conversationId, text, context) => {
+    for await (const event of host.agent.send({ conversationId, text, context })) sender.send('copilot:event', { conversationId, event });
+  });
+  // confirm, cancel, list, get, delete: host.agent.confirm/cancel/listConversations/getConversation/deleteConversation
+};
+```
+
+Diferenças entre o que o código da UI espera hoje e o backend real:
+
+| No código da UI (mock) | No backend real |
+|---|---|
+| Configuração e chaves em `<userData>/copilot/settings.json` (`{ config, keys }`), chave por id do provedor. | O host guarda tudo (`copilot-settings.json`, `copilot-secrets.json`). Os nomes das chaves são `anthropic.apiKey` e `openai-compatible.apiKey`: um `getSecret(name)` que procura pelo id do provedor nunca acha a chave com o agente real. |
+| `Config { enabled, provider: '' \| ..., model, url, pobPath, language }` passado direto como `getConfig` do agente. | O agente lê `claudeCode.model`, `anthropic.model`, `openaiCompatible.baseUrl/model`; `model` e `url` soltos são ignorados. Use `host.config.set({ provider, enabled, claudeCode: { model }, openaiCompatible: { baseUrl, model }, pobPath, language })`. Provedor não escolhido é `null`, não `''`. |
+| `createCopilot({ dataDir: <userData>/copilot })`. | O host recebe `userDataDir: <userData>` e põe tudo em `<userData>/copilot/`. Com `<userData>/copilot` o copiloto criaria `<userData>/copilot/copilot/`. |
+| Reinicia o core quando muda o `pobPath`. | Não precisa: o caminho do PoB2 é lido a cada chamada. |
+| `simulate_item` com `args.item` (overlay confere `args.item === lastItem`). | O argumento é `item_text`. |
+| `providers()` → `string[]`. | `[{ id, label, ready, reasonCode, reason, model, egress, needsSecret, default }]`. |
+| `test()` → `{ ok }`. | `testProvider(id)` → `{ ok, provider, model, latencyMs, text }` ou `{ ok: false, code, error }`. |
+| `done.message: string`. | `done.message` é objeto; o texto está em `message.text`. |
+| `get(id)` → `Turn[]`. | `getConversation(id)` → `{ id, title, ..., messages: [{ role: 'user', text, context? } \| { role: 'assistant', parts, text, status, provider, model, usage, error? }] }`. |
+| `tool_result` sem dados. | `tool_result.data` traz o resultado inteiro (para cartões e tabelas no chat). |
+| Evento `start` não previsto. | Primeiro evento de todo turno. |
+| `send` exige `enabled` no IPC. | O host já recusa com `COPILOT_DISABLED`; a checagem no IPC pode ficar, mas a mensagem certa vem do host. |
+
+O overlay continua com a regra atual: só `simulate_item` com o último item lido pela tecla e confirmação sempre
+recusada no overlay (o código da UI já faz isso).
+
+## 6. Voz: o que entra nos arquivos da UI
+
+O host já cria a voz com a configuração no `copilot-settings.json` (seção `voice`) e as chaves no cofre. Falta (texto
+da frente de voz, ajustado ao host):
+
+1. `main/src/preload.cjs`, dentro de `contextBridge.exposeInMainWorld('exilado', { ... })`:
+
+```js
+  copilotVoice: {
+    status: (opts) => ipcRenderer.invoke('copilot-voice:status', opts),
+    getConfig: () => ipcRenderer.invoke('copilot-voice:get-config'),
+    setConfig: (patch) => ipcRenderer.invoke('copilot-voice:set-config', patch),
+    transcribe: (req) => ipcRenderer.invoke('copilot-voice:transcribe', req),
+    synthesize: (req) => ipcRenderer.invoke('copilot-voice:synthesize', req),
+    warmup: () => ipcRenderer.invoke('copilot-voice:warmup'),
+    keys: () => ipcRenderer.invoke('copilot-voice:keys'),
+    setKey: (req) => ipcRenderer.invoke('copilot-voice:set-key', req),
+    subscribe: () => ipcRenderer.invoke('copilot-voice:subscribe'),
+    unsubscribe: () => ipcRenderer.invoke('copilot-voice:unsubscribe'),
+    recordingEnded: () => ipcRenderer.send('copilot-voice:recording-ended'),
+    onEvent: on('copilot-voice:event'),
+  },
+```
+
+2. `ipc/types.ts`: no topo `import type { CopilotVoiceBridge } from '../renderer/src/web/copilot/voice/voice-bridge';`
+   e em `export interface ExiladoBridge`:
+
+```ts
+  /** Copilot voice (main/src/copilot/voice/voice-ipc.cjs). Payload types: renderer/src/web/copilot/voice/voice-bridge.ts. */
+  copilotVoice?: {
+    status: CopilotVoiceBridge['status'];
+    getConfig: CopilotVoiceBridge['getConfig'];
+    setConfig: CopilotVoiceBridge['setConfig'];
+    transcribe: CopilotVoiceBridge['transcribe'];
+    synthesize: CopilotVoiceBridge['synthesize'];
+    warmup: CopilotVoiceBridge['warmup'];
+    keys: CopilotVoiceBridge['keys'];
+    setKey: CopilotVoiceBridge['setKey'];
+    subscribe: CopilotVoiceBridge['subscribe'];
+    unsubscribe: CopilotVoiceBridge['unsubscribe'];
+    recordingEnded: CopilotVoiceBridge['recordingEnded'];
+    onEvent: CopilotVoiceBridge['onEvent'];
+  };
+```
+
+   Sem os itens 1 e 2, `npm run check:ipc` acusa 1 erro (o main manda `copilot-voice:event` e o preload não escuta) e
+   avisos de handlers sem uso. É o estado atual desta branch (seção 9).
+
+3. `main/src/main.cjs`: o trecho da seção 1 (`registerVoiceIpc`, `voice.ready`, `onEvent`). `getSecret`/`setSecret`
+   já são do host; não crie outro cofre.
+
+4. `main/src/shortcuts/hotkeys.cjs`: no topo `const { registerPushToTalk } = require('../copilot/voice/push-to-talk.cjs');`
+   e no fim de `registerHotkeys()` (sempre, mesmo com a voz desligada, para desfazer o registro anterior):
+
+```js
+  // --- slot: copilot voice ---
+  if (shared.copilotVoice) registerPushToTalk({ bind: tryRegister, voice: shared.copilotVoice, isKeyDown, vkOf });
+```
+
+   `tryRegister`, `isKeyDown` e `vkOf` já existem no arquivo. O atalho padrão é `F9`; segurar = falar, tocar = liga e
+   desliga (`ptt.mode: 'auto'`).
+
+5. `package.json` › `build`: em `asarUnpack` acrescentar `"main/src/copilot/voice/sidecar/**"` (o Python não lê
+   dentro do asar); em `files` acrescentar `"!main/src/copilot/voice/sidecar/.venv/**"`.
+
+6. Microfone: a sessão padrão não tem `setPermissionRequestHandler` (o Electron concede). Se a UI criar um, libere
+   `media` com `mediaTypes: ['audio']` para as janelas do app.
+
+7. Renderer: `<copilot-voice-button>` no chat (`(transcript)` → `send`; `[speak]` ← resposta) e
+   `<copilot-voice-settings>` na seção de configurações do copiloto. Imports em
+   `renderer/src/web/copilot/voice/`. Textos pt-BR/en em `voice-i18n.ts` (mover para `i18n/` é opcional).
+
+8. Runtime local: o STT local usa um sidecar Python instalado pelo usuário (não vai no instalador). Nesta máquina:
+   defina `LODESTAR_VOICE_PYTHON=F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe` antes do
+   `npm run dev`, ou grave `stt.local.python` pela tela de voz.
+
+## 7. Empacotamento (para o `npm run dist`)
+
+- `content/guides/**/*.json` não está em `build.files`: no app empacotado o conhecimento fica sem os guias do app (os
+  dados do PoB2 continuam). Acrescentar `"content/guides/**/*.json"` resolve.
+- `main/src/pob/lua/**` já está em `asarUnpack` e cobre o `copilot_bridge.lua` do motor.
+- O sidecar da voz precisa do `asarUnpack` da seção 6.
+- O servidor MCP stdio (`npm run copilot:mcp`) só roda pelo repositório: o fuse `runAsNode` está desligado. Expor MCP
+  no app exige outro transporte sobre `createMcpServer(toolbox)`.
+- O `@modelcontextprotocol/sdk` traz express e hono (transportes HTTP que o copiloto não usa) para o app empacotado.
+
+## 8. Diferenças em relação ao contrato original
+
+Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
+
+- **Ponto de entrada:** a UI chama `createCopilotHost`, não `createCopilot` + `createAgent`. Configuração e chaves
+  ficam no host.
+- **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `market`, `groups`, `engineOptions` e
+  devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
+- **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
+- **Ferramentas:** 36. Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+  `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. Não existem
+  `optimize_supports`, `optimize_runes`, `get_upgrade_candidates`, `create_progression_plan` (grupo `plan`).
+- **`warnings`** são strings `CÓDIGO: detalhe`, não objetos.
+- **Eventos do agente:** `start` a mais; `tool_result` com `data`/`code`; `send` aceita `provider` (troca só naquele
+  turno) e `context.mode`/`context.language`; entrada inválida vira um único `error` (`BAD_ID`, `BAD_INPUT`, `BUSY`) em
+  vez de exceção.
+- **`CopilotError`:** um só, `main/src/copilot/errors.cjs`. Os códigos da voz (`DISABLED`, `INVALID_INPUT`, `AUTH`,
+  `RATE_LIMITED`, `ABORTED`, `PROVIDER_ERROR`) entraram na lista comum.
+- **MCP do claude-code:** o agente mantém a ponte HTTP própria (`agent/providers/mcp-bridge.cjs`), não usa
+  `createMcpServer(toolbox)` da frente core. A ponte recebe o portão do agente (`{ list, call }`), que aplica
+  confirmação de escrita, limite de passos, timeout e corte de resultado; o `createMcpServer` expõe o toolbox cru, sem
+  esse portão. Trocar exigiria o transporte HTTP do SDK com token e checagem de Host/Origin por turno, sem simplificar
+  nada. O `createMcpServer` segue servindo o servidor stdio para agentes externos.
+- **Bolsa oficial:** `economy/cx-ipc.cjs` exporta `currencyExchange()` (a instância única) e
+  `economy/currency-exchange.cjs` exporta `createCurrencyExchange()` (para scripts sem Electron).
+
+## 9. Verificação desta branch
+
+Rodado na integração (saídas no relatório da integração):
+
+- `npm run test:copilot-core`, `test:copilot-host`, `test:copilot-agent`, `test:copilot-knowledge`,
+  `test:copilot-market`, `test:copilot-voice`, `test:cx`, e os do motor herdado: passam.
+- `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` e `test:copilot-e2e` (com o `claude`): passam.
+- `npm run check:ipc`: 1 erro esperado até a UI aplicar a seção 6 (preload sem `copilot-voice:event`).
+- `npx ng build`: passa.
+
+Para conferir à mão sem subir o app:
+
+```sh
+LODESTAR_POB_PATH=<PoB2> node scripts/copilot-chat.mjs --provider claude-code --model sonnet \
+  --build scripts/fixtures/copilot/builds/ranger-deadeye.xml --once "Quais são os pontos fracos de defesa desta build?"
+```
