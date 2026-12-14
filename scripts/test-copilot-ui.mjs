@@ -20,6 +20,10 @@ import {
 import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
 import { safeExternalUrl } from '../main/src/app/external-url.cjs';
 
+import { inverse, noteLength } from '../renderer/src/web/copilot/notes.ts';
+assert.equal(noteLength('  🏹  \t mapa   '), 6);
+assert.equal(noteLength('🏹'.repeat(280)), 280);
+
 import { markdown, inline, externalUrl } from '../renderer/src/web/copilot/markdown.ts';
 assert.deepEqual(
   markdown(
@@ -315,6 +319,19 @@ try {
   assert.deepEqual([byModel.action, byModel.by, byModel.conversation_id, byModel.note.text], ['add', 'copilot', 'three', 'prefiro builds de arco']);
   const final = await invoke('notes');
   assert.deepEqual(final.player.notes.map((n) => [n.text, n.origin]), [['Jogo trade', 'player'], ['prefiro builds de arco', 'copilot']]);
+  const uiNotes = {
+    remove: (req) => invoke('note-remove', req),
+    restore: (req) => invoke('note-restore', req),
+  };
+  assert.deepEqual((await inverse(uiNotes, byModel)).removed, byModel.note);
+  const editEvent = noteChanges.find(c => c.action === 'update');
+  assert.deepEqual((await inverse(uiNotes, editEvent)).note, added.note);
+  await invoke('note-remove', { scope: 'build', id: onBuild.note.id });
+  const deletion = noteChanges.at(-1);
+  await invoke('call', 'import_build', { input: 'other' });
+  assert.deepEqual((await inverse(uiNotes, deletion)).note, onBuild.note);
+  assert.deepEqual((await invoke('notes')).build.notes, [], 'undo targets original build');
+  assert.deepEqual((await invoke('notes', { build: view.build.id })).build.notes, [onBuild.note]);
   assert.ok(fs.existsSync(path.join(dataDir, 'mock-notes', 'player.json')));
   console.log('OK IPC notes (mock): sender, arguments, list, add, edit, remove, restore, limits, change event from the model');
 } finally {

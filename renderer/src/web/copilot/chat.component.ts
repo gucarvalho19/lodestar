@@ -15,7 +15,7 @@ import { MarkdownComponent } from './markdown.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChatSession } from './chat-session';
 import { I18n, TPipe } from '../i18n/i18n';
-import type { Turn } from '../../../../ipc/copilot';
+import type { Turn, NotesOverview } from '../../../../ipc/copilot';
 import { answer, engineText } from './adapter';
 @Component({
   selector: 'app-copilot-chat',
@@ -102,6 +102,13 @@ import { answer, engineText } from './adapter';
   templateUrl: './chat.component.html',
 })
 export class ChatComponent {
+  overview = input<NotesOverview>();
+  noteFor(id: unknown) {
+    const data = this.overview();
+    return (
+      data?.player.notes.find((n) => n.id === id) ?? data?.build?.notes.find((n) => n.id === id)
+    );
+  }
   speak = signal('');
   voice = input(false);
   item = input('');

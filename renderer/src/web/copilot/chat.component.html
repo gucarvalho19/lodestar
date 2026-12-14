@@ -44,7 +44,17 @@
           }
           @if (e.type === 'confirm_request' && session.pending() === e.id) {
             <strong>{{ toolLabel(e.name) }}?</strong>
-            <pre>{{ e.args | json }}</pre>
+            @let note = noteFor(e.args['id']);
+            @if ((e.name === 'update_note' || e.name === 'remove_note') && note) {
+              <small>{{ note.scope === 'player' ? ('cp.notePlayer' | t) : overview()?.build?.name }}</small>
+              <p>{{ 'cp.noteBefore' | t }} “{{ note.text }}”</p>
+              @if (e.name === 'update_note') {
+                <p>{{ 'cp.noteAfter' | t }} “{{ e.args['text'] }}”</p>
+              }
+            } @else {
+              @if (e.summary) { <p>{{ e.summary }}</p> }
+              <pre>{{ e.args | json }}</pre>
+            }
             <div class="row">
               <button class="primary" (click)="session.decide(true)">{{ 'cp.approve' | t }}</button><button
                 (click)="session.decide(false)"
