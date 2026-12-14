@@ -9,25 +9,33 @@ import {
   viewChild,
 } from '@angular/core';
 import { CopilotVoiceButtonComponent } from './voice/copilot-voice-button.component';
-import { JsonPipe } from '@angular/common';
+import { DatePipe,JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { Turn } from '../../../../ipc/copilot';
-import { answer } from './adapter';
+import { answer,engineText } from './adapter';
 @Component({
   selector: 'app-copilot-chat',
-  imports: [MarkdownComponent, FormsModule, TPipe, JsonPipe, CopilotVoiceButtonComponent],
+  imports: [MarkdownComponent, DatePipe,FormsModule, TPipe, JsonPipe, CopilotVoiceButtonComponent],
   styleUrl: './common.scss',
   styles: `
     :host {
       position: sticky;
       top: 12px;
     }
+    .panel{height:calc(100dvh - 242px);min-height:380px;box-sizing:border-box;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;padding:12px}
+    .heading{flex-wrap:nowrap}
+    .heading select{max-width:36%;flex:1}
+    h2{margin-right:auto}
+    footer{display:grid;gap:8px;min-width:0}
+    textarea{min-height:52px;max-height:100px}
+    .suggestions button,.heading button,.heading select{font-size:var(--fs-sm);padding:6px 8px}
+    .suggestions{gap:5px}
     .log {
       overflow: auto;
-      max-height: clamp(130px, calc(100vh - 570px), 44vh);
+      align-content:start;min-height:0;padding-right:6px;
       display: grid;
       gap: 14px;
     }
@@ -65,6 +73,17 @@ import { answer } from './adapter';
 export class ChatComponent {
   speak = signal('');
   voice = input(false);
+  item=input('')
+  slot=input('')
+  toolLabel(name:string){return engineText(this.i,name,name.replaceAll('_',' '))}
+  result(turn:Turn,id:string){
+    const event=turn.events.find(e=>e.type==='tool_result'&&e.id===id)
+    return event?.type==='tool_result'?event:undefined
+  }
+  suggest(q:string){this.send(this.i.t('cp.'+q)+(q==='swap'?' '+this.slot():''),q==='swap'?this.item():'')}
+  scroll(){
+   requestAnimationFrame(()=>{const el=this.log()?.nativeElement;if(el)el.scrollTop=el.scrollHeight})
+  }
   build = input.required<string>();
   updated = output<void>();
   api = bridge.copilot!;
@@ -101,10 +120,7 @@ export class ChatComponent {
       this.turns.update((rows) =>
         rows.map((r, n) => (n === rows.length - 1 ? { ...r, events: [...r.events, event] } : r)),
       );
-      requestAnimationFrame(() => {
-        const el = this.log()?.nativeElement;
-        if (el) el.scrollTop = el.scrollHeight;
-      });
+      this.scroll();
     });
     inject(DestroyRef).onDestroy(() => {
       off();
@@ -128,7 +144,7 @@ export class ChatComponent {
     void this.run(async () => {
       const turns = id ? await this.api.get(id) : [];
       this.turns.set(turns);
-      this.id = id;
+      this.id = id;this.scroll();
     });
   }
   remove() {
@@ -145,7 +161,7 @@ export class ChatComponent {
       this.id ||= crypto.randomUUID();
       this.turns.update((rows) => [...rows, { text, at: new Date().toISOString(), events: [] }]);
       this.draft = '';
-      this.streaming.set(true);
+      this.streaming.set(true);this.scroll();
       try {
         await this.api.send(this.id, text, { mode: 'chat', build: this.build(), item_text: item });
       } finally {

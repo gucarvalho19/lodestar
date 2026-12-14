@@ -303,7 +303,7 @@
         }
       </main>
       @if (s.config.enabled && build) {
-        <app-copilot-chat [voice]="!s.mock" [build]="active" (updated)="refreshAfterChat()" />
+        <app-copilot-chat [item]="tab==='item'&&result?simulated:''" [slot]="result?.slot||''" [voice]="!s.mock" [build]="active" (updated)="refreshAfterChat()" />
       } @else {
         <aside class="panel">
           <h2>{{ 'nav.copilot' | t }}</h2>
