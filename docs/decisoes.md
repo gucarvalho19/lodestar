@@ -356,3 +356,26 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     adaptador real com configuração simulada, o cadastro real de builds seguidas e o import real do Upgrader.
 - **Testes:** `npm run test:copilot-upgrader` (fonte, import, arquivo intacto, XML atualizado, build excluída,
   migração e, com `LODESTAR_POB_PATH`, o PoB2 real com os dois processos).
+
+## D14: Links de site no `import_build` do Copiloto (implementada na branch, 2026-12-14; merge depende do usuário)
+- **Pedido do usuário:** importar por link de personagem do poe.ninja também na aba Copiloto, e não só em Minha build.
+- **Desenho:** `main/src/copilot/site-importer.cjs` é o `importer` que o `main.cjs` passa ao `createCopilotHost`. Ele
+  chama os leitores da aba Minha build (`main/src/follow/follow-import.cjs`, sem alteração nesse código) e entrega ao
+  motor o XML do PoB que o leitor achou. Daí em diante é o `import_build` da D13: validação no PoB2 e perfil em
+  Upgrader › Minhas builds. Fora do app (CLI, MCP) não há `importer` e o erro continua `UNAVAILABLE`.
+- **Cobertura:** personagem e link de PoB do poe.ninja; Mobalytics e guia do PoE Vault quando trazem PoB. Maxroll e o
+  planner do PoE Vault não têm PoB: erro claro (`no-pob`), sem pedido, e a tela aponta Minha build. Tabela e códigos
+  de erro em `copiloto/ferramentas.md`, "Importador do app".
+- **Limites que valem:** só os sites e os pedidos que os leitores já faziam (lista fechada de `import-input.cjs`); uma
+  importação por site por vez; o mesmo link espera 30 s (a mesma folga do botão Atualizar de Minha build); a janela de
+  página fica escondida e só aparece na verificação do Cloudflare; o link não vai para o log.
+- **Risco conhecido, para o usuário decidir antes do merge:** o poe.ninja declara os endpoints de personagem e de PoB
+  como internos, "not available for third-party use" (NINJA, em `pesquisa/apis-oficiais-poe2.md`, tabela de lacunas).
+  A aba Minha build, herdada do Guia, já fazia esse pedido; a D14 abre o mesmo pedido pelo Copiloto, inclusive pelo
+  chat quando o jogador dá o link. `copiloto/dados.md` dizia que o Copiloto não usava essas páginas e foi corrigido.
+- **Observado (2026-12-14, app em dev, pasta de dados descartável):** um personagem público do poe.ninja entrou pela
+  caixa de importar do Copiloto em cerca de 10 s e apareceu em Upgrader › Minhas builds como build ativa. Link do
+  Maxroll, personagem inexistente e link de outro site devolveram as mensagens esperadas.
+- **Não feito:** importar de novo o mesmo personagem cria outra build em vez de atualizar a existente (o Copiloto não
+  escreve no arquivo de uma build, D13); o nome da build não usa o nome do personagem. Mobalytics, PoE Vault e o link
+  de PoB do poe.ninja só foram exercitados nos testes automáticos (`npm run test:copilot-upgrader`).

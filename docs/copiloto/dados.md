@@ -69,8 +69,13 @@ serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo t
   - `GET /poe2/api/economy/stash/current/item/overview?league=&type=`: únicos e tablets (`UniqueWeapons`, `UniqueArmours`,
     `UniqueAccessories`, `UniqueFlasks`, `UniqueCharms`, `UniqueJewels`, `UniqueSanctumRelics`, `UniqueTablets`,
     `PrecursorTablets`). Novo no app.
-- **Não usados**: páginas de personagem, builds, perfis e PoB do poe.ninja ("internal ... not available for third-party
-  use", NINJA).
+- **Não usados pelo mercado**: páginas de personagem, builds, perfis e PoB do poe.ninja ("internal ... not available
+  for third-party use", NINJA).
+- **Exceção, fora do mercado (2026-12-14)**: `import_build` dentro do app aceita link de personagem e de PoB do
+  poe.ninja pelo leitor herdado da aba Minha build (`main/src/follow/import-ninja.cjs`, janela de página do app), que
+  pede o modelo do personagem ao próprio site. É um desses endpoints internos. **Risco conhecido**: o site pode barrar
+  ou mudar isso sem aviso. O pedido só sai quando o jogador cola o link, um por vez, e o mesmo link espera 30 s
+  (`ferramentas.md`, "Importador do app"; `docs/decisoes.md` D14).
 - **Unidade**: `core.primary = "divine"`; `primaryValue` em Divine Orb; `core.rates.exalted` dá o Exalted equivalente
   (observado em 2026-12-14: 1 div = 117,2 ex; Kaom's Heart 0,4613 div com 61 anúncios).
 - **Termos e regras** (NINJA, citado em `docs/pesquisa/apis-oficiais-poe2.md` §8): User-Agent descritivo com contato; cache

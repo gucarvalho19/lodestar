@@ -85,6 +85,8 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
 `integracao-ui.md` (API do host e IPC).
 - `app-host.cjs`: `createCopilotHost`, o único ponto que o app chama (configuração, chaves via `safeStorage`, agente, voz,
   `status()`). Começa desligado: nada vai a serviço de IA até o jogador escolher um provedor.
+- `site-importer.cjs`: o `importer` do app para links que só a janela de página lê (personagem do poe.ninja, Mobalytics,
+  PoE Vault), em cima dos leitores de `main/src/follow` (D14).
 - Builds: dentro do app o Copiloto usa as do Upgrader (`upgrader-source.cjs`, `engine/build-source.cjs`; D13). Em
   `copilot/builds/<id do perfil>/` ficam só as revisões (cópias de trabalho); o arquivo da build nunca é escrito. Fora do
   app (CLI, MCP, testes) vale o cadastro próprio.
