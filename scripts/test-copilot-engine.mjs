@@ -37,6 +37,11 @@ async function test(name, fn) {
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-copilot-engine-'));
 const FIX = path.join(ROOT, 'scripts', 'fixtures', 'copilot');
 const BUILDS = ['sorceress-stormweaver', 'ranger-deadeye', 'mercenary-witchhunter', 'witch-minions', 'warrior-titan'];
+// PoB2 version -> what that version computes for scripts/fixtures/copilot/builds/ranger-deadeye.xml (MAP preset).
+const KNOWN_DEADEYE = {
+  '0.25.0': { life: 1677, energy_shield: 1918, ehp: 48037, dps: 2529885 },
+  '0.26.0': { life: 1677, energy_shield: 1895, ehp: 47701, dps: 974002 },
+};
 const ITEM = (name) => fs.readFileSync(path.join(FIX, 'items', name), 'utf8');
 const newCopilot = (dataDir) => createCopilot({ dataDir, pobPath: POB, engineOptions: { discover: false } });
 const ok = (res) => {
@@ -83,11 +88,24 @@ try {
       else assert.ok(s.offense.primary.value > 0, `${name} primary`);
       assert.equal(d.assumptions.context, 'MAP');
     }
-    // Known values for this PoB2 version and fixture (the PoB2 0.25.0 numbers, MAP preset).
-    if (/0\.25\.0/.test(String(firstRun['ranger-deadeye'] && (await copilot.engine.status()).pob?.version))) {
-      assert.equal(firstRun['ranger-deadeye'].stats.defense.life, 1677);
-      assert.equal(firstRun['ranger-deadeye'].stats.defense.energy_shield, 1918);
+    // Known values per PoB2 version (Deadeye fixture, MAP preset). Game data changes them from one PoB2 release to
+    // the next (0.26.0 brought the 1.0 gem and item data), so a version without a row only gets the checks above and
+    // says so: add its row once the numbers were looked at.
+    const version = String((await copilot.engine.status()).pob?.version || '');
+    const want = KNOWN_DEADEYE[version];
+    const got = firstRun['ranger-deadeye'].stats;
+    if (want) {
+      assert.equal(got.defense.life, want.life);
+      assert.equal(got.defense.energy_shield, want.energy_shield);
+      assert.equal(Math.round(got.defense.ehp), want.ehp);
+      assert.equal(Math.round(got.offense.primary.value), want.dps);
+    } else {
+      console.log(`    nota: sem valores conhecidos para o PoB2 ${version}; Deadeye deu vida ${got.defense.life}, ES ${got.defense.energy_shield}, EHP ${Math.round(got.defense.ehp)}, DPS ${Math.round(got.offense.primary.value)} (acrescente em KNOWN_DEADEYE depois de conferir)`);
     }
+    // Whatever the version, the Deadeye stays in the same order of magnitude (a broken load gives 0 or a default attack).
+    assert.ok(got.defense.life > 1000 && got.defense.life < 3000, `life ${got.defense.life}`);
+    assert.ok(got.offense.primary.value > 200_000 && got.offense.primary.value < 10_000_000, `DPS ${got.offense.primary.value}`);
+    assert.deepEqual([got.defense.resists.fire, got.defense.resists.cold, got.defense.resists.lightning], [75, 75, 75]);
   });
 
   await test('simulate_item: real ring swap on the Deadeye, saved build unchanged', async () => {
