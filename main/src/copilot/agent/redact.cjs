@@ -18,6 +18,10 @@ function createRedactor() {
     if (typeof value === 'string' && value.length >= 6) secrets.add(value);
   }
 
+  function remove(value) {
+    secrets.delete(value);
+  }
+
   function redact(input) {
     if (input === undefined || input === null) return input;
     let s = typeof input === 'string' ? input : String(input);
@@ -30,7 +34,7 @@ function createRedactor() {
     return s;
   }
 
-  return { add, redact };
+  return { add, remove, redact };
 }
 
 module.exports = { createRedactor };

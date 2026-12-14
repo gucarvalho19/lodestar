@@ -64,7 +64,7 @@ if (mode === 'hang') {
   await new Promise(() => {});
 }
 if (mode === 'fail') {
-  out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 401, result: 'Invalid API key · Please run /login', session_id: session });
+  out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 401, result: `Invalid API key · Please run /login (mcp Authorization: ${process.env.LODESTAR_MCP_TOKEN})`, session_id: session });
   process.exit(1);
 }
 

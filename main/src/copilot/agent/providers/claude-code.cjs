@@ -128,6 +128,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         await fsp.writeFile(mcpFile, JSON.stringify(mcp), 'utf8');
         args.push('--mcp-config', mcpFile, '--allowedTools', `mcp__${MCP_SERVER}`);
         env.LODESTAR_MCP_TOKEN = bridge.token;
+        redactor?.add(bridge.token);
       }
 
       const model = String(cfg.claudeCode.model || '');
@@ -249,7 +250,10 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       if (signal?.aborted) throw new CopilotError('CANCELLED', 'Cancelado.');
       throw new CopilotError('CLI_FAILED', redactor.redact(clip(err?.message || String(err), 400)));
     } finally {
-      if (bridge) await bridge.close().catch(() => {});
+      if (bridge) {
+        await bridge.close().catch(() => {});
+        redactor?.remove?.(bridge.token);
+      }
       await removeDir(tmp);
     }
   }

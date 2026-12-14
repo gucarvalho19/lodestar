@@ -681,6 +681,9 @@ await test('claude-code: a CLI error result becomes a readable error', async () 
   const events = await collect(agent.send({ text: 'x' }));
   assert.equal(last(events).code, 'AUTH_FAILED');
   assert.match(last(events).message, /login/);
+  // The fake CLI echoes the MCP bridge token in its error; it must come out masked.
+  assert.match(last(events).message, /Authorization: \*\*\*\)/);
+  assert.doesNotMatch(last(events).message, /Authorization: [A-Za-z0-9_-]{20,}/);
 });
 
 // ---------------------------------------------------------------- anthropic provider against a fake API
