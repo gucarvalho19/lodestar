@@ -41,6 +41,11 @@ copilot/
   pob-worker/                 pasta de trabalho do processo do PoB2
 ```
 
+Dentro do app a lista de builds e a build ativa são as do Upgrader PoB2 (`docs/decisoes.md` D13): `builds/<id>/` usa
+o id do perfil do Upgrader e guarda só as revisões (cópias de trabalho), e `config.json` não guarda a build ativa. O
+motor recebe isso como uma "fonte de builds" (`createEngine({ buildSource })`, `engine/build-source.cjs`); a CLI e o
+MCP não passam fonte e usam o cadastro descrito acima.
+
 Nada sai da máquina: não há telemetria. A única rede é baixar uma build quando o usuário passa um link (pobb.in,
 poe.ninja/pob, poe2db, pastebin, rentry), uma vez, pelo `import-net.cjs` herdado (User-Agent do Lodestar).
 

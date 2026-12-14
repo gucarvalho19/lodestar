@@ -35,6 +35,7 @@ const copilotHost = createCopilotHost({
   fetchImpl: (url, init) => net.fetch(url, init), // rede do mercado (proxy do sistema, só o main fala com a rede)
   currencyExchange,                               // getter: a aba Economia e o copiloto usam a mesma bolsa e o mesmo cache
   // importer: <importador de links do app>,      // opcional: links que só o app sabe ler (ver ferramentas.md)
+  buildSource,                                    // as builds do Upgrader (seção 2.1); sem ele, cadastro próprio
 });
 shared.copilotHost = copilotHost;
 shared.copilotVoice = copilotHost.voice;           // o hotkeys.cjs lê daqui (seção 6)
@@ -62,6 +63,7 @@ receber `copilotHost` e repassar as chamadas (seção 5).
 | `fetchImpl` | não | Rede do mercado. No app: `net.fetch`. Sem ele, o `fetch` do Node. |
 | `currencyExchange` | não | A `CurrencyExchange` do app ou o getter `currencyExchange` de `economy/cx-ipc.cjs`. Liga a bolsa oficial ao mercado. |
 | `importer` | não | Importador de links do app, repassado ao motor. |
+| `buildSource` | não | Fonte de builds (`createUpgraderBuildSource`, seção 2.1). Com ela, a lista e a build ativa são as do Upgrader. Sem ela (CLI, MCP, testes), o motor usa o cadastro próprio. |
 | `env` | não | Ambiente (padrão `process.env`; o motor lê `LODESTAR_POB_PATH`). |
 | `copilotOptions`, `agentProviders`, `voiceOptions` | não | Para testes (serviços falsos, provedor roteirizado, sidecar falso). |
 
@@ -179,8 +181,9 @@ A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchan
 |---|---|---|
 | `copilot-settings.json` | host | Configuração acima, mais a seção `voice`. |
 | `copilot-secrets.json` | host | `{ v: 1, items: { <nome>: <base64 do safeStorage> } }`. |
-| `config.json` | motor | Pasta do PoB2 salva pelo motor (`set_pob`), build ativa, cenário de simulação. |
-| `builds/<id>/` | motor | `meta.json` e revisões `r<N>.xml`. |
+| `config.json` | motor | Pasta do PoB2 salva pelo motor (`set_pob`), cenário de simulação e, só fora do app, a build ativa. |
+| `builds/<id>/` | motor | `meta.json` e revisões `r<N>.xml`. No app, `<id>` é o id do perfil do Upgrader e as revisões são cópias de trabalho (seção 2.1). |
+| `upgrader-migration.json` | motor | Registro da migração das builds antigas do Copiloto para o Upgrader (uma vez). |
 | `conversations/<id>.json` | agente | Conversas. |
 | `knowledge/index.json` | conhecimento | Índice dos dados do PoB2 (refeito quando o PoB2 ou o app mudam). |
 | `plans/<id>.json` | plano | Planos de progressão (`create_progression_plan`, `update_progression_plan`). |
@@ -189,6 +192,57 @@ A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchan
 | `pob-worker/` | motor | Pasta de trabalho do processo do PoB2. |
 
 A bolsa oficial guarda o cache dela em `<userData>/currency-exchange/` (o mesmo da aba Economia).
+
+## 2.1 Builds: a lista é a do Upgrader
+
+Decisão D13 (`docs/decisoes.md`). Dentro do app o Copiloto não tem cadastro de builds: usa o do Upgrader PoB2.
+
+**O que o backend já faz** (`main/src/copilot/upgrader-source.cjs` e `engine/build-source.cjs`, ligados no `main.cjs`):
+
+| Ferramenta | Dentro do app |
+|---|---|
+| `list_builds` | Devolve os perfis de Upgrader › Minhas builds (`config.pob.profiles`), na mesma forma de antes. `id` é o id do perfil. `active` é a build seguida (a build do Upgrader), ou `null`. `source` passa a ser `app builds (upgrader)`. |
+| `load_build` | Carrega no PoB2 e torna a build ativa **do app** (o mesmo que clicar nela em Minhas builds: `follow:changed` e `config:changed` chegam à janela). |
+| `import_build` | Valida no PoB2, grava em `<userData>/pob-builds/<id>.xml` pelo import do Upgrader e acrescenta o perfil. Com `activate` (padrão), a build também passa a ser a ativa do app. Uma build que o PoB2 recusa não entra no Upgrader. |
+| `export_build`, `save_revision`, `list_revisions`, `restore_revision`, `equip_item` | Iguais. Gravam e leem as cópias do Copiloto em `copilot/builds/<id>/`; o arquivo do Upgrader nunca é escrito. |
+| `get_engine_status` | Ganha `build_source`: `'upgrader'` no app, `'local'` fora dele. |
+| `get_progression_plan { list: true }` | Esconde os planos de builds que não existem mais e informa `orphan_plans` quando há algum. |
+
+Não existe `delete_build`. Para uma build excluída no Upgrader, as ferramentas respondem `NOT_FOUND`; com outra build
+ativa ou com uma build só, as chamadas sem `build` continuam funcionando. Sem build nenhuma, respondem
+`NO_BUILD_LOADED`.
+
+Quando o XML do perfil muda (salvo de novo no PoB2, reimportado), a próxima chamada cria uma revisão com
+`reason: 'upgrader'`, que passa a ser a corrente. A tela de revisões pode mostrar esse motivo como "atualizada no
+Upgrader".
+
+**O que a tela precisa mudar** (frente da interface; nada disso foi feito em `renderer/`):
+
+1. **Lista de builds do Copiloto**: continua vindo de `list_builds`, mas agora é a do Upgrader. Trocar o título/ajuda
+   para deixar isso claro (ex.: "Builds do Upgrader") e tirar qualquer texto que fale em "builds do Copiloto".
+2. **Importar**: o botão continua e chama `import_build` como hoje. O texto de sucesso pode dizer que a build entrou em
+   Upgrader › Minhas builds. Para links que só o app lê (Maxroll, Mobalytics, poe.ninja de personagem), mandar o
+   jogador para a aba Minha build, que já importa esses links e cria o perfil.
+3. **Excluir**: não oferecer no Copiloto. Pôr um atalho **Gerenciar builds** ao lado da lista, que navega para
+   Upgrader › Minhas builds (a mesma rota que a tela do Upgrader usa; renomear e excluir ficam lá).
+4. **Trocar de build**: ao escolher uma build na lista, chamar `load_build` (já é assim). Avisar no texto que isso troca
+   a build ativa do app inteiro (Upgrader, Alt+B, Alt+T).
+5. **Atualizar quando mudar por fora**: a janela principal já recebe os dois sinais, sem canal novo.
+   - `PobService.profiles()` e `PobService.activeProfile()` (sinais de `renderer/src/web/background/pob.service.ts`,
+     alimentados por `config:changed`): mudam quando um perfil é criado, renomeado ou excluído e quando a build ativa
+     troca.
+   - `FollowService.build()` (`follow:changed`): muda quando a build seguida troca ou o XML dela é editado.
+
+   Um `effect` na tela do Copiloto que leia esses sinais e chame `list_builds` de novo (e recarregue o resumo da build
+   ativa) resolve. Hoje a tela só chama `list_builds` ao abrir e depois de importar.
+6. **Sem build ativa**: `list_builds` pode vir com builds e `active: null` (o jogador parou de seguir, ou segue uma
+   build sem PoB). Mostrar a lista com "escolha uma build", e não o passo "importar build" dos Primeiros passos.
+7. **Primeiros passos**: o passo "importar build" fica pronto quando `list_builds` tem ao menos uma build, venha de
+   onde vier.
+8. **Planos**: se `orphan_plans` vier em `get_progression_plan { list: true }`, não há nada a mostrar; é só informação.
+
+Canais usados: `copilot:call` (com `list_builds`, `load_build`, `import_build`), `copilot:status`, e os que a janela já
+ouve (`config:changed`, `follow:changed`). Nenhum canal novo, e `ipc/types.ts` não mudou.
 
 ## 3. Ferramentas
 

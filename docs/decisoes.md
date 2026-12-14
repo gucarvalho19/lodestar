@@ -287,3 +287,72 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - item que só existe na bolsa não ganha linha;
   - não há preço da hora corrente (a API não tem);
   - a série não passa de 24 h.
+
+## D13: O Copiloto usa as builds do Upgrader (implementada no motor, 2026-12-14)
+- **Problema:** o Copiloto guardava as builds num cadastro próprio (`<userData>/copilot/builds`), separado do Upgrader
+  PoB2. O jogador importava e excluía em dois lugares.
+- **Decisão do usuário:** uma lista só e uma build ativa só, as do Upgrader. Excluir build continua só no Upgrader
+  (não existe `delete_build`).
+- **Como o Upgrader guarda (observado no código herdado):**
+  - **A lista** é `config.pob.profiles` (`config.json` do app), um perfil por build de Upgrader › Minhas builds:
+    `{ id, name, sourceKind, xmlPath, sourceRef, context, meta, updatedAt }`. Quem acrescenta e remove perfis é a janela
+    (`renderer/src/web/background/pob.service.ts`). O XML fica em `<userData>/pob-builds/<id>.xml` (importado por
+    código ou link, `PobWorker.importCode`), em `pob-builds/follow-<id>.xml` (importado pela aba Minha build) ou no
+    arquivo do próprio jogador (`sourceKind: 'xml'`, que o Upgrader não apaga ao excluir a build).
+  - **A build ativa** é a build seguida da aba Minha build: `config.follow.activeId` aponta para
+    `<userData>/follow/<id>.json`, e o campo `pob.profileId` dela diz qual perfil é (`main/src/follow/follow-ipc.cjs`).
+    A janela espelha isso em `config.pob.activeProfileId` (`follow.service.ts`, `syncUpgrader`). Build seguida sem PoB
+    (Maxroll, parte do Mobalytics) significa "Upgrader sem build", e o Copiloto também fica sem build ativa.
+- **Desenho:** o motor do Copiloto aceita uma "fonte de builds" (`buildSource`), injetada pelo `main.cjs` através do
+  `createCopilotHost`. Sem fonte (CLI, MCP, testes), ele usa o cadastro próprio, como antes.
+  - `main/src/copilot/upgrader-source.cjs`: o adaptador do Upgrader. Lê os perfis, lê a build seguida, importa pelo
+    `PobWorker.importCode` do app e acrescenta o perfil no mesmo formato que a janela grava. Trocar a build ativa chama
+    `followProfile`, a mesma função do clique em Minhas builds. Não tem `require('electron')`.
+  - `main/src/copilot/engine/build-source.cjs`: liga a fonte ao que é só do Copiloto. Para cada build do Upgrader há
+    uma pasta `copilot/builds/<id do perfil>/` com `meta.json` e as revisões `r<N>.xml`. `r1` é a cópia do arquivo como
+    o Copiloto o viu pela primeira vez. O PoB2 do Copiloto sempre carrega essas cópias.
+  - **O arquivo da build nunca é escrito pelo Copiloto.** `equip_item`, `save_revision` e `restore_revision` criam
+    revisões novas na pasta do Copiloto, com confirmação, como antes.
+  - **XML mudou no Upgrader** (salvo de novo no PoB2, reimportado, atualizado do poe.ninja): a cada listagem ou cálculo
+    o motor compara data, tamanho e, se mudaram, o SHA-256 do arquivo com o que viu por último. Conteúdo novo vira uma
+    revisão (`reason: 'upgrader'`) e passa a ser a corrente. As revisões antigas ficam e podem ser restauradas. Um
+    arquivo pela metade (o PoB2 ainda gravando) é ignorado até ficar inteiro.
+  - **Nome:** vale o do Upgrader. Renomear lá muda aqui.
+  - Configuração de simulação, planos e conversas continuam em `<userData>/copilot/`. Os planos guardam o id da build.
+- **Build excluída no Upgrader:** some de `list_builds` e as ferramentas respondem `NOT_FOUND` para o id dela. A
+  pasta `copilot/builds/<id>/` e os planos dela ficam no disco (órfãos), fora das listas: `get_progression_plan
+  { list: true }` os esconde e informa quantos são em `orphan_plans`. Nada é apagado sem o jogador pedir. Não há tela para
+  limpar órfãos (próximo passo, se fizer falta).
+- **Migração (uma vez):** na primeira listagem dentro do app, cada build que só existia no cadastro do Copiloto vai
+  para o Upgrader.
+  - Se já existe um perfil com o mesmo conteúdo (comparação sem contar quebras de linha e espaços das pontas), ele é
+    reaproveitado. Senão, o `r1` (a build como foi importada) vira `pob-builds/pob-<n>.xml` e ganha um perfil.
+  - As revisões são copiadas para `copilot/builds/<id do perfil>/`, com a revisão corrente preservada, e os planos da
+    build passam a apontar para o id novo.
+  - **A pasta antiga não é tocada.** O registro fica em `copilot/upgrader-migration.json` (`items` por id antigo e
+    `done_at`). Com `done_at`, a migração não roda mais. Se uma build falhar, `done_at` não é gravado e a próxima
+    abertura tenta de novo só as que faltam.
+  - A build ativa antiga do Copiloto não vira a build seguida: quem manda é o Upgrader. Com uma build só, o Copiloto
+    continua usando essa, como já fazia.
+- **Fora do app** (CLI, MCP stdio, testes) não há Upgrader e o motor usa o cadastro próprio. Como a CLI usa por padrão
+  a mesma pasta do app, ela lista as cópias ligadas ao Upgrader e esconde as pastas antigas já migradas. Uma build
+  importada pela CLI depois da migração fica só na CLI.
+- **Concorrência (observado):** são dois processos do PoB2. O Upgrader usa `shared.pobWorker`; o motor do Copiloto cria
+  o próprio `PobWorker` (`engine.cjs`, `getWorker`), com pasta de trabalho `copilot/pob-worker`. Cada um guarda a build
+  que carregou, então trocar a build ativa não muda o que o outro está calculando. No teste com o PoB2 real, o
+  Upgrader carregou a build enquanto o Copiloto calculava, e os dois responderam certo, com PIDs diferentes. O único
+  ponto em comum é o `import_build` do Copiloto, que entra na fila do processo do Upgrader: se o Upgrader estiver no
+  meio de uma busca longa, o import espera a vez (as chamadas pesadas têm limite de 240 s).
+- **Código herdado alterado:** `main/src/follow/follow-ipc.cjs` passou a exportar `followProfile` (uma linha), para o
+  Copiloto trocar a build ativa pelo mesmo caminho do clique. `main/src/main.cjs` monta o adaptador. Nada mudou em
+  `main/src/pob/`.
+- **Limites conhecidos:**
+  - A janela grava o `config.json` inteiro a cada mudança. Se ela gravar no mesmo instante em que o Copiloto acrescenta
+    um perfil, um dos dois pode se perder. O processo principal avisa a janela na hora (`config:changed`), como a aba
+    Minha build já faz com `follow.activeId`. [INFERIDO: não reproduzido]
+  - A tela do Copiloto ainda não mostra que a lista é a do Upgrader (frente da interface, `copiloto/integracao-ui.md`
+    §2.1).
+  - Ligação real no Electron (`main.cjs` com `follow-ipc.cjs` e a janela) não foi exercitada: os testes usam o
+    adaptador real com configuração simulada, o cadastro real de builds seguidas e o import real do Upgrader.
+- **Testes:** `npm run test:copilot-upgrader` (fonte, import, arquivo intacto, XML atualizado, build excluída,
+  migração e, com `LODESTAR_POB_PATH`, o PoB2 real com os dois processos).
