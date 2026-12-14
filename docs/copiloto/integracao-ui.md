@@ -158,9 +158,9 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
   "worker": { "state": "idle", "running": false },
   "simulation": { "context": "MAP", "boss": null, "enemy_level": null, "enemy_resists": null, "pob_config": {} }
  },
- "tools": { "count": 36, "groups": [
+ "tools": { "count": 45, "groups": [
   { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 9 },
-  { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "missing", "tools": 0 } ] },
+  { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "loaded", "tools": 9 } ] },
  "market": { "providers": [ { "provider": "poe.ninja", "categories": ["Currency", "…"] } ], "ttl_minutes": 20, "min_refresh_minutes": 5, "max_fetches_per_call": 4 },
  "voice": { "enabled": false },
  "secrets": [ { "name": "anthropic.apiKey", "present": false }, "…" ],
@@ -183,6 +183,8 @@ A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchan
 | `builds/<id>/` | motor | `meta.json` e revisões `r<N>.xml`. |
 | `conversations/<id>.json` | agente | Conversas. |
 | `knowledge/index.json` | conhecimento | Índice dos dados do PoB2 (refeito quando o PoB2 ou o app mudam). |
+| `plans/<id>.json` | plano | Planos de progressão (`create_progression_plan`, `update_progression_plan`). |
+| `planner-backups/` | plano | Cópia do `.build` que `save_build_planner_file` substituiu com `overwrite: true`. |
 | `market/` | mercado | Cache de cotações com idade e catálogo de nomes. |
 | `pob-worker/` | motor | Pasta de trabalho do processo do PoB2. |
 
@@ -190,7 +192,7 @@ A bolsa oficial guarda o cache dela em `<userData>/currency-exchange/` (o mesmo 
 
 ## 3. Ferramentas
 
-36 ferramentas em três grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
+45 ferramentas em quatro grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
 `ferramentas-referencia.md` (gerado por `scripts/copilot-tools-doc.mjs`; rode de novo quando uma ferramenta mudar).
 
 | Grupo | Ferramentas | Serviço |
@@ -198,6 +200,7 @@ A bolsa oficial guarda o cache dela em `<userData>/currency-exchange/` (o mesmo 
 | build (22) | `import_build`, `list_builds`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `get_engine_status` | motor PoB2 (sobe no primeiro uso, ~5 s) |
 | knowledge (9) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~0,7 s) |
 | market (5) | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` | poe.ninja e bolsa oficial da GGG (só quando chamadas) |
+| plan (9) | `diagnose_build`, `suggest_passives`, `optimize_supports`, `rank_upgrade_candidates`, `create_progression_plan`, `get_progression_plan`, `update_progression_plan`, `export_build_planner`, `save_build_planner_file` | motor PoB2, mais conhecimento (nomes e tags das gemas) e mercado (conversão de preços), ambos opcionais |
 
 Regras que valem para a UI:
 
@@ -215,13 +218,37 @@ Regras que valem para a UI:
   muda a build salva (`saved_build_changed: false`). `data.results[]` tem um elemento por slot possível, com
   `verdict`, `verdict_label`, `score`, `primary` (`{ field, before, after, abs, pct }`), `deltas[]`, `resists[]` e
   `warnings[]`.
-- Escrita: `save_revision`, `restore_revision` e `equip_item` mudam a build salva. Pelo agente elas param num
-  `confirm_request`; chamadas diretas pela UI não pedem confirmação (a tela confirma antes).
+- Escrita: `save_revision`, `restore_revision` e `equip_item` mudam a build salva; `update_progression_plan` muda um
+  plano salvo; `save_build_planner_file` grava um `.build` na pasta do Build Planner do jogo. Pelo agente as cinco (e
+  qualquer `delete_*`) param num `confirm_request` (`writeTools` em `agent/config.cjs`); chamadas diretas pela UI não
+  pedem confirmação (a tela confirma antes). `create_progression_plan` grava um plano novo sem pedir (não substitui
+  nada).
 - Item raro não tem preço agregado: `get_market_prices` devolve `price: null, confidence: 'none'` com o motivo e a
   dica de usar o price check do app. Moedas e únicos trazem `other_sources` quando a bolsa oficial também tem o item
   (ex.: Divine Orb: poe.ninja 119 ex, bolsa oficial 124,4 ex, cada um com `as_of`).
-- O grupo `plan` (plano de progressão) não existe ainda: `toolbox.groups()` o lista como `missing`. A tela de plano
-  mostra "indisponível". `optimize_supports` também não existe (ver `ferramentas.md`).
+- Grupo `plan` (a tela de plano liga aqui; formas de `data` e exemplos em `ferramentas-referencia.md`):
+  - `diagnose_build({ build?, revision? })`: `summary` (contagem por gravidade), `problems[]` em ordem de
+    gravidade (`severity` critical/high/medium/low, `code`, `title`, `evidence` com os números do PoB2, `basis`
+    `engine` ou `heuristic`, `suggestion`) e `numbers` (vida, ES, EHP, maior golpe por tipo, resistências). Rápido (milissegundos
+    com o motor já de pé).
+  - `suggest_passives({ points, objective?, attribute?, exclude? })`: `steps[]` (caminho na árvore ponto a ponto, com o
+    ganho de cada passo), `total`, `side_effects` e `alternatives_first_step`. Leva de 3 a 5 s.
+  - `optimize_supports({ build?, group?, objective?, top? })`: `current_supports`, `ranking[]` (um suporte por família,
+    simulado no PoB2) e `combos[]` (pares). Leva cerca de 2 s.
+  - `rank_upgrade_candidates({ candidates: [{ text, label?, price?, slot? }], budget?, currency? })`: `ranking[]`
+    (cada item simulado, com o preço convertido pela bolsa ou pelo poe.ninja), `best_gain_per_currency` e
+    `pareto_front`; sem mercado, compara só o ganho. Leva de 2 a 3 s.
+  - `create_progression_plan({ build?, objective?, checkpoint_levels?, bonus_points? })` → `plan` com `checkpoints[]` (nível,
+    passivas na ordem, gemas, itens), `ascendancy_order` e `target_diagnosis`, mais `saved`; `get_progression_plan({ plan? | build? | list: true })`;
+    `update_progression_plan({ plan, current_level?, checkpoints: [{ index, done }] , ... })`.
+  - `export_build_planner({ build?, plan?, convert_tree?, name?, author? })` devolve o JSON do `.build` do Build
+    Planner do jogo em `content` (não grava nada), `suggested_path`, `game_folder_exists`, `file_exists` e `summary`. `save_build_planner_file({ content,
+    file_name?, directory?, confirm: true, overwrite? })` grava: sem `confirm: true` recusa (`INVALID_ARGS`); com um
+    arquivo do mesmo nome e sem `overwrite`, devolve `CONFLICT` (pergunte ao jogador e chame de novo com
+    `overwrite: true`; o anterior vai para `planner-backups/`). Sem a pasta `Documents/My Games/Path of Exile 2`,
+    devolve `UNAVAILABLE` e pede `directory`. A tela pode ter um botão próprio "Salvar no jogo" com confirmação.
+  - Gravar o `.build` na pasta do jogo é um arquivo que o jogo lê, escrito só quando o jogador confirma. Ainda falta a
+    decisão do usuário em `docs/decisoes.md`, e a importação no jogo não foi testada.
 
 ## 4. Eventos do agente
 
@@ -403,9 +430,10 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 - **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `market`, `groups`, `engineOptions` e
   devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
 - **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
-- **Ferramentas:** 36. Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
-  `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. Não existem
-  `optimize_supports`, `optimize_runes`, `get_upgrade_candidates`, `create_progression_plan` (grupo `plan`).
+- **Ferramentas:** 45. Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+  `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. No grupo `plan`,
+  `get_upgrade_candidates` se chama `rank_upgrade_candidates`, e há também `diagnose_build`, `suggest_passives`,
+  `get/update_progression_plan`, `export_build_planner` e `save_build_planner_file`. `optimize_runes` não existe.
 - **`warnings`** são strings `CÓDIGO: detalhe`, não objetos.
 - **Eventos do agente:** `start` a mais; `tool_result` com `data`/`code`; `send` aceita `provider` (troca só naquele
   turno) e `context.mode`/`context.language`; entrada inválida vira um único `error` (`BAD_ID`, `BAD_INPUT`, `BUSY`) em
@@ -418,14 +446,16 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
   esse portão. Trocar exigiria o transporte HTTP do SDK com token e checagem de Host/Origin por turno, sem simplificar
   nada. O `createMcpServer` segue servindo o servidor stdio para agentes externos.
 - **Bolsa oficial:** `economy/cx-ipc.cjs` exporta `currencyExchange()` (a instância única) e
-  `economy/currency-exchange.cjs` exporta `createCurrencyExchange()` (para scripts sem Electron).
+  `economy/currency-exchange.cjs` exporta `createCurrencyExchange()` (para scripts sem Electron). A CLI
+  (`scripts/copilot.mjs`) e o servidor MCP stdio também ligam a bolsa, com o cache em `<data-dir>/currency-exchange/`.
 
 ## 9. Verificação desta branch
 
 Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODESTAR_POB_PATH`:
 
-- Passam: `test:copilot-core` (26), `test:copilot-host` (8), `test:copilot-agent` (40), `test:copilot-knowledge` (12,
-  com o PoB2 real), `test:copilot-market` (16), `test:copilot-voice` (47), `test:copilot-engine` (9), `test:cx` (17),
+- Passam: `test:copilot-core` (26), `test:copilot-host` (8), `test:copilot-agent` (41), `test:copilot-knowledge` (12,
+  com o PoB2 real), `test:copilot-market` (16), `test:copilot-voice` (47), `test:copilot-engine` (9),
+  `test:copilot-plan` (20, motor e serviços falsos), `test:copilot-plan-engine` (12, com o PoB2 real), `test:cx` (17),
   `test:worker`, `test:pob-evaluator`, `test:verdict`, `test:pob-data`, `npm run build` (conteúdo e `ng build`) e
   `check:i18n`.
 - Com rede, modelo ou Electron, também passam: `test:copilot-market-live` (poe.ninja), `test:copilot-agent-live` e
@@ -436,7 +466,12 @@ Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODE
 - `check:i18n` passa porque o checador agora confere dicionários locais (`copilot/voice/voice-i18n.ts`) nos arquivos
   da mesma pasta. Se a UI mover esses textos para `i18n/pt-BR.ts` e `i18n/en.ts`, mantenha as chaves.
 
-Para conferir à mão sem subir o app:
+- Defeito conhecido: builds com o conjunto de armas 2 ou 3 ativo (ex.: a Deadeye de teste) aparecem com
+  `Weapon 1`/`Weapon 2` vazios para `diagnose_build` e `validate_build`, porque o `bridge.lua` herdado ainda lê o
+  campo antigo `useSecondWeaponSet`, e o PoB2 0.25 usa `weaponSet` numérico. Correção em andamento nesta branch.
+
+Para conferir à mão sem subir o app (`--tool-log <arquivo>` grava cada chamada de ferramenta com o resultado inteiro,
+para conferir os números da resposta):
 
 ```sh
 LODESTAR_POB_PATH=<PoB2> node scripts/copilot-chat.mjs --provider claude-code --model sonnet \

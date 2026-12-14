@@ -94,6 +94,28 @@ await run('estimate_budget_options', {
     { name: 'Sapphire Ring', rarity: 'rare' },
   ],
 });
+// Plan group: Deadeye for diagnosis, passives and upgrades; Titan (full support group, 0_3 tree) for supports, the
+// progression plan and the game planner export. The .build is written to a folder inside the throwaway data folder.
+await run('diagnose_build', {});
+await run('suggest_passives', { points: 3 });
+await run('optimize_supports', { build: ids.titan, top: 5 });
+await run('rank_upgrade_candidates', {
+  items: [
+    { text: ring, price: { amount: 1, currency: 'Divine Orb' }, label: 'anel' },
+    { text: read('items/capacete-es.txt'), price: { amount: 40, currency: 'Exalted Orb' }, label: 'capacete' },
+    { text: read('items/luvas-es.txt'), price: { amount: 15, currency: 'Exalted Orb' }, label: 'luvas' },
+    { text: read('items/amuleto-feitico.txt'), price: { amount: 2, currency: 'Divine Orb' }, label: 'amuleto' },
+  ],
+  budget: { amount: 2, currency: 'Divine Orb' },
+});
+const plan = await run('create_progression_plan', { build: ids.titan });
+const planId = plan.data?.plan?.id;
+await run('get_progression_plan', { list: true });
+await run('update_progression_plan', { plan: planId, current_level: 30, checkpoints: [{ index: 1, done: true }] });
+const exp = await run('export_build_planner', { build: ids.titan, plan: planId, convert_tree: '0_5', author: 'Lodestar' });
+const plannerDir = path.join(dir, 'BuildPlanner');
+fs.mkdirSync(plannerDir, { recursive: true });
+await run('save_build_planner_file', { content: exp.data?.content || '{}', file_name: 'Titan.build', directory: plannerDir, confirm: true });
 await copilot.shutdown();
 
 // ---- markdown ----------------------------------------------------------------------------------------------------
