@@ -40,6 +40,15 @@ contextBridge.exposeInMainWorld('exilado', {
     confirm: (...args) => ipcRenderer.invoke('copilot:confirm', ...args),
     cancel: (...args) => ipcRenderer.invoke('copilot:cancel', ...args),
     listen: on('copilot:event'),
+    notes: {
+      list: (req) => ipcRenderer.invoke('copilot:notes', req),
+      add: (req) => ipcRenderer.invoke('copilot:note-add', req),
+      update: (req) => ipcRenderer.invoke('copilot:note-update', req),
+      remove: (req) => ipcRenderer.invoke('copilot:note-remove', req),
+      restore: (req) => ipcRenderer.invoke('copilot:note-restore', req),
+      clearOrphan: (req) => ipcRenderer.invoke('copilot:notes-clear-orphan', req),
+      listen: on('copilot:notes-changed'),
+    },
   },
   config: {
     get: () => ipcRenderer.invoke('config:get'),

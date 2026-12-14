@@ -73,6 +73,7 @@ function createConversationStore({ dataDir, log }) {
         updatedAt: conv.updatedAt,
         messageCount: conv.messages.length,
         provider: conv.lastProvider || null,
+        mode: conversationMode(conv),
       });
     }
     out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -92,6 +93,33 @@ function createConversationStore({ dataDir, log }) {
   }
 
   return { dir, load, save, list, remove };
+}
+
+const DEFAULT_MODE = 'chat';
+const MODE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+
+function cleanMode(value) {
+  return typeof value === 'string' && MODE_RE.test(value) ? value : null;
+}
+
+// Where the conversation was opened: the `context.mode` of the player's first
+// message ('chat', 'overlay', ...). The agent writes it in `conv.mode` when the
+// conversation is created; older files only have it in the stored context of
+// that message, which may have been cut to a preview. No mode at all (CLI,
+// tests, a caller that sends no context) counts as a chat.
+function conversationMode(conv) {
+  const own = cleanMode(conv?.mode);
+  if (own) return own;
+  const first = Array.isArray(conv?.messages) ? conv.messages.find((m) => m && m.role === 'user') : null;
+  const context = first?.context;
+  if (!context || typeof context !== 'object') return DEFAULT_MODE;
+  const stored = cleanMode(context.mode);
+  if (stored) return stored;
+  if (context._truncated && typeof context.preview === 'string') {
+    const m = /"mode"\s*:\s*"([^"]{1,32})"/.exec(context.preview);
+    return cleanMode(m?.[1]) || DEFAULT_MODE;
+  }
+  return DEFAULT_MODE;
 }
 
 async function writeAtomic(file, text) {
@@ -114,4 +142,4 @@ async function writeAtomic(file, text) {
   }
 }
 
-module.exports = { createConversationStore, writeAtomic };
+module.exports = { createConversationStore, writeAtomic, conversationMode, cleanMode, DEFAULT_MODE };

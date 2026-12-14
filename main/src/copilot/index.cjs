@@ -5,8 +5,8 @@
  *   const { engine, toolbox, services, shutdown } = createCopilot({ dataDir, pobPath, log, fetchImpl, league, cx });
  *
  * dataDir is the app's data folder (app.getPath('userData') in the app; --data-dir or LODESTAR_COPILOT_DATA in scripts);
- * the copilot keeps its files in <dataDir>/copilot. Services: engine (PoB2), store, knowledge (PoB2 data files, guides)
- * and market (poe.ninja, plus GGG's official exchange when cx is given). Nothing starts until a tool needs it: the PoB2
+ * the copilot keeps its files in <dataDir>/copilot. Services: engine (PoB2), store, notes (the player notes, the
+ * memory between conversations), knowledge (PoB2 data files, guides) and market (poe.ninja, plus GGG's official exchange when cx is given). Nothing starts until a tool needs it: the PoB2
  * engine process is spawned on the first engine call, the knowledge index is built on the first knowledge call and the
  * market fetches only when a market tool asks. Pure Node.js (no require('electron') here or below, except the PoB worker, which
  * uses utilityProcess only when it runs inside Electron).
@@ -60,7 +60,7 @@ function cxProviderFrom(cx) {
  *   config, LODESTAR_POB_PATH and discovery
  * @param {Function} [opts.log] (message, meta) => void; never receives secrets
  * @param {object} [opts.extraServices] merged into services; can override engine/store/knowledge/market (tests)
- * @param {Array} [opts.groups] toolbox groups, default ['build', 'knowledge', 'market', 'plan'] (missing files skipped)
+ * @param {Array} [opts.groups] toolbox groups, default ['build', 'knowledge', 'market', 'plan', 'notes'] (missing files skipped)
  * @param {object} [opts.engineOptions] extra options for createEngine (worker, env, timeouts, importer)
  * @param {boolean} [opts.knowledge] build the knowledge service (default true)
  * @param {boolean} [opts.market] build the market service (default true)
@@ -86,6 +86,11 @@ function createCopilot({
   const store = extraServices.store || createJsonStore({ dir: path.join(root, 'copilot'), log: logFn });
   const engine = extraServices.engine || createEngine({ dataDir: root, pobPath, log: logFn, store, ...engineOptions });
   const services = { ...extraServices, engine, store };
+  if (services.notes === undefined) {
+    // Player notes (memory between conversations, D15): plain files in <dataDir>/copilot/notes; nothing is read until asked.
+    const { createNotes, buildsFromEngine } = require('./notes/notes.cjs');
+    services.notes = createNotes({ dir: path.join(root, 'copilot', 'notes'), builds: buildsFromEngine(engine), log: logFn });
+  }
 
   if (services.knowledge === undefined && withKnowledge) {
     const { createKnowledge } = require('./knowledge/knowledge.cjs');

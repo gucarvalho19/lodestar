@@ -1,5 +1,9 @@
 'use strict';
+const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+// The mock keeps real player notes (same limits, errors and events as the app), in <dataDir>/mock-notes.
+const { createNotes, createPlayerNotesApi } = require('../notes/notes.cjs');
+const { CopilotError } = require('../errors.cjs');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const initial = {
   dps: 48760,
@@ -31,10 +35,26 @@ const tools = [
   'restore_revision',
   'get_market_prices',
   'create_progression_plan',
+  'list_notes',
+  'add_note',
+  'update_note',
+  'remove_note',
 ];
-function createCopilot() {
+// Mock build ids are UUIDs; the notes want the app's id format (lower case, digits, dashes), which a UUID already is.
+function createCopilot({ dataDir } = {}) {
   const builds = new Map();
   let active = '';
+  const noteStore = createNotes({
+    dir: path.join(dataDir || require('node:os').tmpdir(), 'mock-notes'),
+    builds: {
+      resolve(ref) {
+        const b = builds.get(ref || active);
+        if (!b) throw new CopilotError(ref ? 'NOT_FOUND' : 'NO_BUILD_LOADED', ref ? 'Build not found.' : 'No active build.');
+        return { id: b.id, name: b.name };
+      },
+      has: (id) => builds.has(id),
+    },
+  });
   const toolbox = {
     list: () => tools.map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
     async call(name, args = {}) {
@@ -46,6 +66,17 @@ function createCopilot() {
         data: { source: 'PoB2 · MOCK', as_of: new Date().toISOString(), ...data },
       });
       const fail = (error) => ({ ok: false, code: 'INVALID', error });
+      if (name.endsWith('_note') || name === 'list_notes') {
+        try {
+          if (name === 'list_notes') return { ok: true, data: await noteStore.overview({ build: args.build }) };
+          if (name === 'add_note') return { ok: true, data: await noteStore.add({ scope: args.scope, build: args.build, text: args.text, origin: 'copilot', conversationId: args.conversationId }) };
+          const hit = await noteStore.find(args.id, { build: args.build });
+          const where = { scope: hit.scope, build: hit.build?.id, id: args.id, origin: 'copilot' };
+          return { ok: true, data: name === 'update_note' ? await noteStore.update({ ...where, text: args.text }) : await noteStore.remove(where) };
+        } catch (e) {
+          return { ok: false, code: e.code || 'INVALID', error: e.message, details: e.details ?? null };
+        }
+      }
       if (name === 'import_build') {
         if (!args.input?.trim()) return fail('EMPTY');
         active = randomUUID();
@@ -119,7 +150,7 @@ function createCopilot() {
       }
     },
   };
-  return { toolbox, shutdown() {} };
+  return { toolbox, notes: createPlayerNotesApi(noteStore), shutdown() {} };
 }
 function createAgent({ toolbox, getConfig }) {
   const history = new Map(),
@@ -132,7 +163,7 @@ function createAgent({ toolbox, getConfig }) {
       return { ok: true };
     },
     listConversations: () =>
-      Array.from(history, ([id, turns]) => ({ id, title: turns[0].text.slice(0, 42) })).reverse(),
+      Array.from(history, ([id, turns]) => ({ id, title: turns[0].text.slice(0, 42), mode: turns[0].mode || 'chat' })).reverse(),
     getConversation: (id) => history.get(id) || [],
     deleteConversation: (id) => {
       history.delete(id);
@@ -145,7 +176,7 @@ function createAgent({ toolbox, getConfig }) {
     },
     async *send({ conversationId, text, context }) {
       const pt = getConfig().language === 'pt-BR';
-      const turn = { text, events: [], at: new Date().toISOString() };
+      const turn = { text, events: [], at: new Date().toISOString(), mode: context?.mode || 'chat' };
       if (context.mode !== 'overlay')
         history.set(conversationId, [...(history.get(conversationId) || []), turn]);
       const emit = (e) => {
@@ -159,6 +190,29 @@ function createAgent({ toolbox, getConfig }) {
         pending.get(id)?.(false);
       });
       try {
+        // "lembre que ..." / "remember that ...": the mock model writes a note, as the real one does with add_note
+        // (no confirmation; the screen hears copilot:notes-changed). With "build" in the text it is a build note.
+        const memo = context.mode !== 'overlay' && /^\s*(lembr\w*|anot\w*|remember|note)\b[\s:,]*(que|that)?\s*(.+)$/is.exec(text);
+        if (memo) {
+          const noteArgs = { scope: /\bbuild\b/i.test(text) ? 'build' : 'player', text: memo[3].trim() };
+          yield emit({ type: 'tool_call', id, name: 'add_note', args: noteArgs });
+          const started = Date.now();
+          const r = await toolbox.call('add_note', { ...noteArgs, conversationId });
+          if (stopped) return;
+          const said = r.ok ? (pt ? 'Anotado: ' : 'Noted: ') + r.data.note.text : r.error;
+          yield emit({
+            type: 'tool_result',
+            id,
+            name: 'add_note',
+            ok: r.ok,
+            summary: said + ' · MOCK',
+            durationMs: Date.now() - started,
+            ...(r.ok ? { data: r.data } : { code: r.code }),
+          });
+          yield emit({ type: 'text_delta', text: said });
+          yield emit({ type: 'done', message: said });
+          return;
+        }
         const save = context.mode !== 'overlay' && /salvar|save/i.test(text);
         const name = save ? 'save_revision' : context.item ? 'simulate_item' : 'get_build_summary';
         const args = { buildId: context.buildId, ...(context.item ? { item: context.item } : {}) };

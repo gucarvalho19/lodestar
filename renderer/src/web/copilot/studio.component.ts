@@ -7,6 +7,7 @@ import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
 import { IconComponent } from '../ui/icon.component';
 import { TPipe, I18n } from '../i18n/i18n';
+import { NotesComponent } from './notes.component';
 import { ChatComponent } from './chat.component';
 import {
   displayNumber,
@@ -18,7 +19,7 @@ import {
 } from './adapter';
 import type { Status, Args } from '../../../../ipc/copilot';
 @Component({
-  imports: [FormsModule, RouterLink, PageHeadComponent, IconComponent, TPipe, ChatComponent],
+  imports: [FormsModule, RouterLink, PageHeadComponent, IconComponent, TPipe, ChatComponent, NotesComponent],
   templateUrl: './studio.component.html',
   styleUrls: ['./common.scss', './studio.component.scss'],
 })
@@ -36,7 +37,7 @@ export class StudioComponent {
   }
   i = inject(I18n);
   chat = viewChild(ChatComponent);
-  tabs = ['build', 'item', 'revisions', 'plan', 'market'].map((id) => ({ id, label: 'cp.' + id }));
+  tabs = ['build', 'item', 'revisions', 'plan', 'market', 'notes'].map((id) => ({ id, label: 'cp.' + id }));
   status = signal<Status | null>(null);
   busy = signal(false);
   error = signal('');
@@ -75,6 +76,7 @@ export class StudioComponent {
   imported = false;
   importedKey = 'cp.importedUpgrader';
   readonly follow = inject(FollowService);
+  notesRevision = signal(0);
   private refreshPending = false;
   constructor() {
     const pob = inject(PobService);
@@ -85,7 +87,10 @@ export class StudioComponent {
       this.follow.build();
       untracked(() => {
         const s = this.status();
-        if (s && !s.error && !s.mock && s.config.pobPath) this.requestRefresh();
+        if (s && !s.error && !s.mock) {
+          if (s.config.pobPath) this.requestRefresh();
+          else this.notesRevision.update(value => value + 1);
+        }
       });
     });
     this.run(async () => {
@@ -135,7 +140,8 @@ export class StudioComponent {
       this.imported = false;
     }
     this.active = this.builds.active;
-    if (!this.active) this.tab = 'build';
+    this.notesRevision.update(value => value + 1);
+    if (!this.active && this.tab !== 'notes') this.tab = 'build';
     if (this.active) {
       this.build = await this.call('get_build_summary');
       if (this.tab === 'revisions') await this.loadRevisions();

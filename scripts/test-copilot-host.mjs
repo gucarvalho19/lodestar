@@ -228,6 +228,53 @@ await test('voice: off by default, settings in the same file, keys encrypted thr
   await host.shutdown();
 });
 
+await test('player notes: local with the copilot off, sent only with a message to the chosen provider', async () => {
+  const dir = path.join(TMP, 'notes');
+  const scripted = createScriptedProvider({
+    script: [[{ tools: [{ name: 'add_note', args: { scope: 'player', text: 'Orçamento por peça: até 5 divines' } }] }, { text: 'Anotei.' }], [{ text: 'ok' }]],
+  });
+  const { host } = newHost(dir, { agentProviders: [scripted] });
+  const changes = [];
+  host.notes.onChange((c) => changes.push(c));
+
+  // Off: the notebook works (it is a local file) and nothing goes anywhere.
+  assert.equal(host.isActive(), false);
+  const empty = await host.notes.list();
+  assert.deepEqual(empty, { limits: { note_chars: 280, scope_notes: 20, scope_chars: 2000 }, player: { notes: [], chars: 0, unreadable: false }, build: null, active_build_id: null, orphans: [] });
+  const mine = (await host.notes.add({ scope: 'player', text: 'Jogo SSF; não gosto de minions' })).note;
+  assert.equal(mine.origin, 'player', 'what the screen writes is the player\'s');
+  assert.ok(fs.existsSync(path.join(dir, 'copilot', 'notes', 'player.json')));
+  assert.equal((await collect(host.agent.send({ text: 'oi' })))[0].code, 'COPILOT_DISABLED');
+  assert.equal(scripted.requests.length, 0, 'no provider saw anything while the copilot is off');
+  await assert.rejects(host.notes.add({ scope: 'player', text: 'x'.repeat(281) }), (e) => e.code === 'NOTE_TOO_LONG');
+  await assert.rejects(host.notes.add({ scope: 'build', text: 'sem build' }), (e) => e.code === 'NO_BUILD_LOADED');
+
+  // On: the notes go with the message, and the model's own note is told to the screen.
+  host.config.set({ provider: 'scripted', enabled: true });
+  const evs = await collect(host.agent.send({ text: 'lembre que meu orçamento por peça é até 5 divines' }));
+  assert.equal(evs.at(-1).type, 'done', JSON.stringify(evs.at(-1)));
+  assert.deepEqual(evs[0].notes, { player: 1, build: 0, build_id: null });
+  assert.match(scripted.requests[0].userText, /^<player_notes>\n[\s\S]*\| player \| \d{4}-\d{2}-\d{2}\] Jogo SSF; não gosto de minions\n/);
+  assert.ok(scripted.requests[0].tools.includes('add_note'));
+  assert.deepEqual(evs.filter((e) => e.type === 'confirm_request'), [], 'the copilot writes a note without asking');
+  assert.deepEqual(changes.map((c) => [c.action, c.by]), [['add', 'player'], ['add', 'copilot']]);
+  assert.equal(changes[1].note.text, 'Orçamento por peça: até 5 divines');
+  assert.ok(changes[1].conversation_id);
+
+  // A new conversation knows both notes; the screen can undo what the model wrote.
+  const second = await collect(host.agent.send({ text: 'nova conversa' }));
+  assert.equal(second[0].newConversation, true);
+  assert.match(scripted.requests[1].userText, /Jogo SSF; não gosto de minions[\s\S]*\| copilot \| \d{4}-\d{2}-\d{2}\] Orçamento por peça: até 5 divines/);
+  const removed = await host.notes.remove({ scope: 'player', id: changes[1].note.id });
+  assert.equal(removed.removed.origin, 'copilot');
+  const edited = await host.notes.update({ scope: 'player', id: mine.id, text: 'Jogo SSF' });
+  assert.deepEqual([edited.note.text, edited.previous.text], ['Jogo SSF', 'Jogo SSF; não gosto de minions']);
+  assert.deepEqual((await host.notes.restore({ scope: 'player', note: removed.removed })).note, removed.removed);
+  assert.deepEqual((await host.notes.list()).player.notes.map((n) => [n.text, n.origin]), [['Jogo SSF', 'player'], ['Orçamento por peça: até 5 divines', 'copilot']]);
+  assert.equal((await host.status()).tools.count, 49);
+  await host.shutdown();
+});
+
 await test('app-host has no require("electron")', () => {
   const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/app-host.cjs'), 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');

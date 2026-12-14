@@ -164,12 +164,29 @@ function createToolGate({ toolbox, limits, writeTools, emit, recorder, requestCo
       });
     }
 
-    if (def.write) {
+    // A tool that is not a write tool by name may still ask for this one call (toolbox.confirmationFor: for example
+    // changing a note the player wrote). If the question itself fails, the player is asked.
+    let needsConfirm = def.write;
+    let summary = confirmSummary(def, args);
+    if (!needsConfirm && typeof toolbox?.confirmationFor === 'function') {
+      try {
+        const reason = await toolbox.confirmationFor(name, args);
+        if (reason) {
+          needsConfirm = true;
+          if (typeof reason === 'string') summary = clip(reason, 400);
+        }
+      } catch (err) {
+        log?.warn?.(`[copilot] confirmationFor(${name}) falhou: ${err?.message}`);
+        needsConfirm = true;
+      }
+    }
+
+    if (needsConfirm) {
       const approved = await requestConfirmation({
         id,
         name,
         args,
-        summary: confirmSummary(def, args),
+        summary,
         timeoutMs: limits.confirmTimeoutMs,
         signal,
       });

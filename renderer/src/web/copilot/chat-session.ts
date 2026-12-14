@@ -1,8 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import type { Turn } from '../../../../ipc/copilot';
-import { PT_BR } from '../i18n/pt-BR';
-import { EN } from '../i18n/en';
 import { bridge } from '../background/bridge';
 import { chatHistory, lastChat, rememberChat } from './chat-history';
 
@@ -46,7 +44,7 @@ export class ChatSession {
     inject(DestroyRef).onDestroy(off);
   }
   private async refresh() {
-    const rows = chatHistory(await this.api.list(), [PT_BR['cp.overlayPrompt'], EN['cp.overlayPrompt']]);
+    const rows = chatHistory(await this.api.list());
     this.history.set(rows);
     return rows;
   }

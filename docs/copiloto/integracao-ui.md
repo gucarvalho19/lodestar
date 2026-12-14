@@ -74,6 +74,7 @@ receber `copilotHost` e repassar as chamadas (seção 5).
 | `config` | Configuração do copiloto: `get()`, `set(patch)`, `defaults()`, `onChange(fn)`, `providers` (ids aceitos), `file`. |
 | `secrets` | Chaves: `names` (objeto com os nomes aceitos), `list()`, `has(name)`, `set(name, value)`, `remove(name)`, `available()`. Não existe `get`: a chave nunca volta. |
 | `agent` | O agente com a trava de ligado/desligado (abaixo). |
+| `notes` | As notas do jogador como a tela usa (seção 2.2): `list`, `add`, `update`, `remove`, `restore`, `clearOrphan`, `onChange(fn)`, `limits`. Tudo o que passa por aqui é gravado com origem `player`; erros são `CopilotError` (o `copilot-ipc.cjs` os devolve como `{ ok: false, code, error, details }`). Funciona com o copiloto desligado. |
 | `voice` | O serviço de voz (`voz.md`): `transcribe`, `synthesize`, `status`, `warmup`, `getConfig`, `setConfig`, `keys`, `setKey`, `onEvent`, `ptt`, `recordingEnded`, `isEnabled`, `currentConfig`, `ready`, `dispose`. |
 | `toolbox` | `list()` e `call(name, args, { signal, timeoutMs })` (seção 3). Funciona com o copiloto desligado: as telas do app (Build, simular item, revisões) usam o motor sem IA. |
 | `copilot` | O objeto de `createCopilot`: `engine`, `toolbox`, `services` (`engine`, `store`, `knowledge`, `market`), `dataDir`, `shutdown`. |
@@ -137,11 +138,20 @@ Mesma API de `createAgent` (`agente.md`), com uma trava:
 | `send({ conversationId?, text, context?, provider? })` | Async iterator de eventos (seção 4). Com o copiloto desligado devolve um único `{ type: 'error', code: 'COPILOT_DISABLED', message }` e não chama nenhum provedor. O iterador tem `.conversationId`. |
 | `cancel(conversationId)` | Para o turno de verdade (mata o processo do `claude`, aborta o HTTP). |
 | `confirm(id, approved)` | Responde a um `confirm_request`; só `true` aprova. |
-| `listConversations()` | `[{ id, title, createdAt, updatedAt, messageCount, provider }]` (mais recente primeiro). |
+| `listConversations()` | `[{ id, title, createdAt, updatedAt, messageCount, provider, mode }]` (mais recente primeiro). É o que o canal `copilot:list` devolve à tela (`ConversationRow` em `ipc/copilot.ts`). `mode` está explicado abaixo. |
 | `getConversation(id)` | `{ id, title, createdAt, updatedAt, lastProvider, messages: [...] }` ou `null`. |
 | `deleteConversation(id)` | Cancela se estiver rodando e apaga. |
 | `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, egress, details?, needsSecret, default }]`. Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
 | `testProvider(id)` | Manda "Reply with exactly: OK" ao provedor. `{ ok: true, provider, model, latencyMs, text }` ou `{ ok: false, provider, code, error }`. Só no clique do jogador. |
+
+**Modo da conversa (`mode` na lista).** É o `context.mode` da primeira mensagem do jogador: `chat` na aba Copiloto,
+`overlay` nas avaliações da janela de item. O agente grava o valor em `mode` no arquivo da conversa quando ela é
+criada (`agent/agent.cjs`), e mensagens seguintes não o mudam. Para arquivos anteriores ao campo, a lista lê o
+`context` guardado com a primeira mensagem do jogador (`conversationMode` em `agent/conversation-store.cjs`).
+Conversa sem esse dado (CLI, testes, quem chama sem `context`) ou com um valor fora de `^[a-z][a-z0-9_-]{0,31}$`
+vem como `chat`; o campo nunca falta. O histórico do chat usa só as de modo `chat`
+(`renderer/src/web/copilot/chat-history.ts`; o prefixo `overlay_` do id fica como reforço). O backend simulado
+não guarda as conversas da janela de item, então lá a lista só tem `chat`.
 
 `reason` e `egress` vêm em pt-BR; para en, traduza por `reasonCode` (`CLI_NOT_FOUND`, `CLI_UNSUPPORTED`,
 `NO_API_KEY`, `NO_BASE_URL`, `NO_MODEL`, `NO_PROVIDER_READY`, `STATUS_FAILED`, `NOT_READY`).
@@ -160,9 +170,10 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
   "worker": { "state": "idle", "running": false },
   "simulation": { "context": "MAP", "boss": null, "enemy_level": null, "enemy_resists": null, "pob_config": {} }
  },
- "tools": { "count": 45, "groups": [
+ "tools": { "count": 49, "groups": [
   { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 9 },
-  { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "loaded", "tools": 9 } ] },
+  { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "loaded", "tools": 9 },
+  { "name": "notes", "status": "loaded", "tools": 4 } ] },
  "market": { "providers": [ { "provider": "poe.ninja", "categories": ["Currency", "…"] } ], "ttl_minutes": 20, "min_refresh_minutes": 5, "max_fetches_per_call": 4 },
  "voice": { "enabled": false },
  "secrets": [ { "name": "anthropic.apiKey", "present": false }, "…" ],
@@ -185,6 +196,7 @@ A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchan
 | `builds/<id>/` | motor | `meta.json` e revisões `r<N>.xml`. No app, `<id>` é o id do perfil do Upgrader e as revisões são cópias de trabalho (seção 2.1). |
 | `upgrader-migration.json` | motor | Registro da migração das builds antigas do Copiloto para o Upgrader (uma vez). |
 | `conversations/<id>.json` | agente | Conversas. |
+| `notes/player.json`, `notes/builds/<id>.json` | notas | Notas do jogador e de cada build (seção 2.2). No backend simulado, `mock-notes/`. |
 | `knowledge/index.json` | conhecimento | Índice dos dados do PoB2 (refeito quando o PoB2 ou o app mudam). |
 | `plans/<id>.json` | plano | Planos de progressão (`create_progression_plan`, `update_progression_plan`). |
 | `planner-backups/` | plano | Cópia do `.build` que `save_build_planner_file` substituiu com `overwrite: true`. |
@@ -245,9 +257,171 @@ Upgrader".
 Canais usados: `copilot:call` (com `list_builds`, `load_build`, `import_build`), `copilot:status`, e os que a janela já
 ouve (`config:changed`, `follow:changed`). Nenhum canal novo, e `ipc/types.ts` não mudou.
 
+## 2.2 Notas do jogador: a memória entre conversas
+
+Decisão D15 (`docs/decisoes.md`). O Copiloto guarda um bloco de notas curtas que ele lê em toda conversa: notas **do
+jogador** (valem para toda build) e notas **da build** (por id de build; no app, o id do perfil do Upgrader). O
+jogador vê, edita e apaga tudo; o Copiloto grava por ferramenta quando o jogador pede para lembrar, declara uma
+preferência duradoura ou fecha uma decisão sobre a build.
+
+**O que o backend já faz** (`main/src/copilot/notes/notes.cjs`, `tools/notes-tools.cjs`, `agent/agent.cjs`,
+`copilot-ipc.cjs`; nada foi feito em `renderer/`):
+
+- Guarda as notas em `<userData>/copilot/notes/` (`player.json` e `builds/<id>.json`), com escrita atômica.
+- Em toda mensagem enviada a um provedor, põe na frente um bloco `<player_notes>` com as notas do jogador e as da
+  build ativa. A tela não precisa mandar nada: `copilot:send` continua igual.
+- Dá ao modelo quatro ferramentas (`list_notes`, `add_note`, `update_note`, `remove_note`). No chat elas aparecem
+  como qualquer outra (`tool_call` e `tool_result`).
+- Avisa a janela principal de toda mudança de nota pelo canal `copilot:notes-changed`.
+- Funciona com o Copiloto desligado: as notas são arquivos locais e os canais abaixo não falam com provedor nenhum.
+
+### Forma de uma nota
+
+```json
+{ "id": "n_49ab991fd5", "text": "Objetivo da build: farmar mapas T15 com Lightning Arrow.", "origin": "copilot",
+  "created_at": "2026-12-14T17:10:58.797Z", "updated_at": "2026-12-14T17:10:58.797Z",
+  "scope": "build", "build_id": "pob-1765732000000" }
+```
+
+| Campo | Regra |
+|---|---|
+| `id` | `n_` mais 10 hexadecimais. Único dentro do escopo. |
+| `text` | Texto puro, uma linha, 1 a 280 caracteres. O backend troca quebras de linha, tabs e caracteres de controle por um espaço e apara as pontas; a tela deve mostrar o texto que voltou, não o que mandou. |
+| `origin` | `player` (escrito na tela) ou `copilot` (gravado pelo modelo). É de quem escreveu o texto **atual**: editar na tela uma nota do Copiloto a torna `player`. |
+| `created_at`, `updated_at` | ISO 8601 (UTC). Iguais numa nota nunca editada. |
+| `scope` | `player` ou `build`. |
+| `build_id` | Só com `scope: "build"`. |
+
+Limites (`limits` em toda resposta de `list`): `note_chars` 280, `scope_notes` 20, `scope_chars` 2000. Valem por
+escopo: as notas do jogador têm os delas e cada build tem os dela. A ordem das notas é a de criação.
+
+### Canais (`window.exilado.copilot.notes`, tipos em `ipc/copilot.ts`)
+
+Só a janela principal; a janela de item recebe erro. Todos devolvem `{ ok: true, ... }` ou
+`{ ok: false, code, error, details }` (`error` em inglês, para log; a tela traduz pelo `code`). Argumento com forma
+errada (escopo desconhecido, id malformado, texto que não é string) rejeita a promessa, como nos outros canais.
+
+Nos pedidos, `scope` é `"player"` ou `"build"`. Com `scope: "build"`, `build` é o id da build (o mesmo de
+`list_builds`); sem `build`, vale a build ativa. Com `scope: "player"`, não mande `build`.
+
+| Função | Canal | Pedido | Resposta (`ok: true`) |
+|---|---|---|---|
+| `list(req?)` | `copilot:notes` | `{ build?: string }` | `{ limits, player, build, active_build_id, orphans }` (abaixo) |
+| `add(req)` | `copilot:note-add` | `{ scope, build?, text }` | `{ note, duplicate }`. `duplicate: true` = já havia nota com o mesmo texto (sem contar maiúsculas); nada foi gravado e `note` é a existente. |
+| `update(req)` | `copilot:note-update` | `{ scope, build?, id, text }` | `{ note, previous, unchanged }`. `unchanged: true` = o texto era o mesmo; nada mudou. |
+| `remove(req)` | `copilot:note-remove` | `{ scope, build?, id }` | `{ removed }`: a nota inteira, para desfazer. |
+| `restore(req)` | `copilot:note-restore` | `{ scope, build?, note }` | `{ note, previous }`. Repõe a nota exatamente como era (id, texto, origem e datas). Se o id existe, substitui (`previous` é o que estava lá); se não, insere na ordem de criação (`previous: null`). |
+| `clearOrphan(req)` | `copilot:notes-clear-orphan` | `{ build }` | `{ build_id, removed }`. Apaga o arquivo de notas de uma build que não existe mais. |
+| `listen(cb)` | `copilot:notes-changed` (evento) | | devolve a função que cancela a escuta |
+
+Resposta de `list` (forma real do host; os ids de build são ilustrativos):
+
+```json
+{ "ok": true,
+  "limits": { "note_chars": 280, "scope_notes": 20, "scope_chars": 2000 },
+  "player": { "notes": [ { "id": "n_c8ce14c4e4", "text": "Joga SSF (sem trade): nunca sugerir comprar itens.", "origin": "copilot", "created_at": "…", "updated_at": "…", "scope": "player" } ], "chars": 50, "unreadable": false },
+  "build": { "id": "pob-1765732000000", "name": "Deadeye Lv 97", "notes": [ { "…": "…" } ], "chars": 56, "unreadable": false },
+  "active_build_id": "pob-1765732000000",
+  "orphans": [ { "build_id": "pob-1765000000000", "notes": [ { "…": "…" } ], "unreadable": false, "updated_at": "…" } ] }
+```
+
+- `build` é a build pedida em `req.build`, ou a ativa; `null` quando não há build (nenhuma importada, ou nenhuma
+  ativa com mais de uma na lista).
+- `chars` é a soma dos caracteres das notas do escopo (o que conta para `scope_chars`).
+- `unreadable: true`: o arquivo daquele escopo existe mas não pôde ser lido; `notes` vem vazio. O chat continua. A
+  primeira gravação cria um arquivo novo e guarda o ruim ao lado (`<nome>.corrupt-<hora>`).
+- `orphans`: notas de builds que não estão mais em Minhas builds. Não vão ao modelo.
+
+Erros (`code`):
+
+| Código | Quando | `details` |
+|---|---|---|
+| `NOTE_TOO_LONG` | Texto com mais de 280 caracteres. Nada é gravado nem cortado. | `{ limit, length }` |
+| `NOTES_FULL` | A mudança deixaria o escopo com mais de 20 notas ou mais de 2.000 caracteres. Nada é gravado. | `{ scope, build_id, limit_notes, limit_chars, notes, chars }` (`notes` e `chars` são o que ficaria) |
+| `INVALID_ARGS` | Nota vazia (só espaços); `restore` sem a nota inteira. | |
+| `NOT_FOUND` | Nota com esse id não existe mais nesse escopo, ou a build não existe. | |
+| `NO_BUILD_LOADED` | `scope: "build"` sem `build` e sem build ativa. | |
+| `CONFLICT` | `clearOrphan` numa build que ainda existe (apague as notas uma a uma). | |
+| `UNAVAILABLE` | O backend do Copiloto não subiu. | |
+
+### Aviso de mudança (`copilot:notes-changed`)
+
+Chega para **toda** mudança, venha do modelo ou da própria tela:
+
+```json
+{ "action": "add", "scope": "player", "build_id": null, "build_name": null,
+  "note": { "id": "n_c8ce14c4e4", "text": "Joga SSF (sem trade): nunca sugerir comprar itens.", "origin": "copilot", "…": "…" },
+  "previous": null, "by": "copilot", "conversation_id": "c_mxnj46hn_Vk4zk2jm", "at": "2026-12-14T17:10:58.580Z" }
+```
+
+| Campo | Valores |
+|---|---|
+| `action` | `add`, `update`, `remove`, `restore`, `clear` (órfãs apagadas). |
+| `note` | A nota depois da mudança; `null` em `remove` e `clear`. |
+| `previous` | A nota antes; `null` em `add` e `clear`, e em `restore` quando a nota não existia. |
+| `by` | `copilot`: o modelo fez, por ferramenta. `player`: veio da tela. |
+| `conversation_id` | Só quando o modelo fez durante uma conversa. |
+
+Durante uma conversa o mesmo fato chega duas vezes, por caminhos diferentes: no fluxo do chat (`copilot:event` com
+`tool_call`/`tool_result` de `add_note`, `update_note` ou `remove_note`; `tool_result.data` traz `note`, e `previous`
+ou `removed`) e neste canal. Use o chat para mostrar a linha no histórico e este canal para atualizar a lista de notas.
+
+O evento `start` de cada turno ganhou `notes: { player, build, build_id }`: quantas notas foram junto com aquela
+mensagem (ausente no backend simulado).
+
+### Confirmação
+
+- `add_note` nunca pede confirmação.
+- `update_note` e `remove_note` numa nota de origem `copilot` não pedem.
+- `update_note` e `remove_note` numa nota de origem `player` geram um `confirm_request` (o mesmo evento das outras
+  escritas, respondido por `copilot:confirm`). `summary` vem pronto em pt-BR:
+  `Alterar nota escrita pelo jogador (jogador): "texto antigo" → "texto novo"` ou
+  `Apagar nota escrita pelo jogador (build Deadeye): "texto"`. Recusar devolve `DENIED_BY_USER` ao modelo e a nota
+  fica como estava.
+
+### O que a tela precisa mostrar
+
+1. **Onde:** uma área "Notas" na aba Copiloto (ao lado do chat ou numa seção própria), com dois grupos: "Sobre você"
+   (escopo `player`) e "Sobre esta build: <nome>" (escopo `build`, da build ativa). Sem build (`build: null`), o
+   segundo grupo vira um aviso de que notas de build precisam de uma build ativa.
+2. **Cada nota:** o texto, quem escreveu (`origin`: "você" ou "Copiloto") e a data de `updated_at`. Ações: editar
+   (`update`) e apagar (`remove`).
+3. **Criar:** um campo de uma linha por grupo, com contador de caracteres contra `limits.note_chars`. Mostre também o
+   uso do grupo ("7 de 20 notas · 640 de 2.000 caracteres", de `notes.length` e `chars`). Os limites vêm de
+   `limits`; não fixe os números na tela.
+4. **Erros de limite:** `NOTE_TOO_LONG` e `NOTES_FULL` com mensagem clara, mantendo o texto digitado no campo. Nunca
+   corte o texto pelo jogador.
+5. **Desfazer:** depois de apagar ou editar, ofereça "Desfazer" com `restore` e a nota de `removed` (ou `previous`).
+   O mesmo vale para o que o Copiloto fez: ao receber um aviso com `by: "copilot"`, mostre um toque discreto ("O
+   Copiloto anotou: …", "alterou: …", "apagou: …") com **Desfazer**: para `add`, chame `remove` com o id de `note`;
+   para `update` e `remove`, chame `restore` com `previous`.
+6. **No chat:** as chamadas `add_note`, `update_note`, `remove_note` e `list_notes` chegam como as outras
+   ferramentas. Dê nomes legíveis ("Anotar", "Alterar nota", "Apagar nota", "Ler notas"); `tool_result.summary` já
+   traz o texto da nota (`nota salva (jogador): "…"`).
+7. **Atualizar a lista:** chame `list()` ao abrir a aba e quando a build ativa mudar (os mesmos sinais do item 5 da
+   seção 2.1), e aplique cada aviso de `listen` (ou chame `list()` de novo; é barato).
+8. **Órfãs:** se `orphans` não vier vazio, mostre uma linha recolhida ("Notas de builds que não existem mais (N)") com
+   o conteúdo e um botão para apagar (`clearOrphan`). Não as misture com as notas da build ativa.
+9. **Arquivo ilegível:** com `unreadable: true`, avise que as notas daquele grupo não puderam ser lidas e que uma
+   nota nova começa um arquivo novo (o antigo fica guardado na pasta de dados).
+10. **Privacidade, texto fixo perto da lista:** "As notas ficam neste computador. Elas vão junto com cada mensagem
+    que você manda ao provedor de IA escolhido. Não guarde nelas nada que não queira enviar." Com o Copiloto
+    desligado as notas continuam editáveis e nada é enviado.
+11. **Não use `copilot:call` para escrever notas pela tela:** as ferramentas gravam com origem `copilot`. A tela usa
+    os canais desta seção (origem `player`).
+
+### Backend simulado (`LODESTAR_COPILOT_MOCK=1`)
+
+O mock usa o serviço de notas real sobre `<userData>/copilot/mock-notes/`: mesmos canais, limites, erros e avisos.
+A build ativa é a última importada na tela (id em formato UUID). Para ver o modelo gravando, mande no chat uma
+mensagem que comece com "lembre", "lembrar", "anote", "remember" ou "note": o mock emite `tool_call` e `tool_result`
+de `add_note` com o resto da frase (escopo de build se a frase tiver a palavra "build", senão do jogador) e o aviso
+`copilot:notes-changed` com `by: "copilot"`. O mock não emite `confirm_request` para notas nem o campo `notes` do
+evento `start`.
+
 ## 3. Ferramentas
 
-45 ferramentas em quatro grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
+49 ferramentas em cinco grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
 `ferramentas-referencia.md` (gerado por `scripts/copilot-tools-doc.mjs`; rode de novo quando uma ferramenta mudar).
 
 | Grupo | Ferramentas | Serviço |
@@ -256,6 +430,7 @@ ouve (`config:changed`, `follow:changed`). Nenhum canal novo, e `ipc/types.ts` n
 | knowledge (9) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~0,7 s) |
 | market (5) | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` | poe.ninja e bolsa oficial da GGG (só quando chamadas) |
 | plan (9) | `diagnose_build`, `suggest_passives`, `optimize_supports`, `rank_upgrade_candidates`, `create_progression_plan`, `get_progression_plan`, `update_progression_plan`, `export_build_planner`, `save_build_planner_file` | motor PoB2, mais conhecimento (nomes e tags das gemas) e mercado (conversão de preços), ambos opcionais |
+| notes (4) | `list_notes`, `add_note`, `update_note`, `remove_note` | notas do jogador (arquivos locais; seção 2.2) |
 
 Regras que valem para a UI:
 
@@ -277,7 +452,8 @@ Regras que valem para a UI:
   plano salvo; `save_build_planner_file` grava um `.build` na pasta do Build Planner do jogo. Pelo agente as cinco (e
   qualquer `delete_*`) param num `confirm_request` (`writeTools` em `agent/config.cjs`); chamadas diretas pela UI não
   pedem confirmação (a tela confirma antes). `create_progression_plan` grava um plano novo sem pedir (não substitui
-  nada).
+  nada). As ferramentas de nota seguem a regra da seção 2.2: `add_note` não pede; `update_note` e `remove_note` só
+  pedem quando a nota foi escrita pelo jogador.
 - Item raro não tem preço agregado: `get_market_prices` devolve `price: null, confidence: 'none'` com o motivo e a
   dica de usar o price check do app. Moedas e únicos trazem `other_sources` quando a bolsa oficial também tem o item
   (ex.: Divine Orb: poe.ninja 119 ex, bolsa oficial 124,4 ex, cada um com `as_of`).
@@ -316,10 +492,10 @@ Regras que valem para a UI:
 
 | Evento | Campos |
 |---|---|
-| `start` | `conversationId, provider, model, newConversation` |
+| `start` | `conversationId, provider, model, newConversation`, e `notes: { player, build, build_id }` (quantas notas foram com a mensagem; seção 2.2) |
 | `text_delta` | `text` (juntando todos dá `message.text`) |
 | `tool_call` | `id, name, args` |
-| `confirm_request` | `id, name, args, summary`: espera `agent.confirm(id, true/false)` (5 min, depois recusa) |
+| `confirm_request` | `id, name, args, summary`: espera `agent.confirm(id, true/false)` (5 min, depois recusa). Para nota do jogador, `summary` é uma frase em pt-BR (seção 2.2) |
 | `tool_result` | `id, name, ok, summary, durationMs`, mais `data` (o que a ferramenta devolveu, inteiro) quando `ok`, ou `code` quando falhou |
 | `done` | `message, usage`: `message` é o objeto salvo na conversa (abaixo), `message.status` é `complete` ou `step_limit` |
 | `error` | `code, message` (pt-BR, sem chave nem token) |
@@ -350,7 +526,8 @@ aconteceram; o resultado salvo em `parts[].result` é cortado em 2.000 caractere
 `data` do evento `tool_result` se quiser redesenhar a tabela depois.
 
 `context` do `send`: `{ mode: 'chat' | 'overlay', language?, ...dados }`. `mode: 'overlay'` pede resposta de até 4
-linhas. O resto (tela de origem, item em foco) vai ao modelo como dado num bloco `<app_context>`.
+linhas. O resto (tela de origem, item em foco) vai ao modelo como dado num bloco `<app_context>`. Antes dele o
+agente põe o bloco `<player_notes>` (seção 2.2); a tela não o monta nem o recebe de volta.
 
 ## 5. IPC do copiloto: o que muda no `copilot-ipc.cjs` da UI
 
@@ -498,7 +675,7 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 - **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `market`, `groups`, `engineOptions` e
   devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
 - **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
-- **Ferramentas:** 45. Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+- **Ferramentas:** 49 (45 mais o grupo `notes`, seção 2.2). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
   `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. No grupo `plan`,
   `get_upgrade_candidates` se chama `rank_upgrade_candidates`, e há também `diagnose_build`, `suggest_passives`,
   `get/update_progression_plan`, `export_build_planner` e `save_build_planner_file`. `optimize_runes` não existe.

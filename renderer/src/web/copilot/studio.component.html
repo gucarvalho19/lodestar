@@ -39,7 +39,7 @@
   }
   @if (s.error) {
     <p class="warn">{{ 'cp.engine' | t }} · {{ s.error }}</p>
-  } @else if (!s.mock && !s.config.pobPath) {
+  } @else if (!s.mock && !s.config.pobPath && tab !== 'notes') {
     <p>{{ 'cp.noPath' | t }}</p>
   } @else {
     <div class="layout">
@@ -78,7 +78,7 @@
               ><small>{{ stamp(list, s.mock ? list.source : ('nav.upgrader' | t)) }}</small>
             </div>
           }
-          @if (tab === 'build' || !build) {
+          @if (tab === 'build' || (!build && tab !== 'notes')) {
             <details id="copilot-import" class="panel" [open]="!list.rows.length">
               <summary>{{ 'cp.import' | t }}</summary>
               <div class="row">
@@ -104,6 +104,7 @@
             </details>
           }
         }
+        <app-copilot-notes #notes [offline]="!s.config.enabled" [visible]="tab === 'notes'" [revision]="notesRevision()" />
         @if (build; as block) {
           @switch (tab) {
             @case ('build') {
@@ -370,6 +371,7 @@
           [slot]="result?.slot || ''"
           [voice]="!s.mock"
           [build]="active"
+          [overview]="notes.data()"
           (updated)="requestRefresh()"
         />
       } @else {

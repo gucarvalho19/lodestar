@@ -20,6 +20,10 @@ import {
 import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
 import { safeExternalUrl } from '../main/src/app/external-url.cjs';
 
+import { inverse, noteLength } from '../renderer/src/web/copilot/notes.ts';
+assert.equal(noteLength('  🏹  \t mapa   '), 6);
+assert.equal(noteLength('🏹'.repeat(280)), 280);
+
 import { markdown, inline, externalUrl } from '../renderer/src/web/copilot/markdown.ts';
 assert.deepEqual(
   markdown(
@@ -204,7 +208,7 @@ const ipcMain = { handle: (name, fn) => handlers.set(name, fn) };
 const sender = Object.assign(new EventEmitter(), {
   mainFrame: {},
   isDestroyed: () => false,
-  send: (_, p) => sender.emit('event', p.event),
+  send: (channel, p) => (channel === 'copilot:event' ? sender.emit('event', p.event) : sender.emit(channel, p)),
 });
 const overlay = Object.assign(new EventEmitter(), { mainFrame: {}, isDestroyed: () => false, send: () => {} });
 const shared = { mainWin: { webContents: sender }, itemWin: { webContents: overlay } };
@@ -263,7 +267,7 @@ try {
       events.includes('text_delta') &&
       events.includes('done'),
   );
-  assert.equal((await invoke('list')).length, 1);
+  assert.deepEqual((await invoke('list')).map((c) => [c.id, c.mode]), [['one', 'chat']]);
   assert.equal((await invoke('get', 'one')).length, 2);
   await invoke('delete', 'one');
   assert.equal((await invoke('list')).length, 0);
@@ -271,6 +275,65 @@ try {
   await invoke('send', 'two', 'save', {});
   assert.equal((await call('list_revisions')).data.rows.length, 3);
   console.log('OK IPC: tools, overlay, stream, approve, reject, cancel, history');
+
+  // Player notes over IPC (mock backend: the real notes service over <dataDir>/mock-notes).
+  const noteChanges = [];
+  sender.on('copilot:notes-changed', (c) => noteChanges.push(c));
+  await assert.rejects(from(overlay)('notes'), 'the item window has no notes');
+  await assert.rejects(from(overlay)('note-add', { scope: 'player', text: 'x' }));
+  await assert.rejects(invoke('note-add', { scope: 'other', text: 'x' }));
+  await assert.rejects(invoke('note-add', { scope: 'player', text: 5 }));
+  await assert.rejects(invoke('note-add', { scope: 'player', build: 'x', text: 'x' }), 'a build only with scope build');
+  await assert.rejects(invoke('note-add', { scope: 'build', build: '../x', text: 'x' }));
+  await assert.rejects(invoke('note-update', { scope: 'player', id: '../x', text: 'x' }));
+  await assert.rejects(invoke('notes', 'player'));
+  const view = await invoke('notes');
+  assert.equal(view.ok, true);
+  assert.deepEqual(view.limits, { note_chars: 280, scope_notes: 20, scope_chars: 2000 });
+  assert.deepEqual(view.player, { notes: [], chars: 0, unreadable: false });
+  assert.ok(view.build && view.active_build_id === view.build.id, 'the mock has an active build after import_build');
+  const added = await invoke('note-add', { scope: 'player', text: 'Jogo SSF' });
+  assert.deepEqual([added.ok, added.note.origin, added.note.scope, added.duplicate], [true, 'player', 'player', false]);
+  const onBuild = await invoke('note-add', { scope: 'build', text: 'Objetivo: Spark para mapas' });
+  assert.equal(onBuild.note.build_id, view.build.id);
+  const tooLong = await invoke('note-add', { scope: 'player', text: 'x'.repeat(281) });
+  assert.deepEqual([tooLong.ok, tooLong.code, tooLong.details], [false, 'NOTE_TOO_LONG', { limit: 280, length: 281 }]);
+  const edited = await invoke('note-update', { scope: 'player', id: added.note.id, text: 'Jogo trade' });
+  assert.deepEqual([edited.note.text, edited.previous.text, edited.unchanged], ['Jogo trade', 'Jogo SSF', false]);
+  assert.equal((await invoke('note-update', { scope: 'player', id: 'n_missing0000', text: 'x' })).code, 'NOT_FOUND');
+  const removed = await invoke('note-remove', { scope: 'player', id: added.note.id });
+  assert.equal(removed.removed.text, 'Jogo trade');
+  assert.deepEqual((await invoke('note-restore', { scope: 'player', note: removed.removed })).note, removed.removed);
+  assert.equal((await invoke('notes-clear-orphan', { build: view.build.id })).code, 'CONFLICT');
+  assert.deepEqual(noteChanges.map((c) => c.action + ':' + c.by), ['add:player', 'add:player', 'update:player', 'remove:player', 'restore:player']);
+  // The model writes a note during a conversation: the tool events go to the chat and the change to the screen.
+  const turn = [];
+  const seen = (e) => turn.push(e);
+  sender.on('event', seen);
+  await invoke('send', 'three', 'lembre que prefiro builds de arco', {});
+  sender.off('event', seen);
+  assert.deepEqual(turn.map((e) => e.type), ['tool_call', 'tool_result', 'text_delta', 'done']);
+  assert.equal(turn[0].name, 'add_note');
+  assert.equal(turn[1].data.note.origin, 'copilot');
+  const byModel = noteChanges.at(-1);
+  assert.deepEqual([byModel.action, byModel.by, byModel.conversation_id, byModel.note.text], ['add', 'copilot', 'three', 'prefiro builds de arco']);
+  const final = await invoke('notes');
+  assert.deepEqual(final.player.notes.map((n) => [n.text, n.origin]), [['Jogo trade', 'player'], ['prefiro builds de arco', 'copilot']]);
+  const uiNotes = {
+    remove: (req) => invoke('note-remove', req),
+    restore: (req) => invoke('note-restore', req),
+  };
+  assert.deepEqual((await inverse(uiNotes, byModel)).removed, byModel.note);
+  const editEvent = noteChanges.find(c => c.action === 'update');
+  assert.deepEqual((await inverse(uiNotes, editEvent)).note, added.note);
+  await invoke('note-remove', { scope: 'build', id: onBuild.note.id });
+  const deletion = noteChanges.at(-1);
+  await invoke('call', 'import_build', { input: 'other' });
+  assert.deepEqual((await inverse(uiNotes, deletion)).note, onBuild.note);
+  assert.deepEqual((await invoke('notes')).build.notes, [], 'undo targets original build');
+  assert.deepEqual((await invoke('notes', { build: view.build.id })).build.notes, [onBuild.note]);
+  assert.ok(fs.existsSync(path.join(dataDir, 'mock-notes', 'player.json')));
+  console.log('OK IPC notes (mock): sender, arguments, list, add, edit, remove, restore, limits, change event from the model');
 } finally {
   await stop();
   fs.rmSync(dataDir, { force: true, recursive: true });
@@ -326,7 +389,22 @@ try {
   const { validatePobPath } = await import('../main/src/pob/pob-discovery.cjs');
   assert.equal(validatePobPath(evilDir).valid, false);
   fs.rmSync(evilDir, { recursive: true, force: true });
-  console.log('OK real host: settings, providers, tools, secret storage, overlay restrictions, executable paths');
+  // Player notes on the real host: same channels, files in <userData>/copilot/notes, no provider involved.
+  const realChanges = [];
+  sender.on('copilot:notes-changed', (c) => realChanges.push(c));
+  assert.ok(['list_notes', 'add_note', 'update_note', 'remove_note'].every((t) => tools.includes(t)));
+  const empty = await invoke('notes');
+  assert.deepEqual([empty.ok, empty.player.notes, empty.build, empty.orphans], [true, [], null, []]);
+  const n1 = await invoke('note-add', { scope: 'player', text: 'Liga: a da temporada, trade' });
+  assert.equal(n1.note.origin, 'player');
+  assert.equal((await invoke('note-add', { scope: 'build', text: 'sem build' })).code, 'NO_BUILD_LOADED');
+  assert.ok(fs.readFileSync(path.join(userDataDir, 'copilot', 'notes', 'player.json'), 'utf8').includes('Liga: a da temporada, trade'));
+  // A tool call from the screen is the model's hand (origin copilot); the screen should use the note channels.
+  const viaTool = await invoke('call', 'add_note', { scope: 'player', text: 'Não gosta de totem' });
+  assert.equal(viaTool.data.note.origin, 'copilot');
+  assert.deepEqual(realChanges.map((c) => c.by), ['player', 'copilot']);
+  assert.equal((await invoke('notes')).player.notes.length, 2);
+  console.log('OK real host: settings, providers, tools, secret storage, overlay restrictions, executable paths, notes');
 } finally {
   await shutdown();
   fs.rmSync(userDataDir, { recursive: true, force: true });
@@ -335,7 +413,6 @@ try {
 const { createScriptedProvider } = await import('../main/src/copilot/agent/index.cjs');
 const { chatHistory, lastChat, rememberChat } = await import('../renderer/src/web/copilot/chat-history.ts');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-chat-'));
-const prompts = [PT_BR['cp.overlayPrompt'], EN['cp.overlayPrompt']];
 const storage = new Map();
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
@@ -353,23 +430,32 @@ try {
   await invoke('send', 'chat_first', 'Primeira', { mode: 'chat' });
   await invoke('send', 'chat_second', 'Segunda', { mode: 'chat' });
   rememberItem('ring');
-  for (const [n, prompt] of prompts.entries())
-    await from(overlay)('send', 'legacy' + n, prompt, { mode: 'overlay', item: 'ring' });
+  // A janela de item já usou ids sem prefixo: o que as separa do chat é o modo. E um chat com o texto da pergunta
+  // da janela continua sendo chat.
+  await from(overlay)('send', 'legacy0', PT_BR['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
+  await from(overlay)('send', 'legacy1', EN['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
+  await invoke('send', 'same_title', PT_BR['cp.overlayPrompt'], { mode: 'chat' });
   await from(overlay)('send', 'overlay_new', 'Item', { mode: 'overlay', item: 'ring' });
   rememberChat('chat_first');
   rememberChat('');
   await closeChat();
   closeChat = startChat();
   const all = await invoke('list');
-  assert.equal(all.length, 5);
-  const rows = chatHistory(all, prompts);
-  assert.equal(rows.length, 2);
+  assert.equal(all.length, 6);
+  assert.deepEqual(
+    Object.fromEntries(all.map((c) => [c.id, c.mode])),
+    { chat_first: 'chat', chat_second: 'chat', same_title: 'chat', legacy0: 'overlay', legacy1: 'overlay', overlay_new: 'overlay' },
+  );
+  const rows = chatHistory(all);
+  assert.deepEqual(rows.map((c) => c.id).sort(), ['chat_first', 'chat_second', 'same_title']);
+  assert.deepEqual(chatHistory([{ id: 'overlay_x' }, { id: 'antiga' }]).map((c) => c.id), ['antiga']);
   assert.equal(lastChat(rows), 'chat_first');
   const turns = await invoke('get', lastChat(rows));
   assert.equal(turns[0].text, 'Primeira');
   assert.equal(turns[0].events.at(-1).message, 'Resposta');
   await invoke('delete', 'chat_first');
-  assert.equal(lastChat(chatHistory(await invoke('list'), prompts)), 'chat_second');
+  await invoke('delete', 'same_title');
+  assert.equal(lastChat(chatHistory(await invoke('list'))), 'chat_second');
   console.log('OK chat: real store restart, selected history, empty new chat, item exclusion, deletion');
 } finally {
   delete globalThis.localStorage;

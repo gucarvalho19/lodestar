@@ -3,7 +3,7 @@
 const { CopilotError, isCopilotError } = require('../errors.cjs');
 const { resolveConfig } = require('./config.cjs');
 const { createEventChannel } = require('./event-channel.cjs');
-const { createConversationStore } = require('./conversation-store.cjs');
+const { createConversationStore, cleanMode, DEFAULT_MODE } = require('./conversation-store.cjs');
 const { createToolGate, createTurnRecorder } = require('./tool-gate.cjs');
 const { selectHistory } = require('./history.cjs');
 const { systemPrompt, buildUserText } = require('./system-prompt.cjs');
@@ -21,12 +21,17 @@ const MAX_STORED_CONTEXT_CHARS = 20_000;
 // The copilot agent: talks to a model, lets it call the copilot tools and
 // streams the answer back as events.
 //
-//   const agent = createAgent({ toolbox, dataDir, getConfig, getSecret, log });
+//   const agent = createAgent({ toolbox, dataDir, getConfig, getSecret, log, notes });
 //   for await (const ev of agent.send({ conversationId, text, context })) { ... }
 //
 // Events: start, text_delta, tool_call, confirm_request, tool_result, then
 // exactly one of done | error. See docs/copiloto/agente.md.
-function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: extraProviders = [], serverVersion } = {}) {
+//
+// notes: the player notes service (main/src/copilot/notes/notes.cjs; default
+// toolbox.services.notes). Its block goes in front of every message sent to
+// a provider, so every provider sees it without calling a tool.
+function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: extraProviders = [], serverVersion, notes } = {}) {
+  const notesService = notes === undefined ? toolbox?.services?.notes || null : notes;
   const redactor = createRedactor();
   const safeLog = {
     info: (m) => log?.info?.(redactor.redact(m)),
@@ -179,6 +184,8 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     const createdNew = !conv;
     if (!conv) {
       conv = { id: convId, title: '', createdAt: nowIso(), updatedAt: nowIso(), lastProvider: null, messages: [] };
+      // Kept apart from the stored context, which can be cut when it is large.
+      conv.mode = cleanMode(context?.mode) || DEFAULT_MODE;
     }
     const prior = conv.messages.slice();
     const userMsg = { id: randomId('m'), role: 'user', text, createdAt: nowIso() };
@@ -190,7 +197,21 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     conv.lastProvider = provider.id;
     await store.save(conv);
 
-    emit({ type: 'start', conversationId: convId, provider: provider.id, model: status.model || null, newConversation: createdNew });
+    // Player notes: read now, sent only with this message, never stored in the conversation. A failure here never
+    // stops the turn. The same redaction as everything else that leaves the machine applies.
+    let notesBlock = '';
+    let notesInfo = null;
+    if (notesService && typeof notesService.contextBlock === 'function') {
+      try {
+        const block = await notesService.contextBlock();
+        notesBlock = redactor.redact(String(block?.text || ''));
+        notesInfo = block?.info || null;
+      } catch (err) {
+        safeLog.warn(`[copilot] notas do jogador ilegíveis; o turno segue sem elas: ${err?.message || err}`);
+      }
+    }
+
+    emit({ type: 'start', conversationId: convId, provider: provider.id, model: status.model || null, newConversation: createdNew, ...(notesInfo ? { notes: notesInfo } : {}) });
     safeLog.info(`[copilot] turno ${convId}: provedor ${provider.id}`);
 
     const recorder = createTurnRecorder(emit);
@@ -218,7 +239,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
         cfg,
         system: systemPrompt(),
         selection: selectHistory(prior, limits),
-        userText: buildUserText(text, context, { maxContextChars: limits.contextChars }),
+        userText: buildUserText(text, context, { maxContextChars: limits.contextChars, notesBlock }),
         gate,
         recorder,
         signal,

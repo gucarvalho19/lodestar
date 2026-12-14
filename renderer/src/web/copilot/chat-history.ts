@@ -1,14 +1,11 @@
 const LAST_CHAT = 'gde.copilot.lastChat';
 
-type Row = { id: string; title: string };
+type Row = { id: string; mode?: string };
 
-export function chatHistory(rows: Row[], overlayPrompts: string[]) {
-  // Antes do prefixo, a janela usava UUID e sempre enviava a mesma pergunta.
-  // O IPC omite context.mode e o agente limita o título a 80 caracteres.
-  const titles = overlayPrompts.map((text) => (text.length > 80 ? text.slice(0, 79) + '…' : text));
-  return rows.filter(
-    ({ id, title }) => !id.startsWith('overlay_') && (id.startsWith('chat_') || !titles.includes(title)),
-  );
+// A lista traz o modo da conversa; as avaliações da janela de item (overlay)
+// ficam fora do histórico do chat. O prefixo cobre uma lista sem o campo.
+export function chatHistory<T extends Row>(rows: T[]): T[] {
+  return rows.filter(({ id, mode }) => (mode ?? 'chat') === 'chat' && !id.startsWith('overlay_'));
 }
 
 export function lastChat(rows: Row[]): string {

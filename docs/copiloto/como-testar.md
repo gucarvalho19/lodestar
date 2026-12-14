@@ -18,8 +18,8 @@ fora.
 - **Voz (opcional)**: placa NVIDIA para a transcrição rápida (sem ela, CPU com um modelo menor) e o `uv` para instalar
   o runtime uma vez (passo 7).
 
-Perguntas, itens e dados da build vão ao provedor escolhido. Nada vai a serviço de IA enquanto o copiloto estiver
-desligado (o padrão).
+Perguntas, itens, dados da build e as notas do jogador (seção 4.1) vão ao provedor escolhido, junto com cada
+mensagem. Nada vai a serviço de IA enquanto o copiloto estiver desligado (o padrão).
 
 ## 1. Abrir o app
 
@@ -150,6 +150,39 @@ O chat fica à direita da aba Copiloto.
 4. Links na resposta só abrem (no navegador do sistema) se forem `https:`; `http:` e outros aparecem como texto.
 5. As conversas ficam em **Histórico de conversas**. **+ Nova** começa outra. Acima da caixa de texto aparecem
    perguntas prontas conforme a tela (ex.: "Vale trocar?" depois de simular um item).
+
+### 4.1 Notas: o Copiloto lembra entre conversas (D15)
+
+A tela das notas ainda não existe (o contrato está em `integracao-ui.md` §2.2). O que já dá para testar é o motor,
+pelo chat do app ou pelo chat de terminal.
+
+No app (com provedor configurado):
+
+1. No chat, escreva: "Eu jogo SSF, então nunca me sugira comprar item. Lembre disso."
+2. Esperado: aparece a ferramenta `add_note` (sem pedido de confirmação) e a resposta diz o que foi anotado.
+3. Clique em **+ Nova** e pergunte algo como "minha resistência a caos está baixa, o que faço?".
+4. Esperado: a resposta leva o SSF em conta (não sugere comprar), sem você repetir.
+5. Para ver ou corrigir as notas enquanto não há tela: os arquivos `notes\player.json` e `notes\builds\<id>.json`
+   dentro de `%APPDATA%\lodestar\copilot\` (ou da pasta de `GDE_USER_DATA`). São JSON legíveis; feche o app antes de
+   editar à mão.
+
+Pelo terminal, sem o app (use sempre uma pasta de dados descartável):
+
+```sh
+LODESTAR_POB_PATH=<PoB2> node scripts/copilot-chat.mjs --provider claude-code --model haiku --data-dir <pasta vazia> \
+  --build scripts/fixtures/copilot/builds/ranger-deadeye.xml \
+  --once "Eu jogo SSF, então nunca me sugira comprar item. Lembre disso para as próximas conversas."
+LODESTAR_POB_PATH=<PoB2> node scripts/copilot-chat.mjs --provider claude-code --model haiku --data-dir <a mesma pasta> \
+  --once "Minha resistência a caos está baixa. Qual o melhor jeito de resolver?"
+```
+
+Observado em 2026-12-14 (CLI `claude` 2.1.346, modelo haiku): a primeira conversa chamou `add_note` duas vezes (uma
+nota do jogador, uma da build) e a segunda, uma conversa nova, respondeu "Como fechar os 40 pontos, sem comprar nada
+(SSF)".
+
+Privacidade: as notas ficam em arquivos neste computador e funcionam com o copiloto desligado. Elas saem daqui só
+dentro de uma mensagem que você manda, para o provedor de IA que você escolheu. Não escreva nelas o que não quer
+enviar. O Copiloto foi instruído a não anotar dado pessoal que não seja sobre o jogo, nem números ou preços.
 
 ## 5. Simular um item
 
