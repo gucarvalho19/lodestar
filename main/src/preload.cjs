@@ -11,6 +11,21 @@ function on(channel) {
 
 contextBridge.exposeInMainWorld('exilado', {
   isElectron: true,
+  copilot: {
+    status: (...args) => ipcRenderer.invoke('copilot:status', ...args),
+    providers: (...args) => ipcRenderer.invoke('copilot:providers', ...args),
+    save: (...args) => ipcRenderer.invoke('copilot:save', ...args),
+    test: (...args) => ipcRenderer.invoke('copilot:test', ...args),
+    lastItem: (...args) => ipcRenderer.invoke('copilot:lastItem', ...args),
+    call: (...args) => ipcRenderer.invoke('copilot:call', ...args),
+    list: (...args) => ipcRenderer.invoke('copilot:list', ...args),
+    get: (...args) => ipcRenderer.invoke('copilot:get', ...args),
+    delete: (...args) => ipcRenderer.invoke('copilot:delete', ...args),
+    send: (...args) => ipcRenderer.invoke('copilot:send', ...args),
+    confirm: (...args) => ipcRenderer.invoke('copilot:confirm', ...args),
+    cancel: (...args) => ipcRenderer.invoke('copilot:cancel', ...args),
+    listen: on('copilot:event'),
+  },
   config: {
     get: () => ipcRenderer.invoke('config:get'),
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),

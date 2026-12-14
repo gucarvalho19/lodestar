@@ -98,7 +98,12 @@ app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
+let stopCopilot;
 function registerIpc() {
+  stopCopilot = require('./copilot/copilot-ipc.cjs').registerCopilot({
+    ipcMain: require('electron').ipcMain, safeStorage: require('electron').safeStorage,
+    shared, dataDir: require('node:path').join(app.getPath('userData'), 'copilot'),
+  });
   appIpc.registerAppIpc();
   logSession.registerLogIpc();
   itemWindow.registerItemIpc();
@@ -154,6 +159,7 @@ app.on('web-contents-created', (_e, wc) => {
 
 app.on('before-quit', () => {
   shared.quitting = true;
+  void stopCopilot?.();
   void pobIpc.shutdownPobWorker();
 });
 

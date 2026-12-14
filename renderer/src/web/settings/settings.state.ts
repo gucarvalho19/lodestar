@@ -2,11 +2,12 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 
-export type Section = 'interface' | 'game' | 'hotkeys' | 'campaign' | 'regex' | 'price' | 'obs' | 'version' | 'about' | 'support' | 'community';
+export type Section = 'copilot' | 'interface' | 'game' | 'hotkeys' | 'campaign' | 'regex' | 'price' | 'obs' | 'version' | 'about' | 'support' | 'community';
 const SECTION_KEY = 'gde.settings.section';
 
 export const SECTIONS: { id: Section; icon: string }[] = [
   { id: 'interface', icon: 'layers' },
+  { id: 'copilot', icon: 'spark' },
   { id: 'game', icon: 'gamepad' },
   { id: 'hotkeys', icon: 'keyboard' },
   { id: 'campaign', icon: 'route' },

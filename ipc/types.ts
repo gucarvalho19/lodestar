@@ -739,6 +739,7 @@ export interface ExiladoPriceApi {
 }
 
 export interface ExiladoBridge {
+  copilot?: import('./copilot').CopilotApi;
   isElectron: boolean;
   config: {
     get(): Promise<Partial<AppConfig> | null>;

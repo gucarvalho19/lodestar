@@ -1,0 +1,125 @@
+import { Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
+import { ItemInfoComponent } from '../item-check/item-info.component';
+import { bridge } from '../background/bridge';
+import { I18n, TPipe } from '../i18n/i18n';
+import { tool, type Block } from './adapter';
+@Component({
+  imports: [ItemInfoComponent, TPipe],
+  selector: 'app-item-wrapper',
+  styleUrl: './common.scss',
+  styles: `
+    :host {
+      display: block;
+    }
+    .panel {
+      background: #151418f7;
+      padding: 10px;
+      margin: 0 4px;
+      gap: 6px;
+    }
+    p {
+      max-height: 110px;
+      overflow: auto;
+    }
+  `,
+  template: `
+    <app-item-info />
+    @if (result(); as r) {
+      <section class="panel" (mouseenter)="interactive(true)" (mouseleave)="interactive(false)">
+        <div class="row">
+          <b class="grow">{{ 'cp.' + r.verdict | t }}</b
+          ><button [disabled]="busy()" (click)="explain()">{{ 'cp.short' | t }}</button>
+        </div>
+        <div class="row">
+          @for (c of r.changes; track c.key) {
+            @if (show(c.key)) {
+              <span [class.warn]="c.delta < 0" [class.good]="c.delta > 0"
+                >{{ 'cp.' + c.key | t }} {{ c.delta > 0 ? '+' : '' }}{{ c.delta }}</span
+              >
+            }
+          }
+        </div>
+        <small>{{ r.source }} · {{ r.at }}</small>
+        @if (message()) {
+          <p>{{ message() }}</p>
+        }
+        @if (busy()) {
+          <small>{{ 'cp.wait' | t }}</small>
+        }
+      </section>
+    } @else if (message()) {
+      <section class="panel">{{ message() }}</section>
+    }
+  `,
+})
+export class ItemOverlayComponent {
+  api = bridge.copilot;
+  i = inject(I18n);
+  result = signal<Block | null>(null);
+  busy = signal(false);
+  message = signal('');
+  item = '';
+  session = '';
+  interactive = bridge.item.interactive;
+  show(key: string) {
+    return ['dps', 'ehp', 'fire', 'cold', 'lightning', 'chaos'].includes(key);
+  }
+  constructor() {
+    const el = inject(ElementRef).nativeElement as HTMLElement;
+    const observer = new ResizeObserver(() =>
+      bridge.item.size(Math.ceil(el.getBoundingClientRect().height)),
+    );
+    observer.observe(el);
+    const off = bridge.item.onShow((text) => void this.evaluate(text));
+    const events = this.api?.listen(({ conversationId, event }) => {
+      if (this.session !== conversationId) return;
+      if (event.type === 'text_delta') this.message.update((t) => t + event.text);
+      if (
+        event.type === 'error' ||
+        (event.type === 'done' && typeof event.message === 'string' && event.message)
+      )
+        this.message.set(event.message);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      off();
+      events?.();
+      observer.disconnect();
+    });
+  }
+  async evaluate(text: string) {
+    if (!this.api) return;
+    if (this.busy()) void this.api.cancel(this.session).catch(() => {});
+    const id = (this.session = crypto.randomUUID());
+    this.item = text;
+    this.busy.set(false);
+    this.result.set(null);
+    this.message.set('');
+    try {
+      const s = await this.api.status();
+      if (id !== this.session || !s.config.enabled) return;
+      this.message.set(this.i.t('cp.wait'));
+      const r = await tool(this.api, 'simulate_item', { item: text });
+      if (id === this.session) {
+        this.result.set(r);
+        this.message.set('');
+      }
+    } catch (e) {
+      if (id === this.session)
+        this.message.set(
+          this.i.t(e instanceof Error && e.message === 'NO_BUILD' ? 'cp.NO_BUILD' : 'cp.failed'),
+        );
+    }
+  }
+  async explain() {
+    const id = this.session;
+    this.busy.set(true);
+    this.message.set('');
+    try {
+      await this.api!.send(id, this.i.t('cp.explain'), { mode: 'overlay', item: this.item });
+    } catch {
+      if (this.session === id) this.message.set(this.i.t('cp.failed'));
+    } finally {
+      if (this.session === id) this.busy.set(false);
+    }
+  }
+}

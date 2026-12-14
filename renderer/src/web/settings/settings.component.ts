@@ -9,6 +9,7 @@ import { CampaignSettingsComponent } from '../leveling/campaign-settings.compone
 import { MapsSettingsComponent } from '../map-check/maps-settings.component';
 import { RegexSettingsComponent } from '../stash-search/regex-settings.component';
 import { COMMUNITY_SECTION, SECTIONS, SUPPORT_SECTION, SettingsState, sectionAlias } from './settings.state';
+import { CopilotSettingsComponent } from '../copilot/settings.component';
 import { SettingsGameComponent } from './settings-game.component';
 import { SettingsHotkeysComponent } from './settings-hotkeys.component';
 import { SettingsOverlaysComponent } from './settings-overlays.component';
@@ -29,6 +30,7 @@ import { applySettingsFilter } from './settings-search';
     CampaignSettingsComponent,
     RegexSettingsComponent,
     MapsSettingsComponent,
+    CopilotSettingsComponent,
     SettingsGameComponent,
     SettingsHotkeysComponent,
     SettingsOverlaysComponent,

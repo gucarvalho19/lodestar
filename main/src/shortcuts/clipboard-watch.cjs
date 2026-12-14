@@ -145,6 +145,7 @@ async function clipboardTickInner() {
       if (ok && fg.poeFocused) detectGameLanguage(text);
       if (ok) logItem(text);
       if (ok) {
+        require('../copilot/copilot-ipc.cjs').rememberItem(text);
         const pend = priceWindow.takePendingPrice();
         if (pend && Date.now() < pend.until) {
           priceWindow.showPrice(text, pend.locked);
