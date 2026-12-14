@@ -464,7 +464,14 @@ await test('createCopilot: data dir, services, build tools registered, no electr
   const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
   assert.equal(groups.knowledge.status, 'loaded');
   assert.equal(groups.market.status, 'loaded');
-  assert.equal(copilot.toolbox.list().length, 22 + groups.knowledge.tools + groups.market.tools);
+  // The plan group (optimization, diagnosis, progression, game planner) reads knowledge and market from the same services.
+  assert.equal(groups.plan.status, 'loaded');
+  assert.equal(copilot.toolbox.list({ group: 'plan' }).length, groups.plan.tools);
+  assert.ok(copilot.toolbox.list({ group: 'plan' }).some((t) => t.name === 'optimize_supports'));
+  assert.equal(copilot.toolbox.services, copilot.services, 'every handler gets these services (ctx.services)');
+  // The total is the sum of the groups, whatever each front adds.
+  const loaded = copilot.toolbox.groups().filter((g) => g.status === 'loaded');
+  assert.equal(copilot.toolbox.list().length, loaded.reduce((n, g) => n + g.tools, 0));
   const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/index.cjs'), 'utf8') + fs.readFileSync(path.join(ROOT, 'main/src/copilot/engine/engine.cjs'), 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
   assert.ok(!/require\(['"]electron['"]\)/.test(code));
