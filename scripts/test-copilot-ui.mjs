@@ -73,6 +73,36 @@ const rings = comparison({
 });
 assert.deepEqual(comparison(rings.rawComparison, 'Ring 1').warnings, ['a']);
 console.log('OK localization: engine codes, fallback, percentages, slot-specific warnings');
+const profiles = [{ id: 'profile-1', name: 'Titan' }];
+const upgraderApi = {
+  async call(name, args) {
+    if (name === 'list_builds') {
+      assert.deepEqual(args, {});
+      return { ok: true, data: { builds: profiles, active: null } };
+    }
+    assert.deepEqual(args, { build: 'profile-1' });
+    if (name === 'load_build') return { ok: true, data: {} };
+    assert.equal(name, 'list_revisions');
+    return {
+      ok: true,
+      data: {
+        revisions: [
+          { id: 'r2', reason: 'upgrader', label: 'updated in upgrader' },
+          { id: 'r1', reason: 'import', label: 'Original' },
+        ],
+      },
+    };
+  },
+};
+const saved = await tool(upgraderApi, 'list_builds', { buildId: 'removed' });
+assert.equal(saved.active, '');
+assert.deepEqual(saved.rows, profiles);
+await tool(upgraderApi, 'load_build', { buildId: saved.rows[0].id });
+for (const [locale, label] of [[pt, 'atualizada no Upgrader'], [en, 'updated in Upgrader']]) {
+  const revisions = await tool(upgraderApi, 'list_revisions', { buildId: 'profile-1' }, false, locale);
+  assert.deepEqual(revisions.rows.map((r) => r.name), ['r2 · ' + label, 'r1 · Original']);
+}
+console.log('OK Upgrader: no active profile, explicit selection, localized revisions');
 const block = adapt({
   before: { life: 20, es: 0, cold: 60 },
   after: { life: 0, es: 20, cold: null },

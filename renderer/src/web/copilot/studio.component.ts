@@ -1,6 +1,8 @@
-import { Component, signal, inject, viewChild } from '@angular/core';
+import { Component, computed, effect, signal, inject, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { PobService } from '../background/pob.service';
+import { FollowService } from '../builds/follow/follow.service';
 import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
 import { TPipe, I18n } from '../i18n/i18n';
@@ -69,7 +71,21 @@ export class StudioComponent {
   }
   restoring = false;
   exported = '';
+  imported = false;
+  private refreshPending = false;
   constructor() {
+    const pob = inject(PobService);
+    const follow = inject(FollowService);
+    // config:changed also replaces the profiles array on unrelated settings changes.
+    const profiles = computed(() => JSON.stringify([pob.profiles(), pob.activeProfile()?.id]));
+    effect(() => {
+      profiles();
+      follow.build();
+      untracked(() => {
+        const s = this.status();
+        if (s && !s.error && !s.mock && s.config.pobPath) this.requestRefresh();
+      });
+    });
     this.run(async () => {
       if (!this.api) throw Error('engine');
       const s = await this.api.status();
@@ -84,7 +100,10 @@ export class StudioComponent {
     this.exported = '';
     void fn()
       .catch((e) => this.error.set(e.message || 'failed'))
-      .finally(() => this.busy.set(false));
+      .finally(() => {
+        this.busy.set(false);
+        if (this.refreshPending) this.requestRefresh();
+      });
   }
   call(name: string, args: Args = {}) {
     return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock, this.i);
@@ -92,15 +111,29 @@ export class StudioComponent {
   selectSlot(slot: string) {
     if (this.result?.rawComparison) this.result = comparison(this.result.rawComparison, slot);
   }
-  refreshAfterChat() {
-    this.run(() => this.refresh(true));
+  requestRefresh() {
+    this.refreshPending = true;
+    if (!this.busy()) this.run(() => this.refresh(true));
   }
   async refresh(keepChat = false) {
+    this.refreshPending = false;
     this.result = this.revisions = undefined;
-    if (!keepChat) this.build = undefined;
+    this.a = this.b = this.simulated = '';
     this.restoring = false;
-    this.builds = await this.call('list_builds');
+    if (!keepChat) this.build = undefined;
+    try {
+      this.builds = await this.call('list_builds');
+    } catch (e) {
+      this.builds = this.build = undefined;
+      this.active = '';
+      throw e;
+    }
+    if (this.active !== this.builds.active) {
+      this.build = undefined;
+      this.imported = false;
+    }
     this.active = this.builds.active;
+    if (!this.active) this.tab = 'build';
     if (this.active) {
       this.build = await this.call('get_build_summary');
       if (this.tab === 'revisions') await this.loadRevisions();
@@ -115,6 +148,7 @@ export class StudioComponent {
   }
   navigate(tab: string) {
     if (this.busy()) return;
+    this.imported = false;
     this.tab = tab;
     this.result = undefined;
     this.exported = '';
@@ -125,9 +159,11 @@ export class StudioComponent {
   }
   change(name: string, args: Args) {
     this.run(async () => {
+      this.imported = false;
       await this.call(name, args);
       this.input = '';
       await this.refresh();
+      this.imported = name === 'import_build' && !this.status()?.mock && !!this.active;
     });
   }
   file(files: FileList | null) {
@@ -178,9 +214,9 @@ export class StudioComponent {
       );
     });
   }
-  stamp(block: Block) {
+  stamp(block: Block, source = block.source) {
     return (
-      block.source + ' · ' + (block.at ? new Date(block.at).toLocaleString(this.i.locale()) : '—')
+      source + ' · ' + (block.at ? new Date(block.at).toLocaleString(this.i.locale()) : '—')
     );
   }
   label(key: string) {
