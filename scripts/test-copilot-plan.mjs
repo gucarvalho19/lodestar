@@ -102,6 +102,9 @@ const LUA = {
       { target: { id: 9, name: 'Far Keystone', type: 'Keystone' }, path: [], cost: 5, score: 0.2, per_point: 0.04, damage_change: 0.2, defense_change: null },
     ],
     evaluated: 300,
+    verified: 14,
+    unconfirmed: 1,
+    verify_top: p.verify_top,
     considered: 600,
     candidates_capped: true,
     truncated: true,
@@ -308,6 +311,10 @@ await test('suggest_passives: measured gains per step, alternatives, points left
   assert.equal(sent.attribute, 'dex');
   assert.deepEqual(sent.exclude, [77]);
   assert.equal(sent.max_candidates, 250);
+  assert.equal(sent.verify_top, 6, 'the best estimated candidates of each step are measured for real');
+  assert.equal(d.search.full_measurements, 14);
+  assert.equal(d.search.estimates_not_confirmed, 1);
+  assert.match(d.search.numbers, /full PoB2 measurement/);
   assert.equal(d.steps.length, 2);
   assert.equal(d.steps[0].damage.pct, 10);
   assert.equal(d.steps[0].score_per_point_pct, 5);

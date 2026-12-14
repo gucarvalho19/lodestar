@@ -101,6 +101,7 @@ try {
   await test('weapon set 2: the active set weapons count as equipped (diagnose, validate, summary)', async () => {
     const d = ok(await call('import_build', { input: fs.readFileSync(path.join(FIX, 'builds', 'ranger-deadeye.xml'), 'utf8') }));
     const build = d.build.id;
+    ids.deadeye = build;
     const weaponSlot = (p) => /^Weapon [12]/.test(String(p.evidence?.slot || p.data?.slot || ''));
     const diag = ok(await call('diagnose_build', { build }));
     assert.deepEqual(diag.problems.filter((p) => p.code === 'EMPTY_SLOT' && weaponSlot(p)), []);
@@ -145,6 +146,50 @@ try {
     assert.deepEqual(await stats(ids.storm), before);
     const def = ok(await call('suggest_passives', { build: ids.minions, points: 3, objective: 'defense' }));
     assert.ok(def.total.defense.pct >= 0);
+  });
+
+  // Regression (round 3): the Deadeye has a From Nothing jewel; node 23253 is in its radius, so PoB allocates it alone
+  // while node.path still lists 23253 + 15625. The fast estimate added both nodes (+5.94% EHP predicted, +0.84% real)
+  // and the step charged 2 points for 1 node. Each reported step is now replayed with simulate_passives (a separate
+  // full allocation) and must give the same numbers and the same points.
+  await test('suggest_passives on the Deadeye: every step confirmed by a separate full allocation', async () => {
+    const build = ids.deadeye;
+    const leap = ok(await call('simulate_passives', { build, allocate: [23253] }));
+    assert.deepEqual(leap.allocated.map((a) => [a.id, a.cost, a.path]), [[23253, 1, [23253]]], 'From Nothing radius: one node, one point');
+    const before = await stats(build);
+    for (const objective of ['balanced', 'defense']) {
+      const d = ok(await call('suggest_passives', { build, points: 3, objective }));
+      assert.ok(d.steps.length > 0, objective);
+      for (let i = 0; i < d.steps.length; i++) {
+        const s = d.steps[i];
+        assert.ok(s.score_pct > 0, `${objective} step ${s.step}: measured gain ${s.score_pct}`);
+        const replay = ok(await call('simulate_passives', { build, allocate: d.steps.slice(0, i + 1).map((x) => x.target.id) }));
+        const ehp = replay.deltas.find((x) => x.field === 'TotalEHP')?.after ?? d.total.defense.before;
+        assert.ok(Math.abs(ehp - s.defense.after) <= 0.5, `${objective} step ${s.step}: EHP ${s.defense.after} vs replay ${ehp}`);
+        assert.ok(Math.abs(replay.primary.after - s.damage.after) <= 0.05 + Math.abs(s.damage.after) * 1e-9, `${objective} step ${s.step}: damage ${s.damage.after} vs replay ${replay.primary.after}`);
+        assert.equal(replay.allocated.reduce((n, a) => n + a.cost, 0), s.points_spent, `${objective} step ${s.step}: points = nodes really allocated`);
+      }
+      assert.ok(d.search.full_measurements >= d.steps.length);
+      const alt = d.alternatives_first_step[0];
+      const altReplay = ok(await call('simulate_passives', { build, allocate: [alt.target.id] }));
+      const altEhp = altReplay.deltas.find((x) => x.field === 'TotalEHP');
+      if (altEhp) assert.ok(Math.abs((altEhp.after - altEhp.before) / altEhp.before * 100 - alt.defense_pct) < 0.01, `alternative ${alt.target.id}`);
+    }
+    assert.deepEqual(await stats(build), before);
+  });
+
+  // optimize_supports and rank_upgrade_candidates measure with the real gem list / the real item swap and PoB's full
+  // recalculation path (checked in round 3: 80 of 80 support rows equal a full recalc on the 5 fixtures); the top
+  // support row must match simulate_gem_swap, a separate full calculation.
+  await test('optimize_supports on the Deadeye: the best row matches a separate full gem swap', async () => {
+    const build = ids.deadeye;
+    const sup = ok(await call('optimize_supports', { build, top: 3 }));
+    const top = sup.ranking[0];
+    const args = { build, group: sup.group.index, new_gem: top.name, level: top.gem_level, quality: 0 };
+    if (top.mode === 'replace') args.gem_index = sup.current_supports[0].gem_index;
+    const swap = ok(await call('simulate_gem_swap', args));
+    assert.equal(swap.primary.field, top.damage.field);
+    assert.ok(Math.abs(swap.primary.after - top.damage.after) <= 0.05 + Math.abs(top.damage.after) * 1e-9, `${top.name}: ${top.damage.after} vs ${swap.primary.after}`);
   });
 
   await test('rank_upgrade_candidates: real swaps, converted prices, NOT_VIABLE last, Pareto front', async () => {
