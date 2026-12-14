@@ -72,6 +72,7 @@ if (app.isPackaged) {
   delete process.env.GDE_SNAPSHOT_DIR;
   delete process.env.GDE_FAKE_ELEVATED;
   delete process.env.GDE_FAKE_VERSION;
+  delete process.env.LODESTAR_COPILOT_MOCK; // simulated copilot backend, for UI development only
 }
 
 // Development/tests: separate data folder (does not touch the real settings).
