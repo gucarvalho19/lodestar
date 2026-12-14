@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   openaiCompatible: { baseUrl: '', model: '' },
   pobPath: '', // PoB2 folder for the copilot; empty = the app's PoB2 setting, then LODESTAR_POB_PATH, then discovery
   league: '', // market league; empty = the app's price league, then the current trade league
+  wiki: true, // look mechanics up in poe2wiki.net when the model asks (only the search term goes out); false = never
   language: '', // answer language sent as context.language when a turn names none ('' = the agent's default, pt-BR)
   writeTools: null, // null = the agent's default list (tools that change saved state ask for confirmation)
   limits: null, // null = the agent's defaults (steps, timeouts, history)
@@ -99,6 +100,7 @@ function normalizeSettings(raw, extraProviders = []) {
     openaiCompatible: { baseUrl: cleanUrl(oa.baseUrl), model: str(oa.model, 200) },
     pobPath: str(r.pobPath, 1000),
     league: str(r.league, 80),
+    wiki: r.wiki !== false,
     language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
     writeTools: Array.isArray(r.writeTools) ? r.writeTools.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 64)).slice(0, 50) : null,
     limits: isObj(r.limits) ? { ...r.limits } : null, // the agent clamps every limit itself
@@ -232,7 +234,7 @@ function singleErrorIterator(conversationId, code, message) {
  * @param {object} [o.safeStorage] Electron safeStorage (or a fake with the same three methods)
  * @param {(msg: string, meta?: object) => void} [o.log] the app's debug log; never receives secrets
  * @param {() => object} [o.getAppConfig] the app settings: pob.pobPath and price.league are used as fallbacks
- * @param {Function} [o.fetchImpl] network for the market (Electron net.fetch in the app; Node fetch by default)
+ * @param {Function} [o.fetchImpl] network for the market and the wiki lookup (Electron net.fetch in the app; Node fetch by default)
  * @param {object|Function} [o.currencyExchange] the app's CurrencyExchange or its getter (economy/cx-ipc.cjs
  *   currencyExchange): the market then uses GGG's official exchange with the Economy tab's cache
  * @param {Function} [o.importer] the app's build importer for links only the app reads (engine option)
@@ -338,6 +340,7 @@ function createCopilotHost({
     log: logFn,
     fetchImpl,
     cx: currencyExchange,
+    wiki: () => settings.wiki !== false,
     ...copilotOptions,
     engineOptions: { env, ...(importer ? { importer } : {}), ...(buildSource ? { buildSource } : {}), ...(copilotOptions.engineOptions || {}) },
   });
@@ -446,6 +449,7 @@ function createCopilotHost({
       engine,
       tools: { count: copilot.toolbox.list().length, groups: copilot.toolbox.groups() },
       market: copilot.services.market?.status?.() ?? null,
+      wiki: copilot.services.wiki?.status?.() ?? null,
       voice: { enabled: voice.isEnabled() },
       secrets: secrets.list(),
       secure_storage: secrets.available(),
