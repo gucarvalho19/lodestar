@@ -201,8 +201,11 @@ registra só metadados (provedor, modelo, número de ferramentas, tempo, tokens)
 - `npm run copilot:chat -- --fake-tools`: chat de terminal com streaming. Opções: `--provider`, `--model`,
   `--base-url`, `--overlay`, `--lang`, `--once "pergunta"`, `--yes`/`--no` (responde confirmações), `--providers`,
   `--test <provedor>`, `--list`, `--data-dir` (ou `LODESTAR_COPILOT_DATA`; padrão: pasta temporária). Sem
-  `--fake-tools`, usa o toolbox real de `main/src/copilot/tools/registry.cjs` (`createToolbox`) quando a frente core
-  estiver integrada. As ferramentas falsas marcam todo resultado como "DADOS FICTÍCIOS".
+  `--fake-tools`, usa o toolbox real (o mesmo `createCopilot` do app: motor PoB2, conhecimento, mercado com a bolsa
+  oficial), com `--pob` (ou `LODESTAR_POB_PATH`), `--build <arquivo|código|link|id>` e `--once-file <arquivo>`. As
+  ferramentas falsas marcam todo resultado como "DADOS FICTÍCIOS".
+- `npm run test:copilot-e2e`: o copiloto de ponta a ponta pelo `createCopilotHost`, com o PoB2 real e o `claude`
+  (pontos fracos de defesa e item colado); confere que todo número grande da resposta veio das ferramentas.
 
 ## Limites conhecidos
 

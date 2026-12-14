@@ -1,8 +1,8 @@
 'use strict';
 /**
  * The one entry point the app calls to run the copilot (main process). It builds the copilot (engine, knowledge,
- * market, toolbox), the agent and the voice, keeps the copilot settings in <userData>/copilot/settings.json and the
- * secrets (API keys) encrypted with the injected safeStorage in <userData>/copilot/secrets.json.
+ * market, toolbox), the agent and the voice, keeps the copilot settings in <userData>/copilot/copilot-settings.json and
+ * the secrets (API keys) encrypted with the injected safeStorage in <userData>/copilot/copilot-secrets.json.
  *
  *   const host = createCopilotHost({ userDataDir: app.getPath('userData'), safeStorage, log: dlog,
  *     getAppConfig: () => shared.config, fetchImpl: (u, i) => net.fetch(u, i), currencyExchange });
@@ -27,8 +27,9 @@ const path = require('node:path');
 const { CopilotError, CODES } = require('./errors.cjs');
 const { createCopilot } = require('./index.cjs');
 
-const SETTINGS_FILE = 'settings.json';
-const SECRETS_FILE = 'secrets.json';
+// Names distinct from the UI front's mock-era settings.json (same folder) and from the engine's config.json.
+const SETTINGS_FILE = 'copilot-settings.json';
+const SECRETS_FILE = 'copilot-secrets.json';
 const MAX_SECRET_CHARS = 4096;
 
 /** AI providers the player can pick ('auto' = the first ready one: claude-code, anthropic, openai-compatible). */
@@ -53,6 +54,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   openaiCompatible: { baseUrl: '', model: '' },
   pobPath: '', // PoB2 folder for the copilot; empty = the app's PoB2 setting, then LODESTAR_POB_PATH, then discovery
   league: '', // market league; empty = the app's price league, then the current trade league
+  language: '', // answer language sent as context.language when a turn names none ('' = the agent's default, pt-BR)
   writeTools: null, // null = the agent's default list (tools that change saved state ask for confirmation)
   limits: null, // null = the agent's defaults (steps, timeouts, history)
   voice: null, // voice settings (main/src/copilot/voice/config.cjs normalizes them; off by default)
@@ -95,6 +97,7 @@ function normalizeSettings(raw, extraProviders = []) {
     openaiCompatible: { baseUrl: cleanUrl(oa.baseUrl), model: str(oa.model, 200) },
     pobPath: str(r.pobPath, 1000),
     league: str(r.league, 80),
+    language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
     writeTools: Array.isArray(r.writeTools) ? r.writeTools.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 64)).slice(0, 50) : null,
     limits: isObj(r.limits) ? { ...r.limits } : null, // the agent clamps every limit itself
     voice: isObj(r.voice) ? r.voice : null,
@@ -370,6 +373,10 @@ function createCopilotHost({
       }
       if (!settings.enabled) {
         return singleErrorIterator(req.conversationId, 'COPILOT_DISABLED', 'O copiloto está desligado nas configurações.');
+      }
+      const language = settings.language;
+      if (language && !(req.context && typeof req.context === 'object' && req.context.language)) {
+        return agentInner.send({ ...req, context: { ...(req.context && typeof req.context === 'object' ? req.context : {}), language } });
       }
       return agentInner.send(req);
     },

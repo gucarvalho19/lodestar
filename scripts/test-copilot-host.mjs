@@ -128,7 +128,7 @@ await test('secrets: encrypted with safeStorage, never in plain text, logs or st
   const safe = fakeSafeStorage();
   const { host, logs } = newHost(dir, { safeStorage: safe });
   assert.deepEqual(host.secrets.set(SECRET_NAMES.anthropic, `  ${KEY}  `), { name: SECRET_NAMES.anthropic, present: true });
-  const file = fs.readFileSync(path.join(dir, 'copilot', 'secrets.json'), 'utf8');
+  const file = fs.readFileSync(path.join(dir, 'copilot', 'copilot-secrets.json'), 'utf8');
   assert.ok(!file.includes(KEY), 'secrets.json has no plain key');
   assert.ok(safe.calls.enc === 1);
   assert.equal(host.secrets.has(SECRET_NAMES.anthropic), true);
@@ -137,7 +137,7 @@ await test('secrets: encrypted with safeStorage, never in plain text, logs or st
   const an = (await host.agent.providers()).find((p) => p.id === 'anthropic');
   assert.equal(an.ready, true, JSON.stringify(an));
   const st = await host.status({ probeProviders: true });
-  const dump = JSON.stringify(st) + logs.join('\n') + fs.readFileSync(path.join(dir, 'copilot', 'settings.json'), 'utf8');
+  const dump = JSON.stringify(st) + logs.join('\n') + fs.readFileSync(path.join(dir, 'copilot', 'copilot-settings.json'), 'utf8');
   assert.ok(!dump.includes(KEY), 'no key in status, logs or settings');
   assert.deepEqual(st.secrets.find((x) => x.name === SECRET_NAMES.anthropic), { name: SECRET_NAMES.anthropic, present: true });
   assert.throws(() => host.secrets.set('github.token', 'x'), (e) => e.code === 'INVALID_ARGS');
@@ -150,7 +150,7 @@ await test('secrets: without encryption the key is refused and nothing is writte
   const dir = path.join(TMP, 'nocrypt');
   const { host } = newHost(dir, { safeStorage: fakeSafeStorage({ available: false }) });
   assert.throws(() => host.secrets.set(SECRET_NAMES.openaiCompatible, KEY), (e) => e.code === 'UNAVAILABLE' && e.details?.reason === 'NO_SECURE_STORAGE');
-  assert.ok(!fs.existsSync(path.join(dir, 'copilot', 'secrets.json')));
+  assert.ok(!fs.existsSync(path.join(dir, 'copilot', 'copilot-secrets.json')));
   assert.equal((await host.status()).secure_storage, false);
   await host.shutdown();
   const { host: none } = newHost(path.join(TMP, 'nosafe'), { safeStorage: null });
@@ -176,6 +176,11 @@ await test('enabled: a turn runs through the real toolbox (scripted model) and i
   assert.match(scripted.observed[1].text, /"builds":\[\]/);
   const convs = await host.agent.listConversations();
   assert.equal(convs.length, 1);
+  // The answer language setting reaches the model as context.language when the turn names none.
+  host.config.set({ language: 'en' });
+  scripted.requests.length = 0;
+  await collect(host.agent.send({ text: 'and now?' }));
+  assert.match(scripted.requests[0].userText, /"language":\s*"en"/, scripted.requests[0].userText);
   // Turning it off again refuses the next turn.
   host.config.set({ enabled: false });
   assert.equal((await collect(host.agent.send({ text: 'de novo' })))[0].code, 'COPILOT_DISABLED');
@@ -210,14 +215,14 @@ await test('voice: off by default, settings in the same file, keys encrypted thr
   assert.equal(host.voice.isEnabled(), false);
   await host.voice.setConfig({ enabled: true, ptt: { hotkey: 'F10' } });
   assert.equal(host.voice.isEnabled(), true);
-  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'copilot', 'settings.json'), 'utf8'));
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'copilot', 'copilot-settings.json'), 'utf8'));
   assert.equal(saved.voice.enabled, true);
   assert.equal(saved.voice.ptt.hotkey, 'F10');
   assert.equal(host.config.get().voice, undefined, 'voice settings are read through the voice service');
   host.config.set({ voice: { enabled: false } });
   assert.equal(host.voice.isEnabled(), true, 'config.set does not touch the voice settings');
   await host.voice.setKey('openai', KEY);
-  const file = fs.readFileSync(path.join(dir, 'copilot', 'secrets.json'), 'utf8');
+  const file = fs.readFileSync(path.join(dir, 'copilot', 'copilot-secrets.json'), 'utf8');
   assert.ok(file.includes(SECRET_NAMES.voiceOpenai) && !file.includes(KEY));
   assert.equal((await host.voice.keys()).openai, true);
   await host.shutdown();
