@@ -35,8 +35,9 @@ const DEFAULTS = Object.freeze({
     historyToolResultChars: 2_000,
     historyContextChars: 1_500,
   },
-  // Tools that change saved state; each call waits for agent.confirm().
-  writeTools: ['restore_revision', 'equip_item', 'save_revision', 'delete_*'],
+  // Tools that change saved state; each call waits for agent.confirm(). save_build_planner_file writes a .build into
+  // the game's BuildPlanner folder; update_progression_plan changes a saved plan (and can recompute it).
+  writeTools: ['restore_revision', 'equip_item', 'save_revision', 'delete_*', 'save_build_planner_file', 'update_progression_plan'],
 });
 
 function isPlainObject(v) {

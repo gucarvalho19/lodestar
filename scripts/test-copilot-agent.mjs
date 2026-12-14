@@ -18,7 +18,7 @@ const { createClaudeCodeProvider } = require('../main/src/copilot/agent/provider
 const { selectHistory, toAnthropicMessages, toOpenAIMessages } = require('../main/src/copilot/agent/history.cjs');
 const { fitJson } = require('../main/src/copilot/agent/truncate.cjs');
 const { validate } = require('../main/src/copilot/agent/schema-lite.cjs');
-const { matchesToolPattern } = require('../main/src/copilot/agent/config.cjs');
+const { matchesToolPattern, isWriteTool, DEFAULTS: AGENT_DEFAULTS } = require('../main/src/copilot/agent/config.cjs');
 const { createRedactor } = require('../main/src/copilot/agent/redact.cjs');
 
 let checked = 0;
@@ -111,6 +111,16 @@ await test('write-tool patterns: exact names and delete_*', () => {
   assert.ok(matchesToolPattern('save_revision', 'save_revision'));
   assert.ok(!matchesToolPattern('undelete_x', 'delete_*'));
   assert.ok(!matchesToolPattern('save_revisions', 'save_revision'));
+});
+
+await test('default write tools: plan tools that write ask for confirmation, read-only ones do not', () => {
+  const w = AGENT_DEFAULTS.writeTools;
+  for (const name of ['save_build_planner_file', 'update_progression_plan', 'equip_item', 'restore_revision', 'save_revision']) {
+    assert.ok(isWriteTool({ name }, w), name);
+  }
+  for (const name of ['export_build_planner', 'get_progression_plan', 'optimize_supports', 'suggest_passives', 'diagnose_build', 'rank_upgrade_candidates']) {
+    assert.ok(!isWriteTool({ name }, w), name);
+  }
 });
 
 await test('truncation keeps JSON valid when it can and always fits the limit', () => {

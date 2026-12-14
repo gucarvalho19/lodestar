@@ -160,7 +160,7 @@ definições e os resultados das ferramentas vão para esse servidor.
 | `limits.historyMaxChars` | 60.000 | Orçamento de caracteres do histórico. |
 | `limits.historyToolResultChars` | 2.000 | Resultado de ferramenta de turno antigo, cortado. |
 | `limits.historyContextChars` | 1.500 | `<app_context>` de turno antigo, cortado. |
-| `writeTools` | `restore_revision`, `equip_item`, `save_revision`, `delete_*` | Ferramentas que pedem confirmação. Aceita `*` no fim. Ferramenta com `requiresConfirmation: true` ou `annotations.destructiveHint: true` também pede. |
+| `writeTools` | `restore_revision`, `equip_item`, `save_revision`, `delete_*`, `save_build_planner_file`, `update_progression_plan` | Ferramentas que pedem confirmação. Aceita `*` no fim. Ferramenta com `requiresConfirmation: true` ou `annotations.destructiveHint: true` também pede. |
 
 ### Histórico longo
 
