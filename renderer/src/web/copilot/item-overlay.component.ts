@@ -1,10 +1,11 @@
 import { Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 import { ItemInfoComponent } from '../item-check/item-info.component';
+import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import { tool, type Block } from './adapter';
 @Component({
-  imports: [ItemInfoComponent, TPipe],
+  imports: [MarkdownComponent, ItemInfoComponent, TPipe],
   selector: 'app-item-wrapper',
   styleUrl: './common.scss',
   styles: `
@@ -17,7 +18,7 @@ import { tool, type Block } from './adapter';
       margin: 0 4px;
       gap: 6px;
     }
-    p {
+    app-copilot-markdown {
       max-height: 110px;
       overflow: auto;
     }
@@ -41,7 +42,7 @@ import { tool, type Block } from './adapter';
         </div>
         <small>{{ r.source }} · {{ r.at }}</small>
         @if (message()) {
-          <p>{{ message() }}</p>
+          <app-copilot-markdown [text]="message()" />
         }
         @if (busy()) {
           <small>{{ 'cp.wait' | t }}</small>

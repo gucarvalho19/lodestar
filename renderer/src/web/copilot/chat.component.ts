@@ -11,13 +11,14 @@ import {
 import { CopilotVoiceButtonComponent } from './voice/copilot-voice-button.component';
 import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { Turn } from '../../../../ipc/copilot';
 import { answer } from './adapter';
 @Component({
   selector: 'app-copilot-chat',
-  imports: [FormsModule, TPipe, JsonPipe, CopilotVoiceButtonComponent],
+  imports: [MarkdownComponent, FormsModule, TPipe, JsonPipe, CopilotVoiceButtonComponent],
   styleUrl: './common.scss',
   styles: `
     :host {

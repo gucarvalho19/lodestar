@@ -48,7 +48,7 @@
             </details>
           }
         }
-        <p>{{ answer(turn) }}</p>
+        <app-copilot-markdown [text]="answer(turn)"/>
       </article>
     } @empty {
       <p class="hint">{{ 'cp.suggest' | t }}</p>

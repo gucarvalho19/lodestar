@@ -7,6 +7,25 @@ import { createCopilotHost } from '../main/src/copilot/app-host.cjs';
 import { adapt, answer, tool, comparison, overview } from '../renderer/src/web/copilot/adapter.ts';
 import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
 
+import { markdown, inline, externalUrl } from '../renderer/src/web/copilot/markdown.ts';
+assert.deepEqual(
+  markdown(
+    '**A**\n- b\n- c\n1. d\n|x|y|\n|---|---|\n|1|2|\n\x60\x60\x60js\nalert(1)\n\x60\x60\x60',
+  ).map((b) => b.kind),
+  ['paragraph', 'ul', 'ol', 'table', 'pre'],
+);
+assert.equal(inline('**123**')[0].kind, 'bold');
+assert.equal(inline('[site](https://example.org)')[0].kind, 'link');
+assert.equal(inline('<script>alert(1)</script>')[0].kind, 'text');
+for (const unsafe of [
+  'javascript:alert',
+  'data:text/html,evil',
+  'file:///test',
+  'https://user@host',
+  '//example.org',
+])
+  assert.equal(externalUrl(unsafe), '');
+console.log('OK markdown: blocks, emphasis, safe external links, inert HTML');
 const block = adapt({
   before: { life: 20, es: 0, cold: 60 },
   after: { life: 0, es: 20, cold: null },
