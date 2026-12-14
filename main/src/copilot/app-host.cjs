@@ -21,6 +21,8 @@
  * - Nothing starts early: the PoB2 process is spawned on the first engine tool call, the knowledge index is built on the
  *   first knowledge call, the market fetches only when a market tool asks, and the voice sidecar loads only when the
  *   player records (or warmup() is called).
+ * - Player notes (host.notes, <userData>/copilot/notes/) are local files: they work with the copilot off, and they
+ *   leave the computer only inside a message the player sends to the AI provider they chose (docs/decisoes.md D15).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -366,7 +368,14 @@ function createCopilotHost({
     log: agentLog,
     providers: agentProviders,
     serverVersion: packageVersion(),
+    notes: copilot.services.notes,
   });
+
+  // ---- player notes ----------------------------------------------------------------------------------------------
+  // What the screen uses: every change made through here is the player's (origin 'player'). The model writes through
+  // the note tools (origin 'copilot'); onChange tells the screen about both.
+  const { createPlayerNotesApi } = require('./notes/notes.cjs');
+  const notes = createPlayerNotesApi(copilot.services.notes);
 
   const agent = {
     /** Same as the agent's send(); refuses with COPILOT_DISABLED until the player picks a provider and turns it on. */
@@ -470,6 +479,7 @@ function createCopilotHost({
     copilot,
     toolbox: copilot.toolbox,
     agent,
+    notes,
     voice,
     status,
     isActive: () => isActive(),

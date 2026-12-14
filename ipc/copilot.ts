@@ -18,7 +18,13 @@ export interface Status {
 }
 export type Args = Record<string, unknown>;
 export type EventData =
-  | { type: 'start'; provider: string; model: string }
+  | {
+      type: 'start';
+      provider: string;
+      model: string;
+      /** Notes sent to the model with this message: how many of the player's and of the active build. */
+      notes?: { player: number; build: number; build_id: string | null };
+    }
   | { type: 'text_delta'; text: string }
   | {
       type: 'tool_call' | 'confirm_request';
@@ -43,6 +49,66 @@ export interface Turn {
   events: EventData[];
   at: string;
 }
+/** Player notes (docs/copiloto/integracao-ui.md §2.2). */
+export type NoteScope = 'player' | 'build';
+export type NoteOrigin = 'player' | 'copilot';
+export interface Note {
+  id: string;
+  text: string;
+  /** Who wrote the current text: the player on the screen, or the model through a tool. */
+  origin: NoteOrigin;
+  created_at: string;
+  updated_at: string;
+  scope: NoteScope;
+  /** Only with scope 'build'. */
+  build_id?: string;
+}
+export interface NoteLimits {
+  note_chars: number;
+  scope_notes: number;
+  scope_chars: number;
+}
+export interface NotesOverview {
+  limits: NoteLimits;
+  player: { notes: Note[]; chars: number; unreadable: boolean };
+  /** The build asked for (default the active one); null when there is no build. */
+  build: { id: string; name: string; notes: Note[]; chars: number; unreadable: boolean } | null;
+  active_build_id: string | null;
+  /** Notes of builds that no longer exist: never sent to the model; the player may clear them. */
+  orphans: { build_id: string; notes: Note[]; unreadable: boolean; updated_at: string }[];
+}
+export type NotesFailure = { ok: false; code: string; error: string; details?: unknown };
+export type NotesResult<T> = ({ ok: true } & T) | NotesFailure;
+/** Scope 'build' without `build` is the active build; `build` is a build id (or name). */
+export interface NoteTarget {
+  scope: NoteScope;
+  build?: string;
+}
+export interface NotesChange {
+  action: 'add' | 'update' | 'remove' | 'restore' | 'clear';
+  scope: NoteScope;
+  build_id: string | null;
+  build_name: string | null;
+  /** The note after the change (null for remove and clear). */
+  note: Note | null;
+  /** The note before the change (null for add and clear). */
+  previous: Note | null;
+  /** 'copilot': the model did it through a tool; 'player': it came from the screen. */
+  by: NoteOrigin;
+  conversation_id?: string;
+  at: string;
+}
+export interface NotesApi {
+  list(req?: { build?: string }): Promise<NotesResult<NotesOverview>>;
+  add(req: NoteTarget & { text: string }): Promise<NotesResult<{ note: Note; duplicate: boolean }>>;
+  update(
+    req: NoteTarget & { id: string; text: string },
+  ): Promise<NotesResult<{ note: Note; previous: Note; unchanged: boolean }>>;
+  remove(req: NoteTarget & { id: string }): Promise<NotesResult<{ removed: Note }>>;
+  restore(req: NoteTarget & { note: Note }): Promise<NotesResult<{ note: Note; previous: Note | null }>>;
+  clearOrphan(req: { build: string }): Promise<NotesResult<{ build_id: string; removed: number }>>;
+  listen(cb: (change: NotesChange) => void): () => void;
+}
 export interface CopilotApi {
   status(probe?: boolean): Promise<Status>;
   save(config: Config, key?: string | null): Promise<Status>;
@@ -60,4 +126,5 @@ export interface CopilotApi {
   list(): Promise<{ id: string; title: string }[]>;
   get(id: string): Promise<Turn[]>;
   delete(id: string): Promise<void>;
+  notes: NotesApi;
 }

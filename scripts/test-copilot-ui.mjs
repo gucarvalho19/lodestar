@@ -204,7 +204,7 @@ const ipcMain = { handle: (name, fn) => handlers.set(name, fn) };
 const sender = Object.assign(new EventEmitter(), {
   mainFrame: {},
   isDestroyed: () => false,
-  send: (_, p) => sender.emit('event', p.event),
+  send: (channel, p) => (channel === 'copilot:event' ? sender.emit('event', p.event) : sender.emit(channel, p)),
 });
 const overlay = { mainFrame: {} };
 const shared = { mainWin: { webContents: sender }, itemWin: { webContents: overlay } };
@@ -271,6 +271,52 @@ try {
   await invoke('send', 'two', 'save', {});
   assert.equal((await call('list_revisions')).data.rows.length, 3);
   console.log('OK IPC: tools, overlay, stream, approve, reject, cancel, history');
+
+  // Player notes over IPC (mock backend: the real notes service over <dataDir>/mock-notes).
+  const noteChanges = [];
+  sender.on('copilot:notes-changed', (c) => noteChanges.push(c));
+  await assert.rejects(from(overlay)('notes'), 'the item window has no notes');
+  await assert.rejects(from(overlay)('note-add', { scope: 'player', text: 'x' }));
+  await assert.rejects(invoke('note-add', { scope: 'other', text: 'x' }));
+  await assert.rejects(invoke('note-add', { scope: 'player', text: 5 }));
+  await assert.rejects(invoke('note-add', { scope: 'player', build: 'x', text: 'x' }), 'a build only with scope build');
+  await assert.rejects(invoke('note-add', { scope: 'build', build: '../x', text: 'x' }));
+  await assert.rejects(invoke('note-update', { scope: 'player', id: '../x', text: 'x' }));
+  await assert.rejects(invoke('notes', 'player'));
+  const view = await invoke('notes');
+  assert.equal(view.ok, true);
+  assert.deepEqual(view.limits, { note_chars: 280, scope_notes: 20, scope_chars: 2000 });
+  assert.deepEqual(view.player, { notes: [], chars: 0, unreadable: false });
+  assert.ok(view.build && view.active_build_id === view.build.id, 'the mock has an active build after import_build');
+  const added = await invoke('note-add', { scope: 'player', text: 'Jogo SSF' });
+  assert.deepEqual([added.ok, added.note.origin, added.note.scope, added.duplicate], [true, 'player', 'player', false]);
+  const onBuild = await invoke('note-add', { scope: 'build', text: 'Objetivo: Spark para mapas' });
+  assert.equal(onBuild.note.build_id, view.build.id);
+  const tooLong = await invoke('note-add', { scope: 'player', text: 'x'.repeat(281) });
+  assert.deepEqual([tooLong.ok, tooLong.code, tooLong.details], [false, 'NOTE_TOO_LONG', { limit: 280, length: 281 }]);
+  const edited = await invoke('note-update', { scope: 'player', id: added.note.id, text: 'Jogo trade' });
+  assert.deepEqual([edited.note.text, edited.previous.text, edited.unchanged], ['Jogo trade', 'Jogo SSF', false]);
+  assert.equal((await invoke('note-update', { scope: 'player', id: 'n_missing0000', text: 'x' })).code, 'NOT_FOUND');
+  const removed = await invoke('note-remove', { scope: 'player', id: added.note.id });
+  assert.equal(removed.removed.text, 'Jogo trade');
+  assert.deepEqual((await invoke('note-restore', { scope: 'player', note: removed.removed })).note, removed.removed);
+  assert.equal((await invoke('notes-clear-orphan', { build: view.build.id })).code, 'CONFLICT');
+  assert.deepEqual(noteChanges.map((c) => c.action + ':' + c.by), ['add:player', 'add:player', 'update:player', 'remove:player', 'restore:player']);
+  // The model writes a note during a conversation: the tool events go to the chat and the change to the screen.
+  const turn = [];
+  const seen = (e) => turn.push(e);
+  sender.on('event', seen);
+  await invoke('send', 'three', 'lembre que prefiro builds de arco', {});
+  sender.off('event', seen);
+  assert.deepEqual(turn.map((e) => e.type), ['tool_call', 'tool_result', 'text_delta', 'done']);
+  assert.equal(turn[0].name, 'add_note');
+  assert.equal(turn[1].data.note.origin, 'copilot');
+  const byModel = noteChanges.at(-1);
+  assert.deepEqual([byModel.action, byModel.by, byModel.conversation_id, byModel.note.text], ['add', 'copilot', 'three', 'prefiro builds de arco']);
+  const final = await invoke('notes');
+  assert.deepEqual(final.player.notes.map((n) => [n.text, n.origin]), [['Jogo trade', 'player'], ['prefiro builds de arco', 'copilot']]);
+  assert.ok(fs.existsSync(path.join(dataDir, 'mock-notes', 'player.json')));
+  console.log('OK IPC notes (mock): sender, arguments, list, add, edit, remove, restore, limits, change event from the model');
 } finally {
   await stop();
   fs.rmSync(dataDir, { force: true, recursive: true });
@@ -326,7 +372,22 @@ try {
   const { validatePobPath } = await import('../main/src/pob/pob-discovery.cjs');
   assert.equal(validatePobPath(evilDir).valid, false);
   fs.rmSync(evilDir, { recursive: true, force: true });
-  console.log('OK real host: settings, providers, tools, secret storage, overlay restrictions, executable paths');
+  // Player notes on the real host: same channels, files in <userData>/copilot/notes, no provider involved.
+  const realChanges = [];
+  sender.on('copilot:notes-changed', (c) => realChanges.push(c));
+  assert.ok(['list_notes', 'add_note', 'update_note', 'remove_note'].every((t) => tools.includes(t)));
+  const empty = await invoke('notes');
+  assert.deepEqual([empty.ok, empty.player.notes, empty.build, empty.orphans], [true, [], null, []]);
+  const n1 = await invoke('note-add', { scope: 'player', text: 'Liga: a da temporada, trade' });
+  assert.equal(n1.note.origin, 'player');
+  assert.equal((await invoke('note-add', { scope: 'build', text: 'sem build' })).code, 'NO_BUILD_LOADED');
+  assert.ok(fs.readFileSync(path.join(userDataDir, 'copilot', 'notes', 'player.json'), 'utf8').includes('Liga: a da temporada, trade'));
+  // A tool call from the screen is the model's hand (origin copilot); the screen should use the note channels.
+  const viaTool = await invoke('call', 'add_note', { scope: 'player', text: 'Não gosta de totem' });
+  assert.equal(viaTool.data.note.origin, 'copilot');
+  assert.deepEqual(realChanges.map((c) => c.by), ['player', 'copilot']);
+  assert.equal((await invoke('notes')).player.notes.length, 2);
+  console.log('OK real host: settings, providers, tools, secret storage, overlay restrictions, executable paths, notes');
 } finally {
   await shutdown();
   fs.rmSync(userDataDir, { recursive: true, force: true });

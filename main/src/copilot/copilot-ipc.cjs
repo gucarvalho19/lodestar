@@ -35,7 +35,8 @@ exports.registerCopilot = ({
     error = '',
     core,
     agent,
-    starting;
+    starting,
+    stopNotes;
   const runs = new Map(),
     confirmations = new Map();
   try {
@@ -82,6 +83,14 @@ exports.registerCopilot = ({
       });
     } catch (e) {
       error = String(e.message).split('\n')[0];
+    } finally {
+      // Every change of a note goes to the main window: the model's (by: 'copilot', during a conversation) and the
+      // screen's own (by: 'player').
+      stopNotes?.();
+      stopNotes = core?.notes?.onChange((change) => {
+        const webContents = shared.mainWin?.webContents;
+        if (webContents && !webContents.isDestroyed()) webContents.send('copilot:notes-changed', change);
+      });
     }
   }
   const section = {
@@ -260,6 +269,72 @@ exports.registerCopilot = ({
     },
     true,
   );
+  // Player notes (docs/copiloto/integracao-ui.md §2.2): main window only. Local files; nothing here talks to a provider.
+  // Failures the player can cause (limits, a note that is gone) come back as { ok: false, code, error, details }.
+  const note = (fn) => async (_, req = {}) => {
+    check(record(req) && JSON.stringify(req).length <= 20000);
+    const notes = core?.notes;
+    if (!notes || error) return { ok: false, code: 'UNAVAILABLE', error: error || 'UNAVAILABLE' };
+    try {
+      return { ok: true, ...(await fn(notes, req)) };
+    } catch (e) {
+      if (e?.name !== 'CopilotError') throw e;
+      return { ok: false, code: e.code, error: e.message, details: e.details ?? null };
+    }
+  };
+  const target = (req) =>
+    check(['player', 'build'].includes(req.scope) && (req.build === undefined || (req.scope === 'build' && identifier(req.build))));
+  const body = (req) => check(string(req.text, 4000));
+  const noteId = (id) => check(string(id, 40) && /^n_[a-z0-9]+$/.test(id));
+  handle(
+    'notes',
+    note((notes, req) => {
+      check(req.build === undefined || identifier(req.build));
+      return notes.list({ build: req.build });
+    }),
+  );
+  handle(
+    'note-add',
+    note((notes, req) => {
+      target(req);
+      body(req);
+      return notes.add({ scope: req.scope, build: req.build, text: req.text });
+    }),
+  );
+  handle(
+    'note-update',
+    note((notes, req) => {
+      target(req);
+      body(req);
+      noteId(req.id);
+      return notes.update({ scope: req.scope, build: req.build, id: req.id, text: req.text });
+    }),
+  );
+  handle(
+    'note-remove',
+    note((notes, req) => {
+      target(req);
+      noteId(req.id);
+      return notes.remove({ scope: req.scope, build: req.build, id: req.id });
+    }),
+  );
+  handle(
+    'note-restore',
+    note((notes, req) => {
+      target(req);
+      check(record(req.note));
+      noteId(req.note.id);
+      body(req.note);
+      return notes.restore({ scope: req.scope, build: req.build, note: req.note });
+    }),
+  );
+  handle(
+    'notes-clear-orphan',
+    note((notes, req) => {
+      check(identifier(req.build));
+      return notes.clearOrphan({ build: req.build });
+    }),
+  );
   handle('list', () => agent?.listConversations() ?? []);
   for (const method of ['get', 'delete'])
     handle(method, (_, id) => {
@@ -335,7 +410,14 @@ exports.registerCopilot = ({
   ipcMain.handle('copilot:send', handlers.send);
   ipcMain.handle('copilot:confirm', handlers.confirm);
   ipcMain.handle('copilot:cancel', handlers.cancel);
+  ipcMain.handle('copilot:notes', handlers.notes);
+  ipcMain.handle('copilot:note-add', handlers['note-add']);
+  ipcMain.handle('copilot:note-update', handlers['note-update']);
+  ipcMain.handle('copilot:note-remove', handlers['note-remove']);
+  ipcMain.handle('copilot:note-restore', handlers['note-restore']);
+  ipcMain.handle('copilot:notes-clear-orphan', handlers['notes-clear-orphan']);
   return () => {
+    stopNotes?.();
     for (const id of runs.keys()) agent.cancel(id);
     return core?.shutdown();
   };

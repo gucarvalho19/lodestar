@@ -769,6 +769,16 @@ export interface ExiladoBridge {
     confirm: import('./copilot').CopilotApi['confirm'];
     cancel: import('./copilot').CopilotApi['cancel'];
     listen: import('./copilot').CopilotApi['listen'];
+    /** Player notes, the copilot's memory between conversations (docs/copiloto/integracao-ui.md §2.2). */
+    notes: {
+      list: import('./copilot').NotesApi['list'];
+      add: import('./copilot').NotesApi['add'];
+      update: import('./copilot').NotesApi['update'];
+      remove: import('./copilot').NotesApi['remove'];
+      restore: import('./copilot').NotesApi['restore'];
+      clearOrphan: import('./copilot').NotesApi['clearOrphan'];
+      listen: import('./copilot').NotesApi['listen'];
+    };
   };
   isElectron: boolean;
   config: {
