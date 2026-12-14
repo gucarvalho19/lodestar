@@ -10,12 +10,15 @@ export interface Config {
 export interface Status {
   config: Config;
   keys: string[];
+  models?: Record<string, string>;
+  providers?: { id: string; ready: boolean; reasonCode?: string }[];
   mock: boolean;
   error: string;
   tools: string[];
 }
 export type Args = Record<string, unknown>;
 export type EventData =
+  | { type: 'start'; provider: string; model: string }
   | { type: 'text_delta'; text: string }
   | {
       type: 'tool_call' | 'confirm_request';
@@ -31,6 +34,7 @@ export type EventData =
       ok: boolean;
       summary: string;
       durationMs: number;
+      data?: unknown;
     }
   | { type: 'done'; message: string; usage?: unknown }
   | { type: 'error'; code: string; message: string };
@@ -40,7 +44,7 @@ export interface Turn {
   at: string;
 }
 export interface CopilotApi {
-  status(): Promise<Status>;
+  status(probe?: boolean): Promise<Status>;
   save(config: Config, key?: string | null): Promise<Status>;
   providers(): Promise<string[]>;
   test(): Promise<{ ok: boolean; error?: string }>;

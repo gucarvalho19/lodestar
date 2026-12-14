@@ -1892,6 +1892,7 @@ export const PT_BR: Record<string, string> = {
   'nav.lootfilter': 'Filtro',
   'nav.copilot': 'Copiloto',
   'set.nav.copilot': 'Copiloto',
+  'cp.ready': 'Disponível',
   'cp.mock': 'Demonstração · dados simulados',
   'cp.engine': 'Motor indisponível',
   'cp.provider': 'Provedor de IA',

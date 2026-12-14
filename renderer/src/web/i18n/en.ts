@@ -1893,6 +1893,7 @@ export const EN: Record<string, string> = {
   'nav.lootfilter': 'Loot Filter',
   'nav.copilot': 'Copilot',
   'set.nav.copilot': 'Copilot',
+  'cp.ready': 'Ready',
   'cp.mock': 'Demo · simulated data',
   'cp.engine': 'Engine unavailable',
   'cp.provider': 'AI provider',

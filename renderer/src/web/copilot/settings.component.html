@@ -11,7 +11,9 @@
       >{{ 'cp.provider' | t
       }}<select
         [(ngModel)]="cfg.provider"
-        (ngModelChange)="key = ''; cfg.enabled = false; message.set('')"
+        (ngModelChange)="
+          key = ''; cfg.model = s.models?.[cfg.provider] || ''; cfg.enabled = false; message.set('')
+        "
       >
         <option value="">{{ 'cp.choose' | t }}</option>
         <option value="claude-code">Claude Code · CLI</option>
@@ -19,6 +21,13 @@
         <option value="openai-compatible">OpenAI compatible</option>
       </select></label
     >
+    @for (p of s.providers; track p.id) {
+      @if (p.id === 'claude-code' || p.id === cfg.provider) {
+        <small [class.good]="p.ready"
+          >{{ p.id }} · {{ p.ready ? ('cp.ready' | t) : p.reasonCode }}</small
+        >
+      }
+    }
     @if (cfg.provider) {
       <p class="hint">{{ 'cp.' + cfg.provider | t }}</p>
       <label>{{ 'cp.model' | t }}<input [(ngModel)]="cfg.model" /></label>
@@ -53,18 +62,20 @@
     <hr />
     <label>{{ 'cp.path' | t }}<input [(ngModel)]="cfg.pobPath" /></label>
     <div class="row">
-      <button [disabled]="busy()" (click)="pick()">{{ 'cp.pick' | t }}</button
-      ><button [disabled]="busy() || !cfg.pobPath" (click)="validate()">
+      <button [disabled]="busy()" (click)="pick()">{{ 'cp.pick' | t }}</button><button
+        [disabled]="busy() || !cfg.pobPath"
+        (click)="validate()"
+      >
         {{ 'cp.validate' | t }}
       </button>
     </div>
-    <section id="voice-settings">
-      <h3>{{ 'cp.voice' | t }}</h3>
-      <small>{{ 'cp.UNAVAILABLE' | t }}</small>
-    </section>
+
     <div class="row">
-      <button class="primary" [disabled]="busy()" (click)="save()">{{ 'cp.save' | t }}</button
-      ><button [disabled]="busy() || !cfg.enabled" (click)="save('test')">
+      <button class="primary" [disabled]="busy()" (click)="save()">
+        {{ 'cp.save' | t }}</button><button
+        [disabled]="busy() || !cfg.enabled"
+        (click)="save('test')"
+      >
         {{ 'cp.test' | t }}
       </button>
     </div>
@@ -78,3 +89,6 @@
     </p>
   }
 </section>
+@if (state() && !state()?.mock && !state()?.error) {
+  <copilot-voice-settings />
+}

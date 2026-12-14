@@ -18,6 +18,8 @@ exports.registerCopilot = ({
   safeStorage,
   shared,
   dataDir,
+  host,
+  startupError,
   mock = process.env.LODESTAR_COPILOT_MOCK === '1',
 }) => {
   const file = path.join(dataDir, mock ? 'mock-settings.json' : 'settings.json');
@@ -37,7 +39,7 @@ exports.registerCopilot = ({
   const runs = new Map(),
     confirmations = new Map();
   try {
-    if (fs.existsSync(file)) {
+    if (mock && fs.existsSync(file)) {
       const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
       check(
         record(saved.config) &&
@@ -57,8 +59,14 @@ exports.registerCopilot = ({
       : undefined;
   async function start() {
     try {
-      const backend = mock ? require('./mock/index.cjs') : require('./index.cjs');
-      const agents = mock ? backend : require('./agent/index.cjs');
+      if (!mock) {
+        if (!host || startupError) throw Error(startupError || 'UNAVAILABLE');
+        core = host;
+        agent = host.agent;
+        return;
+      }
+      const backend = require('./mock/index.cjs');
+      const agents = backend;
       core = await backend.createCopilot({
         dataDir,
         pobPath: config.pobPath,
@@ -76,15 +84,43 @@ exports.registerCopilot = ({
       error = String(e.message).split('\n')[0];
     }
   }
-  const status = () => ({
-    config,
-    keys: Object.keys(keys),
-    mock,
-    error,
-    tools: core?.toolbox.list().map((t) => t.name) || [],
-  });
+  const section = {
+    'claude-code': 'claudeCode',
+    anthropic: 'anthropic',
+    'openai-compatible': 'openaiCompatible',
+  };
+  const status = async (probe = false) => {
+    let models, available;
+    if (host) {
+      const c = host.config.get(),
+        state = await host.status({ probeProviders: probe });
+      models = Object.fromEntries(providers.map((id) => [id, c[section[id]].model]));
+      config = {
+        enabled: state.enabled,
+        provider: c.provider || '',
+        model: models[c.provider] || '',
+        url: c.openaiCompatible.baseUrl,
+        language: c.language || 'pt-BR',
+        pobPath: c.pobPath || state.engine?.pob?.path || config.pobPath,
+      };
+      keys = Object.fromEntries(
+        providers.filter((id) => host.secrets.has(id + '.apiKey')).map((id) => [id, true]),
+      );
+      available = state.providers;
+    }
+    return {
+      models,
+      providers: available,
+      config,
+      keys: Object.keys(keys),
+      mock,
+      error,
+      tools: core?.toolbox.list().map((t) => t.name) || [],
+    };
+  };
+  const handlers = {};
   function handle(name, fn, overlay = false) {
-    ipcMain.handle('copilot:' + name, async (e, ...args) => {
+    handlers[name] = async (e, ...args) => {
       check(
         e.sender &&
           e.senderFrame === e.sender.mainFrame &&
@@ -93,10 +129,14 @@ exports.registerCopilot = ({
       );
       await (starting ??= start());
       return fn(e.sender, ...args);
-    });
+    };
   }
-  handle('status', () => status(), true);
-  handle('providers', () => agent?.providers() ?? providers);
+  handle(
+    'status',
+    (sender, probe) => status(sender === shared.mainWin?.webContents && probe === true),
+    true,
+  );
+  handle('providers', async () => ((await agent?.providers()) ?? providers).map((p) => p.id || p));
   handle('lastItem', () => lastItem);
   handle('save', async (_, c, key) => {
     check(
@@ -120,6 +160,33 @@ exports.registerCopilot = ({
             (url.protocol === 'http:' &&
               ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))),
       );
+    }
+    if (host) {
+      const provider = c.provider || null;
+      check(!c.enabled || provider !== 'openai-compatible' || c.url);
+      if (key !== undefined)
+        check(
+          ['anthropic', 'openai-compatible'].includes(provider) &&
+            (key === null || (string(key, 8192) && key.trim())),
+        );
+      const old = host.config.get();
+      if (old.openaiCompatible.baseUrl !== c.url) host.secrets.remove('openai-compatible.apiKey');
+      host.config.set({
+        provider,
+        enabled: c.enabled,
+        language: c.language,
+        pobPath: c.pobPath,
+        ...(provider
+          ? {
+              [section[provider]]: {
+                model: c.model,
+                ...(provider === 'openai-compatible' ? { baseUrl: c.url } : {}),
+              },
+            }
+          : {}),
+      });
+      if (key !== undefined) host.secrets.set(provider + '.apiKey', key || '');
+      return status(true);
     }
     const previous = config;
     const next = { ...keys };
@@ -169,7 +236,7 @@ exports.registerCopilot = ({
     check(agent && config.enabled);
     try {
       const r = await agent.testProvider(config.provider);
-      return { ok: r?.ok === true };
+      return { ok: r?.ok === true, error: r?.error };
     } catch {
       return { ok: false };
     }
@@ -179,7 +246,13 @@ exports.registerCopilot = ({
     async (sender, name, args) => {
       check(record(args) && string(name) && JSON.stringify(args).length <= 2000000);
       if (sender === shared.itemWin?.webContents)
-        check(config.enabled && name === 'simulate_item' && args.item === lastItem);
+        check(
+          (host ? host.isActive() : config.enabled) &&
+            name === 'simulate_item' &&
+            (mock ? args.item : args.item_text) === lastItem &&
+            Object.keys(args).length === 1,
+        );
+      check(name !== 'save_build_planner_file');
       if (!core || error || !core.toolbox.list().some((t) => t.name === name))
         return { ok: false, code: 'UNAVAILABLE', error: error || 'UNAVAILABLE' };
       return core.toolbox.call(name, args);
@@ -190,7 +263,8 @@ exports.registerCopilot = ({
   for (const method of ['get', 'delete'])
     handle(method, (_, id) => {
       check(identifier(id) && !runs.has(id));
-      return agent[method + 'Conversation'](id);
+      if (mock || method === 'delete') return agent[method + 'Conversation'](id);
+      return history(agent.getConversation(id));
     });
   handle('confirm', (sender, id, yes) => {
     check(identifier(id) && typeof yes === 'boolean' && confirmations.get(id)?.sender === sender);
@@ -210,7 +284,7 @@ exports.registerCopilot = ({
     async (sender, conversationId, text, context) => {
       check(
         agent &&
-          config.enabled &&
+          (host ? host.isActive() : config.enabled) &&
           !error &&
           identifier(conversationId) &&
           !runs.has(conversationId) &&
@@ -234,7 +308,10 @@ exports.registerCopilot = ({
             }
             confirmations.set(event.id, { conversationId, sender });
           }
-          sender.send('copilot:event', { conversationId, event });
+          const payload =
+            event.type === 'done' && !mock ? { ...event, message: event.message.text } : event;
+          const webContents = sender;
+          webContents.send('copilot:event', { conversationId, event: payload });
         }
       } finally {
         sender.removeListener('destroyed', cancel);
@@ -245,8 +322,44 @@ exports.registerCopilot = ({
     },
     true,
   );
+  ipcMain.handle('copilot:status', handlers.status);
+  ipcMain.handle('copilot:providers', handlers.providers);
+  ipcMain.handle('copilot:save', handlers.save);
+  ipcMain.handle('copilot:test', handlers.test);
+  ipcMain.handle('copilot:lastItem', handlers.lastItem);
+  ipcMain.handle('copilot:call', handlers.call);
+  ipcMain.handle('copilot:list', handlers.list);
+  ipcMain.handle('copilot:get', handlers.get);
+  ipcMain.handle('copilot:delete', handlers.delete);
+  ipcMain.handle('copilot:send', handlers.send);
+  ipcMain.handle('copilot:confirm', handlers.confirm);
+  ipcMain.handle('copilot:cancel', handlers.cancel);
   return () => {
     for (const id of runs.keys()) agent.cancel(id);
     return core?.shutdown();
   };
 };
+
+async function history(conversation) {
+  const rows = [];
+  for (const m of (await conversation)?.messages || []) {
+    if (m.role === 'user') rows.push({ text: m.text, at: m.createdAt, events: [] });
+    else if (m.role === 'assistant' && rows.length) {
+      const events = rows.at(-1).events;
+      for (const p of m.parts || [])
+        if (p.type === 'tool_call') {
+          events.push({ type: 'tool_call', name: p.name, id: p.id, args: p.args });
+          events.push({
+            type: 'tool_result',
+            name: p.name,
+            id: p.id,
+            summary: p.summary,
+            durationMs: p.durationMs,
+            ok: p.ok,
+          });
+        }
+      events.push({ type: 'done', message: m.text || m.error?.message || '' });
+    }
+  }
+  return rows;
+}

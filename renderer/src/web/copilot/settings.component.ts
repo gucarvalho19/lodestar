@@ -1,11 +1,12 @@
 import { Component, signal } from '@angular/core';
+import { CopilotVoiceSettingsComponent } from './voice/copilot-voice-settings.component';
 import { FormsModule } from '@angular/forms';
 import { bridge } from '../background/bridge';
 import { TPipe } from '../i18n/i18n';
 import type { Status, Config } from '../../../../ipc/copilot';
 @Component({
   selector: 'app-copilot-settings',
-  imports: [FormsModule, TPipe],
+  imports: [FormsModule, TPipe, CopilotVoiceSettingsComponent],
   styleUrl: './common.scss',
   styles: 'label{display:grid;gap:5px}.panel{max-width:720px}',
   templateUrl: './settings.component.html',
@@ -20,7 +21,7 @@ export class CopilotSettingsComponent {
   detail = signal('');
   constructor() {
     void this.run(async () => {
-      this.apply(await this.api.status());
+      this.apply(await this.api.status(true));
       return '';
     });
   }
@@ -59,7 +60,11 @@ export class CopilotSettingsComponent {
       const remove = action === 'remove';
       const next = { ...this.cfg, enabled: !remove && !!this.cfg.provider && this.cfg.enabled };
       this.apply(await this.api.save(next, remove ? null : this.key.trim() || undefined));
-      if (action === 'test') return (await this.api.test()).ok ? 'tested' : 'failed';
+      if (action === 'test') {
+        const result = await this.api.test();
+        this.detail.set(result.error || '');
+        return result.ok ? 'tested' : 'failed';
+      }
       return 'saved';
     });
   }

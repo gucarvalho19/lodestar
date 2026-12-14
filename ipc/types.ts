@@ -738,8 +738,37 @@ export interface ExiladoPriceApi {
   >;
 }
 
+import type { CopilotVoiceBridge } from '../renderer/src/web/copilot/voice/voice-bridge';
 export interface ExiladoBridge {
-  copilot?: import('./copilot').CopilotApi;
+  copilotVoice?: {
+    status: CopilotVoiceBridge['status'];
+    getConfig: CopilotVoiceBridge['getConfig'];
+    setConfig: CopilotVoiceBridge['setConfig'];
+    transcribe: CopilotVoiceBridge['transcribe'];
+    synthesize: CopilotVoiceBridge['synthesize'];
+    warmup: CopilotVoiceBridge['warmup'];
+    keys: CopilotVoiceBridge['keys'];
+    setKey: CopilotVoiceBridge['setKey'];
+    subscribe: CopilotVoiceBridge['subscribe'];
+    unsubscribe: CopilotVoiceBridge['unsubscribe'];
+    recordingEnded: CopilotVoiceBridge['recordingEnded'];
+    onEvent: CopilotVoiceBridge['onEvent'];
+  };
+  copilot?: {
+    status: import('./copilot').CopilotApi['status'];
+    providers: import('./copilot').CopilotApi['providers'];
+    save: import('./copilot').CopilotApi['save'];
+    test: import('./copilot').CopilotApi['test'];
+    lastItem: import('./copilot').CopilotApi['lastItem'];
+    call: import('./copilot').CopilotApi['call'];
+    list: import('./copilot').CopilotApi['list'];
+    get: import('./copilot').CopilotApi['get'];
+    delete: import('./copilot').CopilotApi['delete'];
+    send: import('./copilot').CopilotApi['send'];
+    confirm: import('./copilot').CopilotApi['confirm'];
+    cancel: import('./copilot').CopilotApi['cancel'];
+    listen: import('./copilot').CopilotApi['listen'];
+  };
   isElectron: boolean;
   config: {
     get(): Promise<Partial<AppConfig> | null>;

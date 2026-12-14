@@ -101,10 +101,6 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: t
 
 let stopCopilot;
 function registerIpc() {
-  stopCopilot = require('./copilot/copilot-ipc.cjs').registerCopilot({
-    ipcMain: require('electron').ipcMain, safeStorage: require('electron').safeStorage,
-    shared, dataDir: require('node:path').join(app.getPath('userData'), 'copilot'),
-  });
   appIpc.registerAppIpc();
   logSession.registerLogIpc();
   itemWindow.registerItemIpc();
@@ -115,6 +111,30 @@ function registerIpc() {
   priceTipWindow.registerPriceTipIpc();
   tradeIpc.registerTradeIpc();
   cxIpc.registerCxIpc();
+  const { ipcMain, safeStorage, net } = require('electron');
+  const mock = process.env.LODESTAR_COPILOT_MOCK === '1';
+  let host, startupError;
+  if (!mock) {
+    try {
+      host = require('./copilot/app-host.cjs').createCopilotHost({
+        userDataDir: app.getPath('userData'), safeStorage, log: dlog,
+        getAppConfig: () => shared.config, currencyExchange: cxIpc.currencyExchange,
+        fetchImpl: (url, init) => net.fetch(url, init),
+      });
+      shared.copilotVoice = host.voice;
+      require('./copilot/voice/index.cjs').registerVoiceIpc(ipcMain, host.voice, {
+        isTrusted: (wc) => wc === shared.mainWin?.webContents,
+      });
+      host.voice.ready.then(() => hotkeys.registerHotkeys());
+      host.voice.onEvent((e) => { if (e.type === 'config') hotkeys.registerHotkeys(); });
+    } catch (err) {
+      startupError = String(err.message).split('\n')[0];
+    }
+  }
+  stopCopilot = require('./copilot/copilot-ipc.cjs').registerCopilot({
+    ipcMain, safeStorage, shared, host, startupError, mock,
+    dataDir: path.join(app.getPath('userData'), 'copilot'),
+  });
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
   layoutWindow.registerLayoutIpc();

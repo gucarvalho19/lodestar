@@ -11,8 +11,22 @@ function on(channel) {
 
 contextBridge.exposeInMainWorld('exilado', {
   isElectron: true,
+  copilotVoice: {
+    status: (opts) => ipcRenderer.invoke('copilot-voice:status', opts),
+    getConfig: () => ipcRenderer.invoke('copilot-voice:get-config'),
+    setConfig: (patch) => ipcRenderer.invoke('copilot-voice:set-config', patch),
+    transcribe: (req) => ipcRenderer.invoke('copilot-voice:transcribe', req),
+    synthesize: (req) => ipcRenderer.invoke('copilot-voice:synthesize', req),
+    warmup: () => ipcRenderer.invoke('copilot-voice:warmup'),
+    keys: () => ipcRenderer.invoke('copilot-voice:keys'),
+    setKey: (req) => ipcRenderer.invoke('copilot-voice:set-key', req),
+    subscribe: () => ipcRenderer.invoke('copilot-voice:subscribe'),
+    unsubscribe: () => ipcRenderer.invoke('copilot-voice:unsubscribe'),
+    recordingEnded: () => ipcRenderer.send('copilot-voice:recording-ended'),
+    onEvent: on('copilot-voice:event'),
+  },
   copilot: {
-    status: (...args) => ipcRenderer.invoke('copilot:status', ...args),
+    status: (probe) => ipcRenderer.invoke('copilot:status', probe),
     providers: (...args) => ipcRenderer.invoke('copilot:providers', ...args),
     save: (...args) => ipcRenderer.invoke('copilot:save', ...args),
     test: (...args) => ipcRenderer.invoke('copilot:test', ...args),

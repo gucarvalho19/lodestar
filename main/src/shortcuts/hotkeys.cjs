@@ -147,6 +147,9 @@ function registerHotkeys() {
     });
     dlog('omnikey registrada', { key: omnikey, ok });
   }
+  if (shared.copilotVoice) require('../copilot/voice/push-to-talk.cjs').registerPushToTalk({
+    bind: tryRegister, voice: shared.copilotVoice, isKeyDown, vkOf,
+  });
   if (hk.toggleHud) bindFn(hk.toggleHud, () => setHudEnabled(shared.config?.hud?.enabled === false));
 }
 
