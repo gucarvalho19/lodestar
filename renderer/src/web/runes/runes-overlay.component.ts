@@ -26,9 +26,7 @@ import {
 } from './runes-logic';
 
 const CDN = 'https://web.poecdn.com';
-/** Core currency → its English name (for the icon). */
 const CORE_NAMES: Record<string, string> = { exalted: 'Exalted Orb', chaos: 'Chaos Orb', divine: 'Divine Orb' };
-/** Long lists only show this many rows (the search narrows them down). */
 const MAX_ROWS = 80;
 
 interface PriceView {
@@ -37,12 +35,7 @@ interface PriceView {
   cur: string;
 }
 
-/**
- * Runeshape rewards price panel (#/runes), opened by the player's key next to the game's "Runeshape Combinations"
- * window. Lists the rewards a combination can give with their poe.ninja price; the player picks the rows they see in
- * the game ("3x Greater Orb of Augmentation", "1x Warding Rune of ...") and the panel shows which one is worth more.
- * Nothing is read from the screen. Browser test: #/runes?demo=1 (sample prices).
- */
+// Nothing is read from the screen. Browser test: #/runes?demo=1.
 @Component({
   selector: 'app-runes-overlay',
   imports: [TPipe, IconComponent, OverlayTopbarComponent],
@@ -57,7 +50,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   private icons = inject(IconsService);
   private i18n = inject(I18n);
 
-  /** Thumbtack (saved by the main process); changes right away on click, then follows the saved value. */
+  // Changes right away on click, then follows the saved value.
   protected readonly pinned = linkedSignal(() => this.cfg.config().runes?.pinned === true);
   private readonly demo = /[?&]demo=1\b/.test(location.hash);
   private readonly defs = signal<RewardDef[]>([]);
@@ -69,7 +62,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly league = signal('');
-  /** The search box has the keyboard (the window took the focus from the game). */
+  private loadSeq = 0;
   protected readonly typing = signal(false);
 
   private readonly rows = computed(() => buildRows(this.defs(), this.lines()));
@@ -83,10 +76,9 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
   protected readonly quickQty = computed(() => parseQuick(this.query()).qty);
   protected readonly totals = computed(() => pickTotals(this.picks(), this.rows()));
   protected readonly best = computed(() => (this.totals().length > 1 ? bestPick(this.totals()) : null));
-  /** Most valuable row of the list (by unit price): highlighted when nothing is being compared. */
   protected readonly topRow = computed(() => this.visible().find((r) => r.div !== null)?.name ?? null);
 
-  /** A focus request is on its way (a second click waits for its answer). */
+  // A second click waits for the pending focus answer.
   private focusing = false;
   private subs: (() => void)[] = [];
   private ro: ResizeObserver | null = null;
@@ -118,7 +110,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
     this.ro?.disconnect();
   }
 
-  /** Opened by the key: a new runeshape window, so the comparison starts empty; prices come from memory when fresh. */
+  // A new runeshape window, so the comparison starts empty.
   private onShow(): void {
     this.picks.set([]);
     this.query.set('');
@@ -132,6 +124,8 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
       this.lines.set(RUNES_DEMO_LINES);
       return;
     }
+    // Two quick openings: only the newest load may write the prices.
+    const my = ++this.loadSeq;
     this.busy.set(true);
     this.error.set('');
     try {
@@ -143,6 +137,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
       await this.waitDefs();
       const cats = [...new Set(['Currency', ...this.defs().map((d) => d.cat)])];
       const answers = await Promise.all(cats.map((cat) => bridge.price.ninja(league, cat).then((r) => ({ cat, r }))));
+      if (my !== this.loadSeq) return;
       const lines: PriceLine[] = [];
       let failed = '';
       for (const { cat, r } of answers) {
@@ -155,18 +150,17 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
         for (const l of Object.values(r.data.lines)) lines.push({ name: l.name, cat, div: l.value, image: l.image ? CDN + l.image : '' });
       }
       this.lines.set(lines);
-      // Some categories may fail and the others still help; with nothing at all the panel says why.
       if (!lines.length && failed) this.error.set(failed);
     } catch (e) {
-      this.error.set(e instanceof Error ? e.message : String(e));
+      if (my === this.loadSeq) this.error.set(e instanceof Error ? e.message : String(e));
     } finally {
-      this.busy.set(false);
+      if (my === this.loadSeq) this.busy.set(false);
     }
   }
 
-  /** The reward list is a small local file: waits for it (at most a moment) before asking for the prices. */
+  // Up to 3 s for the reward list (a local file); without it only Currency would get prices.
   private async waitDefs(): Promise<void> {
-    for (let i = 0; i < 20 && !this.defs().length; i++) await new Promise((r) => setTimeout(r, 50));
+    for (let i = 0; i < 60 && !this.defs().length; i++) await new Promise((r) => setTimeout(r, 50));
   }
 
   protected name(row: RewardRow | null, en: string): string {
@@ -178,7 +172,6 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
     return this.icons.get(row.name) || row.image;
   }
 
-  /** Price in the player's core currency (Settings › Price); Divine when that rate is unknown. */
   protected price(div: number | null): PriceView | null {
     if (div === null) return null;
     const core = this.cfg.config().price.coreCurrency || 'exalted';
@@ -227,11 +220,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
     bridge.runes.dragEnd();
   }
 
-  /**
-   * Search box: read-only until clicked, then the window takes the keyboard (it never steals focus by itself). The box
-   * only opens for typing once the main process confirms the window has the keyboard; when Windows refuses, the keys
-   * keep going to the game and the box stays read-only.
-   */
+  // Typing opens only once the main process confirms the window has the keyboard; when Windows refuses, keys keep going to the game.
   protected async startTyping(ev: Event): Promise<void> {
     const el = ev.target as HTMLInputElement;
     if (!el.readOnly || this.focusing) return;
@@ -251,10 +240,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
     this.query.set((ev.target as HTMLInputElement).value);
   }
 
-  /**
-   * Enter: adds the reward typed with its quantity ("3x greater aug"); the box stays open for the next one.
-   * Several rewards match: nothing is added, the player clicks the right row (the quantity still applies).
-   */
+  // Several matches: nothing is added, the player clicks the right row (the quantity still applies).
   protected enter(ev: Event): void {
     const row = quickMatch(this.rows(), this.query(), this.gameName);
     if (!row) return;
@@ -262,10 +248,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
     (ev.target as HTMLInputElement).value = '';
   }
 
-  /**
-   * ESC: clears the text; with nothing typed, gives the keyboard back to the game and closes the panel (the game's own
-   * Esc never reaches us while the panel has the keyboard). Pinned, it only gives the keyboard back.
-   */
+  // The game's own Esc never reaches us while the panel has the keyboard; pinned, it only gives the keyboard back.
   protected escape(ev: Event): void {
     ev.preventDefault();
     if (this.query()) {

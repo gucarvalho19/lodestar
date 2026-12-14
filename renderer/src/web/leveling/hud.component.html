@@ -41,7 +41,7 @@
             <app-reward-line class="rw-line" [from]="r.from" [items]="r.items" [iconSize]="20" />
           </div>
         }
-        @for (o of s.optionals.slice(0, 2); track $index) {
+        @for (o of s.optionals.slice(0, s.optionals[0]?.league ? 3 : 2); track $index) {
           <div class="line opt">
             <app-icon name="plus" [size]="19" [stroke]="2.2" class="opt-ic" />
             <span class="opt-tag">({{ 'hud.optional' | t }})</span>

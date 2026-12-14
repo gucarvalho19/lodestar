@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Official Currency Exchange history of GGG, public and without login: https://web.poecdn.com/api/currency-exchange/poe2/<hour>.
- * A complementary source to poe.ninja in the Economy tab (docs/decisoes.md D10).
+ * A complementary source to poe.ninja in the Economy tab (docs/decisoes.md D12).
  *
  * - On demand only: when the Economy tab asks (opened, league changed, refresh button). Never on a timer.
  * - Each closed hour is downloaded at most once: the digest never changes (Cache-Control of one year), so it is kept on disk

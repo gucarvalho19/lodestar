@@ -1,5 +1,4 @@
--- Minimal PoB2 bridge for the PoB2 Comparator: loads a build and simulates items on it.
--- Over 800 lines for now: ported as one piece; trimming it is still pending.
+-- PoB2 bridge: loads a build and simulates items on it.
 
 local json = require("dkjson")
 local M = {}
@@ -8,14 +7,12 @@ local STATE = {
 	loaded = false,
 	healthy = true,
 	build_path = nil,
-	-- Revision token of the bytes last parsed (mtime:size:sha). The in-memory build is
-	-- only reused when the caller asks for exactly this revision.
+	-- mtime:size:sha of the last parsed bytes; the build is reused only for this exact revision.
 	revision = nil,
 	context = "MAP",
 	active_loadout = nil,
 	active_item_set_id = nil,
-	-- PERF-02: a transaction whose restore was deferred. Drained by M.dispatch before
-	-- any other request reads or mutates the build.
+	-- Transaction with a deferred restore; M.dispatch drains it before any other request.
 	pending = nil,
 }
 
@@ -33,31 +30,18 @@ local METRIC_FIELDS = {
 	"ManaCost", "ManaPerSecondCost", "ManaRegenRecovery",
 	"LifeCost", "LifePerSecondCost", "LifeRegenRecovery", "EnergyShieldRegenRecovery",
 	"MovementSpeedMod",
-	-- CORPUS-02G: attributes and PoB's own item/gem requirement (the highest of them) per attribute.
 	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
-	-- M5.5: per-use mana cost, leech/on-hit mana gain and energy-shield-paid cost, so resource pressure is read from
-	-- PoB's own accounting instead of cost-per-second versus passive regeneration alone.
+	-- Per-use cost and leech, so resource pressure comes from PoB's own accounting.
 	"ManaCost", "ManaLeechGainRate", "ESPerSecondCost",
 }
 
--- Offensive fields exposed by PoB for a selected non-player actor.  Keep this
--- allowlist intentionally small: Build Intelligence needs calculation results,
--- not the complete actor/Lua environment.
 local ACTOR_OUTPUT_FIELDS = {
 	"CombinedDPS", "TotalDPS", "FullDPS", "TotalDot", "TotalDotDPS", "FullDotDPS", "AverageDamage",
 	"AverageHit", "Speed", "HitSpeed", "WithDotDPS", "WithBleedDPS", "WithIgniteDPS", "WithPoisonDPS",
 	"PoisonDPS", "IgniteDPS", "BleedDPS", "DecayDPS", "CullingDPS",
 }
 
--- Preserve the distinction between skill DoT and damaging ailments on the
--- selected player skill.  Missing PoB outputs stay absent, not fabricated 0s.
--- CORPUS-02D1: PoB2's damaging-ailment calculation (CalcOffence
--- calcDamagingAilmentOutputs) writes <Ailment>ChancePerHit, <Ailment>StacksMax,
--- <Ailment>StackPotential, <Ailment>MagnitudeEffect, <Ailment>RollAverage and
--- <Ailment>EffMult. They are the factors PoB already multiplied into
--- <Ailment>DPS, copied here as explanatory evidence only. The older names
--- PoisonChance/PoisonStacks/MaxPoisonStacks/PoisonApplicationRate are never written
--- by the supported PoB2 and stay listed only so an older runtime still reports them.
+-- Missing PoB outputs stay absent, not 0. The Poison* names are only written by older PoB2 runtimes.
 local PLAYER_AILMENT_FIELDS = {
 	"IgniteDPS", "PoisonDPS", "BleedDPS", "TotalDotDPS",
 	"WithIgniteDPS", "WithPoisonDPS", "WithBleedDPS", "WithDotDPS",
@@ -77,8 +61,6 @@ local PLAYER_AILMENT_FIELDS = {
 
 local MODE_OUTPUT_FIELDS = { "ChannelTime", "Time" }
 
--- PoB-native evidence retained for later proof work.  These are copied values,
--- never interpreted or composed by the bridge.
 local EFFECT_INVARIANT_FIELDS = {
 	"SkillTriggerRate", "TriggerRateCap", "Speed", "HitSpeed", "ProjectileCount",
 	"Duration", "DurationSecondary", "DurationTertiary", "Cooldown",
@@ -123,15 +105,10 @@ local function apply_context(context_name)
 	runCallback("OnFrame")
 end
 
--- One PoB frame runs BuildOutput, then RefreshStatList -> EstimatePlayerProgress, which
--- may change the auto character level (e.g. after a loadout/tree switch) WITHOUT setting
--- buildFlag. The first output after such a change is computed at the previous level, so
--- keep recalculating until the level (and buildFlag) are stable. Bounded; normally 1-2 frames.
+-- A PoB frame may change the auto character level without setting buildFlag; recalc until stable.
 local SETTLE_MAX_FRAMES = 4
 
--- TOOLTIP-PERF (diagnostic only): opt-in stage timing for the Item Check hot path.
--- PERF.on is set per request from params.perf, so the default path is unchanged
--- apart from one boolean test per timed stage.
+-- Opt-in stage timing (params.perf), off by default.
 local PERF = { on = false, marks = nil, frames = 0 }
 
 local function perf_begin()
@@ -180,18 +157,7 @@ local function slot_names()
 	return names
 end
 
--- PoB's ItemsTab always keeps FOUR independent weapon-slot objects: "Weapon 1",
--- "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap". Which physical pair is the
--- player's actual equipped loadout is decided per active item set by
--- `activeItemSet.useSecondWeaponSet` -- PoB itself never renames or re-links the
--- slot objects; its own calc setup (CalcSetup.lua) instead skips slots whose
--- `weaponSet` doesn't match the active flag and strips " Swap" off the surviving
--- slot's name before feeding it to the calc environment. This mirrors that same
--- redirection at the one place the comparator reads or writes a weapon slot, so every
--- other caller (Python's ProductSlot/compatible-slot resolution, the UI) can keep
--- reasoning about the player's logical "Weapon 1"/"Weapon 2" without ever knowing
--- PoB's physical storage slot names. A no-op for every non-weapon slot and for any
--- build using its primary weapon set (the common case).
+-- PoB keeps four physical weapon slots; map logical Weapon 1/2 to the active set's slot, as CalcSetup.lua does.
 local function active_weapon_slot(slot_name)
 	if (slot_name == "Weapon 1" or slot_name == "Weapon 2") and build.itemsTab.activeItemSet.useSecondWeaponSet then
 		return slot_name .. " Swap"
@@ -206,16 +172,7 @@ local function slot_item_raw(slot_name)
 	return item and item.raw or nil
 end
 
--- Slice 3: weapon-set calculation contexts. The local PoB revision
--- (97cb973f) exposes no `weaponSetEnvs`/`usingSkillSet` API; the weapon set
--- is the per-active-item-set `useSecondWeaponSet` boolean. Its calculation
--- effects all flow through a full recalc: CalcSetup.lua reads the flag for
--- the Condition:WeaponSet1/2 flag, weapon-slot inclusion (skipping the
--- inactive pair, stripping " Swap" off the survivor) and group.slotEnabled
--- gating; PassiveSpec/C Tags consume weapon-set-tagged jewel/passive mods;
--- CalcActiveSkill/CalcPerform resolve minion weapon items per item set.
--- The active skill-set id is carried as context identity (Slice 3 evaluates
--- only the currently active skill set).
+-- The weapon set is the per-item-set useSecondWeaponSet flag; its effects flow through a full recalc.
 local PHYSICAL_WEAPON_SLOTS = {
 	["Weapon 1"] = 1, ["Weapon 2"] = 1,
 	["Weapon 1 Swap"] = 2, ["Weapon 2 Swap"] = 2,
@@ -234,12 +191,7 @@ local function weapon_set_context()
 	}
 end
 
--- Reproduce PoB's own weapon-set switch (ItemsTab.lua weaponSwap1/weaponSwap2
--- button handlers) minus UI undo history: set the flag, mark the build dirty,
--- and re-pin the main socket group when it lives on the now-inactive set
--- (first group whose slot belongs to the newly active set). AddUndoState is
--- deliberately not called: it records UI undo history, not calculation state;
--- the transaction snapshots below own restore verification instead.
+-- Mirrors PoB's weapon swap buttons minus AddUndoState (UI history only).
 local function apply_weapon_set(target)
 	local want_second = (target == 2)
 	local it = build.itemsTab
@@ -261,9 +213,7 @@ local function apply_weapon_set(target)
 	return true
 end
 
--- Exact physical weapon access, bypassing `active_weapon_slot`. Normal Item
--- Check must never call these: they exist only for Slice 3 contextual
--- evaluation, which addresses the inactive set explicitly.
+-- Physical slot access bypassing active_weapon_slot; only for explicit weapon-set contexts.
 local function slot_item_raw_physical(physical_slot)
 	local slot = build.itemsTab.slots[physical_slot]
 	if not slot then return nil end
@@ -345,58 +295,13 @@ local function is_evaluable_slot(slot_name)
 	return EVALUABLE_SLOTS[slot_name] == true
 end
 
--- M1.3: Jewel sockets are not `itemsTab` equipment slots with a fixed name --
--- PoB creates one `ItemSlotControl` per passive-tree jewel-socket NODE (slot
--- name "Jewel <nodeId>", see PoB's ItemsTab.lua's `addSlot(socketControl)`
--- loop over `node.type == "Socket" or node.containJewelSocket`), and it also
--- creates ring/weapon/etc.-embedded cluster-jewel sockets named
--- "<parent slot> Jewel Socket <n>" (see `addJewelSockets`). Both are ordinary
--- entries in `build.itemsTab.slots`, so `slot_names()`/`set_item`/the tx_*
--- transaction machinery already work on them BY NAME with zero change -- the
--- only architectural gap is that jewel sockets are per-build and dynamic
--- (keyed by tree node id), so they cannot be listed in a static table like
--- EVALUABLE_SLOTS the way equipment slots are.
+-- Jewel sockets are dynamic per-build slots named "Jewel <nodeId>" or "<slot> Jewel Socket <n>".
 local function is_jewel_socket_slot_name(slot_name)
 	return slot_name:match("^Jewel %d+$") ~= nil
 end
 
--- Every allocated jewel-socket slot name, in deterministic (ascending node id)
--- order. An unallocated socket is excluded (`slot.inactive`, set by PoB's own
--- `ItemsTabClass:UpdateSockets` -- a socket node with no passive-tree
--- allocation is not a valid placement target; see Phase A audit q7) but an
--- ALLOCATED socket is included whether or not it currently holds a jewel
--- (q6: an empty socket is simply `selItemId == 0`, not a distinct type).
--- M1.3 restore-safety finding: a socket whose CURRENTLY EQUIPPED jewel makes
--- other allocated passives reachable without a connected path (PoE's
--- "Intuitive Leap"-like mechanic; the real corpus example is the unique
--- jewel "From Nothing", "Passives in Radius can be Allocated without being
--- connected") cannot be safely round-tripped through the ordinary
--- `slot:SetSelItemId(candidate) ... SetSelItemId(original)` transaction.
--- Proven on a real fixture (core04_skill_native_dot.xml, socket "Jewel
--- 26196" holding "From Nothing"): temporarily replacing that socket's jewel
--- deallocates the passives that jewel was making reachable (PoB's
--- `PassiveSpecClass` dependency tracking correctly reacts to the jewel's
--- absence during the candidate frame), but restoring the ORIGINAL jewel via
--- `SetSelItemId` does not automatically reinstate them the way PoB's own
--- `ItemsTabClass:DeleteItem` explicitly does when fully removing such a
--- jewel -- there is no equivalent "please recheck connectivity" step on a
--- same-item-id-back swap. The transaction's own restore verification
--- correctly catches this (`tree_nodes` fingerprint mismatch ->
--- RESTORE_FAILED -> engine invalidated, never a delivered wrong answer),
--- but the product answer is to never attempt the risky swap in the first
--- place.
---
--- First attempt used `node.depends` (PoB's own "something else's allocation
--- depends on this node" tracking) as the signal, but that field is a GENERAL
--- tree-pathing structure present on ordinary, non-jewel-related nodes too
--- (ordinary branch dependency, ipairs count > 1 for perfectly safe sockets --
--- empirically over-excluded 3 of core04_melee_weapon.xml's 5 sockets that an
--- earlier real-PoB run had already proven safe, correct, and restorable).
--- The precise signal is the EQUIPPED ITEM's own flag PoB sets when parsing
--- an Intuitive-Leap-like jewel: `item.jewelData.intuitiveLeapLike` (see
--- PoB's `PassiveSpec.lua:1344`, `:1503` -- gates exactly this mechanic).
--- Checking the item, not the tree topology, means only sockets that
--- ACTUALLY hold this specific jewel family are excluded.
+-- A socket holding an Intuitive-Leap-like jewel can't be swapped and restored: SetSelItemId doesn't reallocate
+-- the passives it made reachable. The item's jewelData flag is the signal, not node.depends.
 local function jewel_socket_is_connectivity_risky(slot)
 	local it = build.itemsTab
 	if not slot.selItemId or slot.selItemId <= 0 then
@@ -406,53 +311,13 @@ local function jewel_socket_is_connectivity_risky(slot)
 	if item == nil or item.jewelData == nil then
 		return false
 	end
-	-- Two distinct PoB mechanics both make other passives' allocation depend
-	-- on this jewel's presence (see `PassiveSpec.lua:1442-1460`,
-	-- `BuildAllDependsAndPaths`): `intuitiveLeapLike` ("Passives in Radius can
-	-- be Allocated without being connected") and `alternateClassStart` ("Can
-	-- Allocate Passive Skills from the <Class>'s starting point", e.g. "Split
-	-- Personality"). A real corpus fixture (core04_stage_context.xml, socket
-	-- "Jewel 54127") proved the latter is not safely restorable by this
-	-- transaction even after the M1.3 restore-safety fix below (allocation/
-	-- override/mastery repair correctly fixes the PRIMARY offense metric, but
-	-- a small ~2.5% secondary Life discrepancy remains unexplained) -- see
-	-- docs/POB2_ENGINE_CONTRACT.md's Jewel section for what was ruled out.
+	-- alternateClassStart jewels don't restore exactly either (small Life drift), so they are excluded too.
 	return item.jewelData.intuitiveLeapLike == true or item.jewelData.alternateClassStart ~= nil
 end
 
--- Every allocated jewel-socket slot name, in deterministic (ascending node id)
--- order. An unallocated socket is excluded (`slot.inactive`, set by PoB's own
--- `ItemsTabClass:UpdateSockets` -- a socket node with no passive-tree
--- allocation is not a valid placement target; see Phase A audit q7) but an
--- ALLOCATED socket is included whether or not it currently holds a jewel
--- (q6: an empty socket is simply `selItemId == 0`, not a distinct type).
--- Excludes connectivity-risky sockets (see
--- `jewel_socket_is_connectivity_risky` above) unless `include_risky` is true.
 local function allocated_jewel_socket_slots(include_risky)
 	local it = build.itemsTab
-	-- CORRECTNESS FIX: `slot.inactive` is only ever computed by
-	-- `ItemsTabClass:UpdateSockets` (`self.build.spec.allocNodes[nodeId] ==
-	-- nil` -> `slot.inactive = true`), and PoB itself only calls that from
-	-- `ItemsTab:Draw` (never reached headless -- no render loop) and from one
-	-- narrow `CalcSetup.lua` branch gated on `SetGrantedPassiveNodes`
-	-- returning true (only fires when an item grants extra passive nodes --
-	-- not an ordinary calc pass). `ItemSlotControl` never initializes
-	-- `.inactive` in its constructor, so headless it stays Lua-`nil` (falsy)
-	-- for every socket-type tree node until/unless one of those two paths
-	-- happens to run -- order/state-dependent, not reliable. Proven on the
-	-- public corpus: core04_melee_weapon.xml's `.inactive` happened to be
-	-- correctly computed (5 active, matching `spec.allocNodes` ground truth),
-	-- but core04_skill_native_dot.xml's was never computed at all (0 of its
-	-- 19 Socket-type tree nodes marked inactive) -- ground truth is only 4
-	-- actually allocated (`[7960, 21984, 26196, 61419]`), not the 19 the
-	-- pre-fix code (and the M1.3 test docstring that trusted it) reported.
-	-- Calling `UpdateSockets()` here makes `.inactive` authoritative before
-	-- it is read, removing the accidental/order-dependent reliance on
-	-- `CalcSetup.lua`'s narrow conditional. It only mutates `ItemsTab`-
-	-- internal bookkeeping (`self.sockets[*].inactive/.label`,
-	-- `self.activeSocketList`, `self.lastSlot`, `self.initSockets`) and is
-	-- cheap: one pass over `self.sockets` keyed against `spec.allocNodes`,
-	-- no recalculation.
+	-- slot.inactive is only computed by UpdateSockets, which headless PoB doesn't reliably call; call it first.
 	it:UpdateSockets()
 	local names = {}
 	local excluded_risky = 0
@@ -471,14 +336,7 @@ local function allocated_jewel_socket_slots(include_risky)
 	return names, excluded_risky
 end
 
--- Compatible-jewel-socket discovery for a Jewel candidate item. Reuses PoB's
--- own `IsItemValidForSlot` (the single source of truth for jewel-family
--- compatibility: sinister sockets, ascendancy-embedded sockets like Lich,
--- cluster/expansion-jewel size rules -- see Phase A audit q8/q9) against every
--- allocated jewel socket, occupied or empty alike. There is no jewel
--- equivalent of "weapon layout" (that concept is specific to
--- one/two-handed weapon slot occupancy), so `weapon_layout` is always
--- "SUPPORTED" here; callers must not read it as a jewel-specific signal.
+-- weapon_layout is always SUPPORTED for jewels; it is not a jewel signal.
 local function resolve_compatible_jewel_sockets_for_item(item)
 	local it = build.itemsTab
 	local slots = {}
@@ -488,17 +346,6 @@ local function resolve_compatible_jewel_sockets_for_item(item)
 			slots[#slots + 1] = slot_name
 		end
 	end
-	-- `allocated_jewel_socket_count` lets the Python layer distinguish "this
-	-- build has zero allocated jewel sockets at all" from "it has sockets but
-	-- none of them accept this particular jewel family" -- both surface as an
-	-- empty `compatible_slots` list otherwise, but they are different truthful
-	-- failure reasons (Phase spec: do not collapse jewel failures into one
-	-- generic code). `excluded_connectivity_risky_socket_count` is the number
-	-- of otherwise-allocated sockets left out because their current jewel
-	-- affects other passives' tree connectivity (see
-	-- `jewel_socket_is_connectivity_risky`) -- reported so a truthful "some
-	-- sockets could not be safely evaluated" note is possible instead of a
-	-- silently smaller list.
 	return {
 		compatible_slots = slots,
 		weapon_layout = "SUPPORTED",
@@ -532,7 +379,6 @@ local function item_summary(item)
 		quality = item.quality,
 		ilvl = item.itemLevel,
 		level_req = item.requirements and item.requirements.level or nil,
-		-- TRUST-01A: PoB's own post-local-mod attribute requirements of this item (Item:BuildModList).
 		req_str = item.requirements and item.requirements.strMod or nil,
 		req_dex = item.requirements and item.requirements.dexMod or nil,
 		req_int = item.requirements and item.requirements.intMod or nil,
@@ -567,12 +413,7 @@ local function resolve_compatible_slots_for_item(item)
 	local weapon_slots = {}
 	for _, slot_name in ipairs(slot_names()) do
 		if is_evaluable_slot(slot_name) then
-			-- Check validity against the slot PoB is ACTUALLY using (see
-			-- `active_weapon_slot`): e.g. PoB's own offhand-vs-twohand check for
-			-- "Weapon 2 Swap" inspects "Weapon 1 Swap"'s selected item, not
-			-- "Weapon 1"'s -- checking the untranslated logical name here would
-			-- validate an offhand candidate against whichever weapon set is
-			-- currently INACTIVE.
+			-- Validate against the physical slot PoB uses, or an offhand would be checked against the inactive set.
 			local valid = build.itemsTab:IsItemValidForSlot(item, active_weapon_slot(slot_name))
 			if valid then
 				slots[#slots + 1] = slot_name
@@ -643,8 +484,7 @@ local function collect_metrics()
 	local out = build.calcsTab.mainOutput or {}
 	local raw = {}
 	for _, k in ipairs(METRIC_FIELDS) do
-		-- Absence is not a measured zero. In particular, an invalid selected
-		-- attack may have no DPS/Speed output at all.
+		-- Absence is not a measured zero.
 		if type(out[k]) == "number" then raw[k] = out[k] end
 	end
 	for _, k in ipairs(PLAYER_AILMENT_FIELDS) do
@@ -653,7 +493,6 @@ local function collect_metrics()
 	for _, k in ipairs(MODE_OUTPUT_FIELDS) do
 		if type(out[k]) == "number" then raw[k] = out[k] end
 	end
-	-- TRUST-01A: the loaded character's level (PoB build state), for item level-requirement checks.
 	if type(build.characterLevel) == "number" then raw.CharacterLevel = build.characterLevel end
 	local minion = collect_actor_output(out.Minion)
 	if minion then
@@ -661,9 +500,7 @@ local function collect_metrics()
 			raw["Minion." .. k] = value
 		end
 	end
-	-- CORPUS-02F: PoB reports a totem skill's damage for one totem. The number of totems the
-	-- main group's summoning skill may keep is a separate PoB output that its DPS does not
-	-- include, so it is exposed as evidence to detect items that change it.
+	-- Totem DPS is per totem; the totem limit is exposed so items that change it are detected.
 	local totem_limit = group_totem_limit and group_totem_limit() or nil
 	if totem_limit then raw.GroupTotemLimit = totem_limit end
 	-- Effective cap = clamped resist + missing-to-cap. Overcap does not raise the cap.
@@ -913,12 +750,7 @@ local function active_loadout_name()
 	return spec and (spec.title or "Default") or nil
 end
 
--- PoB2 added GetLoadoutByName/SetActiveLoadout together with the managed
--- loadouts API (upstream 425f8a30). Older PoB2 builds expose the same
--- loadout semantics through the tab set lists and the link maps populated by
--- SyncLoadouts. Keep that implementation here rather than selecting a tree
--- alone: a loadout is only valid when its tree, item, skill, and config sets
--- all resolve together.
+-- Fallback for PoB2 builds without GetLoadoutByName/SetActiveLoadout; a loadout needs all its sets to resolve.
 function M.resolve_loadout_compat(build_mode, name)
 	if type(build_mode.GetLoadoutByName) == "function" and type(build_mode.SetActiveLoadout) == "function" then
 		return build_mode:GetLoadoutByName(name), "native"
@@ -1113,16 +945,10 @@ local function list_item_sets()
 	}
 end
 
--- AMMO-01: defined next to main_skill_identity(); declared here so the loadout/item-set switches can settle
--- the main effect before they read metrics.
+-- Forward-declared; defined next to main_skill_identity().
 local settle_main_effect
 
--- PERF-01: re-activating what is already active, on a state PoB has already calculated, changes nothing.
--- Item Check, the tree snapshot and the baseline capture each re-assert the loadout / item set before they
--- read; on a heavy build every one of those was a full PoB recalculation (130-420 ms measured, per call,
--- per Item Check). The live PoB state decides, not a cache: the ids must be the ones PoB currently reports
--- AND no recalculation may be pending. Anything else (a different id, buildFlag set, an id this PoB version
--- does not expose) takes the original path unchanged. The settle and the response are never skipped.
+-- Re-activating the active loadout with no recalc pending is a no-op; skip the costly full recalc.
 local function loadout_is_active(loadout)
 	if build.buildFlag then
 		return false
@@ -1175,8 +1001,6 @@ local function set_active_item_set(item_set_id, force)
 	if not resolved then
 		error({ code = "ITEM_SET_NOT_FOUND", message = "unknown item set: " .. tostring(item_set_id), details = { item_set_id = item_set_id } })
 	end
-	-- PERF-01: see loadout_is_active. Same item set, nothing pending: PoB's own SetActiveItemSet would
-	-- reassign the same slots and recalculate to the same outputs.
 	if force or build.buildFlag or resolved ~= build.itemsTab.activeItemSetId then
 		build.itemsTab:SetActiveItemSet(resolved)
 		recalc()
@@ -1190,11 +1014,7 @@ local function set_active_item_set(item_set_id, force)
 	}
 end
 
--- Identity of a socket group's selected active skill. Stable across item swaps for
--- gem groups; item-granted groups carry `source` ("Item:<id>:<name>").
--- PoB stat-set labels and positions are display information, not semantic IDs.
--- Fingerprint the granted effect's machine stat IDs/flags instead, and refuse
--- ambiguous duplicate fingerprints on multi-set effects.
+-- Stat-set labels are display-only; fingerprint the effect's stat IDs/flags and refuse ambiguous duplicates.
 local STAT_SET_IDENTITY_CACHE = setmetatable({}, { __mode = "k" })
 
 local function stat_set_signature(set)
@@ -1326,30 +1146,17 @@ local function effect_semantic_key(identity)
 	}, "|")
 end
 
--- `override_env` lets a caller supply a different (already-computed) calc environment
--- to source the calc-derived fields (stage_count/calculation_mode/active_flags) from,
--- instead of the shared `build.calcsTab.mainEnv`. Used by cached_group_report (PERF-09)
--- to reconstruct identity from a GlobalCache-cached per-skill Env without requiring
--- `index` to actually be `build.mainSocketGroup`. Every existing caller omits it, which
--- reduces to exactly today's behaviour (`index == build.mainSocketGroup and ...`).
--- AMMO-01: groups whose saved main effect was a crossbow ammo "Load" action and was resolved to the gem's fired
--- effect (see settle_main_effect). Weak-keyed by the PoB group table, so a reloaded build starts empty.
+-- Groups whose saved ammo "Load" effect was redirected to the fired effect; weak-keyed by group.
 local EFFECT_REDIRECTS = setmetatable({}, { __mode = "k" })
 
--- A crossbow ammo effect ("Load Permafrost Bolts") is the parameter carrier for the gem's fired effect: PoB itself
--- copies its bolt count, reload speed and mana cost onto that sibling (calcCrossbowAmmoStats), and the game data marks
--- its stat set base_deal_no_damage. PoB still computes a number for the load effect (what its supports add to the
--- action) that does not read the weapon, so it is never a damage measure.
+-- An ammo "Load" effect only carries parameters for the fired effect; its number is never a damage measure.
 local function is_ammo_load_effect(granted, stat_data)
 	return granted ~= nil and type(granted.skillTypes) == "table"
 		and granted.skillTypes[SkillType.CrossbowAmmoSkill] == true
 		and stat_set_has_stat(stat_data, "base_deal_no_damage")
 end
 
--- AMMO-01: whether the selected effect is a legitimate damage-evaluation target. Not "PoB produced numbers"
--- (that is `calculable`): PoB's own data must not declare that the effect deals no damage while giving it no damage
--- flag, and it must not be an ammo load action. Evidence only (stat flags and skill types), never names; a selected
--- minion actor keeps its effect a target because the minion's output is what is read.
+-- Damage target: not marked no-damage by PoB data and not an ammo load action (evidence only, never names).
 local DAMAGE_BEARING_FLAGS = { hit = true, dot = true, attack = true, spell = true, minion = true }
 
 local function damage_target_state(granted, stat_data, src)
@@ -1376,10 +1183,7 @@ local function group_identity(index, group, override_env, override_skill, overri
 	local skill = override_skill or (group.displaySkillList and group.displaySkillList[selector])
 	local effect = skill and skill.activeEffect
 	local granted = effect and effect.grantedEffect
-	-- The selected stat set ("Projectile" vs "Damage over Time") decides what PoB's
-	-- main output measures for multi-part skills; showAverage makes CombinedDPS per-hit.
-	-- The gem instance stores the selection per granted effect (srcInstance.statSet[id]);
-	-- display-list effects are not calculated skills, so read the label from the data.
+	-- The selected stat set decides what multi-part skills measure; showAverage makes CombinedDPS per-hit.
 	local src = effect and effect.srcInstance
 	local source_gem_index = nil
 	for gem_index, gem in ipairs(group.gemList or {}) do
@@ -1420,11 +1224,8 @@ local function group_identity(index, group, override_env, override_skill, overri
 		actor_id = src and tostring(src.skillMinionCalcs or src.skillMinion or "") or "",
 		actor_skill = src and tostring(src.skillMinionSkillCalcs or src.skillMinionSkill or "") or "",
 		show_average = (flags and flags.showAverage) and true or false,
-		-- CORPUS-02D1: the game data marks stat sets whose "hit" only carries an
-		-- ailment (e.g. Poisonburst Arrow's Poison Burst). PoB still computes a
-		-- TotalDPS for that fake hit, and CombinedDPS includes it.
+		-- Stat sets whose "hit" only carries an ailment; PoB still counts that hit in CombinedDPS.
 		stat_set_no_hit_damage = stat_set_has_stat(stat_data, "display_statset_no_hit_damage"),
-		-- AMMO-01: the selected effect is a crossbow ammo "Load" action (no damage of its own).
 		ammo_load_effect = is_ammo_load_effect(granted, stat_data),
 		damage_target = (damage_target_state(granted, stat_data, src)),
 		damage_target_reason = select(2, damage_target_state(granted, stat_data, src)),
@@ -1432,10 +1233,7 @@ local function group_identity(index, group, override_env, override_skill, overri
 			local redirect = EFFECT_REDIRECTS[group]
 			return redirect and redirect.to_selector == selector and redirect or nil
 		end)(),
-		-- PoB flags are only a cheap discovery hint; a displayed component
-		-- still requires a directly calculated output from skill_report.
-		-- A selected minion actor is also a hint: PoB's Fire/Sand Djinn summon
-		-- stat sets carry empty baseFlags although PoB calculates their minion.
+		-- Flags are only a hint (Djinn summon stat sets have empty baseFlags); skill_report must confirm.
 		native_damage_candidate = ((flags and (flags.hit or flags.dot or flags.minion))
 			or (src and (src.skillMinionCalcs or src.skillMinion))) and true or false,
 		label = group.label or "",
@@ -1484,16 +1282,11 @@ local function component_reference(identity)
 		output_table = identity.output_table or "mainOutput",
 		group_selector = identity.index,
 		effect_selector = identity.effect_selector,
-		-- AMMO-01: "calculable" only means PoB produced numbers. An ammo load action is not a legitimate damage
-		-- target for the comparator whatever number PoB reports for it.
 		damage_target = identity.damage_target ~= false,
 		damage_target_reason = identity.damage_target_reason or "",
 	}
 end
 
--- `override_out` lets a caller supply a different output table (e.g. a GlobalCache-cached
--- skill's own `Env.player.output`) instead of the shared `build.calcsTab.mainOutput`. Every
--- existing caller omits it, which is exactly today's behaviour.
 local function offense_output(override_out)
 	local out = override_out or build.calcsTab.mainOutput or {}
 	local row = {}
@@ -1524,10 +1317,7 @@ end
 
 local function per_hit_combined_signature(out)
 	local combined, average, dps = out.CombinedDPS, out.AverageDamage, out.TotalDPS
-	-- PoB's showAverage skills report CombinedDPS == AverageDamage (per use). TotalDPS is the
-	-- per-second rate, which is above it for fast skills and below it for cooldown-limited
-	-- ones (e.g. Cluster Grenade, 0.15 uses/s). Ordinary skills only match when the rate
-	-- equals the per-use value exactly, which is excluded.
+	-- showAverage skills report CombinedDPS == AverageDamage while TotalDPS is the per-second rate.
 	return type(combined) == "number" and type(average) == "number" and type(dps) == "number"
 		and combined > 0 and dps > 0
 		and math.abs(dps - combined) > math.max(0.000001, math.abs(combined) * 0.000001)
@@ -1537,8 +1327,7 @@ end
 local function attach_damage_owner(identity)
 	if not identity then return nil end
 	local out = build.calcsTab.mainOutput or {}
-	-- Some display-list skillFlags are stale until skill_report forces another
-	-- recalc. PoB's per-hit output signature is stable in the same calculation.
+	-- Some display-list skillFlags stay stale until a recalc; the per-hit output signature is stable.
 	identity.show_average = identity.show_average or per_hit_combined_signature(out)
 	if collect_actor_output(out.Minion) then
 		identity.damage_owner = "MINION"
@@ -1551,43 +1340,9 @@ local function attach_damage_owner(identity)
 	return identity
 end
 
--- ===== PERF-09: GlobalCache-backed native discovery ==========================
--- A normal recalc() (Build:OnFrame -> CalcsTabClass:BuildOutput() ->
--- calcs.buildOutput(build, "MAIN")) unconditionally runs a full calcs.perform() pass for
--- EVERY active skill in the build -- not only build.mainSocketGroup's -- via its
--- buildActiveSkill loop (Modules/Calcs.lua), and caches each pass's complete environment
--- in GlobalCache.cachedData.MAIN[uuid] (Modules/Common.lua's cacheData, keyed by
--- cacheSkillUUID). This is unconditional, undocumented-but-load-bearing PoB behaviour
--- (PoB's own gem-swap/trigger/mirage DPS previews already depend on it) -- see the
--- PERF-08 research report for the full trace. skill_report's per-group loop below can
--- therefore often read a group's output straight out of that cache instead of switching
--- mainSocketGroup and paying another full recalc() for it.
---
--- Proven equivalence (PERF-08 research + PERF-09 identity-gate tests): both the output
--- metrics AND the full identity block (including the three calc-derived fields --
--- stage_count/calculation_mode/show_average -- that group_identity() can only source
--- from a live calc env) match exactly between this path and today's authoritative
--- switch-and-recalc path, for PLAYER and MINION groups, baseline and candidate-equipped
--- states. See tests/integration/test_perf09_native_cache_identity.py.
---
--- Lifetime: GlobalCache is candidate-state-local, not a new the comparator cache. A report is
--- read and copied into plain Lua tables (row.output/row.* below) immediately after the
--- candidate slot's own mandatory recalc -- the same recalc(), not an extra one -- and
--- nothing here retains a reference to entry.Env past this function returning. The next
--- recalc() (next slot, or the transaction's own restore) is free to invalidate/overwrite
--- GlobalCache; nothing here assumes it survives that.
---
--- Fallback is mandatory and per-group: GlobalCache is undocumented PoB internal state,
--- not a stable API. cached_group_report returns nil for anything it cannot prove --
--- UUID not found, entry missing, or entry/Env malformed -- and skill_report's loop falls
--- back to today's switch-and-recalc path for exactly that group when it does. A cache
--- miss on one group never affects any other requested group's result.
+-- A recalc caches every active skill's env in GlobalCache.cachedData.MAIN, so a group can often be read without
+-- switching mainSocketGroup. It is undocumented PoB state: anything unproven falls back to switch-and-recalc.
 
--- Test-only fault injection, shared by the get_skill_report RPC and tx_measure's
--- component_keys block: JSON arrays decode as 1..N Lua arrays; cached_group_report's
--- opts want O(1) index sets. Every production caller passes indices=nil, which returns
--- nil unchanged (skill_report_opts_from_params below then omits the corresponding opts
--- field entirely).
 local function to_index_set(indices)
 	if type(indices) ~= "table" then return nil end
 	local set = {}
@@ -1597,9 +1352,7 @@ local function to_index_set(indices)
 	return set
 end
 
--- Build cached_group_report's test-only opts table from an RPC params table. Every
--- production call site's params never sets these three fields, so this is nil/false for
--- everything except the PERF-09 identity-gate and fallback tests.
+-- Test-only opts; nil for every production call.
 local function skill_report_opts_from_params(params)
 	return {
 		force_cache_miss_indices = to_index_set(params.force_cache_miss_indices),
@@ -1608,10 +1361,7 @@ local function skill_report_opts_from_params(params)
 	}
 end
 
--- Match group.displaySkillList's selected skill to its calc-time counterpart in
--- env.player.activeSkillList. These are NOT the same table objects (display-list rows are
--- rebuilt separately from the calc pass), so identity must go through the stable
--- gem/item source instance, not table equality on the display-list's `.activeEffect`.
+-- Display-list rows aren't the calc-time tables; match through the stable gem/item source instance.
 local function resolve_effect_active_skill(group, env, display_skill)
 	if not (env and env.player and env.player.activeSkillList) then
 		return nil
@@ -1633,8 +1383,7 @@ local function resolve_effect_active_skill(group, env, display_skill)
 	return nil
 end
 
--- Largest ActiveTotemLimit PoB calculated for a totem skill of the main socket group, read
--- from GlobalCache (no extra frame). nil when the group has no calculated totem skill.
+-- Largest totem limit of the main group's totem skills, from GlobalCache (no extra frame).
 group_totem_limit = function()
 	local group = build.skillsTab and build.skillsTab.socketGroupList[build.mainSocketGroup]
 	local main_env = build.calcsTab and build.calcsTab.mainEnv
@@ -1664,16 +1413,7 @@ local function resolve_group_active_skill(group, env)
 	return resolve_effect_active_skill(group, env, skill)
 end
 
--- Build one skill_report() row for `index` entirely from GlobalCache -- zero PoB frames.
--- Returns nil (never errors) for anything that isn't provably available, so the caller's
--- fallback is always "did this return a row", never a try/catch around calc code.
--- `opts` (test-only; every production call site omits it, see skill_report):
---   force_cache_miss_indices  {[index]=true,...}  pretend this group's entry is absent
---   force_native_cache_unavailable  true           pretend GlobalCache.cachedData.MAIN itself is gone
---   corrupt_cache_indices     {[index]=true,...}  overwrite this group's real cache entry
---                                                  with a malformed table first, to prove the
---                                                  defensive checks below (not a crash) are
---                                                  what actually runs, not merely unit logic
+-- One skill_report row from GlobalCache with zero frames; nil when anything can't be proven.
 local function cached_group_report(index, group, opts)
 	opts = opts or {}
 	if opts.force_native_cache_unavailable then
@@ -1696,8 +1436,7 @@ local function cached_group_report(index, group, opts)
 		return nil
 	end
 	if opts.corrupt_cache_indices and opts.corrupt_cache_indices[index] then
-		-- Test-only: simulate a malformed entry (UUID present, expected shape missing) to
-		-- exercise the defensive checks below for real, not just by code inspection.
+		-- Test-only: malformed entry to exercise the defensive checks.
 		cached[uuid] = { Name = "corrupted-for-test" }
 	end
 	local entry = cached[uuid]
@@ -1810,20 +1549,8 @@ local function effect_catalog(indices, requested_max, opts)
 	}
 end
 
--- Per-group PoB output: make each enabled group main in turn, recalc, capture, restore.
--- Read-only with respect to the build (mainSocketGroup is restored before return).
---
--- PERF-03 (diagnostic only, opt-in under params.perf): one recalc per requested group
--- plus one trailing recalc to restore mainSocketGroup -- both counted here as they run,
--- attributed to this call so a caller can tell native discovery's frame cost apart from
--- the candidate/restore frames around it.
---
--- PERF-04: `defer_restore_frame` restores mainSocketGroup (the property write) but skips
--- the trailing recalc(). Safe ONLY when the caller guarantees a recalculation happens
--- before mainOutput/mainEnv are read again for any purpose -- see tx_measure, which uses
--- this exclusively for the LAST slot of a batched item-slot transaction, where the very
--- next recalc is tx_finish's own (never an intermediate frame-free check that would read
--- stale calc state). Not used by any other caller.
+-- Make each requested group main in turn, recalc, capture, then restore mainSocketGroup.
+-- defer_restore_frame skips the trailing recalc; only safe when the caller recalcs before reading outputs again.
 local function skill_report(indices, defer_restore_frame, opts)
 	local t_report = PERF.on and perf_now() or 0
 	local frames_before = PERF.frames
@@ -1845,10 +1572,7 @@ local function skill_report(indices, defer_restore_frame, opts)
 				and group.displaySkillList and #group.displaySkillList > 0
 			local row
 			if applicable then
-				-- PERF-09: try the zero-frame GlobalCache path first. A nil result means
-				-- "not provably available for this group" (never partial/wrong data), so
-				-- the switch-and-recalc fallback below is the only path that ever runs
-				-- when the cache can't answer -- exactly today's behaviour for that group.
+				-- Zero-frame GlobalCache path first; nil falls back to switch-and-recalc.
 				row = cached_group_report(index, group, opts)
 				if row then
 					cache_hits = cache_hits + 1
@@ -1900,13 +1624,7 @@ local function skill_report(indices, defer_restore_frame, opts)
 	if not ok then
 		error({ code = "CALC_FAILED", message = "skill report failed: " .. tostring(err) })
 	end
-	-- collect_metrics() here means "original's own output, freshly recalculated" -- true
-	-- only when the trailing recalc actually ran. In deferred mode mainOutput still
-	-- reflects whichever group's read happened last, so returning it would silently hand
-	-- a caller data that looks like `original`'s but isn't. Nothing reads this field today
-	-- (component_report is only ever consumed via .groups, never .metrics -- see
-	-- native_metric_discovery.compare_native_components), so nil rather than a plausible-
-	-- looking wrong value is the safe contract for a future caller.
+	-- With a deferred restore mainOutput belongs to the last group read: no metrics rather than wrong ones.
 	local report_metrics = nil
 	if not defer_restore_frame then
 		report_metrics = collect_metrics()
@@ -1915,15 +1633,11 @@ local function skill_report(indices, defer_restore_frame, opts)
 		main_socket_group = original,
 		groups = groups,
 		metrics = report_metrics,
-		-- Always populated (unlike the PERF.marks.native_cache_* counters, which only
-		-- accumulate when params.perf is set): cheap, and tests/observability should not
-		-- need the diagnostic flag on just to see hit/miss counts.
 		cache_stats = { hits = cache_hits, misses = cache_misses },
 	}
 end
 
--- Read-only evidence for composition research.  This exposes PoB's own
--- FullDPS membership/results; it does not recalculate, select or score skills.
+-- Read-only: PoB's own FullDPS membership and results.
 local function composition_audit()
 	local out = build.calcsTab.mainOutput or {}
 	local entries = {}
@@ -1960,15 +1674,7 @@ local function main_skill_identity()
 	return attach_damage_owner(group_identity(index, group))
 end
 
--- AMMO-01: PoB state-free pairing of a crossbow ammo "Load" effect with the fired effect of the SAME gem.
---
--- entries[i] = { granted = <granted effect>, instance = <the gem instance that grants it>, stat_data = <selected
--- stat set> } in PoB's display order. Returns (fired_selector, "OK") or (nil, reason):
---   NOT_AMMO_LOAD            the entry at `selector` is not an ammo load action (nothing to resolve)
---   NO_FIRED_SIBLING         the load action has no fired sibling in its own gem instance
---   AMBIGUOUS_FIRED_SIBLINGS more than one candidate: never guessed
--- The fired sibling is PoB's own pairing rule (calcCrossbowAmmoStats): same gem, CrossbowSkill, not CrossbowAmmoSkill.
--- Effects of any other gem instance are never considered, whatever their name or skill id.
+-- Pair an ammo "Load" effect with the fired effect of the same gem instance (PoB's calcCrossbowAmmoStats rule); never guesses.
 function M.pair_ammo_effects(entries, selector)
 	local current = entries[selector]
 	if not current or not is_ammo_load_effect(current.granted, current.stat_data) then
@@ -1992,14 +1698,7 @@ function M.pair_ammo_effects(entries, selector)
 	return target, "OK"
 end
 
--- AMMO-01: resolve a saved ammo "Load" main effect to the fired effect of the same gem instance.
---
--- PoB lists a crossbow ammo gem's effects as [fired, load] (grantedEffectDisplayOrder {1, 0}), so a saved
--- mainActiveSkill=2 selects the load action. Anything ambiguous is left alone and reported as the load effect,
--- which the Python resolver treats as not measurable. Only the in-memory build changes (never the file), the
--- redirect is recorded for disclosure, and every later snapshot/restore starts from the settled state.
--- Only the MAIN group is settled: PoB's own FullDPS already ignores the load action of any other group, and
--- native discovery refuses a load effect through the same resolver guard.
+-- Ammo gems list [fired, load], so a saved mainActiveSkill=2 is the load action: redirect the main group in memory only.
 settle_main_effect = function()
 	local index = build.mainSocketGroup
 	local group = build.skillsTab.socketGroupList[index]
@@ -2039,9 +1738,7 @@ settle_main_effect = function()
 	return true
 end
 
--- AMMO-01 audit: a read-only, data-only description of every gem that grants more than one effect (plus every ammo
--- gem), straight from PoB's loaded gem/skill data, with the result of the pairing rule above for each ammo load
--- effect. Needs no build and changes nothing.
+-- Read-only audit of multi-effect and ammo gems from PoB data; needs no build.
 local function describe_effect(granted)
 	local types = {}
 	for id, on in pairs(granted.skillTypes or {}) do
@@ -2137,10 +1834,7 @@ local function listed_full_dps_skills()
 	return names
 end
 
--- Allocated passives that transform an equipped item's base type in game (e.g. Way
--- of the Stonefist: "Gloves you equip have their Base Type transformed to Fists of
--- Stone while equipped, ..."). `modeled` is PoB's own verdict on that stat line: an
--- unparsed line means PoB compares the item untransformed.
+-- Allocated passives that transform an equipped item's base type; `modeled` is whether PoB parsed that line.
 local function item_base_transforms()
 	local out = {}
 	for _, id in ipairs(sorted_keys(build.spec.allocNodes)) do
@@ -2197,17 +1891,14 @@ local function build_info()
 		ascendancy_nodes = select(2, build.spec:CountAllocNodes()),
 		active_loadout = STATE.active_loadout or active_loadout_name(),
 		active_item_set_id = STATE.active_item_set_id or build.itemsTab.activeItemSetId,
-		-- Slice 3: weapon-set calculation context (see CalculationContext).
-		-- Ordinary Item Check never switches it; explicit contextual requests do.
+		-- Ordinary Item Check never switches the weapon set; explicit contextual requests do.
 		weapon_set = weapon_set_number(),
 		use_second_weapon_set = build.itemsTab.activeItemSet.useSecondWeaponSet and true or false,
 		active_skill_set_id = build.skillsTab and build.skillsTab.activeSkillSetId or nil,
 	}
 end
 
--- Semantic identity of a skill group for one comparison: the same granted skill, from
--- the same kind of source (gem vs item) in the same slot, measuring the same stat set,
--- with the same gem/support setup. Never the list position, never the free-text label.
+-- Same granted skill, source kind, slot, stat set and setup; never list position or label.
 local function skill_key(identity)
 	if not identity then
 		return ""
@@ -2224,8 +1915,7 @@ local function skill_key(identity)
 	}, "|")
 end
 
--- After an item swap, keep PoB's main skill pointing at the same skill as the baseline.
--- Returns the candidate identity plus whether it had to be re-pinned or was lost.
+-- After an item swap, keep PoB's main skill on the baseline's skill.
 local function pin_main_skill(baseline_identity)
 	local current = main_skill_identity()
 	local wanted = skill_key(baseline_identity)
@@ -2243,17 +1933,7 @@ local function pin_main_skill(baseline_identity)
 	return current, false, true
 end
 
--- M1.3 Part B: the `.equipment` dict alone, without the full node/edge tree
--- payload `M.fingerprint_components()` also builds (`node_payload()` for
--- EVERY tree node, not just allocated ones -- thousands of entries on a real
--- PoE2 tree). The hot inter-slot restore-verification checks
--- (`tx_assert_reverted_structural`/`_full`/`_jewel_batch`) only ever read
--- `.equipment` from a fingerprint; they used to pay for the full tree walk on
--- every call (up to N-1 times per N-socket jewel batch) to get it. The
--- client-facing baseline/restored payloads (`tx_baseline_block`, `tx_finish`'s
--- return value) still use the full `M.fingerprint_components()` -- that
--- detailed snapshot is part of the product contract, not restore-verification
--- machinery, and is only built once per transaction either way.
+-- Equipment only, without the costly full-tree walk of M.fingerprint_components().
 local function equipment_snapshot()
 	local equipment = {}
 	for _, slot_name in ipairs(slot_names()) do
@@ -2262,12 +1942,7 @@ local function equipment_snapshot()
 	return equipment
 end
 
--- Physical equipment snapshot: raw slot keys with NO active-weapon-slot
--- translation. `equipment_snapshot()` above resolves logical Weapon 1/2
--- through the active set, so one physical Swap item appears under two
--- keys; that translated view is correct for baseline/restore comparison
--- (same translation on both sides) but unusable for placement isolation,
--- where the check must see exactly which physical slot changed.
+-- Raw physical slot keys, no weapon-set translation, so placement isolation sees which slot changed.
 local function physical_equipment_snapshot()
 	local equipment = {}
 	for _, slot_name in ipairs(slot_names()) do
@@ -2322,27 +1997,14 @@ function M.fingerprint_components()
 		main_output_table = main_identity and main_identity.output_table or "mainOutput",
 		active_loadout = STATE.active_loadout or active_loadout_name(),
 		active_item_set_id = STATE.active_item_set_id or (build.itemsTab and build.itemsTab.activeItemSetId or nil),
-		-- Slice 3: the weapon-set calculation context participates in every
-		-- fingerprint so a set-1 observation can never be reused as set-2
-		-- (and vice versa), and skill-set crossings are equally rejected.
+		-- Part of the fingerprint so a set-1 result is never reused for set-2.
 		weapon_set = weapon_set_number(),
 		use_second_weapon_set = build.itemsTab.activeItemSet.useSecondWeaponSet and true or false,
 		active_skill_set_id = build.skillsTab and build.skillsTab.activeSkillSetId or nil,
 	}
 end
 
--- M1.3 Part B: `item_cache` (per-transaction, keyed by raw text -> item id)
--- lets a jewel batch parse/add the SAME candidate item text ONCE instead of
--- once per socket (`item:ParseRaw` + `it:AddItem` -- ~28ms/socket measured).
--- Safe because: (1) a cached id is only reused if `it.items[id]` still
--- exists (a discard elsewhere invalidates it naturally, no stale reuse);
--- (2) sockets are assigned sequentially with a full revert in between (see
--- `run_item_slot_evaluation`), so the SAME item id is never selected in two
--- slots at once; (3) `IsItemValidForSlot` is re-checked by `SetSelItemId`'s
--- own `Populate()` regardless of whether the item object is newly created or
--- reused, so per-socket compatibility is still verified every time, not
--- skipped by the cache. Every other caller (equipment transactions, single-
--- slot jewel calls) passes no cache and behaves exactly as before.
+-- item_cache parses/adds the same candidate text once per batch; SetSelItemId still re-validates each slot.
 local function set_item(slot_name, raw, item_cache)
 	local it = build.itemsTab
 	local slot = it.slots[active_weapon_slot(slot_name)]
@@ -2372,8 +2034,7 @@ local function set_item(slot_name, raw, item_cache)
 	if not ok then
 		error({ code = "ITEM_PARSE_FAILED", message = tostring(err), details = { slot = slot_name } })
 	end
-	-- ParseRaw accepts garbage without raising and leaves no base type; such an item
-	-- must never enter the build (slot population indexes item.base).
+	-- ParseRaw accepts garbage without raising; an item without a base must never enter the build.
 	if not item.base then
 		error({ code = "ITEM_PARSE_FAILED", message = "item has no recognised base type", details = { slot = slot_name } })
 	end
@@ -2451,15 +2112,9 @@ local function equipment_equal(a, b)
 	return true
 end
 
--- ===== Candidate-state transaction ==========================================
--- PoB matches an item-granted socket group to its item by source "Item:<id>:<name>".
--- Swapping an item removes that group and appends a fresh default one, so list order,
--- mainSocketGroup and per-group calc state (includeInFullDPS, ...) do not survive a
--- swap. One comparison is therefore a transaction: snapshot the skill state, apply,
--- measure the SAME main skill (by identity), then restore the original item ids and
--- the original group tables (which PoB re-matches), and verify semantic equality.
+-- Swapping an item replaces its item-granted socket group, so one comparison is a transaction: snapshot skills,
+-- apply, measure the same main skill by identity, restore the items and group tables, verify.
 
--- Per-group state that changes what PoB calculates.
 local GROUP_STATE_FIELDS = { "enabled", "includeInFullDPS", "label", "mainActiveSkill", "mainActiveSkillCalcs", "groupCount" }
 
 local function snapshot_skill_state()
@@ -2482,8 +2137,7 @@ local function snapshot_skill_state()
 	}
 end
 
--- Put the original group tables back, in their original order, with their original
--- calc state. Must run before the recalc that follows re-equipping the original items.
+-- Must run before the recalc that follows re-equipping the original items.
 local function restore_skill_state(snap)
 	local list = snap.list
 	for i = #list, 1, -1 do
@@ -2498,7 +2152,6 @@ local function restore_skill_state(snap)
 	build.mainSocketGroup = snap.main_index
 end
 
--- Order-independent calculation state used to verify a restore.
 local function semantic_state()
 	local main = main_skill_identity()
 	local groups, full_dps, full_dps_config = {}, {}, {}
@@ -2541,14 +2194,11 @@ local function semantic_state()
 		loadout = active_loadout_name(),
 		item_set = build.itemsTab.activeItemSetId,
 		tree_set = build.treeTab and build.treeTab.activeSpec or nil,
-		-- Slice 3: the weapon-set context is declarative calc input (PoB only
-		-- reads it, never writes it), so both comparators track it.
 		weapon_set = weapon_set_number(),
 		active_skill_set_id = build.skillsTab and build.skillsTab.activeSkillSetId or nil,
 	}
 end
 
--- Compact, JSON-friendly view of a semantic state (the group multiset is omitted).
 local function semantic_summary(state)
 	return {
 		main_skill = state.main_skill,
@@ -2624,10 +2274,7 @@ local function find_effect_by_reference(reference)
 		if group.enabled and group.slotEnabled ~= false then
 			for selector, display_skill in ipairs(group.displaySkillList or {}) do
 				local identity = group_identity(group_index, group, nil, display_skill, selector)
-				-- Calc-derived fields such as damage owner and stage count can differ
-				-- between the display list and the exact cached/calculated effect. Locate
-				-- by durable source identity, then verify the full semantic id after the
-				-- effect's own environment has been selected.
+				-- Calc-derived fields can differ between display list and cached effect; match by source, verify the full id after.
 				if identity.group_id == reference.group_id
 					and identity.skill_id == reference.effect_id
 					and identity.source_gem_id == (reference.source_gem_id or "")
@@ -2746,24 +2393,7 @@ local function read_effect_metrics(reference, opts)
 	return result
 end
 
--- ===== Slice 3: weapon-set-qualified component contexts =====================
--- Python must never perform a procedural toggle/recalc/read/toggle-back
--- sequence: the bridge owns the whole transaction. Both functions below
--- snapshot, switch (via PoB's own flag + UI re-pin rule), recalculate,
--- verify the requested context is active, resolve the exact
--- ComponentReference, read PoB-native metrics, restore, recalculate and
--- verify exact restoration. Any restore mismatch raises RESTORE_FAILED and
--- marks the worker unhealthy, following the existing fail-closed policy.
---
--- Full restore fields verified after a context switch AND after a physical
--- candidate substitution: active item set id, useSecondWeaponSet (weapon
--- set), all four physical weapon raws (both pairs, via equipment_equal on
--- the full physical snapshot), active skill-set id, main socket group,
--- effect selection (mainActiveSkill), mainActiveSkillCalcs, stat set/part/
--- stage, calculation mode, damage owner/output table, FullDPS membership
--- and counts (via compare_semantic), equipment fingerprint, calculation
--- fingerprint (via metrics_equal), and the selected component identity.
--- Transient internal revision counters are never compared.
+-- The bridge owns the whole switch/recalc/read/restore/verify sequence; any restore mismatch is RESTORE_FAILED.
 
 local function check_weapon_set_param(value)
 	if value == nil then return nil end
@@ -2834,8 +2464,7 @@ local function read_effect_in_weapon_context(reference, target_set, opts)
 		if type(result) == "table" and result.code then error(result) end
 		error({ code = "CALC_FAILED", message = "contextual effect read failed: " .. tostring(result) })
 	end
-	-- Context-qualified status: a component valid in one set and absent in
-	-- the other is UNAVAILABLE there, never a synthetic zero.
+	-- A component absent in one set is UNAVAILABLE there, never zero.
 	result.context = active
 	result.requested_weapon_set = target_set
 	result.frames = frames
@@ -2848,18 +2477,7 @@ local function read_effect_in_weapon_context(reference, target_set, opts)
 	return result
 end
 
--- Component-relative delta between two PoB-native outputs for the SAME
--- reference. Only fields numeric on both sides are compared; a zero/near-
--- zero baseline yields no percentage (no manufactured rate). This is
--- component evidence only, never a whole-build claim.
-
--- Slice 4D follow-up: weapon-set-qualified effect catalog enumeration.
--- Same bridge-owned switch/restore envelope as
--- `read_effect_in_weapon_context`, but enumerating (read-only,
--- GlobalCache-backed, no skill selection) instead of measuring. Lets an
--- explicit diagnostic caller list effects for an inactive set without
--- persistently switching the build. Absent `weapon_set`, the plain
--- `effect_catalog` path below runs with zero extra frames.
+-- Effect enumeration for an explicit weapon set, inside the same switch/restore envelope.
 local function list_effects_in_weapon_context(indices, requested_max, target_set, opts)
 	opts = opts or {}
 	local original_set = weapon_set_number()
@@ -2925,32 +2543,8 @@ local function list_effects_in_weapon_context(indices, requested_max, target_set
 	return catalog
 end
 
--- PERF-06: the structural half of compare_semantic -- everything in a semantic_state()
--- snapshot that PERF-05's research proved is fresh (rebuilt every recalc, for every
--- enabled group, regardless of which one is mainSocketGroup) or independent of recalc
--- entirely (declarative config PoB's calc engine only ever reads, never writes):
--- main/part identity (skill_id, source, slot, stat_set_key, actor_id, actor_skill --
--- actor_id/actor_skill specifically come from srcInstance.skillMinionCalcs, a gem-
--- instance field the calc engine never touches), loadout/item_set/tree_set, the
--- skill-groups multiset (same identity fields plus declarative group config), and
--- full_dps (skill names/labels only -- also rebuilt every recalc regardless of which
--- group is active).
---
--- Intentionally NOT checked here -- see the PERF-06 report for the full trace:
--- stage_count and calculation_mode (both flow through group_identity's `active_flags`,
--- which trusts calcsTab.mainEnv.player.mainSkill whenever the group's own index happens
--- to equal build.mainSocketGroup -- an index match that does not imply mainEnv actually
--- describes that group after a property-only restore); damage_owner and output_table
--- (read directly from calcsTab.mainOutput/mainOutput.Minion, which describes whichever
--- group was mainSocketGroup during the LAST recalc, not necessarily the one being
--- verified); and full_dps_config, which embeds calculation_mode/stage_count per FullDPS
--- group and so inherits the same risk for any group that happens to be the current
--- mainSocketGroup.
---
--- These calc-derived fields remain tx_finish's responsibility: it always runs its own
--- recalc before its own full compare_semantic, so by the time they are actually checked,
--- they are guaranteed fresh. This function must never be used as a substitute for that
--- final check -- only to let an intermediate slot skip a frame it does not need.
+-- Structural half of compare_semantic: only fields rebuilt by every recalc or never written by it. Calc-derived
+-- fields (stage_count, calculation_mode, damage_owner, output_table, full_dps_config) are left to tx_finish.
 local function compare_semantic_structural(a, b)
 	if a.loadout ~= b.loadout or tostring(a.item_set) ~= tostring(b.item_set) or a.tree_set ~= b.tree_set then
 		return "RESTORE_LOADOUT_MISMATCH"
@@ -2984,7 +2578,6 @@ local function compare_semantic_structural(a, b)
 	return nil
 end
 
--- Remove a throw-away candidate item once nothing references it.
 local function discard_item(item_id)
 	local it = build.itemsTab
 	if not item_id or not it.items[item_id] then
@@ -3067,9 +2660,7 @@ local function evaluate_effect_candidate_in_context(params)
 		or (physical_slot .. " Swap")
 	local original_opposite_raw = slot_item_raw_physical(opposite_slot)
 	local created = {}
-	-- Every slot's selection, not just the target physical slot: PoB may
-	-- disturb a paired slot (e.g. the same-set offhand when a candidate's
-	-- base type conflicts with it), and only a full revert can undo that.
+	-- Every slot: PoB may disturb a paired slot (e.g. the same-set offhand).
 	local original_selection = {}
 	for slot_name, slot in pairs(it.slots) do
 		original_selection[slot_name] = slot.selItemId or 0
@@ -3118,7 +2709,6 @@ local function evaluate_effect_candidate_in_context(params)
 		end
 	end
 
-	-- Settle into the requested context first (PoB computes; the comparator compares).
 	if target_set ~= original_set then
 		apply_weapon_set(target_set)
 		recalc()
@@ -3132,11 +2722,7 @@ local function evaluate_effect_candidate_in_context(params)
 	end
 	local active = weapon_set_context()
 
-	-- Every non-target slot must keep its exact equipped item. The target
-	-- slot itself is excluded: holding the candidate there is the point.
-	-- A cross-base placement can disturb a paired slot (e.g. the same-set
-	-- offhand when its item conflicts with the candidate's base type);
-	-- such disturbance aborts measurement instead of corrupting it.
+	-- Non-target slots must keep their item; a disturbed paired slot aborts the measurement.
 	local function disturbed_slots()
 		local current = physical_equipment_snapshot()
 		local disturbed = {}
@@ -3192,12 +2778,7 @@ local function evaluate_effect_candidate_in_context(params)
 			}
 			return
 		end
-		-- No pin_main_skill here (unlike tx_measure): both reads resolve the
-		-- exact effect by semantic identity, never by list position, so group
-		-- reordering across the candidate frame cannot misattribute output.
-		-- Same-component proof is the semantic-id match below, enforced by
-		-- read_effect_metrics itself (CACHE_IDENTITY_MISMATCH / selection
-		-- mismatch fail closed there).
+		-- No pin_main_skill: both reads resolve the effect by semantic identity, not list position.
 		outcome = {
 			status = "MEASURED",
 			baseline = baseline,
@@ -3206,8 +2787,7 @@ local function evaluate_effect_candidate_in_context(params)
 		}
 	end)
 
-	-- The restore runs even when the measurement failed: the build must never
-	-- be left holding a candidate item or a switched weapon set.
+	-- Restore even when the measurement failed.
 	local restore_ok, restore_err = pcall(restore_all)
 	if not restore_ok then
 		fail_restore({ reason = "CONTEXT_RESTORE_EXCEPTION", stage = "restore", error = tostring(restore_err) })
@@ -3228,10 +2808,6 @@ local function evaluate_effect_candidate_in_context(params)
 		opposite_set_unchanged = slot_item_raw_physical(opposite_slot) == original_opposite_raw,
 	}
 	outcome.frames = frames
-	-- `frames` counts this transaction's own settle passes (context switch,
-	-- candidate placement, final restore). Each nested effect read settles
-	-- independently on a cache miss only; its `source` field
-	-- (GLOBAL_CACHE vs TRANSACTIONAL_RECALC) says whether it did.
 	outcome.restore = {
 		status = "OK", pass = true,
 		main_effect_semantic_id = original_semantic.main_effect_semantic_id,
@@ -3244,9 +2820,6 @@ local function evaluate_effect_candidate_in_context(params)
 	return outcome
 end
 
--- Apply `changes` ({ slot, raw } with raw=nil clearing the slot), measure, restore, verify.
--- Returns baseline / candidate / restored blocks; raises RESTORE_FAILED (worker marked
--- unhealthy) with a precise reason when the restored state is not the baseline.
 local function component_indices_for_keys(keys)
 	local indices = {}
 	for _, key in ipairs(keys) do
@@ -3262,50 +2835,14 @@ local function component_indices_for_keys(keys)
 	return indices
 end
 
--- PERF-02: one item comparison is still one transaction, but a transaction can now
--- cover several candidate slots and can defer its restore.
---
---   baseline A -> measure slot 1 -> revert+measure slot 2 -> ... -> restore -> verify A
---
--- Two costs leave the user-visible path:
---
---   * the per-slot restore recalculation. Reverting the previous slot mutation and
---     applying the next one both happen before a single recalculation, so N slots cost
---     N candidate frames instead of 2N. Reverting without a frame of its own is sound
---     because recalc() recomputes the whole build from current state; it never
---     accumulates. What a revert cannot prove without a frame is metric equality, so
---     the cheap half of the verification -- equipment and the structural (non-calc-
---     derived) half of semantic state, both pure reads -- still runs between slots
---     (tx_assert_reverted_structural; see PERF-06 for why it is the structural half,
---     not the full one).
---
---   * the final restore + verification, which prepares the NEXT comparison and is not
---     needed to produce this one. Under params.defer_restore it is parked in
---     STATE.pending and drained by M.dispatch before anything else reads or mutates the
---     build, so no request can ever start from an unverified candidate state.
---
--- The integrity contract is unchanged: every candidate is measured from a baseline some
--- earlier transaction verified, and a failed restore still marks the worker unhealthy so
--- no later request runs on a corrupt state.
+-- A transaction may cover several slots: reverts between slots are frame-free (structural check only), and
+-- with params.defer_restore the final restore waits in STATE.pending until M.dispatch drains it.
 
--- ITEM-CHECK-SOCKET-NORM: `params.baseline_overrides` (slot -> raw item text) lets
--- the "ignore socketed modifiers" Item Check setting substitute a normalized
--- version of the currently equipped item for BASELINE MEASUREMENT ONLY. The
--- override is applied here, once, right after the true pre-mutation state is
--- captured (`true_baseline_*`) and before `ctx.baseline_*` -- the values every
--- candidate delta and the returned "baseline" block are computed against -- are
--- read. `ctx.working_selection` is the item-id set the batch reverts to BETWEEN
--- slot measurements (tx_revert); it includes the override items so they stay
--- equipped for every slot in this transaction. `ctx.original_selection` (the
--- true, un-overridden ids) and `ctx.true_baseline_*` are untouched by any of this
--- and are what the FINAL restore (tx_finish) reverts to and verifies against --
--- the build is always left exactly as it truly was, override or not.
+-- baseline_overrides replace equipped items for the baseline measurement only; tx_finish always restores and
+-- verifies against the true, un-overridden state.
 local function tx_begin(params)
 	local it = build.itemsTab
-	-- Settle the calc engine before trusting it as "the baseline", rather than
-	-- reading `collect_metrics()` straight off whatever
-	-- `build.calcsTab.mainOutput` already held. Cheap: a settle loop that
-	-- returns immediately once already-converged (`SETTLE_MAX_FRAMES`).
+	-- Settle before trusting the current output as the baseline.
 	recalc()
 	local ctx = {
 		tolerance = params.tolerance or 0.5,
@@ -3316,13 +2853,7 @@ local function tx_begin(params)
 		true_baseline_metrics = collect_metrics(),
 		true_baseline_semantic = semantic_state(),
 	}
-	-- Raw snapshots (id -> the actual node reference, not just the fingerprint's
-	-- id list) for `repair_tree_allocation` below. A jewel that replaces node
-	-- data (PoB's `PassiveSpecClass:ReplaceNode`/`hashOverrides`, e.g. Timeless
-	-- Jewel Conquered/Desecrated transformations) or grants mastery selections
-	-- needs the ACTUAL prior value restored, not just "was this id present" --
-	-- the fingerprint's `hash_overrides`/`mastery` fields are id-only (privacy/
-	-- size), so they cannot drive a repair by themselves.
+	-- Raw node references: jewels that replace node data or masteries need the actual prior value restored.
 	ctx.true_alloc_snapshot = {}
 	for id, node in pairs(build.spec.allocNodes or {}) do
 		ctx.true_alloc_snapshot[id] = node
@@ -3335,19 +2866,9 @@ local function tx_begin(params)
 	for id, effect in pairs(build.spec.masterySelections or {}) do
 		ctx.true_mastery_snapshot[id] = effect
 	end
-	-- M1.3 Part B: raw text -> item id, so a multi-socket batch parses/adds
-	-- the SAME candidate item once (see `set_item`'s `item_cache` param).
 	ctx.candidate_item_cache = {}
 	ctx.snap = snapshot_skill_state()
-	-- Every slot, not only the changed ones: equipping one item can unequip another
-	-- (two-handers vs off-hand). M1.3: this MUST also include jewel-socket slots
-	-- (`slot.nodeId` set) -- they used to be filtered out here because nothing
-	-- wrote to them, but `set_item`/`ItemSlotClass:SetSelItemId` already handles
-	-- them correctly (writes `spec.jewels[nodeId]` instead of
-	-- `activeItemSet[slotName].selItemId`, see Phase A audit q2/q10), so the
-	-- ONLY thing standing between a jewel evaluation and a corrupted build was
-	-- this transaction never tracking (and therefore never restoring) the
-	-- jewel-socket slots it touched.
+	-- Every slot, jewel sockets included: equipping one item can unequip another.
 	ctx.original_selection = {}
 	for slot_name, slot in pairs(it.slots) do
 		ctx.original_selection[slot_name] = slot.selItemId or 0
@@ -3359,14 +2880,7 @@ local function tx_begin(params)
 
 	local overrides = params.baseline_overrides
 	if type(overrides) == "table" and next(overrides) ~= nil then
-		-- Applying an override mutates the build (set_item adds/selects an item), so a
-		-- failure partway through -- e.g. a second overridden slot whose normalized
-		-- text fails to parse, after a first slot's override already landed -- must
-		-- not leave that partial mutation in place. tx_begin itself is never called
-		-- under pcall by its callers (it used to be pure reads, so nothing could ever
-		-- need rolling back); now that it can mutate, it must be exception-safe on
-		-- its own. On failure this rolls back to the TRUE original selection created
-		-- above and discards any override items already created, before re-raising.
+		-- Overrides mutate the build; on failure roll back to the true selection before re-raising.
 		local override_ok, override_err = pcall(function()
 			for slot_name, raw in pairs(overrides) do
 				if not it.slots[slot_name] then
@@ -3375,12 +2889,7 @@ local function tx_begin(params)
 				local item_id = set_item(slot_name, raw)
 				if item_id then
 					ctx.baseline_created[#ctx.baseline_created + 1] = item_id
-					-- Must key by the PHYSICAL slot `set_item` actually wrote to (see
-					-- `active_weapon_slot`), not the logical name: this dict is what
-					-- `tx_revert`/`tx_revert_final` use to decide which physical slot
-					-- to restore. Keying it by the logical name here would corrupt the
-					-- primary slot's own (untouched) restore record -- see the
-					-- weapon-swap defect this guards against.
+					-- Key by the physical slot set_item wrote to; the logical name would corrupt the primary slot's restore.
 					ctx.working_selection[active_weapon_slot(slot_name)] = item_id
 				end
 			end
@@ -3400,8 +2909,6 @@ local function tx_begin(params)
 				it:PopulateSlots()
 			end)
 			if not cleanup_ok then
-				-- The build may still be holding a partial override; never let a later
-				-- request treat it as trustworthy.
 				STATE.healthy = false
 			end
 			if type(override_err) == "table" and override_err.code then error(override_err) end
@@ -3432,40 +2939,8 @@ local function tx_baseline_block(ctx)
 	}
 end
 
--- M1.3 restore-safety fix (root cause, not a workaround): a jewel granting
--- "Passives in Radius can be Allocated without being connected" ("From
--- Nothing", "Split Personality" -- PoE's Intuitive-Leap-like mechanic; real
--- corpus examples on core04_stage_context.xml, core04_mixed_hit_ailment.xml,
--- core04_minion_actor.xml) makes OTHER passives reachable without a
--- connected path while it is socketed. PoB's own `ItemsTabClass:DeleteItem`
--- explicitly deallocates those dependents when such a jewel is fully
--- removed (`depNode.alloc = false; spec.allocNodes[depNodeId] = nil`), but
--- `ItemSlotClass:SetSelItemId` -- the swap-and-restore primitive this
--- transaction uses -- has no symmetric "reallocate" step when the SAME
--- jewel is put back. A candidate frame that briefly displaces such a jewel
--- therefore leaves those dependents deallocated even after the jewel is
--- restored to its socket, so `recalc()` alone never recovers the true
--- baseline metrics (proven: `core04_stage_context.xml`'s Flameblast
--- CombinedDPS restores to 81401.6 instead of the true, clean-reload value of
--- 265994.9 -- a genuinely WRONG restored metric, not a false-positive
--- comparison; see `docs/POB2_ENGINE_CONTRACT.md`'s Jewel section for the
--- earlier, incorrect baseline/restored attribution this superseded, caused
--- by a separate pre-existing field-swap bug in this file's RESTORE_FAILED
--- diagnostics -- also fixed below).
---
--- The fix mirrors PoB's own `DeleteItem` logic in reverse: after every
--- ordinary slot revert, compare the tree's actual allocated-node set against
--- `ctx.true_baseline_fp.tree_nodes` (captured once, before anything was
--- touched) and directly repair any drift using the SAME `spec.allocNodes`/
--- `node.alloc` fields PoB's own code mutates -- never a synthetic metric
--- correction, never a widened tolerance. Zero-cost (the id-set comparison is
--- the only overhead) for every ordinary slot -- equipment or a jewel with no
--- connectivity effect -- where the sets already match trivially.
--- Generic "make this id-keyed table match the true baseline snapshot exactly"
--- helper, shared by allocation, node-data overrides, and mastery selections
--- below -- each is a plain `[nodeId] = <reference>` table PoB itself mutates
--- the same way (add/remove entries), so one comparison shape covers all
--- three.
+-- SetSelItemId doesn't reallocate the passives an Intuitive-Leap-like jewel made reachable when it is put back,
+-- so allocation, node overrides and masteries are repaired to the true baseline snapshot (DeleteItem in reverse).
 local function repair_id_table(current, wanted_snapshot, on_add, on_remove)
 	local changed = false
 	for id, value in pairs(wanted_snapshot) do
@@ -3492,13 +2967,7 @@ local function repair_tree_allocation(ctx)
 		function(id, node) if spec.nodes[id] then spec.nodes[id].alloc = true; spec.allocNodes[id] = spec.nodes[id] end end,
 		function(id) if spec.nodes[id] then spec.nodes[id].alloc = false end; spec.allocNodes[id] = nil end
 	) then changed = true end
-	-- `hashOverrides` records a node whose data PoB replaced in place
-	-- (`PassiveSpecClass:ReplaceNode` -- Timeless Jewel Conquered/Desecrated
-	-- transformations, and other jewel-driven node-data rewrites). Removing
-	-- the jewel that caused the override does not reverse `ReplaceNode`'s
-	-- in-place field mutation on its own; re-applying it here (the same call
-	-- PoB's own load path uses when replaying `hashOverrides`, `PassiveSpec.lua`
-	-- `:1571-1572`) is what actually restores the node's true baseline stats.
+	-- Removing the jewel doesn't undo ReplaceNode; re-apply it as PoB's load path does.
 	if repair_id_table(
 		spec.hashOverrides or {},
 		ctx.true_hash_overrides_snapshot or {},
@@ -3514,31 +2983,11 @@ local function repair_tree_allocation(ctx)
 		function(id, effect) spec.masterySelections[id] = effect end,
 		function(id) spec.masterySelections[id] = nil end
 	) then changed = true end
-	-- Investigated but NOT the fix for the one remaining bounded case
-	-- (core04_stage_context.xml / "Split Personality",
-	-- `jewelData.alternateClassStart`): `ItemSlotClass:SetSelItemId` never
-	-- calls `PassiveSpecClass:BuildAllDependsAndPaths()` (only
-	-- `BuildClusterJewelGraphs()`, cluster-jewel-specific), and that function
-	-- is what recomputes `alternateClassStartNodes`/`intuitiveLeapLikeNodes`
-	-- from every equipped jewel's `jewelData` (`PassiveSpec.lua:1442-1460`).
-	-- Calling it here -- unconditionally, as a real experiment, not gated on
-	-- `changed` -- was tested and made no measurable difference to the
-	-- residual `Life` mismatch on that fixture, so it is not the (or not the
-	-- only) missing piece; not kept, to avoid its real tree-wide cost for no
-	-- proven benefit. See `docs/POB2_ENGINE_CONTRACT.md`'s Jewel section for
-	-- what this ruled out and what remains unknown.
+	-- alternateClassStart jewels still leave a small Life drift; BuildAllDependsAndPaths was tried and didn't help.
 	return changed
 end
 
--- Put the batch's working items and skill groups back WITHOUT recalculating. Used
--- BETWEEN slot measurements (and, when there is no baseline override, at the very
--- end too): reverts to `ctx.working_selection`, which is the true original items
--- unless a baseline override is active, in which case it is the override items --
--- either way, exactly what this transaction's shared baseline measures. Discards
--- only `ctx.created` (throw-away candidate items); override items are not
--- throw-away for the life of the transaction and must survive every inter-slot
--- revert. See `tx_revert_final` for the transaction-closing revert to the TRUE
--- pre-override state.
+-- Revert to the working selection (override items kept) without recalculating; used between slots.
 local function tx_revert(ctx)
 	local it = build.itemsTab
 	for slot_name, item_id in pairs(ctx.working_selection) do
@@ -3547,8 +2996,7 @@ local function tx_revert(ctx)
 			slot:SetSelItemId(item_id)
 		end
 	end
-	-- Drop throw-away candidate items before PopulateSlots: a malformed candidate
-	-- (e.g. no base type) would otherwise break slot population during the restore.
+	-- Drop candidates before PopulateSlots: a malformed one would break slot population.
 	for _, item_id in ipairs(ctx.created) do
 		discard_item(item_id)
 	end
@@ -3558,10 +3006,7 @@ local function tx_revert(ctx)
 	repair_tree_allocation(ctx)
 end
 
--- The transaction-closing revert: always the TRUE, un-overridden equipped items,
--- regardless of any baseline override -- the build must never be left holding a
--- baseline-override item once evaluation is done. Discards both the transient
--- candidate items and any baseline-override items created in `tx_begin`.
+-- Final revert: always the true items, discarding candidate and override items.
 local function tx_revert_final(ctx)
 	local it = build.itemsTab
 	for slot_name, item_id in pairs(ctx.original_selection) do
@@ -3583,15 +3028,7 @@ local function tx_revert_final(ctx)
 	repair_tree_allocation(ctx)
 end
 
--- The frame-free half of the restore verification, run between slots so a corrupted
--- revert can never become the baseline for the next slot measurement. Both reads are
--- pure (no recalc); this is why it can only use compare_semantic_STRUCTURAL, not the
--- full comparator -- see that function's comment for exactly which fields are excluded
--- and why. tx_finish is the other half: it always recalculates before its own full
--- compare_semantic, so the calc-derived fields this function skips are still verified,
--- just at the end of the transaction rather than at every inter-slot boundary. PERF-04
--- already shipped this exact tradeoff for the last slot (skill_report's own restore
--- frame); PERF-06 extends it to every slot, per the PERF-05 research spike.
+-- Frame-free check between slots; calc-derived fields are verified by tx_finish after its recalc.
 local function tx_assert_reverted_structural(ctx, next_slot)
 	local eq_ok, bad_slot = equipment_equal(equipment_snapshot(), ctx.baseline_fp.equipment)
 	local reason
@@ -3610,25 +3047,7 @@ local function tx_assert_reverted_structural(ctx, next_slot)
 	end
 end
 
--- M1.3: the RECALCULATING half of the inter-slot check, used for jewel-socket
--- batches instead of `tx_assert_reverted_structural`. Unlike ordinary
--- equipment, a jewel can change which tree-granted skill groups exist (e.g. a
--- Timeless Jewel's Conquered/Desecrated-passive transformation, or a cluster
--- jewel's own granted notables -- see Phase A audit q13 and
--- `PassiveSpecClass:BuildClusterJewelGraphs`, which `ItemSlotClass:SetSelItemId`
--- already calls on every jewel-socket change). `compare_semantic_STRUCTURAL`
--- trusts calc-derived fields (including which "Tree:<node>" skill groups are
--- currently pinned) without a recalc -- proven UNSAFE for jewels empirically:
--- reverting a Timeless-Jewel-socket swap and immediately reading
--- `snapshot_skill_state()` without recalculating first can observe the
--- CANDIDATE frame's stale tree-granted group set, which correctly does not
--- match the true (Timeless-Jewel-holding) baseline -- a false-positive
--- RESTORE_FAILED, not a real corruption (proven by the fact the exact same
--- socket passes both the single-slot case and "timeless jewel measured last"
--- case, where no frame-skipped structural check ever runs against it). This
--- function pays for one recalculation per jewel-socket transition instead of
--- risking that false failure (and the `STATE.healthy = false` fail-closed
--- lockout a real one would trigger).
+-- Recalculating check for jewel batches: a Timeless jewel can change tree-granted groups the structural check misreads.
 local function tx_assert_reverted_full(ctx, next_slot)
 	recalc()
 	local eq_ok, bad_slot = equipment_equal(equipment_snapshot(), ctx.baseline_fp.equipment)
@@ -3640,9 +3059,7 @@ local function tx_assert_reverted_full(ctx, next_slot)
 	end
 	if not reason then
 		local metric_ok
-		-- a=restored (collect_metrics()), b=baseline (ctx.baseline_metrics) -- see
-		-- tx_finish's matching fix above for why this order matters for the error
-		-- details below.
+		-- a=restored, b=baseline.
 		metric_ok, bad_metric, bad_a, bad_b = metrics_equal(collect_metrics(), ctx.baseline_metrics, ctx.tolerance)
 		if not metric_ok then
 			reason = "RESTORE_METRICS_MISMATCH"
@@ -3661,24 +3078,7 @@ local function tx_assert_reverted_full(ctx, next_slot)
 	end
 end
 
--- M1.3: cheap-first, recalc-only-on-suspicion inter-slot check for jewel
--- batches. Empirically, unconditionally recalculating on EVERY jewel-socket
--- transition (`tx_assert_reverted_full` on every slot) is itself risky for a
--- different reason than the one it was built to fix: on public fixtures whose
--- main skill accumulates state across calc passes (stage-based skills,
--- ailment/DoT stacking, some minion actor chains -- proven on
--- core04_mixed_hit_ailment.xml and core04_stage_context.xml), MORE
--- recalculations of an unchanged build produce a MEASURABLY DIFFERENT number
--- than fewer would, so paying for a recalculation at every one of a jewel
--- batch's (potentially 5-19) inter-slot transitions can itself manufacture a
--- false RESTORE_FAILED that a cheaper, equipment-style check would never have
--- triggered. Ordinary jewels never change tree-granted skill groups, so the
--- cheap structural check (no recalc, matches equipment's own inter-slot path)
--- passes them with zero extra cost. Only a socket that ALREADY looks
--- suspicious under the cheap check (in practice: a Timeless Jewel changing
--- which "Tree:<node>" skill groups exist, per Phase A audit q13) pays for one
--- confirming recalculation before being called a real restore failure -- and
--- that confirming recalculation is exactly `tx_assert_reverted_full` above.
+-- Cheap check first, recalc only on suspicion: extra recalcs drift stage/stacking skills into false failures.
 local function tx_assert_reverted_jewel_batch(ctx, next_slot)
 	local eq_ok, bad_slot = equipment_equal(equipment_snapshot(), ctx.baseline_fp.equipment)
 	if eq_ok then
@@ -3690,16 +3090,7 @@ local function tx_assert_reverted_jewel_batch(ctx, next_slot)
 	tx_assert_reverted_full(ctx, next_slot)
 end
 
--- Measure one candidate state: the baseline with `changes` applied. One recalculation.
---
--- PERF-04/PERF-06: `in_batch` lets native component discovery (if any) skip its own
--- trailing restore recalc -- see the integrity-design note above skill_report's call
--- below. Pass it only from the batched item-slot path (run_item_slot_evaluation), for
--- every slot: the inter-slot check that follows a non-last slot is now
--- tx_assert_reverted_STRUCTURAL, which -- unlike the full check -- never reads the
--- calc-derived state this skips refreshing, so it is safe for every slot in the batch,
--- not only the last one. run_equipment_transaction never passes it, so its behaviour
--- (and frame count) is exactly what it was before PERF-04.
+-- Measure the baseline with `changes` applied (one recalc). in_batch lets native discovery skip its restore recalc.
 local function tx_measure(ctx, changes, params, in_batch)
 	local candidate = {}
 	local t = perf_now()
@@ -3725,40 +3116,8 @@ local function tx_measure(ctx, changes, params, in_batch)
 	candidate.semantic = semantic_summary(semantic_state())
 	perf_add("candidate_read_ms", t)
 	if type(params.component_keys) == "table" and #params.component_keys > 0 then
-		-- Optional, bounded PoB component reads inside the *same* item transaction.
-		-- No the comparator damage formula and no second candidate item evaluation.
-		-- Deliberately outside candidate_read_ms: this is an optional extra PoB
-		-- read (skill_report) gated on native-damage-discovery being applicable,
-		-- not part of the baseline candidate measurement TOOLTIP-PERF times.
-		--
-		-- PERF-04/PERF-06 integrity design: skill_report switches mainSocketGroup across
-		-- other groups and back; `candidate.metrics`/`.fingerprint`/`.semantic` above were
-		-- all captured BEFORE it ran, so they are immutable and correct regardless of what
-		-- happens next -- nothing native discovery does can retroactively change what this
-		-- slot already measured. The `metrics_equal` check below is therefore not
-		-- protecting the delivered data; it is a defensive tripwire against PoB's calc
-		-- engine being non-deterministic across a mainSocketGroup round-trip (recalc for
-		-- group B, then back to A, giving a different answer for A than a direct recalc
-		-- would).
-		--
-		-- Skipping this call's own trailing recalc (and this specific check) is safe when
-		-- we are in the batched item-slot path (`in_batch`), for every slot, not only the
-		-- last: whatever runs next -- tx_assert_reverted_structural for a non-last slot,
-		-- tx_finish for the last one -- either does not read the calc-derived state this
-		-- skips refreshing (the structural check), or refreshes it itself before reading
-		-- it (tx_finish's own recalc). PERF-05's research proved the risk this used to
-		-- guard against: an inter-slot check that DOES trust stale calc-derived state
-		-- (damage_owner, output_table, calculation_mode, stage_count, and skill_key's
-		-- actor_id/actor_skill IF read the wrong way -- see compare_semantic_structural's
-		-- comment) would spuriously fail any multi-slot item whose discovered secondary
-		-- component differs from the primary in those fields, which is a real build shape,
-		-- not a hypothetical one. tx_assert_reverted_structural never reads them, so it
-		-- cannot be fooled by them, and cannot spuriously fail because of them either.
-		-- run_equipment_transaction (direct/general callers) never passes `in_batch`, so
-		-- their behaviour is exactly what it was before PERF-04.
-		-- Test-only fault injection params (force_cache_miss_indices etc.) flow through
-		-- exactly like any other transaction param; every production caller's params
-		-- table never sets them, so this is a no-op opts table in normal operation.
+		-- Native discovery runs after the candidate was captured, so it can't change this slot's result. In a batch its
+		-- trailing recalc is skipped: the next step never reads stale calc-derived state.
 		local cache_opts = skill_report_opts_from_params(params)
 		if in_batch then
 			candidate.component_report = skill_report(component_indices_for_keys(params.component_keys), true, cache_opts)
@@ -3768,8 +3127,6 @@ local function tx_measure(ctx, changes, params, in_batch)
 		else
 			candidate.component_report = skill_report(component_indices_for_keys(params.component_keys), false, cache_opts)
 			if PERF.on and PERF.native_calls then
-				-- Tag the call this block just produced with the slot it measured, so a
-				-- multi-slot transaction's per-slot native-discovery cost is visible.
 				PERF.native_calls[#PERF.native_calls].slot = changes[1] and changes[1].slot or nil
 			end
 			local unchanged = metrics_equal(collect_metrics(), candidate.metrics, ctx.tolerance)
@@ -3781,11 +3138,7 @@ local function tx_measure(ctx, changes, params, in_batch)
 	return candidate
 end
 
--- Restore the TRUE baseline (discarding any socket-normalization override along
--- with the candidate) and prove it: equipment, semantic calc state, then metrics
--- -- always against `ctx.true_baseline_*`, never the (possibly overridden)
--- `ctx.baseline_*` used for candidate deltas. Raises RESTORE_FAILED (worker marked
--- unhealthy) when the restored state does not match.
+-- Restore the true baseline and verify equipment, semantic state and metrics; RESTORE_FAILED otherwise.
 local function tx_finish(ctx)
 	local t_restore = perf_now()
 	local restore_ok, restore_err = pcall(function()
@@ -3832,14 +3185,7 @@ local function tx_finish(ctx)
 				equipment_match = eq_ok,
 				bad_slot = bad_slot,
 				bad_metric = bad_metric,
-				-- M1.3 fix: `metrics_equal(restored_metrics, ctx.true_baseline_metrics, ...)`
-				-- returns `(ok, key, a[key], b[key])` with a=restored, b=baseline, so
-				-- `bad_a` is the RESTORED value and `bad_b` is the BASELINE value. This
-				-- assignment used to have them backwards (pre-existing, predates M1.3;
-				-- never visibly wrong before because production equipment restores never
-				-- actually mismatched) -- discovered while root-causing the jewel
-				-- connectivity restore issue above, where it inverted which side looked
-				-- wrong.
+				-- metrics_equal returns a=restored, b=baseline.
 				baseline_value = bad_b,
 				restored_value = bad_a,
 				baseline = semantic_summary(ctx.true_baseline_semantic),
@@ -3891,8 +3237,7 @@ local function run_equipment_transaction(changes, params)
 		candidate = tx_measure(ctx, changes, params)
 	end)
 
-	-- The restore runs even when the measurement failed: the build must never be left
-	-- holding a candidate item.
+	-- Restore even when the measurement failed.
 	local restored = tx_finish(ctx)
 
 	if not ok then
@@ -3909,9 +3254,7 @@ local function run_equipment_transaction(changes, params)
 	}
 end
 
--- PERF-02: every compatible slot for one item, measured inside a single transaction.
--- One baseline read, N candidate frames, one restore -- instead of N independent
--- transactions costing 2N frames.
+-- Every compatible slot in one transaction: one baseline, N candidate frames, one restore.
 local function run_item_slot_evaluation(slots, item_raw, params)
 	params = params or {}
 	PERF.on = params.perf and true or false
@@ -3933,15 +3276,7 @@ local function run_item_slot_evaluation(slots, item_raw, params)
 		slot_items[slot] = slot_item_summary(slot)
 	end
 
-	-- M1.3: a jewel-socket batch cannot safely use the PERF-06 frame-skipped
-	-- structural-only inter-slot check -- see `tx_assert_reverted_full`'s
-	-- comment for the empirically-proven false-positive RESTORE_FAILED this
-	-- avoids (a Timeless Jewel socket transition can change which tree-granted
-	-- skill groups exist, which the structural check cannot see without a
-	-- recalc). Mixed batches do not occur in practice (one item's compatible
-	-- slots are either all equipment or all jewel sockets, never both -- see
-	-- `resolve_compatible_slots_for_item`), so "any slot in this batch is a
-	-- jewel socket" is an unambiguous, cheap batch-level classification.
+	-- Jewel batches need the recalculating inter-slot check; a batch is never mixed.
 	local is_jewel_batch = false
 	for _, slot in ipairs(slots) do
 		if is_jewel_socket_slot_name(slot) then
@@ -3956,10 +3291,6 @@ local function run_item_slot_evaluation(slots, item_raw, params)
 	local measured = {}
 	for index, slot in ipairs(slots) do
 		if index > 1 then
-			-- Back to baseline equipment and groups. The measurement below recalculates
-			-- once, so this needs no frame; the frame-free half of the verification that
-			-- a frame would give us runs here (equipment), or a full recalculating check
-			-- (jewel sockets -- see `is_jewel_batch` above).
 			local reverted, revert_err = pcall(tx_revert, ctx)
 			if not reverted then
 				STATE.healthy = false
@@ -3975,21 +3306,7 @@ local function run_item_slot_evaluation(slots, item_raw, params)
 				tx_assert_reverted_structural(ctx, slot)
 			end
 		end
-		-- PERF-06: every slot in the batch lets native component discovery (if any) skip
-		-- its own trailing restore recalc -- see tx_measure's integrity-design note.
-		-- Jewel batches now request this too (M1.3 Part B): the concern PERF-06's
-		-- comment raises -- a stale `mainEnv`/calc-derived read after native
-		-- discovery's own skipped recalc -- is specifically about the STRUCTURAL
-		-- inter-slot check never refreshing that state before reading it.
-		-- `tx_assert_reverted_jewel_batch` does not have that gap: its fallback
-		-- (`tx_assert_reverted_full`, used only when the cheap check already looks
-		-- suspicious) always recalculates BEFORE reading anything, so any staleness
-		-- native discovery's skip could have left behind is refreshed regardless.
-		-- Native component discovery was measured as the dominant cost of jewel
-		-- evaluation (~70-80% of total wall time on multi-skill builds, one full
-		-- `skill_report` pass per socket) precisely because it was paying for its
-		-- own uncached trailing recalc on every socket; this restores the same
-		-- amortization equipment batches already had.
+		-- Native discovery skips its trailing recalc for every slot (jewel batches too: their fallback check recalcs first).
 		local ok, result = pcall(tx_measure, ctx, { { slot = slot, raw = item_raw } }, params, true)
 		if ok then
 			local candidate = result
@@ -3997,9 +3314,7 @@ local function run_item_slot_evaluation(slots, item_raw, params)
 			candidate.item_present = normalize_raw(candidate.equipment[slot]) == normalize_raw(item_raw)
 			measured[#measured + 1] = { slot = slot, candidate = candidate, slot_item = slot_items[slot] }
 		else
-			-- A legal slot whose measurement raised is reported as a failed slot, not a
-			-- silent drop. RESTORE_FAILED is never swallowed: the build state is then in
-			-- doubt, so the whole transaction stops here.
+			-- A failed slot is reported, but RESTORE_FAILED stops the whole transaction.
 			if type(result) == "table" and result.code == "RESTORE_FAILED" then
 				error(result)
 			end
@@ -4037,12 +3352,7 @@ local function run_item_slot_evaluation(slots, item_raw, params)
 	}
 end
 
--- Several variants of one item (e.g. Way of the Stonefist roll configurations) for the
--- same slots, measured inside ONE transaction: one baseline read, one measurement frame
--- per variant x slot, one verified restore -- instead of three frames per variant.
--- Between measurements the build is reverted and structurally verified exactly as
--- between the slots of `run_item_slot_evaluation`; the final restore is verified by
--- `tx_finish` against the true baseline. Never deferred.
+-- Several variants of one item for the same slots in one transaction; never deferred.
 local function run_item_variant_evaluation(slots, item_raws, params)
 	params = params or {}
 	PERF.on = params.perf and true or false
@@ -4297,24 +3607,11 @@ end
 function M.dispatch(req)
 	local method = req.method
 	local params = req.params or {}
-	-- TOOLTIP-PERF: every request starts with timing off, so a transaction that
-	-- errors out cannot leave it collecting frames for unrelated later calls.
+	-- Timing off per request, so a failed transaction can't keep collecting.
 	PERF.on = false
 
-	-- PERF-02: settle a deferred restore before anything else can read or mutate the
-	-- build. This is the guarantee that no request ever starts from an unverified
-	-- candidate state, and it is held here -- by the component that owns the state --
-	-- rather than by any caller. finalize_transaction settles it itself; shutdown does
-	-- not care.
-	--
-	-- load_build does not run the deferred restore: the build is about to be replaced, so
-	-- recalculating and verifying a state we are throwing away is wasted work and the
-	-- riskiest thing we could do to an already-suspect build. It does put the baseline
-	-- items and skill groups back, which is frame-free and cannot fail a verification,
-	-- so PoB never re-parses a build that is still holding a candidate item. Clearing
-	-- STATE.revision additionally forces the full re-parse, so load_build can never take
-	-- its reuse path and hand back a dirty build. Together this is what makes load_build
-	-- a reliable recovery path.
+	-- Drain a deferred restore before anything reads or mutates the build. load_build only reverts the items
+	-- (frame-free) and clears STATE.revision to force a re-parse.
 	if STATE.pending and method ~= "finalize_transaction" and method ~= "shutdown" then
 		local ctx = STATE.pending
 		STATE.pending = nil
@@ -4348,9 +3645,7 @@ function M.dispatch(req)
 		return { shutting_down = true }
 	end
 
-	-- PERF-02: complete a deferred restore. Returns IDLE when the dispatch drain above
-	-- already finished it, so the caller can always ask without tracking who got there
-	-- first. Placed before the loaded/healthy guards: it finishes work already begun.
+	-- Placed before the loaded/healthy guards: it finishes work already begun.
 	if method == "finalize_transaction" then
 		local ctx = STATE.pending
 		if not ctx then
@@ -4377,9 +3672,7 @@ function M.dispatch(req)
 		end
 		local requested_context = params.context or STATE.context
 		local requested_revision = params.revision
-		-- Reuse the parsed build only for the same file AND the same bytes. A path match
-		-- alone used to return the pre-save build forever (stale equipment after a PoB save).
-		-- Never reuse a build whose restore failed: recovery must re-parse the bytes.
+		-- Reuse only for the same path and bytes, and never after a failed restore.
 		if STATE.loaded and STATE.healthy and STATE.build_path == path and requested_revision ~= nil and STATE.revision == requested_revision then
 			if requested_context ~= STATE.context then
 				STATE.context = requested_context
@@ -4397,15 +3690,14 @@ function M.dispatch(req)
 				revision = STATE.revision,
 			}
 		end
-		-- xml_path: a snapshot of the exact bytes the caller hashed (see build_source.py).
+		-- xml_path: snapshot of the exact bytes the caller hashed.
 		local xml = read_file(params.xml_path or path)
 		local ok, err = pcall(function()
 			loadBuildFromXML(xml, path)
 			runCallback("OnFrame")
 		end)
 		if not ok then
-			-- The previous build may be half-replaced: never reuse it. The caller reloads
-			-- its last known-good bytes explicitly.
+			-- The previous build may be half-replaced: never reuse it.
 			STATE.loaded = false
 			STATE.healthy = false
 			STATE.build_path = nil
@@ -4483,9 +3775,6 @@ function M.dispatch(req)
 	end
 
 	if method == "list_calculable_effects" then
-		-- Targeted fix: an explicit `weapon_set` (1/2) enumerates under a
-		-- transient bridge-owned context switch with full restore
-		-- verification. Absent: today's behavior, zero extra frames.
 		local target = check_weapon_set_param(params.weapon_set)
 		if target ~= nil then
 			return list_effects_in_weapon_context(params.indices, params.max_effects, target, {
@@ -4500,9 +3789,6 @@ function M.dispatch(req)
 	end
 
 	if method == "read_effect_metrics" then
-		-- Slice 3: an explicit `weapon_set` (1/2) routes through the
-		-- bridge-owned context transaction. Absent: today's behavior, zero
-		-- extra frames, ordinary Item Check untouched.
 		local target = check_weapon_set_param(params.weapon_set)
 		if target ~= nil then
 			return read_effect_in_weapon_context(params.reference, target, {
@@ -4534,11 +3820,6 @@ function M.dispatch(req)
 	end
 
 	if method == "get_skill_report" then
-		-- Test-only fault injection (PERF-09 identity-gate / fallback tests; every
-		-- production caller omits these params, see cached_group_report's doc comment).
-		-- PERF tracking mirrors run_equipment_transaction/run_item_slot_evaluation: opt-in
-		-- under params.perf, inert (and costing nothing beyond skill_report's own
-		-- always-on cache_stats) otherwise.
 		PERF.on = params.perf and true or false
 		if PERF.on then perf_begin() end
 		local t_perf = perf_now()
@@ -4547,13 +3828,7 @@ function M.dispatch(req)
 		return report
 	end
 
-	-- PERF-06 regression tooling (diagnostic; not on any product path): pins the exact
-	-- field-inclusion contract between compare_semantic and compare_semantic_structural
-	-- as a pure-function test -- given two semantic-state-shaped tables, what does each
-	-- comparator say? This is how the tests prove the structural check tolerates a
-	-- damage_owner/output_table/calculation_mode/stage_count-only difference (the PERF-05
-	-- "bounded gap") while the full comparator still catches it, without needing to
-	-- reproduce real PoB calc staleness to exercise that specific contract.
+	-- Diagnostic: exposes both semantic comparators as pure functions for tests.
 	if method == "debug_compare_semantic" then
 		return {
 			structural = compare_semantic_structural(params.a, params.b),
@@ -4574,8 +3849,7 @@ function M.dispatch(req)
 	end
 
 	if method == "apply_live_equipment" then
-		-- Persistent (not a transaction), but the main skill must still follow its
-		-- identity when PoB re-appends item-granted groups.
+		-- The main skill must follow its identity when PoB re-appends item-granted groups.
 		local main_identity = main_skill_identity()
 		local equipment = params.equipment or {}
 		for _, entry in ipairs(equipment) do
@@ -4700,13 +3974,6 @@ function M.dispatch(req)
 			apply_context(params.context)
 		end
 
-		-- PERF-01: this used to also test fingerprint_components().equipment[slot], which
-		-- serialised every slot's raw item text and the whole allocated tree just to
-		-- answer one nil question. That test could never fire independently: the
-		-- equipment table is built from slot_names(), i.e. exactly the keys of
-		-- build.itemsTab.slots, and an empty slot is stored as "" rather than nil. So
-		-- equipment[slot] == nil holds if and only if slots[slot] == nil. Same
-		-- "slot populated / slot missing" semantics, no serialisation.
 		if build.itemsTab.slots[slot] == nil then
 			error({ code = "SLOT_INVALID", message = "slot not present in build", details = { slot = slot } })
 		end
@@ -4763,9 +4030,7 @@ function M.dispatch(req)
 		return collect_tree_snapshot()
 	end
 
-	-- PoB's own data for an item-base transform (Way of the Stonefist: the game's
-	-- `HandWraps<SourceModId>` mods). Read-only; the transformation itself happens
-	-- on the Python side and the transformed item is then calculated by PoB.
+	-- Read-only PoB data for item-base transforms; the transform itself happens in Python.
 	if method == "get_item_transform_mods" then
 		local prefix = tostring(params.prefix or "HandWraps")
 		local tables = { "Item", "Desecrated", "Exclusive" }
@@ -4776,9 +4041,7 @@ function M.dispatch(req)
 			end
 			return lines
 		end
-		-- Game data ids sometimes carry trailing underscores that the transformed id does
-		-- not (e.g. EnergyShieldRechargeRate5______ -> HandWrapsEnergyShieldRechargeRate5):
-		-- a source is the same id, or the same id with the fewest trailing underscores.
+		-- Source ids may carry extra trailing underscores (EnergyShieldRechargeRate5______).
 		local by_stripped = {}
 		for _, table_name in ipairs(tables) do
 			for id in pairs(data.itemMods[table_name] or {}) do
@@ -4792,8 +4055,7 @@ function M.dispatch(req)
 			end
 		end
 		local out = {}
-		-- Targets of ordinary modifiers live in the Item table; those of unique
-		-- modifiers (HandWrapsUnique...) in the Exclusive table.
+		-- Unique modifier targets live in the Exclusive table.
 		for _, target_table in ipairs({ "Item", "Exclusive" }) do
 		for target_id, target in pairs(data.itemMods[target_table] or {}) do
 			if target_id:sub(1, #prefix) == prefix then
@@ -4846,8 +4108,6 @@ function M.dispatch(req)
 		return { base_name = params.base_name, lines = lines }
 	end
 
-	-- PoB's own lines of item modifiers, by id (``ids``) or id prefix (``prefix``),
-	-- from the Exclusive (unique) and Item tables.
 	if method == "get_mod_lines" then
 		local wanted = {}
 		for _, id in ipairs(params.ids or {}) do wanted[tostring(id)] = true end
@@ -4865,7 +4125,6 @@ function M.dispatch(req)
 		return { mods = out }
 	end
 
-	-- PoB's own parse of an item, by modifier category, for the transform adapter.
 	if method == "describe_item" then
 		local item = parse_item_object(params.item_raw)
 		local function lines(list)
@@ -4896,9 +4155,7 @@ function M.dispatch(req)
 		}
 	end
 
-	-- Re-emit an item in PoB's raw format with a replaced base type, implicit and
-	-- explicit lines (rune/enchant lines, name, quality, sockets, corruption kept).
-	-- The caller decides every line; PoB then parses and calculates the result.
+	-- Re-emit an item with replaced base, implicit and explicit lines; PoB parses the result.
 	if method == "rebuild_item" then
 		local item = parse_item_object(params.item_raw)
 		local base_name = tostring(params.base_name or "")

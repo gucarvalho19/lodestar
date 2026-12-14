@@ -8,7 +8,6 @@ import { SelectComponent, type SelectOption } from '../ui/select.component';
 import { SettingsState } from './settings.state';
 import { shortPath } from './short-path';
 
-/** Path of Building 2 block of Settings › Integrations: where PoB2 is installed (the card is in Settings › General and interface, its key in Settings › Hotkeys). */
 @Component({
   selector: 'app-settings-pob',
   imports: [TPipe, IconComponent, SelectComponent],

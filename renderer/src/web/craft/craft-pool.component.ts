@@ -1,9 +1,8 @@
-// Modifier pool: chance of each modifier and where the others come from.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
-import { chaosPoolItem, essenceType, genericText, poolGroups, sideOf, tierOf } from './craft-engine';
-import type { CraftMod, Material, Rarity } from './craft-types';
-import { CraftState } from './craft.state';
+import { addManual, chaosPoolItem, essenceType, genericText, modText, poolGroups, sideOf, tierOf } from './craft-engine';
+import type { CraftMod, CraftRow, Material, Rarity } from './craft-types';
+import { CraftState, MAX_HISTORY } from './craft.state';
 
 @Component({
   selector: 'app-craft-pool',
@@ -17,7 +16,6 @@ export class CraftPoolComponent {
   protected readonly i18n = inject(I18n);
   protected readonly state = inject(CraftState);
 
-  /** When the chosen material is an adding currency, the pool shows its chances. */
   protected readonly pool = computed(() => {
     const it = this.state.item();
     const d = this.state.data();
@@ -40,7 +38,6 @@ export class CraftPoolComponent {
     return this.pool().groups.filter((g) => (s === 'all' || g.gen === s) && (!q || genericText(g.rows[0].row, this.state.lang()).toLowerCase().includes(q) || genericText(g.rows[0].row, 'en').toLowerCase().includes(q)));
   });
 
-  /** "Desecrated" tab: families that only come from desecration, with the lords. */
   protected readonly desecratedList = computed(() => {
     const d = this.state.data();
     if (!d) return [];
@@ -55,7 +52,6 @@ export class CraftPoolComponent {
     return [...m.values()].filter((g) => (this.state.side() === 'all' || g.gen === this.state.side()) && (!q || g.text.toLowerCase().includes(q))).sort((a, b) => a.gen - b.gen || a.text.localeCompare(b.text));
   });
 
-  /** Source list of one material type (essences or alloys): what each one guarantees on this class. */
   private originOf(mats: Material[]) {
     const q = this.state.query().trim().toLowerCase();
     return CraftState.group(mats, (m) => essenceType(m.name))
@@ -71,7 +67,6 @@ export class CraftPoolComponent {
   protected readonly essenceList = computed(() => this.originOf(this.state.essenceMats()));
   protected readonly alloyList = computed(() => this.originOf(this.state.alloyMats()));
 
-  /** "Other" tab: league influences, Genesis Tree, Otherworldly, Vaal and Sacrifice implicits. */
   protected readonly otherList = computed(() => {
     const d = this.state.data();
     if (!d) return [];
@@ -93,6 +88,24 @@ export class CraftPoolComponent {
       if (!n.delete(key)) n.add(key);
       return n;
     });
+  }
+
+  protected addToItem(row: CraftRow): void {
+    const it = this.state.item();
+    if (!it) return;
+    const res = addManual(it, row);
+    if (!res.ok) {
+      this.state.say(this.i18n.t('craft.blocked', { why: this.i18n.t(res.key, res.params) }), 'err');
+      return;
+    }
+    this.state.history.update((h) => [...h.slice(-(MAX_HISTORY - 1)), { item: it, used: this.state.used(), label: 'manual' }]);
+    this.state.item.set(res.item);
+    this.state.flashUids(new Set(res.added.map((m) => m.uid)));
+    this.state.say(this.i18n.t('craft.manualAdded', { mod: modText(res.added[0], this.state.lang()) }), 'ok');
+  }
+
+  protected unknown(g: { rows: { row: CraftMod['row'] }[] }): boolean {
+    return g.rows.some((r) => r.row.unk);
   }
 
   protected groupKey(g: { fam: string; gen: number }): string {

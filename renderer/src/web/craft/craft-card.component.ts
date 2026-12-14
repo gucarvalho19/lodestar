@@ -1,4 +1,3 @@
-// Item card, as in game; a click applies the material in hand.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -81,14 +80,12 @@ export class CraftCardComponent {
     return parts.join(' · ');
   }
 
-  /** Click on a socket: with a material in hand it counts as a click on the item; without material, removes the rune. */
   protected onSocketClick(i: number, ev: MouseEvent): void {
     if (this.state.sel()) return; // lets the click bubble up to the item card
     ev.stopPropagation();
     this.removeSocketed(i);
   }
 
-  /** Click on a full socket, with no material in hand: removes the rune. */
   protected removeSocketed(i: number): void {
     const it = this.state.item();
     if (!it || this.state.sel() || !it.socketed[i]) return;
@@ -113,7 +110,6 @@ export class CraftCardComponent {
     return this.cd.iconAny([s.name.en, essenceType(s.name.en)]);
   }
 
-  /** Click on an unrevealed desecrated modifier: rolls the options and opens the choice. */
   protected openReveal(): void {
     const it = this.state.item();
     const d = this.state.data();

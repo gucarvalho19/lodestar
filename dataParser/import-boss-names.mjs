@@ -1,8 +1,4 @@
-/**
- * Fills renderer/public/data/names-pt.json with "monsters": Portuguese names of the bosses mentioned in the guide,
- * using the title of the poe2db /pt/<boss> page (tries with and without "The").
- * Usage: node dataParser/import-boss-names.mjs
- */
+// Usage: node dataParser/import-boss-names.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { USER_AGENT } from './user-agent.mjs';
@@ -35,7 +31,6 @@ for (const b of BOSSES) {
     const m = /<title>([^<]+?) - PoE2DB/.exec(await res.text());
     if (!m) continue;
     const pt = m[1].replace(/&#0?39;/g, "'").replace(/&amp;/g, '&').trim();
-    // Page with the short name: keeps the short name (it is how the guide writes it most of the time)
     data.monsters[cand === b ? b : short] = pt;
     break;
   }

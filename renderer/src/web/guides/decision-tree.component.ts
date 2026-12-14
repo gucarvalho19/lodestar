@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { DataService } from '../background/data.service';
 import { TPipe } from '../i18n/i18n';
 
-/** Decision tree of basic crafting: from the normal item to the rare one, and what to do if the modifiers are useful or not. */
 @Component({
   selector: 'app-decision-tree',
   imports: [TPipe],
@@ -9,9 +9,9 @@ import { TPipe } from '../i18n/i18n';
   template: `
     <div class="tree" role="img" [attr.aria-label]="'dt.aria' | t">
       <div class="node n"><b>{{ 'dt.normal' | t }}</b><span>{{ 'dt.mods0' | t }}</span></div>
-      <div class="edge"><span>Transmutation</span></div>
+      <div class="edge"><span>{{ gn('Orb of Transmutation') }}</span></div>
       <div class="node m"><b>{{ 'dt.magic' | t }}</b><span>{{ 'dt.mods1' | t }}</span></div>
-      <div class="edge"><span>Augmentation</span></div>
+      <div class="edge"><span>{{ gn('Orb of Augmentation') }}</span></div>
       <div class="node m"><b>{{ 'dt.magic' | t }}</b><span>{{ 'dt.mods2' | t }}</span></div>
       <div class="edge short"></div>
       <div class="ask"><span>{{ 'dt.ask' | t }}</span></div>
@@ -25,7 +25,7 @@ import { TPipe } from '../i18n/i18n';
         </div>
         <div class="col no">
           <em>{{ 'dt.no' | t }}</em>
-          <div class="node bad"><b>Orb of Alchemy</b><span>{{ 'dt.alchemy' | t }}</span></div>
+          <div class="node bad"><b>{{ gn('Orb of Alchemy') }}</b><span>{{ 'dt.alchemy' | t }}</span></div>
           <div class="edge short"></div>
           <div class="node r"><b>{{ 'dt.rare' | t }}</b><span>{{ 'dt.mods4' | t }}</span></div>
         </div>
@@ -170,4 +170,10 @@ import { TPipe } from '../i18n/i18n';
     }
   `,
 })
-export class DecisionTreeComponent {}
+export class DecisionTreeComponent {
+  private readonly data = inject(DataService);
+  // Currency names follow the game language.
+  protected gn(en: string): string {
+    return this.data.gameName(en, 'items');
+  }
+}

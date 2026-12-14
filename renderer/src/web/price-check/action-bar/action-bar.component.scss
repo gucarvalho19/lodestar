@@ -72,7 +72,7 @@
   color: var(--text-dim, #a89886);
   font: inherit;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
   padding: 0;
   gap: 5px;
 }
@@ -113,6 +113,26 @@
   align-items: center;
   gap: 12px;
   padding: 4px 0 0;
+  min-height: 28px;
+}
+
+.qed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.qr {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--copper-2);
+  font-size: 14px;
+  cursor: pointer;
 }
 
 .matched {
@@ -126,8 +146,9 @@
   bottom: 0;
   z-index: 5;
   background: #16110d;
-  border-top: 1px solid #2e251c;
-  padding: 4px 0 3px;
+  border: 1px solid #2e251c;
+  border-radius: 8px;
+  padding: 4px 6px 4px 9px;
   margin-top: 3px;
   gap: 6px;
   row-gap: 3px;
@@ -137,8 +158,74 @@
 .matched .m-l {
   min-width: 0;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: 13px;
   flex: none;
   overflow: visible;
   white-space: nowrap;
+}
+
+.trade.on {
+  border-color: var(--copper-2);
+  background: linear-gradient(180deg, #5a4026, #3c2a14);
+}
+
+// Live search panel, right above the bottom bar.
+.wbar {
+  margin-top: 6px;
+  padding: 7px 8px 6px;
+  border: 1px solid #5a4733;
+  border-radius: 8px;
+  background: #1b140e;
+}
+
+.w-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  .grow {
+    flex: 1;
+  }
+}
+
+.w-l {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.wmax {
+  width: 64px;
+  padding: 3px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: #110e0b;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.wcur {
+  padding: 2px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  &.on {
+    border-color: var(--copper);
+    color: var(--title);
+  }
+}
+
+.w-msg {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  &.good {
+    color: var(--ok);
+  }
+  &.bad {
+    color: var(--danger);
+  }
 }

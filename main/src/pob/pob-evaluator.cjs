@@ -1,8 +1,5 @@
 'use strict';
-/**
- * Pure Node.js item evaluation over bridge.lua outputs: the rows the card shows, slot ranking, metric normalization
- * and non-English item detection. The verdict itself lives in pob-verdict.cjs.
- */
+/** Item evaluation over bridge.lua outputs (card rows, slot ranking); the verdict is in pob-verdict.cjs. */
 const { PobError } = require('./lua-host.cjs');
 const { PUBLIC_VERDICT_ORDER, judgeSlot } = require('./pob-verdict.cjs');
 
@@ -27,12 +24,7 @@ const POB_TO_PRODUCT = {
   'Weapon 2': 'WEAPON_2',
 };
 const OFFHAND_TYPES = new Set(['Shield', 'Focus', 'Quiver']);
-const WEAPON_TYPES = new Set([
-  'Wand', 'Sceptre', 'Staff', 'Bow', 'Crossbow', 'Spear',
-  'Mace', 'Sword', 'Axe', 'Dagger', 'Claw', 'Flail',
-]);
 
-// Structural markers that tell a non-English PoE2 client apart.
 const STRUCTURAL_MARKERS = {
   en: {
     rarity: ['rarity'],
@@ -251,7 +243,6 @@ function worstMaxHit(raw) {
   return vals.length ? Math.min(...vals) : null;
 }
 
-/** One before → after row; `direction` says whether the change is good (lowerIsBetter flips it). */
 function makeDeltaRow({ key, label, cur, cand, isPercentPoint = false, capState = null, lowerIsBetter = false }) {
   if (cur === null || cand === null) return null;
   const absDelta = cand - cur;
@@ -269,7 +260,7 @@ function makeDeltaRow({ key, label, cur, cand, isPercentPoint = false, capState 
   };
 }
 
-/** English fallback names of ExileLens's public verdicts (the UI shows its own). */
+/** English fallbacks; the UI shows its own labels. */
 const VERDICT_LABELS = {
   MEANINGFUL_UPGRADE: 'Meaningful upgrade',
   MINOR_UPGRADE: 'Minor upgrade',
@@ -297,9 +288,10 @@ const CORE_ROWS = [
   ['mana', 'Mana', 'Mana', false],
   ['armour', 'Armour', 'Armour', false],
   ['evasion', 'Evasion', 'Evasion', false],
-  ['movement_speed', 'Move Speed', 'MovementSpeedMod', true],
 ];
 const DETAIL_ROWS = [
+  // PoB keeps movement speed as a multiplier (1.1 = +10%): unscaled, boots with +10% never reached the 0.5 threshold.
+  { key: 'movement_speed', label: 'Move Speed', field: 'MovementSpeedMod', isPct: true, scale: 100, minAbs: 0.5 },
   { key: 'speed', label: 'Speed', field: 'Speed', minPct: 0.5 },
   { key: 'crit_chance', label: 'Crit Chance', field: 'CritChance', isPct: true, minAbs: 0.1 },
   // PoB keeps the crit bonus as a multiplier (2.5 = 250%).
@@ -308,7 +300,6 @@ const DETAIL_ROWS = [
   { key: 'mana_cost', label: 'Mana Cost', field: 'ManaCost', minPct: 0.5, lowerIsBetter: true },
 ];
 
-/** Damage (the field the verdict used), effective HP and max hit. */
 function headlineRows(baselineRaw, candidateRaw, primaryField) {
   const rows = [];
   const curDps = num(baselineRaw, primaryField);
@@ -345,7 +336,6 @@ function statRows(baselineRaw, candidateRaw) {
   return rows;
 }
 
-/** Resistance rows that moved or crossed the cap, with the verdict's own cap states. */
 function resistRows(resists) {
   const rows = [];
   for (const r of resists) {
@@ -356,7 +346,6 @@ function resistRows(resists) {
 }
 
 function evaluateSlotEntry({ parsedItem, pobSlot, productSlot, displayLabel, baselineRaw, candidateRaw, slotItem, buildInfo }) {
-  // Verdict, score, damage field, warnings and resistances follow ExileLens (pob-verdict.cjs).
   const judged = judgeSlot({ buildInfo, baselineRaw, candidateRaw, item: parsedItem });
   const head = headlineRows(baselineRaw, candidateRaw, judged.primaryField);
   const resists = judged.resists.filter((r) => r.cur !== null && r.cand !== null);
@@ -380,7 +369,6 @@ function evaluateSlotEntry({ parsedItem, pobSlot, productSlot, displayLabel, bas
     label: displayLabel,
     is_recommended: false,
     presentation,
-    // ExileLens ranking: verdict first, then the score, then the raw gain.
     _rankKey: [
       PUBLIC_VERDICT_ORDER[judged.verdict] ?? 99,
       -judged.score,
@@ -410,7 +398,6 @@ class ItemEvaluationCache {
   }
 }
 
-/** Parses the copied item with PoB; a parse failure on non-English text becomes a clear language error. */
 function parseItem(host, itemRaw) {
   try {
     return host.dispatchBridge('parse_item', { item_raw: itemRaw });
@@ -427,7 +414,6 @@ function parseItem(host, itemRaw) {
   }
 }
 
-/** PoB slots the item fits; throws when there is none (wrong language or an item PoB can't equip). */
 function compatibleSlotsFor(host, parsed, itemRaw) {
   let slots = Array.isArray(parsed?.compatible_slots) ? parsed.compatible_slots.slice() : [];
   if (!slots.length) {
@@ -446,7 +432,6 @@ function compatibleSlotsFor(host, parsed, itemRaw) {
   );
 }
 
-/** A slot PoB could not evaluate: shown as NOT_EVALUATED and always ranked last. */
 function notEvaluatedEntry({ itemSummary, pobSlot, productSlot, label, slotItem }) {
   return {
     pob_slot: pobSlot,
@@ -467,7 +452,6 @@ function notEvaluatedEntry({ itemSummary, pobSlot, productSlot, label, slotItem 
   };
 }
 
-/** One entry per slot PoB returned; jewel sockets get "Socket N" labels in the order they appear. */
 function slotEntries(evalRes, itemSummary, itemType, buildMeta) {
   const baselineRaw = evalRes?.baseline?.metrics || {};
   const jewelSockets = [];
@@ -495,7 +479,6 @@ function slotEntries(evalRes, itemSummary, itemType, buildMeta) {
   });
 }
 
-/** Marks the best-ranked slot as recommended and drops the internal rank keys (returns new objects). */
 function rankSlots(slots) {
   let bestIdx = 0;
   for (let i = 1; i < slots.length; i++) {

@@ -1,7 +1,4 @@
-// Builds renderer/public/data/base-icons.json (item base name, lowercase → image) from the Craft data that is already in the
-// app (renderer/public/data/craft/*.json, made by import-poe2db-craft.mjs). Used by the Loot Filter tab to show the base
-// icons; nothing is downloaded here. Run again after `npm run craft:data`.
-// Usage: npm run icons:bases
+// Usage: npm run icons:bases (run again after npm run craft:data)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -24,7 +21,6 @@ for (const file of fs.readdirSync(craftDir).filter((f) => f.endsWith('.json'))) 
   walk(JSON.parse(fs.readFileSync(path.join(craftDir, file), 'utf8')));
 }
 
-// Only images that are really in the app.
 const sorted = Object.fromEntries(
   Object.entries(names)
     .filter(([, img]) => fs.existsSync(path.join(root, 'renderer', 'public', img)))

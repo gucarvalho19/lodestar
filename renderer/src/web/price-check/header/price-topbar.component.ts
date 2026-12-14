@@ -1,4 +1,3 @@
-// Top bar of the price check window: league, pin and close. Also the place to drag the window.
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { bridge } from '../../background/bridge';
 import { TPipe } from '../../i18n/i18n';
@@ -18,7 +17,7 @@ export class PriceTopbarComponent {
 
   protected readonly leagueMenu = signal(false);
 
-  /** Opens/closes the league selector (the window does not steal focus: own list, no <select>). */
+  // The window does not steal focus: own list, no <select>.
   protected toggleLeagueMenu(): void {
     const open = !this.leagueMenu();
     this.leagueMenu.set(open);
@@ -39,7 +38,7 @@ export class PriceTopbarComponent {
     bridge.price.close();
   }
 
-  /** Drag the window by the top bar (pinned or not). A click without moving is still a click. */
+  // A click without moving is still a click.
   protected barDown(e: MouseEvent): void {
     const t = e.target as HTMLElement | null;
     if (e.button !== 0 || t?.closest('.pin, .x, .lg-menu')) return;

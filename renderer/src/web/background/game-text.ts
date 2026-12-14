@@ -1,9 +1,6 @@
 import { GAME_TERMS, type GameTerm } from './game-terms';
 
-/**
- * Swaps game terms in free text (guides, campaign, builds): takes the game words to the game language,
- * whatever language the text was written in. Only touches the words; articles stay as they are in the text.
- */
+// Only swaps the game words; articles stay as written.
 const NOUNS = ['waystone', 'currency', 'gem', 'rune', 'socket', 'essence', 'omen', 'alloy', 'flux', 'charm', 'tattoo'];
 const ADJECTIVES = ['corrupted', 'desecrated', 'mirrored', 'fractured'];
 
@@ -46,7 +43,7 @@ function build(): { toPt: Pair[]; toEn: Pair[] } {
 
 function compile(pairs: Pair[]): { re: RegExp; map: Map<string, string> } {
   const map = new Map<string, string>();
-  // If two forms have the same source word (e.g. singular and plural equal in English), the first one wins (singular, masculine).
+  // Same source word in two forms: the first (singular, masculine) wins.
   for (const [from, to] of pairs) if (!map.has(from.toLowerCase())) map.set(from.toLowerCase(), to);
   const words = [...map.keys()].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return { re: new RegExp('(?<![\\p{L}\\p{N}_{:-])(' + words.join('|') + ')(?![\\p{L}\\p{N}_}:])', 'giu'), map };
@@ -56,7 +53,6 @@ const BUILT = build();
 const TO_PT = compile(BUILT.toPt);
 const TO_EN = compile(BUILT.toEn);
 
-/** Swaps the game words of the text to the game language ('pt' or 'en'). */
 export function swapGameTerms(text: string, mode: 'en' | 'pt'): string {
   if (!text) return text;
   const { re, map } = mode === 'pt' ? TO_PT : TO_EN;
@@ -64,7 +60,6 @@ export function swapGameTerms(text: string, mode: 'en' | 'pt'): string {
     const to = map.get(m.toLowerCase());
     if (!to) return m;
     const upper = m.charAt(0) !== m.charAt(0).toLowerCase();
-    // Keeps the initial (uppercase/lowercase) of the original text.
     return (upper ? to.charAt(0).toUpperCase() : to.charAt(0).toLowerCase()) + to.slice(1);
   });
 }

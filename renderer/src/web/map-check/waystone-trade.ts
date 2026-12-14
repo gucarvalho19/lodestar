@@ -1,18 +1,13 @@
-// "Search on Trade" for waystones: builds the query of GGG's trade site and the URL that opens the ready search in the
-// browser (https://www.pathofexile.com/trade2/search/poe2/{league}?q={json}). No request is made here: the site reads the
-// query from the URL. Pure module (no Angular), written from scratch for Guia do Exilado. Tests: npm run test:trade.
+// No request is made here: the site reads the query from the URL. Tests: npm run test:trade.
 
 export const TRADE_SEARCH_BASE = 'https://www.pathofexile.com/trade2/search/poe2/';
-/** "Players in area are #% delirious" filter (waystone enchantment). */
 export const DELIRIOUS_STAT = 'enchant.stat_1715784068';
 export const TIER_MIN = 1;
 export const TIER_MAX = 16;
 
 export type WaystoneRarity = 'any' | 'normal' | 'magic' | 'rare';
-/** Item state filter: any, only with it, only without it. */
 export type FlagState = 'any' | 'yes' | 'no';
 export type CorruptedState = FlagState;
-/** Currency id of the trade site (static "Currency" group, e.g. "chaos", "exalted", "divine"). */
 export type PriceCurrency = string;
 export const DEFAULT_PRICE_CURRENCY = 'chaos';
 type ListingStatus = 'securable' | 'available' | 'online' | 'any';
@@ -22,26 +17,18 @@ export interface WaystoneTradeOptions {
   tierMax?: number;
   rarity?: WaystoneRarity;
   corrupted?: CorruptedState;
-  /** "Players in area are #% delirious": yes = must have it, no = must not have it. */
   delirious?: FlagState;
   sanctified?: FlagState;
-  /**
-   * Waystone properties, minimums in %: item rarity (map_iir), pack size (map_packsize), waystone drop chance (map_bonus),
-   * monster rarity (map_rare_monsters) and monster effectiveness (map_magic_monsters: the site shows it as "Monster Effectiveness").
-   */
+  // Monster effectiveness is map_magic_monsters (the site calls it "Monster Effectiveness").
   itemRarity?: number;
   packSize?: number;
   dropChance?: number;
   monsterRarity?: number;
   effectiveness?: number;
-  /** Trade ids (e.g. "explicit.stat_123") of the wanted modifiers. */
   want?: string[];
-  /** "all" = every wanted modifier; "any" = at least one. */
   wantMode?: 'all' | 'any';
-  /** Trade ids of the unwanted modifiers. */
   avoid?: string[];
   price?: { currency: PriceCurrency; min?: number; max?: number };
-  /** Listings: "securable" (instant buyout or in person) by default. */
   status?: ListingStatus;
 }
 
@@ -51,7 +38,6 @@ type StatGroup = { type: 'and' | 'not' | 'count'; value?: { min: number }; filte
 const positive = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const unique = (ids: string[] | undefined) => [...new Set((ids ?? []).filter(Boolean))];
 
-/** Trade site query with only the filters the player filled in. */
 export function buildWaystoneTradeQuery(o: WaystoneTradeOptions = {}): Record<string, unknown> {
   const filters: Record<string, unknown> = {};
 
@@ -100,15 +86,11 @@ export function buildWaystoneTradeQuery(o: WaystoneTradeOptions = {}): Record<st
   return { query, sort: { price: 'asc' } };
 }
 
-/** URL of the ready search on the trade site (league and query URL-encoded; compact JSON). */
 export function buildWaystoneTradeUrl(league: string, o: WaystoneTradeOptions = {}): string {
   const q = JSON.stringify(buildWaystoneTradeQuery(o));
   return TRADE_SEARCH_BASE + encodeURIComponent(league.trim() || 'Standard') + '?q=' + encodeURIComponent(q);
 }
 
-/* ---------------- Guide modifiers → trade ids ---------------- */
-
-/** Modifier text for comparison: numbers (and "#") become "#", without "+" or "%", lowercase. */
 export function statKey(text: string): string {
   return text
     .toLowerCase()
@@ -119,8 +101,8 @@ export function statKey(text: string): string {
 
 const OPPOSITE: Record<string, string> = { less: 'more', more: 'less', reduced: 'increased', increased: 'reduced' };
 
-/** Swaps less↔more and reduced↔increased (the site keeps some stats in the opposite form, with a negative value). */
-function flipWords(key: string): string {
+// The site keeps some stats in the opposite form, with a negative value.
+export function flipWords(key: string): string {
   return key.replace(/\b(less|more|reduced|increased)\b/g, (w) => OPPOSITE[w]);
 }
 
@@ -129,7 +111,6 @@ export interface TradeStatGroup {
   entries: { id: string; text: string }[];
 }
 
-/** Waystone modifier of the Guide: variants (outer) with the lines of each one (inner). */
 export interface WaystoneModDef {
   id: string;
   patterns: string[][];
@@ -137,16 +118,11 @@ export interface WaystoneModDef {
 }
 
 export interface WaystoneStatMatch {
-  /** Guide modifier → trade ids of each recognized variant (each variant = its lines). */
   ids: Map<string, string[][]>;
-  /** Guide modifiers with no recognized variant (with the text, for the debug log). */
   missing: { id: string; text: string }[];
 }
 
-/**
- * Links each waystone modifier of the Guide to its trade id ("explicit" group). First by the whole text;
- * a line without numbers also accepts a single stat that contains it. Properties (rarity, pack...) are left out.
- */
+// First by the whole text; a line without numbers also accepts a single stat that contains it.
 export function matchWaystoneStats(defs: WaystoneModDef[], groups: TradeStatGroup[]): WaystoneStatMatch {
   const explicit = groups.find((g) => g.id === 'explicit')?.entries ?? [];
   const byKey = new Map<string, string>();
@@ -174,10 +150,7 @@ export function matchWaystoneStats(defs: WaystoneModDef[], groups: TradeStatGrou
   return { ids, missing };
 }
 
-/**
- * Trade ids for the chosen modifiers. Wanted: the first line of the first variant (one id per modifier, so "all"/"any"
- * count modifiers, not lines). Unwanted: every line of every variant.
- */
+// Wanted: first line of the first variant (so all/any count modifiers, not lines). Unwanted: every line of every variant.
 export function tradeIdsFor(modIds: string[], match: WaystoneStatMatch, kind: 'want' | 'avoid'): { ids: string[]; missing: string[] } {
   const ids: string[] = [];
   const missing: string[] = [];

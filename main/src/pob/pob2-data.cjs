@@ -1,28 +1,23 @@
 'use strict';
-/**
- * Read-only access to the game data that comes with the player's own Path of Building 2 install (nothing of PoB2 ships
- * with the app): the passive tree (TreeData/<version>/tree.json), the anoint recipes (the `recipe` of each notable in
- * tree.json) and the gems (Data/Gems.lua). Files are never written. No Electron here: the caller passes the PoB2 folder.
- * Without PoB2 every function returns { ok: false, code: 'POB2_MISSING' } and the feature shows a friendly message.
- */
+/** Read-only game data from the player's own PoB2 install (nothing of PoB2 ships with the app).
+ * Without PoB2 every function returns { ok: false, code: 'POB2_MISSING' }. */
 const fs = require('node:fs');
 const path = require('node:path');
 const { validatePobPath, detectCommonPobInstallation } = require('./pob-discovery.cjs');
+const { parseLuaTable } = require('./lua-table.cjs');
 
 const TREE_VERSION_RE = /^\d+_\d+$/;
 const MAX_TREE_BYTES = 64 * 1024 * 1024;
 const MAX_GEMS_BYTES = 32 * 1024 * 1024;
 
-/** Folder found by the discovery when the config has none (looked up once per session). */
 let discoveredPath = null;
-/** Parsed data by `<program folder>|<what>`: the PoB2 files only change when PoB2 updates (the app restarts the cache then). */
 const cache = new Map();
 
 function fail(code, error) {
   return { ok: false, code, error };
 }
 
-/** Program folder of the PoB2 install (where Data/ and TreeData/ live), or null. */
+/** Folder holding Data/ and TreeData/, or null. */
 function programFolder(pobPath) {
   let root = String(pobPath || '').trim();
   if (!root) {
@@ -50,7 +45,6 @@ function newerFirst(a, b) {
   return b1 - a1 || b2 - a2;
 }
 
-/** Tree versions the install has (folders with a tree.json), newest first. */
 function treeVersions(program) {
   const dir = path.join(program, 'TreeData');
   let names = [];
@@ -59,26 +53,52 @@ function treeVersions(program) {
   } catch {
     return [];
   }
-  return names.filter((n) => TREE_VERSION_RE.test(n) && fs.existsSync(path.join(dir, n, 'tree.json'))).sort(newerFirst);
+  return names.filter((n) => TREE_VERSION_RE.test(n) && treeFile(path.join(dir, n))).sort(newerFirst);
 }
 
-function readJson(file, maxBytes) {
+function readText(file, maxBytes) {
   const st = fs.statSync(file);
   if (st.size > maxBytes) throw new Error(`file too large: ${path.basename(file)}`);
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+  return fs.readFileSync(file, 'utf8');
 }
 
-/** Raw tree.json of one version (cached). */
+// PoB2 ships tree.json up to 0_5; from 1_0 on the folder only has tree.lua (same data).
+function treeFile(dir) {
+  for (const name of ['tree.json', 'tree.lua']) {
+    const file = path.join(dir, name);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+// Size and mtime in the key: a PoB2 update while the app runs is read again.
+function treeStamp(program, version) {
+  const file = treeFile(path.join(program, 'TreeData', version));
+  if (!file) return `${version}|none`;
+  const st = fs.statSync(file);
+  return `${version}|${st.size}|${st.mtimeMs}`;
+}
+
+// Not cached: callers keep only what they extract (trimmed tree, recipes), never the multi-MB raw tree.
 function rawTree(program, version) {
-  const key = `${program}|raw-tree|${version}`;
-  if (!cache.has(key)) cache.set(key, readJson(path.join(program, 'TreeData', version, 'tree.json'), MAX_TREE_BYTES));
-  return cache.get(key);
+  const file = treeFile(path.join(program, 'TreeData', version));
+  if (!file) throw new Error(`no tree data for ${version}`);
+  const text = readText(file, MAX_TREE_BYTES);
+  return file.endsWith('.lua') ? parseLuaTable(text) : JSON.parse(text);
 }
 
-/** Only what drawing the tree needs. Node `group` is the 1-based index used by tree.json (key of `groups`). */
+// Drops entries of the same kind and version left over from before a PoB2 update.
+function cacheSet(prefix, stamp, value) {
+  const version = stamp.split('|')[0];
+  for (const k of cache.keys()) if (k.startsWith(`${prefix}${version}|`) && k !== prefix + stamp) cache.delete(k);
+  cache.set(prefix + stamp, value);
+}
+
+/** Node `group` is the 1-based index used by tree.json. */
 function trimTree(tree, version) {
   const nodes = {};
   for (const n of Object.values(tree.nodes || {})) {
+    if (!n) continue;
     const id = Number(n.skill);
     if (!Number.isInteger(id)) continue;
     const out = {
@@ -100,9 +120,12 @@ function trimTree(tree, version) {
     nodes[id] = out;
   }
   const groups = {};
-  (tree.groups || []).forEach((g, i) => {
-    if (g) groups[i + 1] = { x: g.x, y: g.y };
-  });
+  // tree.json: array (index + 1 = group id); a gappy tree.lua table may come as an object keyed by id.
+  const rawGroups = tree.groups || [];
+  const groupEntries = Array.isArray(rawGroups) ? rawGroups.map((g, i) => [i + 1, g]) : Object.entries(rawGroups);
+  for (const [id, g] of groupEntries) {
+    if (g) groups[id] = { x: g.x, y: g.y };
+  }
   const startNodes = {};
   for (const n of Object.values(nodes)) for (const cls of n.classesStart || []) startNodes[cls] = n.id;
   const classes = (tree.classes || []).map((c) => ({
@@ -124,44 +147,56 @@ function trimTree(tree, version) {
 
 const MISSING = () => fail('POB2_MISSING', 'Path of Building 2 not found.');
 
-/**
- * Passive tree for drawing.
- * @param {string} pobPath PoB2 folder (config `pob.pobPath`; empty = discovery)
- * @param {string} [version] e.g. '0_5'; missing or unknown = newest
- */
+/** `version` e.g. '0_5'; missing or unknown = newest. */
 function treeJson(pobPath, version) {
   const program = programFolder(pobPath);
   if (!program) return MISSING();
   const versions = treeVersions(program);
   if (!versions.length) return fail('POB2_NO_TREE', 'No passive tree data in Path of Building 2.');
   const v = versions.includes(String(version || '')) ? String(version) : versions[0];
-  const key = `${program}|tree|${v}`;
   try {
-    if (!cache.has(key)) cache.set(key, trimTree(rawTree(program, v), v));
-    return { ok: true, data: { ...cache.get(key), versions } };
+    const prefix = `${program}|tree|`;
+    const stamp = treeStamp(program, v);
+    if (!cache.has(prefix + stamp)) cacheSet(prefix, stamp, trimTree(rawTree(program, v), v));
+    return { ok: true, data: { ...cache.get(prefix + stamp), versions } };
   } catch (err) {
     return fail('POB2_READ_FAILED', String(err?.message || err));
   }
 }
 
-/**
- * Anoint recipes of the newest tree: notables with three emotions (`recipe`, English base names, as in the game).
- * @returns {{ ok: true, data: { version: string, recipes: { id: number, name: string, stats: string[], recipe: string[] }[] } } | { ok: false, code: string, error: string }}
- */
+function recipesOf(tree) {
+  return Object.values(tree.nodes || {})
+    .filter((n) => n && Array.isArray(n.recipe) && n.recipe.length === 3)
+    .map((n) => ({ id: Number(n.skill), name: n.name || '', stats: Array.isArray(n.stats) ? n.stats.map(String) : [], recipe: n.recipe.map(String) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Anoint recipes of the newest tree: the notables' three-emotion `recipe` (English base names). */
 function anointRecipes(pobPath) {
   const program = programFolder(pobPath);
   if (!program) return MISSING();
   const versions = treeVersions(program);
   if (!versions.length) return fail('POB2_NO_TREE', 'No passive tree data in Path of Building 2.');
-  const v = versions[0];
-  const key = `${program}|anoints|${v}`;
   try {
+    const prefix = `${program}|anoints|`;
+    const stamp = treeStamp(program, versions[0]);
+    const key = prefix + stamp;
     if (!cache.has(key)) {
-      const recipes = Object.values(rawTree(program, v).nodes || {})
-        .filter((n) => Array.isArray(n.recipe) && n.recipe.length === 3)
-        .map((n) => ({ id: Number(n.skill), name: n.name || '', stats: Array.isArray(n.stats) ? n.stats.map(String) : [], recipe: n.recipe.map(String) }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-      cache.set(key, { version: v, recipes });
+      // PoB2's first 1_0 tree came without recipes: use the newest tree that has them.
+      let found = { version: versions[0], recipes: [] };
+      for (const v of versions) {
+        let recipes = [];
+        try {
+          recipes = recipesOf(rawTree(program, v));
+        } catch {
+          continue; // one broken older tree must not hide the others
+        }
+        if (recipes.length) {
+          found = { version: v, recipes };
+          break;
+        }
+      }
+      cacheSet(prefix, stamp, found);
     }
     return { ok: true, data: cache.get(key) };
   } catch (err) {
@@ -171,7 +206,7 @@ function anointRecipes(pobPath) {
 
 const ATTRIBUTE_COLOR = { str: 'red', dex: 'green', int: 'blue', none: 'white' };
 
-/** Main attribute of a gem: the biggest requirement (ties and no requirement: from the tags). */
+/** Biggest requirement; ties and no requirement fall back to tags. */
 function attributeOf(entry) {
   const req = [
     ['str', entry.reqStr],
@@ -186,10 +221,7 @@ function attributeOf(entry) {
   return 'none';
 }
 
-/**
- * Parses the generated Data/Gems.lua (one `["Metadata/..."] = { name = "...", tags = { x = true, }, ... },` per gem).
- * Only the plain fields are read; the file is data, never run.
- */
+/** Parses the generated Data/Gems.lua as data; it is never run. */
 function parseGemsLua(text) {
   const out = {};
   const entries = String(text || '').split(/\n\t\["/).slice(1);
@@ -226,10 +258,6 @@ function parseGemsLua(text) {
   return out;
 }
 
-/**
- * Gems by English name: support, attribute and color, type, tags, tier, natural max level, support family.
- * @returns {{ ok: true, data: Record<string, object> } | { ok: false, code: string, error: string }}
- */
 function gemsInfo(pobPath) {
   const program = programFolder(pobPath);
   if (!program) return MISSING();

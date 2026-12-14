@@ -5,7 +5,6 @@ import { TPipe } from '../i18n/i18n';
 import { macroIcon } from './macro-icons';
 import { IconComponent } from '../ui/icon.component';
 
-/** Chat macro menu (game overlay): same look as the favorite regex menu. */
 @Component({
   selector: 'app-macro-menu',
   imports: [TPipe, IconComponent],

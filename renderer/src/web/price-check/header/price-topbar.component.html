@@ -15,8 +15,8 @@
       }
     </div>
   }
-  <button class="pin" [class.on]="state.pinned()" (click)="togglePin()" [title]="(state.pinned() ? 'price.unpin' : 'price.pin') | t" aria-label="pin">
+  <button class="pin" [class.on]="state.pinned()" (click)="togglePin()" [title]="(state.pinned() ? 'price.unpin' : 'price.pin') | t" [attr.aria-label]="'compare.pin' | t">
     <svg viewBox="0 0 16 16" width="13" height="13"><path d="M9.5 1.5l5 5-1.4 1.4-1-.3-2.6 2.6.3 2.2-1.2 1.2-2.7-2.7L2 14.2 1.8 14l3.3-3.4L2.4 7.9l1.2-1.2 2.2.3 2.6-2.6-.3-1z" fill="currentColor"/></svg>
   </button>
-  <button class="x" (click)="close()" [title]="'price.close' | t" aria-label="close">×</button>
+  <button class="x" (click)="close()" [title]="'price.close' | t" [attr.aria-label]="'widget.close' | t">×</button>
 </div>

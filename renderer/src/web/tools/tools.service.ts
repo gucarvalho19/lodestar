@@ -8,18 +8,15 @@ type AlarmState = 'running' | 'paused' | 'ringing';
 export interface Alarm {
   id: string;
   label: string;
-  /** Total duration (ms), used on restart. */
+  // Total duration (ms), used on restart.
   total: number;
-  /** Instant (epoch ms) it rings, when running. */
+  // Epoch ms it rings, when running.
   endsAt: number | null;
-  /** Time that was left when it was paused (ms). */
+  // ms left when paused.
   left: number;
   state: AlarmState;
-  /** Set for a time of day ("At 19:00"): the list shows that time instead of the countdown. */
   at?: boolean;
-  /** Icon of the saved alarm it came from. */
   icon?: string;
-  /** Instant it rang (shown as "Your 19:00 alarm went off"). */
   rangAt?: number;
 }
 
@@ -28,9 +25,7 @@ export interface Note {
   title: string;
   text: string;
   updated: number;
-  /** Shown in an overlay over the game. */
   pinned?: boolean;
-  /** Note icon (app icon name). */
   icon?: string;
   tasks?: NoteTask[];
 }
@@ -41,14 +36,13 @@ interface NoteTask {
   done: boolean;
 }
 
-/** Saved alarm to use with one click. */
 export interface AlarmPreset {
   id: string;
   label: string;
-  /** Duration in seconds. */
+  // Seconds.
   secs: number;
   icon: string;
-  /** Time of day in minutes (19:00 = 1140): the alarm rings at that time instead of after `secs`. */
+  // Minutes of the day (19:00 = 1140): rings at that time instead of after `secs`.
   at?: number;
 }
 
@@ -69,7 +63,6 @@ export interface NoteTemplate {
   tasks: string[];
 }
 
-/** Note templates designed for PoE, in the interface language. */
 export function noteTemplates(lang: UiLang): NoteTemplate[] {
   const en = lang === 'en';
   return [
@@ -86,20 +79,17 @@ interface Persisted {
   notes: Note[];
   sound: boolean;
   volume: number;
-  /** Show the alarms overlay over the game. */
   overlay: boolean;
   presets: AlarmPreset[];
-  /** Stopwatch: accumulated ms and start instant when running. */
+  // Accumulated ms and start instant when running.
   sw: { acc: number; since: number | null };
 }
 
 const KEY = 'gde.tools.v1';
 const RING_MS = 12000;
-/** "5 more minutes" on a ringing alarm. */
 const SNOOZE_MS = 5 * 60_000;
 const DAY_MIN = 24 * 60;
 
-/** Next time the clock shows hh:mm (today, or tomorrow if that time already passed). */
 export function nextAt(minOfDay: number, now = Date.now()): { endsAt: number; tomorrow: boolean } {
   const d = new Date(now);
   d.setHours(Math.floor(minOfDay / 60), minOfDay % 60, 0, 0);
@@ -108,7 +98,6 @@ export function nextAt(minOfDay: number, now = Date.now()): { endsAt: number; to
   return { endsAt: d.getTime(), tomorrow };
 }
 
-/** Short duration: "5 min", "1 min 30 s", "1 h", "1 h 30", "45 s". */
 export function shortDur(secs: number): string {
   if (secs < 60) return `${secs} s`;
   if (secs < 3600 && secs % 60) return `${Math.floor(secs / 60)} min ${secs % 60} s`;
@@ -119,7 +108,6 @@ export function shortDur(secs: number): string {
   return r ? `${h} h ${r}` : `${h} h`;
 }
 
-/** hh:mm of an instant, or of minutes of the day. */
 export function hhmm(v: number, isMinOfDay = false): string {
   const p = (n: number) => String(n).padStart(2, '0');
   if (isMinOfDay) return `${p(Math.floor(v / 60))}:${p(v % 60)}`;
@@ -127,7 +115,6 @@ export function hhmm(v: number, isMinOfDay = false): string {
   return `${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-/** Drops a broken time of day from a saved alarm (older or edited config). */
 function cleanPresetAt(p: AlarmPreset): AlarmPreset {
   if (p.at === undefined) return p;
   if (typeof p.at === 'number' && p.at >= 0 && p.at < DAY_MIN) return p;
@@ -139,7 +126,6 @@ function uid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-/** mm:ss or h:mm:ss. */
 export function clock(ms: number, floor = false): string {
   const s = Math.max(0, floor ? Math.floor(ms / 1000) : Math.ceil(ms / 1000));
   const h = Math.floor(s / 3600);
@@ -149,11 +135,7 @@ export function clock(ms: number, floor = false): string {
   return h ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
 }
 
-/**
- * Alarms (countdown), stopwatch and notepad.
- * All local: does not touch the game; only uses the Windows clock and the app's own sound.
- * Lives in the main window (which keeps running hidden in the tray), so alarms ring with the game in focus.
- */
+// Lives in the main window (kept running hidden in the tray), so alarms ring with the game in focus. Does not touch the game.
 @Injectable({ providedIn: 'root' })
 export class ToolsService {
   private readonly saved = this.load();
@@ -161,19 +143,18 @@ export class ToolsService {
   readonly notes = signal<Note[]>(this.saved.notes);
   readonly sound = signal(this.saved.sound);
   readonly volume = signal(this.saved.volume);
-  /** Alarms overlay in game (Tools → Alarm). */
   readonly overlay = signal(this.saved.overlay);
   readonly presets = signal<AlarmPreset[]>(this.saved.presets);
-  /** The player closed the overlay with X: it comes back on the next alarm created or when one rings. */
+  // Closed with X: it comes back on the next alarm created or when one rings.
   readonly overlayClosed = signal(false);
   private readonly sw = signal(this.saved.sw);
 
-  /** Internal clock (updates 4x per second, only if something is counting). */
+  // Updates 4x per second, only while something is counting.
   readonly now = signal(Date.now());
 
   readonly ringing = computed(() => this.alarms().filter((a) => a.state === 'ringing'));
 
-  /** What the HUD shows: up to 3 alarms (only changes when the text changes, to avoid resending all the time). */
+  // Only changes when the text changes, to avoid resending all the time.
   readonly hudAlarms = computed(
     () =>
       this.alarms()
@@ -189,6 +170,7 @@ export class ToolsService {
   });
 
   private ringTimer: ReturnType<typeof setInterval> | null = null;
+  private ringBegan = 0;
   private ctx: AudioContext | null = null;
 
   private readonly i18n = inject(I18n);
@@ -217,7 +199,7 @@ export class ToolsService {
       if (!raw) return def;
       const p = JSON.parse(raw) as Partial<Persisted> | null;
       if (!p || typeof p !== 'object') return def;
-      // Each field is checked: a broken or older value (alarms: null...) would break alarms and notes on every tick.
+      // Each field is checked: a broken or older value would break alarms and notes on every tick.
       const sw = p.sw && typeof p.sw === 'object' && typeof p.sw.acc === 'number' ? { acc: p.sw.acc, since: typeof p.sw.since === 'number' ? p.sw.since : null } : def.sw;
       return {
         alarms: Array.isArray(p.alarms) ? p.alarms.filter((a) => a && typeof a === 'object') : def.alarms,
@@ -242,14 +224,11 @@ export class ToolsService {
     this.startRinging();
   }
 
-  /* ---------------- alarms ---------------- */
-
   addAlarm(totalMs: number, label: string, icon?: string): void {
     if (!(totalMs >= 1000)) return;
     this.push({ id: uid(), label: label.trim(), total: totalMs, endsAt: Date.now() + totalMs, left: totalMs, state: 'running', icon });
   }
 
-  /** Alarm for a time of day (minutes since midnight): today, or tomorrow if that time already passed. */
   addAlarmAt(minOfDay: number, label: string, icon?: string): void {
     if (!(minOfDay >= 0 && minOfDay < DAY_MIN)) return;
     const { endsAt } = nextAt(minOfDay);
@@ -263,7 +242,6 @@ export class ToolsService {
     this.now.set(Date.now());
   }
 
-  /** Line under the name of a ringing alarm: "Your 2 h alarm is over." or "Your 19:00 alarm went off.". */
   ringDetail(a: Alarm): string {
     return a.at && a.rangAt ? this.i18n.t('tools.ring.at', { t: hhmm(a.rangAt) }) : this.i18n.t('tools.ring.timer', { d: shortDur(Math.round(a.total / 1000)) });
   }
@@ -282,14 +260,12 @@ export class ToolsService {
     this.alarms.update((l) => l.map((a) => (a.id === id && a.state === 'paused' ? { ...a, state: 'running' as const, endsAt: Date.now() + a.left } : a)));
   }
 
-  /** "5 more minutes": rings again after SNOOZE_MS (also for alarms set for a time of day). */
   snoozeAlarm(id: string): void {
     this.alarms.update((l) => l.map((a) => (a.id === id ? { ...a, state: 'running' as const, endsAt: Date.now() + SNOOZE_MS, total: SNOOZE_MS, left: SNOOZE_MS, at: false } : a)));
     this.now.set(Date.now());
     this.stopRingingIfNone();
   }
 
-  /** Restarts with the original duration. */
   restartAlarm(id: string): void {
     this.alarms.update((l) => l.map((a) => (a.id === id ? { ...a, state: 'running' as const, endsAt: Date.now() + a.total, left: a.total } : a)));
     this.stopRingingIfNone();
@@ -300,13 +276,10 @@ export class ToolsService {
     this.stopRingingIfNone();
   }
 
-  /** Silences (and removes) the alarms that rang. */
   dismissRinging(): void {
     this.alarms.update((l) => l.filter((a) => a.state !== 'ringing'));
     this.stopRingingIfNone();
   }
-
-  /* ---------------- saved alarms ---------------- */
 
   savePreset(p: { id?: string; label: string; secs: number; icon: string; at?: number }): void {
     if (!(p.secs >= 1)) return;
@@ -320,7 +293,6 @@ export class ToolsService {
     this.presets.update((l) => l.filter((p) => p.id !== id));
   }
 
-  /** Name of the ready-made alarm in the interface language (if the player did not rename it). */
   presetLabel(p: AlarmPreset): string {
     return swapName(p.label, ALARM_PRESETS[p.id], this.i18n.lang());
   }
@@ -332,8 +304,6 @@ export class ToolsService {
     else this.addAlarm(p.secs * 1000, this.presetLabel(p), p.icon);
   }
 
-  /* ---------------- stopwatch ---------------- */
-
   swToggle(): void {
     const s = this.sw();
     this.now.set(Date.now());
@@ -343,8 +313,6 @@ export class ToolsService {
   swReset(): void {
     this.sw.set({ acc: 0, since: null });
   }
-
-  /* ---------------- notes ---------------- */
 
   addNote(tpl?: { icon: string; title: string; text: string; tasks: string[] }): string {
     const n: Note = {
@@ -389,9 +357,6 @@ export class ToolsService {
     this.notes.update((l) => l.filter((n) => n.id !== id));
   }
 
-  /* ---------------- sound ---------------- */
-
-  /** Plays the warning once (also used by the "Test sound" button). */
   beep(): void {
     if (!this.sound()) return;
     try {
@@ -400,7 +365,6 @@ export class ToolsService {
       if (ctx.state === 'suspended') void ctx.resume();
       const vol = Math.min(1, Math.max(0, this.volume()));
       const start = ctx.currentTime + 0.02;
-      // Three short beeps, going up (E5, G5, B5).
       [659.25, 783.99, 987.77].forEach((f, i) => {
         const o = ctx.createOscillator();
         const g = ctx.createGain();
@@ -422,11 +386,12 @@ export class ToolsService {
   private startRinging(): void {
     this.overlayClosed.set(false);
     this.beep();
+    // A second alarm ringing during the first gets its own 12 s.
+    this.ringBegan = Date.now();
     if (this.ringTimer) return;
-    const began = Date.now();
     this.ringTimer = setInterval(() => {
-      // Repeats every 2 s for up to 12 s; then the alarm stays marked as "rang" until dismissed.
-      if (!this.ringing().length || Date.now() - began > RING_MS) {
+      // Repeats every 2 s for up to 12 s; then the alarm stays "rang" until dismissed.
+      if (!this.ringing().length || Date.now() - this.ringBegan > RING_MS) {
         this.clearRingTimer();
         return;
       }

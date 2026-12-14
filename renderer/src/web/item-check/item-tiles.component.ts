@@ -1,4 +1,3 @@
-// Any other item: wiki, PoE2DB, modifiers, Craft of Exile and (with a PoB2 build) the upgrade search on the trade site.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { modifiersPage } from '../../parser/item-parser';
 import { bridge } from '../background/bridge';
@@ -22,7 +21,6 @@ export class ItemTilesComponent {
   private cfg = inject(ConfigService);
   protected readonly state = inject(ItemInfoState);
 
-  /** The buttons (links open in the default browser). Wiki and PoE2DB use the base (or the name, if unique). */
   protected readonly tiles = computed(() => {
     const it = this.state.item();
     if (!it) return [];
@@ -34,7 +32,6 @@ export class ItemTilesComponent {
       { id: 'mods', icon: 'scroll', label: this.i18n.t('item.tile.mods'), enabled: !!modsPage },
       { id: 'craft', icon: 'hammer', label: 'Craft of Exile', enabled: true },
     ];
-    // Only with the PoB2 Comparator on (it turns on with the first build).
     if (this.cfg.config().pob?.enabled) list.push({ id: 'upgrade', icon: 'search', label: this.i18n.t('item.tile.upgrade'), enabled: true });
     return list;
   });

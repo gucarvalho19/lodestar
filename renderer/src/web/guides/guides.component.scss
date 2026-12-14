@@ -6,26 +6,13 @@
   padding: var(--space-lg) var(--page-x) var(--space-xl);
 }
 
-/* Grid: 2 columns in a small window, 3 in a normal one, 4 from 1200px */
 .lib {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  // A wider window adds columns instead of stretching the cards.
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: var(--space-md);
   margin-top: var(--space-md);
-  /* Cards stretch to the row height */
   align-items: stretch;
-}
-
-@media (min-width: 900px) {
-  .lib {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1200px) {
-  .lib {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 
 .empty {
@@ -43,7 +30,6 @@
   font-size: var(--fs-sm);
 }
 
-/* Reader */
 .rtop {
   position: sticky;
   top: 0;
@@ -59,7 +45,6 @@
   border-bottom: 1px solid var(--line);
 }
 
-/* Stays fixed at the top while the guide scrolls, to go back to the library at any time */
 .rtop .crumb {
   color: #c9a27a;
   font-size: var(--fs-sm);
@@ -93,7 +78,7 @@
   overflow: hidden;
   border-radius: 20px;
   border: 1px solid var(--line);
-  /* Full width at the same height as before (half width, 12:5): the image is cropped, never stretched. */
+  // The image is cropped, never stretched.
   aspect-ratio: 24 / 5;
 }
 
@@ -163,7 +148,6 @@
   align-items: start;
 }
 
-/* Creator of the guide on step 00, same look as the build details */
 .creator {
   display: flex;
   flex-wrap: wrap;

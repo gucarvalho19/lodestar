@@ -1,12 +1,10 @@
-// Generates renderer/public/data/anoints.json: for each "Allocates X" (anoint enchantment), the 3 oils (distilled emotions) in the right order,
-// from the Exiled Exchange 2 data (MIT, © 2020 Alexander Drozdov / kvan7). Usage:
-//   node dataParser/import-ee2-anoints.mjs "<EE2 data folder: the one with en/stats.ndjson and en/items.ndjson>"
+// Usage: node dataParser/import-ee2-anoints.mjs "<data folder with en/stats.ndjson and en/items.ndjson>"
 import fs from 'node:fs';
 import path from 'node:path';
 
 const src = process.argv[2];
 if (!src) throw new Error('Informe a pasta data do Exiled-Exchange-2 (com en/stats.ndjson)');
-// Fixed order used by EE2: the number in "oils" is the index in this list.
+// Fixed order: the number in "oils" is the index in this list.
 const OILS = ['diluted-liquid-ire', 'diluted-liquid-guilt', 'diluted-liquid-greed', 'liquid-paranoia', 'liquid-envy', 'liquid-disgust', 'liquid-despair', 'concentrated-liquid-fear', 'concentrated-liquid-suffering', 'concentrated-liquid-isolation', 'potent-liquid-melancholy', 'potent-liquid-ferocity', 'potent-liquid-contempt'];
 const read = (lang, f) => fs.readFileSync(path.join(src, lang, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 

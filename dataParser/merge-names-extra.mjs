@@ -1,11 +1,4 @@
-/**
- * Merges into renderer/public/data/names-pt.json (items) the official Portuguese names of currencies, essences,
- * omens, runes and soul cores, taken from the poe2db.tw /pt/ pages and stored in dataParser/names-pt-extra.txt
- * (one line "English name|Portuguese name"). The site addresses drop apostrophes; this script puts them back
- * (Blacksmith's Whetstone, Hinekora's Lock, Hayoxi's Soul Core...). Run after import-poe2db-names.mjs.
- *
- * Usage: node dataParser/merge-names-extra.mjs
- */
+// Usage: node dataParser/merge-names-extra.mjs (run after import-poe2db-names.mjs)
 import fs from 'node:fs';
 
 const POSSESSIVE = /\b(Blacksmith|Arcanist|Armourer|Glassblower|Gemcutter|Jeweller|Artificer|Architect|Hinekora|Yaomac|Kopec|Kamasa|Yugul|Esh|Tul|Xoph|Chayula|Uul-Netol)s\b/g;

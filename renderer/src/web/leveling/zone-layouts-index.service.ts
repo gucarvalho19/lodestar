@@ -1,10 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import type { AreaLayouts, LayoutIndex } from './zone-layouts';
 
-/** Index of the zone layout drawings (public/data/zone-layouts.json), fetched once and shared by every screen. */
 @Injectable({ providedIn: 'root' })
 export class ZoneLayoutsIndexService {
-  /** null while loading; an empty index when the file is missing or broken. */
   readonly index = signal<LayoutIndex | null>(null);
   private started = false;
 
@@ -17,7 +15,7 @@ export class ZoneLayoutsIndexService {
       .catch(() => this.index.set({ areas: {} }));
   }
 
-  /** Layouts of an already normalized area id (own keys only: an odd id like "constructor" must not hit inherited members). */
+  // Own keys only: an odd id like "constructor" must not hit inherited members.
   of(areaId: string): AreaLayouts | null {
     const areas = this.index()?.areas;
     return areas && areaId && Object.hasOwn(areas, areaId) ? areas[areaId] : null;

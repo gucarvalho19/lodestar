@@ -11,26 +11,17 @@ import { RegexSumBarComponent, SumChip } from './regex-sum-bar.component';
 import { RegexBase, StatLine, buildModSearch, hasMin, modTokens, numberAtLeast, statLines } from './mod-regex';
 import { ModKind, ModRegexStore, emptySelection } from './mod-regex.store';
 import { ModRegexSavedComponent } from './mod-regex-saved.component';
-import { VENDOR_CLASSES, VENDOR_GROUPS, VendorOption, optPattern } from './vendor-regex';
+import { TabletTradeComponent } from './tablet-trade.component';
+import { VENDOR_GROUPS, optPattern } from './vendor-regex';
+import { BASE_CLASSES, BASE_CLASS_IDS } from './base-classes';
 
 const ATTRS = ['str', 'dex', 'int', 'str_dex', 'str_int', 'dex_int'];
-/** Item classes of the base builder: the vendor ones plus those only found as drops. */
-const BASE_CLASSES: VendorOption[] = [
-  ...VENDOR_CLASSES.flatMap((g) => g.options),
-  { id: 'jewels', en: 'Jewels', pt: 'Joias', pattern: 's: je', ptPattern: 'm: jo' },
-  { id: 'lflasks', en: 'Life Flasks', pt: 'Frascos de Vida', pattern: 's: life f', ptPattern: 'm: frascos de v' },
-  { id: 'mflasks', en: 'Mana Flasks', pt: 'Frascos de Mana', pattern: 's: mana f', ptPattern: 'm: frascos de m' },
-  { id: 'charms', en: 'Charms', pt: 'Patuás', pattern: 's: char', ptPattern: 'm: patu' },
-];
 const RARITIES: Record<ModKind, string[]> = { tablet: ['rare', 'magic', 'normal'], relic: [], base: ['rare', 'magic', 'normal'] };
 
-/**
- * Regex builder for tablets, relics and item bases, with its own saved list.
- * Like the other builders it only copies the search to the clipboard.
- */
+// Like the other builders it only copies the search to the clipboard.
 @Component({
   selector: 'app-mod-regex',
-  imports: [TPipe, IconComponent, SelectComponent, ModRegexSavedComponent, PageHeadComponent, RegexSumBarComponent],
+  imports: [TPipe, IconComponent, SelectComponent, ModRegexSavedComponent, PageHeadComponent, RegexSumBarComponent, TabletTradeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mod-regex.component.html',
   styleUrls: ['./regex-common.scss', './mod-regex.component.scss'],
@@ -44,19 +35,19 @@ export class ModRegexComponent implements OnInit {
 
   protected readonly limit = SEARCH_LIMIT;
   protected readonly attrs = ATTRS;
-  protected readonly tab = signal<'create' | 'saved'>('create');
-  protected readonly tabs: readonly PageHeadTab[] = [
+  protected readonly tab = signal<'create' | 'saved' | 'trade'>('create');
+  // Only tablets have a trade search (like waystones in Maps).
+  protected readonly tabs = computed<readonly PageHeadTab[]>(() => [
     { id: 'saved', label: 'regex.tab.mine' },
     { id: 'create', label: 'regex.tab.create' },
-  ];
+    ...(this.kind() === 'tablet' ? [{ id: 'trade', label: 'mp.tab.trade' }] : []),
+  ]);
 
-  /** Opens on Saved when this category already has searches. */
   ngOnInit(): void {
     if (this.state.openCreate() !== this.kind() && this.cfg.config().regex.saved.some((s) => s.kind === this.kind())) this.tab.set('saved');
   }
 
   constructor() {
-    // "Customize" of a saved search (here or on the vendor Saved page): opens Create with its name.
     effect(() => {
       if (this.state.openCreate() !== this.kind()) return;
       this.state.openCreate.set(null);
@@ -69,6 +60,13 @@ export class ModRegexComponent implements OnInit {
   private readonly lang = computed<'en' | 'pt'>(() => (this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en'));
   private readonly fileId = computed(() => (this.kind() === 'base' ? this.sel().cls : this.kind()));
   protected readonly data = computed(() => this.state.data(this.fileId()));
+  protected readonly allMods = computed(() => this.kind() === 'base' && this.sel().allMods);
+  // Modifier list and search tokens: with "all equipment" the tokens are made against every class's lines.
+  protected readonly modData = computed(() => (this.allMods() ? this.state.merged(this.fileId(), BASE_CLASS_IDS) : this.data()));
+  private readonly ownKeys = computed(() => {
+    const d = this.data();
+    return new Set(d ? statLines(d).map((l) => l.key) : []);
+  });
 
   protected readonly classOptions = computed<SelectOption[]>(() =>
     BASE_CLASSES.map((c) => ({ value: c.id, label: this.lang() === 'pt' ? c.pt : c.en })),
@@ -79,14 +77,12 @@ export class ModRegexComponent implements OnInit {
     return RARITIES[this.kind()].map((id) => group!.options.find((o) => o.id === id)!);
   });
 
-  /** Icon on the type/base buttons: the item class icon for bases, the category icon otherwise. */
   protected readonly baseIcon = computed(() => (this.kind() === 'base' ? CLASS_ICON[this.sel().cls] || 'bag' : this.kind() === 'tablet' ? 'layers' : 'gem'));
 
   protected name(o: { en: string; pt: string }): string {
     return this.lang() === 'pt' ? o.pt : o.en;
   }
 
-  /** Short label of a tablet or relic type (the full name is long and repeated). */
   protected typeName(b: RegexBase): string {
     return this.name(b)
       .replace(/^Relíquia: |^Tábua (de |do |da )?| (Tablet|Relic)$/g, '')
@@ -94,7 +90,6 @@ export class ModRegexComponent implements OnInit {
   }
 
   protected readonly baseQuery = signal('');
-  /** Armour classes split their bases by attribute. */
   protected readonly hasAttrs = computed(() => this.kind() === 'base' && !!this.data()?.bases.some((b) => b.sub));
   protected readonly usedAttrs = computed(() => ATTRS.filter((a) => this.data()?.bases.some((b) => b.sub === a)));
   protected readonly baseList = computed(() => {
@@ -106,11 +101,11 @@ export class ModRegexComponent implements OnInit {
 
   protected readonly modQuery = signal('');
   private readonly lines = computed(() => {
-    const d = this.data();
+    const d = this.modData();
     return d ? statLines(d) : [];
   });
-  /** Only the stats the chosen types, bases or attribute can have. */
   private readonly possible = computed(() => {
+    if (this.allMods()) return this.lines();
     const subs = new Set(this.chosenBases().map((b) => b.sub).filter(Boolean));
     if (!subs.size && this.sel().attr) subs.add(this.sel().attr);
     return this.lines().filter((l) => !subs.size || !l.subs.length || l.subs.some((s) => subs.has(s)));
@@ -127,19 +122,23 @@ export class ModRegexComponent implements OnInit {
   protected statName(l: StatLine): string {
     return this.name(l);
   }
+  protected isOther(l: StatLine): boolean {
+    return this.allMods() && !this.ownKeys().has(l.key);
+  }
   protected readonly canMin = hasMin;
 
   protected readonly needBoth = computed(() => {
     const picked = this.picked();
     return this.sel().mode === 'affix' && picked.length > 0 && !(picked.some((l) => l.gen === 1) && picked.some((l) => l.gen === 2));
   });
-  protected readonly failed = computed(() => this.state.failed(this.fileId()));
+  private readonly fileIds = computed(() => (this.allMods() ? [this.fileId(), ...BASE_CLASS_IDS] : [this.fileId()]));
+  protected readonly failed = computed(() => this.fileIds().some((id) => this.state.failed(id)));
   protected retry(): void {
-    this.state.retry(this.fileId());
+    this.fileIds().forEach((id) => this.state.retry(id));
   }
 
   private readonly tokens = computed(() => {
-    const d = this.data();
+    const d = this.modData();
     return d ? modTokens(d, this.lang()) : null;
   });
 
@@ -173,7 +172,7 @@ export class ModRegexComponent implements OnInit {
   });
 
   protected setClass(cls: string): void {
-    this.state.patch('base', emptySelection(cls));
+    this.state.patch('base', emptySelection(cls, this.sel().allMods));
     this.baseQuery.set('');
     this.modQuery.set('');
   }
@@ -194,12 +193,11 @@ export class ModRegexComponent implements OnInit {
     this.state.patch(this.kind(), { mods });
   }
 
-  /** True when every modifier of the group is checked. */
   protected groupOn(list: StatLine[]): boolean {
     return list.length > 0 && list.every((l) => l.key in this.sel().mods);
   }
 
-  /** "Check all" / "None" for a prefix or suffix group (keeps the minimums already typed). */
+  // Keeps the minimums already typed.
   protected toggleGroup(list: StatLine[]): void {
     const mods = { ...this.sel().mods };
     if (this.groupOn(list)) list.forEach((l) => delete mods[l.key]);
@@ -209,6 +207,14 @@ export class ModRegexComponent implements OnInit {
 
   protected setMin(key: string, value: string): void {
     this.state.patch(this.kind(), { mods: { ...this.sel().mods, [key]: this.num(value, 9999) } });
+  }
+
+  // Back to the class's own list: picks from other equipment would stay hidden in the search, so they go.
+  protected setAllMods(allMods: boolean): void {
+    if (allMods === this.sel().allMods) return;
+    const own = this.ownKeys();
+    const mods = allMods ? this.sel().mods : Object.fromEntries(Object.entries(this.sel().mods).filter(([k]) => own.has(k)));
+    this.state.patch('base', { allMods, mods });
   }
 
   protected setMode(mode: 'any' | 'all' | 'affix'): void {
@@ -223,14 +229,13 @@ export class ModRegexComponent implements OnInit {
     return Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
   }
 
-  /** Something chosen (shows "Clear selection" in the title). */
   protected readonly hasSelection = computed(() => {
     const s = this.sel();
     return !!(s.bases.length || s.rarity.length || Object.keys(s.mods).length || s.minUses || s.minItemLevel || s.attr);
   });
 
   protected reset(): void {
-    this.state.patch(this.kind(), emptySelection(this.sel().cls));
+    this.state.patch(this.kind(), emptySelection(this.sel().cls, this.sel().allMods));
     if (this.state.fromSaved()?.kind === this.kind()) this.state.fromSaved.set(null);
     this.saveName.set('');
   }
@@ -248,7 +253,6 @@ export class ModRegexComponent implements OnInit {
     return [short(head, ', '), short(mods, ' + ')].filter(Boolean).join(' — ').slice(0, 80) || this.category();
   });
 
-  /** Chosen items as removable tags: types/bases, rarity, levels and modifiers (with the minimum). */
   protected readonly chips = computed<SumChip[]>(() => {
     const s = this.sel();
     const min = this.i18n.t('regex.mod.min');
@@ -290,11 +294,10 @@ export class ModRegexComponent implements OnInit {
     if (!text || this.result().over) return;
     const name = this.saveName().trim() || this.suggestedName();
     const sel = { ...this.sel() };
-    // Opened with "Customize": updates that saved search (keeping its star unless "Save and favorite").
+    // Opened with "Customize": update that search (keeping its star unless "Save and favorite").
     const from = this.state.fromSaved();
     const prev = from?.kind === this.kind() ? this.cfg.config().regex.saved.find((s) => s.id === from.id) : undefined;
-    // Saving the same search again updates it instead of adding a copy; a different search after a save is a new one
-    // (only a search opened with "Customize" is updated whatever changed).
+    // Saving the same search again updates it; a different one after a save is new (only "Customize" updates whatever changed).
     const fromId = prev && (prev.id !== this.state.justSavedId || prev.variants[0] === text) ? prev.id : null;
     const id = fromId ?? crypto.randomUUID();
     this.cfg.update((c) => {

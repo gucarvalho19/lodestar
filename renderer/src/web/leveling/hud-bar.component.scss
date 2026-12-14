@@ -1,4 +1,4 @@
-/* Horizontal bar look of the act tracker: one wide, short strip (players found the panel too tall). */
+/* One wide, short strip (players found the panel too tall). */
 :host {
   display: flex;
   align-items: stretch;
@@ -8,7 +8,6 @@
   text-shadow: 0 1px 2px #000;
 }
 
-/* Act and area, on the left, in the HUD blue. */
 .where {
   flex: none;
   display: flex;
@@ -169,7 +168,6 @@
   color: #c9bdad;
 }
 
-/* Timer and step controls, on the right. */
 .side {
   flex: none;
   display: flex;

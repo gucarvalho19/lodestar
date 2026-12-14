@@ -1,7 +1,5 @@
-/** Character limit of the game search box. */
 export const SEARCH_LIMIT = 250;
 
-/** Icon of a saved search by its name (same as in the in-game quick menu). */
 export function savedIcon(name: string): string {
   const n = name.toLowerCase();
   if (/bota|boot|moviment|movement|speed/.test(n)) return 'route';
@@ -13,13 +11,15 @@ export function savedIcon(name: string): string {
   return 'bookmark';
 }
 
-/** Icon of each vendor equipment class (Regex › Create). */
 export const CLASS_ICON: Record<string, string> = {
   helmets: 'helmet',
   body: 'armour',
   gloves: 'glove',
   boots: 'boot',
   shields: 'shield',
+  tower: 'shield',
+  crest: 'shield',
+  targes: 'shield',
   bucklers: 'buckler',
   foci: 'focus',
   quivers: 'quiver',
@@ -46,7 +46,6 @@ export const CLASS_ICON: Record<string, string> = {
   belts: 'belt',
 };
 
-/** Icon of each modifier group (Regex › Create). */
 export const GROUP_ICON: Record<string, string> = {
   damage: 'swords',
   defmods: 'heart',

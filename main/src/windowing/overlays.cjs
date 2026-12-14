@@ -1,11 +1,5 @@
 'use strict';
-/**
- * What every window shares: page address, messages and waiting for the page to be ready.
- *
- * Overlays load from their own origin (gde://overlay for the HUD, gde://item, gde://macros, gde://alarm...) because Chromium
- * zoom is per origin: with everything on file://, the overlay zoom also enlarged the main window, and two overlays with
- * different sizes on one origin change each other's zoom (the macro menu shrank the HUD and its arrows missed the clicks).
- */
+// Each overlay has its own origin: Chromium zoom is per origin, and overlays sharing one changed each other's zoom.
 const { protocol, net } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('url');
@@ -21,7 +15,7 @@ function registerOverlayProtocol() {
       return new Response('', { status: 400 });
     }
     const file = path.normalize(path.join(RENDERER_DIR, rel));
-    // With the trailing separator: a sibling folder with a similar name ("browser-x") does not pass the test.
+    // With the trailing separator: a sibling folder with a similar name does not pass.
     if (file !== RENDERER_DIR && !file.startsWith(RENDERER_DIR + path.sep)) return new Response('', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
   });
@@ -45,15 +39,12 @@ function send(win, channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
-/**
- * Tells every window that keeps a copy of the config that it changed. All of them must hear it: they follow the
- * interface language, and the ones that save a setting write the whole config back (an old copy would undo the change).
- */
+// Every window must hear it: the ones that save a setting write the whole config back (an old copy would undo it).
 function broadcastConfig(except) {
   for (const w of appWindows()) if (w.webContents !== except) send(w, 'config:changed', shared.config);
 }
 
-/** The one list of the app's windows, as [name, window]; closed ones are left out. Add a new window here. */
+// Add a new window here.
 function namedWindows() {
   const all = [['main', shared.mainWin], ['hud', shared.hudWin], ['item', shared.itemWin], ['compare', shared.compareWin], ['macros', shared.macroWin], ['regex', shared.regexWin], ['price', shared.priceWin], ['price-tip', shared.priceTipWin], ['layouts', shared.layoutWin]];
   // --- slot: gems ---
@@ -64,6 +55,10 @@ function namedWindows() {
   all.push(['stash', shared.stashWin]);
   // --- slot: runes ---
   all.push(['runes', shared.runesWin]);
+  // --- slot: follow --- (the notice is left out: a window showing up closes the open menus)
+  all.push(['follow', shared.followWin]);
+  // --- slot: live ---
+  all.push(['live', shared.liveWin]);
   for (const [kind, w] of Object.entries(shared.widgetWins)) all.push(['widget-' + kind, w]);
   return all.filter(([, w]) => w && !w.isDestroyed());
 }
@@ -72,16 +67,11 @@ function appWindows() {
   return namedWindows().map(([, w]) => w);
 }
 
-/** Every open window over the game (all but the main window). */
 function overlayWindows() {
   return appWindows().filter((w) => w !== shared.mainWin);
 }
 
-/**
- * Rare overlays (macro and regex menus, price preview, widgets) are only created when they need to show up:
- * each window is a Chromium process (~80 MB). Waits for the page to mount (the component already registered its listeners)
- * before sending the first event. Returns false if the window is gone or the page was not ready within 6 s.
- */
+// Rare overlays are created on demand (each window is a ~80 MB Chromium process); waits up to 6 s for the page to mount.
 function whenOverlayReady(win, selector) {
   return new Promise((resolve) => {
     if (win && win.__ready) return resolve(true);

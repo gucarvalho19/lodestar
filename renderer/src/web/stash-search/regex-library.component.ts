@@ -1,4 +1,3 @@
-// Library of ready-made searches: filters and cards grouped by section.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
@@ -23,16 +22,13 @@ export class RegexLibraryComponent {
 
   protected readonly filters: readonly LibSection[] = ['favs', 'all', 'essentials', 'class'];
 
-  /** Card tooltip: the modifiers of the search, with the name in the game language. */
   private subtitle(sel: { mods?: string[]; moveSpeed?: number }): string {
     const mods = VENDOR_GROUPS.flatMap((g) => g.options.filter((o) => sel.mods?.includes(g.id + ':' + o.id)).map((o) => this.state.label(o).main));
     if (sel.moveSpeed) mods.unshift(this.state.label(MOVE_SPEED_NAME).main);
     return mods.join(' · ');
   }
 
-  /** "All" shows one block per section; the other filters show a single block. */
   protected readonly sections = computed(() => {
-    // Weapon searches show the icon of their weapon class.
     const items = this.state.libItems().map((e) => ({
       ...e,
       icon: (e.section === 'class' && CLASS_ICON[e.sel.classes?.[0] ?? '']) || e.icon,

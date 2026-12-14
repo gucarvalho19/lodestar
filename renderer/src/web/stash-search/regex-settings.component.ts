@@ -5,7 +5,6 @@ import type { AppConfig } from '../background/models';
 import { IconComponent } from '../ui/icon.component';
 import { SETTINGS_PANEL_STYLES } from '../ui/settings-panel.styles';
 
-/** Regex tab settings: how the quick menu behaves when a search is chosen (its key is in Settings › Hotkeys). */
 @Component({
   selector: 'app-regex-settings',
   imports: [TPipe, IconComponent],
@@ -51,7 +50,6 @@ export class RegexSettingsComponent {
     return this.cfg.config().regex.quick;
   }
 
-  /** Key that opens the quick menu (Settings › Hotkeys); empty when the player turned it off. */
   protected key(): string {
     return this.cfg.config().hotkeys.regexMenu || '';
   }

@@ -1,13 +1,7 @@
-// Type scale of the game overlays opened by a key (zone layouts, gems, runes, PoB2 tree bar, stash prices).
-// Their window zoom is the plain overlay zoom (main/src/windowing/zoom.cjs kindZoom) and the price window's is the same
-// times 1.07, so each size here is the price window's size × 1.07: on screen the text matches the price check card.
-// Set on the overlay's root container only (the root html font stays 17px: the HUD and the item popup use rem).
+// Each size is the price window's × 1.07 (its zoom), so on screen the text matches the price check card. Set on the overlay root only.
 @mixin overlay-type-scale {
-  // ≈ price window small notes (13px)
   --fs-xs: 0.82rem;
-  // ≈ price window notes (15px)
   --fs-sm: 0.94rem;
-  // ≈ price window body text (16px)
   --fs-md: 1rem;
   --fs-lg: 1.15rem;
 }

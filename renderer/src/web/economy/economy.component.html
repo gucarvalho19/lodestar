@@ -2,7 +2,7 @@
   <app-side-nav title="eco.categories" [items]="navItems()" [active]="state.mode() === 'currency' && !state.searching() ? state.view() : ''" (select)="openView($event)" />
 
   <div class="side-main">
-    <div class="eco">
+    <div class="eco" [class.split]="state.mode() === 'currency'">
       @if (state.error()) {
         <p class="err">{{ state.error() }}</p>
       }

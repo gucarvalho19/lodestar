@@ -14,7 +14,6 @@
   gap: var(--space-sm);
 }
 
-// Title of a part of the group (e.g. "Lineage gems"), like the online editor.
 .sub {
   margin: var(--space-md) 0 0;
   padding: var(--space-xs) var(--space-md);
@@ -31,11 +30,9 @@
   }
 }
 
-// One tier: a block with its header (show/hide box, name, first pictures, marks, look in the game).
 .tier {
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  // Same surface as the Craft panels: lighter than the page, so the tiers are easy to tell apart.
   background: var(--panel);
   transition:
     border-color 0.15s,
@@ -44,7 +41,6 @@
   &.open {
     border-color: var(--line-2);
   }
-  // A hidden tier stays readable but steps back; a tier off in the filter steps back more.
   &.is-hidden .head .name,
   &.is-hidden .preview {
     opacity: 0.5;
@@ -55,7 +51,6 @@
     opacity: 0.35;
     filter: grayscale(1);
   }
-  // While dragging: the tier under the item that accepts it, and the tiers that do not.
   &.drop-ok {
     border-color: var(--copper);
     background: linear-gradient(180deg, rgba(58, 36, 22, 0.95), rgba(34, 21, 13, 0.95));
@@ -87,7 +82,6 @@
   color: var(--muted);
 }
 
-// The rest of the header opens and closes the block.
 .title {
   display: grid;
   grid-template-columns: minmax(6rem, 1fr) auto auto minmax(0, 18rem) auto;
@@ -123,7 +117,6 @@
   transition: color 0.15s;
 }
 
-// First item pictures of the tier, then "+N".
 .peek {
   display: inline-flex;
   align-items: center;
@@ -168,7 +161,6 @@
   }
 }
 
-// Light beam color (PlayEffect).
 .beam {
   width: 4px;
   height: 18px;
@@ -181,7 +173,6 @@
   color: var(--muted);
 }
 
-// Opened block: item cards, add item and the rules.
 .body {
   display: flex;
   flex-direction: column;
@@ -290,7 +281,6 @@
   font-size: var(--fs-sm);
 }
 
-// Right-click menu of an item card.
 .backdrop {
   position: fixed;
   inset: 0;

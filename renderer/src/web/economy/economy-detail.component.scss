@@ -118,3 +118,13 @@
 .detail .link:hover {
   color: var(--copper-2);
 }
+
+@media (min-width: 901px) {
+  :host-context(.eco.split) .detail {
+    align-self: start;
+    max-height: 100%;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

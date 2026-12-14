@@ -1,5 +1,3 @@
-// Checks the PoB2 upgrade search on the trade site (main/src/trade/trade.cjs) with a fake site: login fallback,
-// minimum weight adjustment, "count" fallback, backfill and the helpers that rewrite the query.
 // Usage: npm run test:upgrade
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -26,7 +24,6 @@ const weightBody = (min = 10, n = 3) => ({
 const countBody = (min = 3) => ({ query: { stats: [{ type: 'count', value: { min }, filters: [{ id: 'explicit.a' }, { id: 'explicit.b' }, { id: 'explicit.c' }] }] } });
 const listing = (id, sum = 0) => ({ id, item: { pseudoMods: [`Sum: ${sum}`] } });
 
-/** Client without Electron: `site(body, anon)` answers each search; listings come back as { id }. */
 function fakeClient(site) {
   const c = Object.create(TradeClient.prototype);
   c.log = () => {};
@@ -110,6 +107,60 @@ await test('lê a soma do anúncio ("Sum: 12.5")', async () => {
   const c = fakeClient(() => ({}));
   assert.equal(c._entryWeight(listing('a', 12.5)), 12.5);
   assert.equal(c._entryWeight({}), 0);
+});
+
+const failingSite = (errs) => {
+  const c = fakeClient((body) => {
+    const err = errs.shift();
+    if (err) throw err;
+    return { id: 'ok', total: 50, result: ids(50), body };
+  });
+  return c;
+};
+
+await test('limite (429), login e rede: a busca não é repetida', async () => {
+  for (const err of [new TradeError('limit', { retry: 10 }), new TradeError('login', { status: 401 }), new TradeError('net', { network: true })]) {
+    const c = failingSite([err]);
+    const body = { ...weightBody(10, 20), sort: { 'total.dps': 'desc' } };
+    await assert.rejects(() => c._upgradeSearch('Standard', body, true, true), (e) => e === err);
+    assert.equal(c.searches.length, 1);
+  }
+});
+
+await test('busca recusada (400): ajusta e tenta de novo', async () => {
+  const c = failingSite([new TradeError('Query is too complex', { status: 400 }), new TradeError('Query is too complex', { status: 400 })]);
+  const r = await c._upgradeSearch('Standard', weightBody(10, 24), false, false);
+  assert.equal(c.searches.length, 3);
+  assert.equal(r.body.query.stats[0].filters.length, 6);
+});
+
+await test('arma sem login: ordem por DPS total recusada (400) vira ordem por DPS', async () => {
+  const c = failingSite([new TradeError('Unknown sort key', { status: 400 })]);
+  const r = await c._upgradeSearch('Standard', { ...weightBody(), sort: { 'total.dps': 'desc' } }, true, true);
+  assert.deepEqual(r.body.sort, { dps: 'desc' });
+  assert.equal(c.searches.length, 2);
+});
+
+await test('ligas: sem poe.ninja a lista do trade fica guardada e falha do site não repete', async () => {
+  const c = Object.create(TradeClient.prototype);
+  Object.assign(c, { log: () => {}, leagueList: null, leagueGuess: null, failures: new Map(), calls: [] });
+  let siteDown = false;
+  c.http = async (url) => {
+    c.calls.push(url);
+    if (url.includes('poe.ninja')) throw new TradeError('ninja down');
+    if (siteDown) throw new TradeError('site down', { status: 503 });
+    return { result: [{ id: 'Standard' }, { id: 'Dawn' }] };
+  };
+  const a = await c.leagues();
+  const b = await c.leagues();
+  assert.equal(a.suggested, 'Dawn');
+  assert.equal(b, a);
+  assert.equal(c.calls.length, 2);
+  c.leagueGuess = null;
+  siteDown = true;
+  await assert.rejects(() => c.leagues());
+  await assert.rejects(() => c.leagues());
+  assert.equal(c.calls.filter((u) => u.includes('/data/leagues')).length, 2);
 });
 
 if (errors) {

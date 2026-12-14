@@ -5,7 +5,6 @@ import { Alarm, AlarmPreset, PRESET_ICONS, ToolsService, clock, hhmm, nextAt, sh
 import { IconComponent } from '../ui/icon.component';
 
 const MAX_MIN = 999;
-/** How often the "At" hint (time left until hh:mm) is refreshed. */
 const HINT_TICK_MS = 15_000;
 
 type Mode = 'in' | 'at';
@@ -14,18 +13,14 @@ interface Draft {
   label: string;
   min: number;
   icon: string;
-  /** Time of day in minutes, for saved alarms of the "At" kind. */
+  // Time of day in minutes.
   at: number | null;
 }
 
-/** Minutes shown in the saved alarm editor (it has no seconds field). */
+// The editor has no seconds field.
 const editorMin = (secs: number) => Math.max(1, Math.round(secs / 60));
 const clampInt = (v: unknown, max: number) => Math.min(max, Math.max(0, Math.floor(+(v as number) || 0)));
 
-/**
- * Alarms: new alarm in two kinds ("In" a duration or "At" a time of day), active alarms,
- * saved alarms and the stopwatch. All local; sound, volume and the overlay are in Settings › Overlays.
- */
 @Component({
   selector: 'app-alarms',
   imports: [TPipe, FormsModule, IconComponent],
@@ -42,12 +37,10 @@ export class AlarmsComponent {
   protected readonly mode = signal<Mode>('in');
   protected readonly label = signal('');
 
-  /* "In": minutes and seconds */
   protected readonly minutes = signal(15);
   protected readonly seconds = signal(0);
   protected readonly total = computed(() => this.minutes() * 60 + this.seconds());
 
-  /* "At": hours and minutes of the day (starts at the next full hour) */
   protected readonly atHour = signal((new Date().getHours() + 1) % 24);
   protected readonly atMin = signal(0);
   private readonly nowMin = signal(Date.now());
@@ -56,10 +49,8 @@ export class AlarmsComponent {
     return { time: hhmm(endsAt), tomorrow, left: shortDur(Math.max(60, Math.ceil((endsAt - this.nowMin()) / 60_000) * 60)) };
   });
 
-  /** "In" hint: the time it will ring. */
   protected readonly inAt = computed(() => hhmm(this.nowMin() + this.total() * 1000));
 
-  /** Saved alarm editor: the id being edited, or null (closed). */
   protected readonly editing = signal<string | null>(null);
   protected readonly draft = signal<Draft>({ label: '', min: 5, icon: 'timer', at: null });
 
@@ -98,7 +89,6 @@ export class AlarmsComponent {
     this.atMin.set(clampInt(v, 59));
   }
 
-  /** Mouse wheel over a number field: one step up or down (hours and minutes of the day wrap around). */
   protected wheel(ev: WheelEvent, field: 'min' | 'sec' | 'hour' | 'atMin'): void {
     ev.preventDefault();
     const d = ev.deltaY < 0 ? 1 : -1;
@@ -125,8 +115,6 @@ export class AlarmsComponent {
     else this.tools.savePreset({ label: this.label(), secs: this.total(), icon: 'timer' });
   }
 
-  /* ---- active alarms ---- */
-
   protected left(a: Alarm): number {
     return this.tools.leftOf(a);
   }
@@ -139,13 +127,11 @@ export class AlarmsComponent {
     return a.icon || (a.at ? 'clock' : 'hourglass');
   }
 
-  /** Big number on the right: the time of day for "At" alarms, the time left for the others. */
   protected alarmTime(a: Alarm): string {
     if (a.at && a.endsAt !== null) return hhmm(a.endsAt);
     return clock(this.left(a));
   }
 
-  /** Line under the name: "Timer · 15 min" or "Today · Set time". */
   protected alarmSub(a: Alarm): string {
     if (a.state === 'ringing') return this.tools.ringDetail(a);
     if (a.at && a.endsAt !== null) {
@@ -154,8 +140,6 @@ export class AlarmsComponent {
     }
     return `${this.i18n.t('tools.timerKind')} · ${shortDur(Math.round(a.total / 1000))}`;
   }
-
-  /* ---- saved alarms ---- */
 
   protected presetTime(p: AlarmPreset): string {
     return p.at !== undefined ? this.i18n.t('tools.atTime', { t: hhmm(p.at, true) }) : shortDur(p.secs);
@@ -183,9 +167,8 @@ export class AlarmsComponent {
   protected savePreset(): void {
     const d = this.draft();
     const old = this.tools.presets().find((p) => p.id === this.editing());
-    // Removed while the editor was open: nothing to save.
     if (!old) return this.editing.set(null);
-    // Minutes left as they were: keeps the saved time, seconds included (e.g. 1 min 30 s).
+    // Unchanged minutes keep the saved seconds (e.g. 1 min 30 s).
     const secs = d.min === editorMin(old.secs) ? old.secs : Math.max(1, d.min) * 60;
     this.tools.savePreset({ id: old.id, label: d.label, secs, icon: d.icon, at: d.at ?? undefined });
     this.editing.set(null);

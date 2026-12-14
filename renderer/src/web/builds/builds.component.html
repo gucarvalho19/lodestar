@@ -1,7 +1,6 @@
 <div class="builds-body">
   @if (!build()) {
-    <!-- ===================== Library ===================== -->
-    <app-page-head [tabs]="classTabs()" [active]="onlyFavs() ? 'fav' : cls() || 'all'" (select)="selectTab($event)">
+    <app-page-head [tabs]="classTabs()" [active]="activeTab()" (select)="selectTab($event)">
       <input class="head-search" type="search" [value]="query()" (input)="query.set($any($event.target).value)" [placeholder]="'builds.search' | t" />
     </app-page-head>
 
@@ -67,7 +66,21 @@
                 }
               </span>
             </div>
-            <span class="go">{{ 'builds.view' | t }} →</span>
+            <div class="acts">
+              <span class="go">{{ 'builds.view' | t }} →</span>
+              @if (followLink(b)) {
+                <button
+                  type="button"
+                  class="follow"
+                  [class.on]="isFollowed(b)"
+                  [disabled]="importer.busy()"
+                  [title]="(isFollowed(b) ? 'follow.lib.following' : 'follow.lib.followTip') | t"
+                  (click)="startFollow(b, $event)"
+                >
+                  <app-icon [name]="isFollowed(b) ? 'check' : 'route'" [size]="16" /> {{ (isFollowed(b) ? 'follow.lib.following' : 'follow.lib.follow') | t }}
+                </button>
+              }
+            </div>
           </div>
         </div>
       } @empty {
@@ -75,12 +88,18 @@
       }
     </div>
   } @else {
-    <!-- ===================== Details ===================== -->
     @let b = build()!;
     @let c = svc.creator(b.creator);
     <div class="rtop">
       <button class="back" (click)="back()"><app-icon name="arrowLeft" [size]="16" /> {{ 'builds.back' | t }}</button>
-      <button class="fav" [class.on]="svc.isFav(b.id)" (click)="fav(b.id)"><app-icon name="star" [size]="16" /> {{ (svc.isFav(b.id) ? 'builds.delFav' : 'builds.addFav') | t }}</button>
+      <span class="rtop-acts">
+        @if (followLink(b)) {
+          <button class="btn primary small" [disabled]="importer.busy()" (click)="startFollow(b)">
+            <app-icon [name]="isFollowed(b) ? 'check' : 'route'" [size]="16" /> {{ (isFollowed(b) ? 'follow.lib.following' : 'follow.lib.follow') | t }}
+          </button>
+        }
+        <button class="fav" [class.on]="svc.isFav(b.id)" (click)="fav(b.id)"><app-icon name="star" [size]="16" /> {{ (svc.isFav(b.id) ? 'builds.delFav' : 'builds.addFav') | t }}</button>
+      </span>
     </div>
 
     <div class="detail">

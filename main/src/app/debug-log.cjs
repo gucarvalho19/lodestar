@@ -4,13 +4,10 @@ const path = require('node:path');
 const { app } = require('electron');
 const fs = require('node:fs');
 
-/* Diagnostic log (userData/debug.log), to investigate reported problems. */
 let debugFile = null;
+let linesSinceCheck = 0;
 
-/**
- * The player sends this file for support: the Windows user folder (which holds the account name) becomes "~",
- * in any spelling it may take in a line (backslashes, forward slashes or JSON-escaped backslashes), any letter case.
- */
+// Sent for support: the Windows user folder (holds the account name) becomes "~" in every spelling.
 let homePatterns = null;
 function scrubPersonal(line) {
   if (!homePatterns) {
@@ -26,7 +23,11 @@ function scrubPersonal(line) {
 function dlog(...args) {
   try {
     if (!debugFile) debugFile = path.join(app.getPath('userData'), 'debug.log');
-    if (fs.existsSync(debugFile) && fs.statSync(debugFile).size > 512 * 1024) fs.renameSync(debugFile, debugFile + '.old');
+    // Kept sync so a crash line still lands; the size check runs every 200 lines.
+    if (linesSinceCheck-- <= 0) {
+      linesSinceCheck = 200;
+      if (fs.existsSync(debugFile) && fs.statSync(debugFile).size > 512 * 1024) fs.renameSync(debugFile, debugFile + '.old');
+    }
     const line = args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
     fs.appendFileSync(debugFile, new Date().toISOString() + ' ' + scrubPersonal(line) + '\n');
   } catch {

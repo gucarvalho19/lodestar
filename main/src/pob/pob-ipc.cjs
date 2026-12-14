@@ -1,7 +1,4 @@
 'use strict';
-/**
- * PoB2 IPC handlers: engine lifecycle, build profiles, item evaluation and the upgrade search on the official trade site.
- */
 const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('node:fs');
 const { PobWorker } = require('./pob-worker.cjs');
@@ -26,12 +23,11 @@ async function shutdownPobWorker() {
   if (shared.pobWorker) await shared.pobWorker.shutdown();
 }
 
-/** Only searches of the official PoE2 trade site can be pasted. */
-const TRADE_SEARCH_URL = /^https:\/\/(www\.)?pathofexile\.com\/trade2\/search\//i;
+const TRADE_SEARCH_URL = /^https:\/\/(www\.|br\.)?pathofexile\.com\/trade2\/search\//i;
 
 const asObj = (o) => (o && typeof o === 'object' ? o : {});
 
-/** Price of each currency in Divine Orbs (poe.ninja), to compare listings priced in different currencies. */
+/** Divine Orb price of each currency, to compare listings priced in different currencies. */
 async function currencyRates(league) {
   try {
     const n = await shared.trade.ninja(String(league || ''), 'Currency');
@@ -45,7 +41,6 @@ async function currencyRates(league) {
   }
 }
 
-/** Progress of a search, sent to the window that asked for it. */
 function progressSender(e) {
   const win = BrowserWindow.fromWebContents(e.sender) || shared.mainWin;
   return (p) => {
@@ -53,7 +48,6 @@ function progressSender(e) {
   };
 }
 
-/** Searches the trade site, then simulates every listing on the build. `gen` describes the query (from PoB2 or a pasted link). */
 async function searchAndEvaluate(o, gen, emit) {
   // A pasted link keeps its own league; the PoB2 search uses the league picked on the screen.
   const league = String(gen.league || o.league || 'Standard');
@@ -118,7 +112,6 @@ function traderFailure(err, what) {
   return { ok: false, error: String(err?.message || err), code: 'TRADER_ERROR', retry: err?.retry || 0 };
 }
 
-/** "Find upgrade" on the item card: shows the main window on the Comparator tab with the copied item. */
 function openFromItem(text) {
   itemWindow.hideItem();
   if (!shared.mainWin || shared.mainWin.isDestroyed()) mainWindow.createMainWindow();
@@ -188,22 +181,18 @@ function registerTraderIpc() {
   });
 }
 
-/** Build files bigger than this are not read (a PoB2 build is usually well under 1 MB). */
 const MAX_BUILD_BYTES = 16 * 1024 * 1024;
 
-/** Build profile (Upgrader › My builds): the one asked for, else the active one, else the first with a file. */
 function profileFor(profileId) {
   const pob = shared.config?.pob || {};
   const list = Array.isArray(pob.profiles) ? pob.profiles.filter((p) => p && p.xmlPath) : [];
-  const id = String(profileId || pob.activeProfileId || '');
-  return list.find((p) => p.id === id) || list[0] || null;
+  return list.find((p) => p.id === String(profileId)) || null;
 }
 
-/**
- * Gem setups and passive trees of a saved build, for the gems and passive tree overlays. Only reads the file of a
- * profile the player added (never a path sent by the page).
- */
+// Without a profile id (Caps on a gem, Alt+T): the followed build, which is also the Upgrader build.
+// Only reads the file of a profile the player added, never a path sent by the page.
 async function buildData(profileId) {
+  if (!profileId) return require('../follow/follow-ipc.cjs').followBuildData();
   const profile = profileFor(profileId);
   if (!profile) return { ok: false, code: 'NO_BUILD', error: tr('Nenhuma build do Path of Building 2 foi adicionada.', 'No Path of Building 2 build was added.') };
   try {
@@ -218,7 +207,6 @@ async function buildData(profileId) {
   }
 }
 
-/** Data from the player's PoB2 install; without PoB2 the feature says it needs it. */
 function pob2Reply(res) {
   if (res.ok || res.code !== 'POB2_MISSING') return res;
   return { ...res, error: tr('Esta função precisa do Path of Building 2 instalado no computador.', 'This feature needs Path of Building 2 installed on this computer.') };
@@ -255,7 +243,10 @@ function registerPobIpc() {
   ipcMain.handle('pob:list-presets', () => shared.pobWorker.listPresets());
   ipcMain.handle('pob:set-preset', (_e, opts) => shared.pobWorker.setPreset(opts && typeof opts === 'object' ? opts : {}));
   ipcMain.handle('pob:evaluate', (_e, opts) => shared.pobWorker.evaluateItem(opts && typeof opts === 'object' ? opts : {}));
-  ipcMain.handle('pob:delete-xml', (_e, filePath) => shared.pobWorker.deleteManagedXml(String(filePath || '')));
+  // Only the main window deletes builds (overlays only read).
+  ipcMain.handle('pob:delete-xml', (e, filePath) =>
+    e.sender === shared.mainWin?.webContents ? shared.pobWorker.deleteManagedXml(String(filePath || '')) : false,
+  );
   registerTraderIpc();
   registerPob2Ipc();
 }

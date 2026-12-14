@@ -6,19 +6,16 @@ export const TREE_OPACITY_MIN = 0.3;
 export const TREE_OPACITY_DEFAULT = 0.8;
 const RESTORED_MS = 1800;
 
-/** What Settings › Overlays does for the passive tree block (it has no method of its own for these). */
 export interface TreeSettingsActions {
-  /** True for a moment after Restore (the button shows the confirmation). */
   restored: Signal<boolean>;
   opacity(): number;
   setOpacity(v: number | string): void;
-  /** Follow the drag (the drawing pans with the game's tree); on by default. */
   follow(): boolean;
   setFollow(v: boolean): void;
   resetPosition(): void;
 }
 
-/** Call in an injection context (a component field initializer). */
+// Call in an injection context.
 export function treeSettingsActions(): TreeSettingsActions {
   const cfg = inject(ConfigService);
   const restored = signal(false);

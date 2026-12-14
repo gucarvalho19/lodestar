@@ -1,8 +1,5 @@
 'use strict';
-/**
- * Engine side of the trade upgrade search: runs trader_bridge.lua on the loaded build and, for searches
- * without login, turns the weighted query into a "count" of the 12 mods that help the build the most.
- */
+/** Runs trader_bridge.lua; without login the weighted query becomes a "count" of the 12 most helpful mods. */
 const { PobError } = require('./lua-host.cjs');
 
 const ANON_MAX_WEIGHT_FILTERS = 12;

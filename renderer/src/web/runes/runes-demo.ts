@@ -1,7 +1,7 @@
-// Sample prices for the browser test of the runeshape panel (#/runes?demo=1). Not real prices: only to see the screen.
+// Sample prices for #/runes?demo=1, not real ones.
 import type { PriceLine } from './runes-logic';
 
-/** Units of each currency per Divine (same shape as poe.ninja's rates). */
+// Units of each currency per Divine.
 export const RUNES_DEMO_RATES: Record<string, number> = { exalted: 380, chaos: 28 };
 
 const line = (name: string, cat: string, div: number): PriceLine => ({ name, cat, div, image: '' });

@@ -1,12 +1,4 @@
-// Generates the data of the tablet, relic and item base regex builders (renderer/public/data/regex/*.json) from PoE2DB
-// (poe2db.tw), in English and Portuguese. Usage: node dataParser/import-poe2db-regex.mjs [id ...]
-//
-// Each file: { bases: [{ en, pt, sub }], mods: [{ gen, en: [lines], pt: [lines], max, subs, dec? }], extra: { en, pt }, word? }
-//   dec      = indexes of the lines whose values can have decimals; word = kind word a base search must include.
-//   sub/subs = variant (tablet or relic type, armour attribute); gen 1 = prefix, 2 = suffix; "#" marks a number.
-//   extra    = other lines every item of the kind shows (so the generated search tokens do not hit them).
-// Pages are cached in dataParser/.cache-poe2db/ (outside Git), with a pause between requests.
-// Some extras come from poe.re (see regex-poere.mjs). Sources credited in NOTICE.md.
+// Usage: node dataParser/import-poe2db-regex.mjs [id ...]
 import fs from 'node:fs';
 import path from 'node:path';
 import { USER_AGENT } from './user-agent.mjs';
@@ -21,12 +13,10 @@ const ATTRS = ['str', 'dex', 'int', 'str_dex', 'str_int', 'dex_int'];
 const variants = (slug, attrs) => attrs.map((a) => [a, `${slug}_${a}`]);
 const single = (slug) => [['', slug]];
 
-/** Piece of the kind word in the base names of tablets ("Breach Tablet", "Tábua de Fenda") and relics. */
 const WORD = { tablet: { en: 'tab', pt: 'bua' }, relic: { en: 'rel', pt: 'quia' } };
 
 const decimals = (raw) => raw.flatMap((l, i) => (/\d\.\d/.test(l) ? [i] : []));
 
-/** Output id (same ids as the vendor item classes) → PoE2DB pages [variant, slug]. */
 const SETS = {
   tablet: ['Abyss', 'Breach', 'Delirium', 'Expedition', 'Irradiated', 'Overseer', 'Ritual', 'Temple'].map((t) => [t.toLowerCase(), `${t}_Tablet`]),
   relic: ['Amphora', 'Coffer', 'Incense', 'Seal', 'Tapestry', 'Urn', 'Vase'].map((t) => [t.toLowerCase(), `${t}_Relic`]),
@@ -85,7 +75,6 @@ const text = (html) =>
     .replace(/[ \t]+/g, ' ')
     .trim();
 
-/** Extracts the "new ModsView({...})" object by counting braces (respecting quoted strings). */
 function modsView(html) {
   const key = 'new ModsView(';
   const i = html.indexOf(key);
@@ -113,15 +102,12 @@ function modsView(html) {
 }
 
 const NUM = /\(\s*-?[\d.]+\s*[—–-]\s*-?[\d.]+\s*\)|\d+(?:\.\d+)?/g;
-/** "(5—8)% increased X" → "#% increased X". */
 const template = (line) => line.replace(NUM, '#').trim();
 const lines = (html) => text(html).split('\n').map((l) => l.trim()).filter(Boolean);
 const maxOf = (line) => Math.max(0, ...[...line.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0])));
 
-/** Implicit and property lines of a piece of HTML. */
 const shown = (html) => [...html.matchAll(/<div class="(?:implicitMod|property)">(.*?)<\/div>/g)].flatMap((m) => lines(m[1]));
 
-/** Base items of a class page (white item cards): name, implicit and property lines. */
 function cards(html) {
   return html
     .split('<div class="flex-shrink-0">')
@@ -134,7 +120,6 @@ function cards(html) {
     .filter(Boolean);
 }
 
-/** Tablets and relics: one base per page (the page title); the Portuguese name comes from the app's name list. */
 const NAMES_PT = JSON.parse(fs.readFileSync(path.join(root, 'renderer', 'public', 'data', 'names-pt.json'), 'utf8'));
 function ptName(en) {
   const find = (o) => {
@@ -150,7 +135,6 @@ function ptName(en) {
   if (!hit) throw new Error(`no Portuguese name for ${en}`);
   return hit;
 }
-/** The first block of implicit lines is the base itself ("Adds ... to a Map", uses remaining). */
 const implicitOf = (html) => shown(/<div class="implicitMod">.{0,1500}?<div class="separator">/s.exec(html)?.[0] ?? '');
 
 async function build(id, pages) {
@@ -173,7 +157,7 @@ async function build(id, pages) {
       c.extra.forEach((l) => extra.en.add(template(l)));
       p?.extra.forEach((l) => extra.pt.add(template(l)));
     });
-    // Portuguese rows are matched by the modifier code (same hover id); position is the fallback.
+    // Portuguese rows are matched by modifier code (hover id); position is the fallback.
     const byHover = new Map((br.normal ?? []).filter((r) => r.hover).map((r) => [r.hover, r]));
     (en.normal ?? []).forEach((r, i) => {
       const gen = Number(r.ModGenerationTypeID);
@@ -181,7 +165,7 @@ async function build(id, pages) {
       const p = byHover.get(r.hover) ?? br.normal?.[i];
       const raw = lines(r.str);
       const enLines = raw.map(template);
-      // Rows PoE2DB has no game text for show the internal stat name ("some stat +% [#]").
+      // Rows without game text show the internal stat name ("some stat +% [#]").
       if (!enLines.length || enLines.some((l) => /^[a-z]/.test(l))) return;
       const key = `${gen}|${enLines.join('|')}`;
       const cur = mods.get(key) ?? { gen, en: enLines, pt: p ? lines(p.str).map(template) : [], max: 0, subs: new Set() };

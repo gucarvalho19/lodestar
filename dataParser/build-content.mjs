@@ -1,8 +1,4 @@
-// Reads the content folders (content/builds, content/creators, content/guides), checks them and writes what the app loads:
-//   renderer/public/data/builds.json                    (Builds tab)
-//   renderer/src/web/guides/guides.generated.ts    (Guides tab)
-// Both outputs are generated: never edit them, edit the folder. Images inside content/ are copied by angular.json.
-// Usage: npm run content   (npm run build and the dist scripts already run it)
+// Usage: npm run content (the outputs are generated: edit content/, never them)
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,10 +12,9 @@ const CREATOR_KEYS = ['id', 'name', 'youtube', 'twitch', 'mobalytics', 'maxroll'
 const GUIDE_KEYS = ['format', 'order', 'notes', 'id', 'title', 'category', 'level', 'desc', 'creator', 'readMin', 'cover', 'about', 'chapters'];
 const CATEGORIES = ['campanha', 'endgame', 'farm', 'crafting', 'economia'];
 const LEVELS = ['iniciante', 'intermediario', 'avancado'];
-const BLOCKS = ['p', 'h', 'rarity', 'cur', 'flow', 'callout', 'table', 'image', 'code', 'tree', 'goto', 'links'];
-/** Lists and fields each block type needs (renderer/src/web/guides/guide-types.ts). */
+const BLOCKS = ['p', 'h', 'rarity', 'cur', 'flow', 'callout', 'table', 'image', 'code', 'tree', 'goto', 'links', 'video'];
 const BLOCK_LISTS = { rarity: ['items'], cur: ['items'], links: ['items'], table: ['head', 'rows'] };
-const BLOCK_FIELDS = { flow: ['before', 'after', 'cur'], code: ['label', 'pattern'], goto: ['label', 'route'], image: ['src'] };
+const BLOCK_FIELDS = { flow: ['before', 'after', 'cur'], code: ['label', 'pattern'], goto: ['label', 'route'], image: ['src'], video: ['url', 'thumb', 'title', 'label'] };
 
 export function buildContent({ write = true } = {}) {
   const errors = [];
@@ -38,7 +33,7 @@ export function buildContent({ write = true } = {}) {
   const unknown = (where, obj, keys) => Object.keys(obj).filter((k) => !keys.includes(k)).forEach((k) => fail(where, `campo desconhecido "${k}"`));
   const byOrder = (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.id.localeCompare(b.id);
 
-  /** A name without "/" is a file of the item folder; otherwise it is a path inside renderer/public/. */
+  // A name without "/" is a file of the item folder; otherwise a path inside renderer/public/.
   const image = (where, folder, value) => {
     if (!value) return value;
     const local = !value.includes('/');
@@ -89,7 +84,6 @@ export function buildContent({ write = true } = {}) {
     const where = `${folder}/${file}`;
     unknown(where, g, GUIDE_KEYS);
     for (const k of ['title', 'category', 'level', 'desc', 'creator', 'readMin', 'chapters']) if (!g[k]) fail(where, `falta "${k}"`);
-    // The reader steps through the chapters: an empty list would leave it with nothing to show.
     if (Array.isArray(g.chapters) && !g.chapters.length) fail(where, 'o guia precisa de pelo menos um capítulo');
     if (g.creator && !creators.some((c) => c.id === g.creator)) fail(where, `criador "${g.creator}" não existe em content/creators`);
     if (g.category && !CATEGORIES.includes(g.category)) fail(where, `categoria desconhecida "${g.category}"`);
@@ -98,17 +92,18 @@ export function buildContent({ write = true } = {}) {
       (list ?? []).map((x) => {
         if (!BLOCKS.includes(x.t)) fail(where, `${id}: bloco desconhecido "${x.t}"`);
         if (['p', 'h', 'callout'].includes(x.t) && !String(x.text ?? '').trim()) fail(where, `${id}: bloco "${x.t}" sem texto`);
-        // Fields the reader uses without checking (a missing list would break the whole Guides tab, not just this guide).
+        // A missing list would break the whole Guides tab, not just this guide.
         for (const k of BLOCK_LISTS[x.t] ?? []) if (!Array.isArray(x[k])) fail(where, `${id}: bloco "${x.t}" sem a lista "${k}"`);
         for (const k of BLOCK_FIELDS[x.t] ?? []) if (!x[k]) fail(where, `${id}: bloco "${x.t}" sem "${k}"`);
         if (x.t === 'links' && Array.isArray(x.items)) for (const l of x.items) if (!/^https:\/\/\S+$/.test(l?.url ?? '')) fail(where, `${id}: todo link precisa começar com https://`);
+        if (x.t === 'video' && !/^https:\/\/\S+$/.test(x.url ?? '')) fail(where, `${id}: o link do vídeo precisa começar com https://`);
+        if (x.t === 'video') return { ...x, thumb: image(where, folder, x.thumb) };
         return x.t === 'image' ? { ...x, src: image(where, folder, x.src) } : x;
       });
     const chapters = (g.chapters ?? []).map((c) => ({ ...c, blocks: blocks(c.id, c.blocks) }));
     const { format: _format, order: _order, notes: _notes, ...rest } = g;
     return { ...rest, cover: image(where, folder, g.cover), ...(g.about && { about: blocks('about', g.about) }), chapters };
   };
-  /** The English version must have the same structure; only the text changes. */
   const parity = (folder, a, b) => {
     if (!Array.isArray(a.chapters) || !Array.isArray(b.chapters)) return fail(folder, 'falta "chapters" em pt.json ou en.json');
     if (a.chapters.length !== b.chapters.length) return fail(folder, 'número de capítulos diferente entre pt.json e en.json');
@@ -130,6 +125,7 @@ export function buildContent({ write = true } = {}) {
         if (x.t === 'code' && (x.pattern !== y.pattern || x.patternPt !== y.patternPt)) fail(where, `a busca do bloco ${j + 1} não pode mudar entre idiomas`);
         if (x.t === 'goto' && x.route !== y.route) fail(where, `o atalho do bloco ${j + 1} não pode mudar entre idiomas`);
         if ((x.t === 'cur' || x.t === 'rarity') && x.items.length !== y.items.length) fail(where, `lista do bloco ${j + 1} com tamanho diferente`);
+        if (x.t === 'video' && (x.url !== y.url || x.thumb !== y.thumb)) fail(where, `o vídeo do bloco ${j + 1} não pode mudar entre idiomas`);
         if (x.t === 'links' && x.items.map((l) => l.url).join() !== y.items.map((l) => l.url).join()) fail(where, 'links diferentes no inglês');
       });
     });
@@ -142,7 +138,6 @@ export function buildContent({ write = true } = {}) {
     if (!a || !b) continue;
     if (a.id !== id || b.id !== id) fail(folder, `o "id" dos dois arquivos tem de ser igual ao nome da pasta (${id})`);
     if (a.creator !== b.creator) fail(folder, 'o "creator" tem de ser igual em pt.json e en.json');
-    // A cover in one language only would show the placeholder to the other language's readers.
     if (!a.cover !== !b.cover) fail(folder, 'a capa ("cover") tem de estar em pt.json e en.json');
     parity(folder, a, b);
     guides.push({ id, order: a.order, pt: guide(folder, 'pt.json', a), en: guide(folder, 'en.json', b) });

@@ -1,30 +1,35 @@
 'use strict';
-/**
- * LogWatcher — "tail" of the Path of Exile 2 Client.txt.
- *
- * Only reads the log file the game itself writes to disk (a practice
- * accepted by GGG). No interaction with the game process.
- *
- * Emitted events (through the callback):
- *   { type: 'area',  areaId, areaLevel, seed, time, initial }
- *   { type: 'level', character, className, level, time, initial }
- *   { type: 'login', time, initial }
- *   { type: 'status', file, ok, error }
- */
+// Only reads the Client.txt the game writes to disk; no interaction with the game process.
 const fs = require('node:fs');
+const { StringDecoder } = require('node:string_decoder');
 
 const BACKSCAN_BYTES = 3 * 1024 * 1024;
 const POLL_MS = 500;
+// A one-off EBUSY (antivirus scan, log rotation) is not reported; only a read that keeps failing.
+const FAILS_TO_REPORT = 6;
 
-const RE_AREA = /Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?/;
-const RE_LEVEL = /\] : (.+?) \(([^)]+)\) is now level (\d+)/;
-// "Connected to xxx.login.pathofexile2.com" (login/character selection) or log opening (game started).
-// "] : Name has been slain." / "has committed suicide." (character death)
-const RE_DEATH = /] : (.+?) (?:has been slain|has committed suicide).?$/;
-const RE_LOGIN = /connected to [^ ]*\.login\.|\*{5} LOG FILE OPENING/i;
+// Anchored on the first "]" (the line header), so a chat message typing "] Generating ..." does not count.
+const RE_AREA = /^[^\]]*\] Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?/;
+// The level-up line follows the game language; the area line is always in English.
+const LEVEL_TAILS = [
+  ' is now level (\\d+)',
+  ' chegou ao nível (\\d+)',
+  ' es ahora nivel (\\d+)',
+  ' ist jetzt Stufe (\\d+)',
+  ' vient de passer au niveau (\\d+)',
+  ' достигает (\\d+) уровня',
+  'は現在レベル(\\d+)です',
+  '의 레벨이 (\\d+)이\\(가\\) 되었습니다',
+  ' 現在等級 (\\d+)',
+];
+const RE_LEVEL = new RegExp(`^[^\\]]*\\] : (.+?) \\(([^)]+)\\)(?:${LEVEL_TAILS.join('|')})`);
+// Login screen, game start (log opening) and character death lines.
+// Character names have no spaces or colons, so a chat line ("#Name: ... morreu.") never matches.
+const RE_DEATH = /^[^\]]*\] : ([^\s:]+) (?:has been slain|has committed suicide|morreu)\.?$/;
+const RE_LOGIN = /\] connected to [^ ]*\.login\.|^[\d/: ]*\*{5} LOG FILE OPENING/i;
 const RE_TIME = /^(\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2})/;
 
-// Bugged area IDs in PoE2 (same fix used by Exile-UI).
+// Bugged area IDs in PoE2.
 const BUGGED_IDS = { c_g2_9_2_: 'c_g2_9_2', c_g3_16_: 'c_g3_16' };
 
 function parseLine(line) {
@@ -38,22 +43,30 @@ function parseLine(line) {
     return { type: 'area', areaId, areaLevel: Number(m[1]), seed: m[3] || null, time };
   }
   m = RE_LEVEL.exec(line);
-  if (m) return { type: 'level', character: m[1].trim(), className: m[2].trim(), level: Number(m[3]), time };
+  if (m) {
+    const level = Number(m.slice(3).find((g) => g != null));
+    return { type: 'level', character: m[1].trim(), className: m[2].trim(), level, time };
+  }
   m = RE_DEATH.exec(line);
   if (m) return { type: 'death', character: m[1].trim(), time };
   if (RE_LOGIN.test(line)) return { type: 'login', time };
   return null;
 }
 
+// All disk access is async: a sync read on a slow or sleeping drive blocks the main process, and
+// Electron's mouse hook then lags the whole system's mouse while it waits.
 class LogWatcher {
   constructor(emit) {
     this.emit = emit;
     this.file = null;
     this.offset = 0;
     this.partial = '';
+    this.decoder = null;
     this.timer = null;
     this.reading = false;
     this.character = '';
+    this.run = 0;
+    this.fails = 0;
   }
 
   setCharacter(name) {
@@ -64,105 +77,125 @@ class LogWatcher {
     this.stop();
     this.file = file;
     this.partial = '';
+    this.decoder = null;
+    this.fails = 0;
     if (!file) {
       this.emit({ type: 'status', file: null, ok: false, error: 'not-found' });
       return;
     }
-    try {
-      this.recover();
-    } catch (err) {
-      // Not readable yet (drive not ready, log not created): the history is recovered on the first successful poll.
-      this.offset = null;
-      this.emit({ type: 'status', file, ok: false, error: err.code || err.message });
-    }
-    this.timer = setInterval(() => this.poll(), POLL_MS);
-  }
-
-  /** Recovers the current state from the history and starts following the file from its end. */
-  recover() {
-    const { size } = fs.statSync(this.file);
-    this.backscan(size);
-    this.offset = size;
-    this.emit({ type: 'status', file: this.file, ok: true });
+    // The history is recovered on the first successful poll; old lines are history, never live events.
+    this.offset = null;
+    this.timer = setInterval(() => void this.poll(), POLL_MS);
+    void this.poll();
   }
 
   stop() {
+    this.run++;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.reading = false;
   }
 
-  /** Reads the end of the file to recover the current area and level. */
-  backscan(size) {
-    const start = Math.max(0, size - BACKSCAN_BYTES);
-    const len = size - start;
-    if (len <= 0) return;
-    const fd = fs.openSync(this.file, 'r');
+  async readRange(start, len) {
+    const fh = await fs.promises.open(this.file, 'r');
     try {
       const buf = Buffer.alloc(len);
-      fs.readSync(fd, buf, 0, len, start);
-      const lines = buf.toString('utf8').split(/\r?\n/);
-      let lastArea = null;
-      let lastLevel = null;
-      let loginAfterArea = false;
-      for (const line of lines) {
-        const ev = parseLine(line);
-        if (!ev) continue;
-        if (ev.type === 'area') {
-          lastArea = ev;
-          loginAfterArea = false;
-        } else if (ev.type === 'login') loginAfterArea = true;
-        else if (ev.type === 'level' && (!this.character || ev.character.toLowerCase() === this.character)) lastLevel = ev;
-      }
-      if (lastLevel) this.emit({ ...lastLevel, initial: true });
-      if (lastArea) this.emit({ ...lastArea, initial: true });
-      // Last event was a login with no area after it: the player is on the login/character selection screen.
-      if (loginAfterArea) this.emit({ type: 'login', time: null, initial: true });
+      const { bytesRead } = await fh.read(buf, 0, len, start);
+      return buf.subarray(0, bytesRead);
     } finally {
-      fs.closeSync(fd);
+      await fh.close();
     }
   }
 
-  poll() {
+  async recover(size, run) {
+    const start = Math.max(0, size - BACKSCAN_BYTES);
+    const buf = size > start ? await this.readRange(start, size - start) : Buffer.alloc(0);
+    if (run !== this.run) return;
+    this.offset = start + buf.length;
+    this.emit({ type: 'status', file: this.file, ok: true });
+    this.decoder = new StringDecoder('utf8');
+    const text = this.decoder.write(buf);
+    // The game may be mid-write: the unfinished last line is completed by the next read, not lost.
+    const cut = text.lastIndexOf('\n') + 1;
+    this.partial = text.slice(cut);
+    this.backscan(text.slice(0, cut));
+  }
+
+  backscan(text) {
+    let lastArea = null;
+    let lastLevel = null;
+    let loginAfterArea = false;
+    for (const line of text.split(/\r?\n/)) {
+      const ev = parseLine(line);
+      if (!ev) continue;
+      if (ev.type === 'area') {
+        lastArea = ev;
+        loginAfterArea = false;
+      } else if (ev.type === 'login') loginAfterArea = true;
+      else if (ev.type === 'level' && (!this.character || ev.character.toLowerCase() === this.character)) lastLevel = ev;
+    }
+    if (lastLevel) this.emit({ ...lastLevel, initial: true });
+    if (lastArea) this.emit({ ...lastArea, initial: true });
+    // Last event was a login with no area after it: the player is on the login/character selection screen.
+    if (loginAfterArea) this.emit({ type: 'login', time: null, initial: true });
+  }
+
+  async poll() {
     if (this.reading || !this.file) return;
     this.reading = true;
+    const run = this.run;
     try {
       let st;
       try {
-        st = fs.statSync(this.file);
-      } catch {
-        return; // file disappeared for a moment (the game is recreating the log)
+        st = await fs.promises.stat(this.file);
+      } catch (err) {
+        // Missing for a moment (the game is recreating the log) or not created yet.
+        if (this.offset === null) this.fail(err, run);
+        return;
       }
-      if (this.offset === null) return this.recover(); // old lines are history, never live events
-      if (st.size < this.offset) {
-        // File was recreated/truncated (e.g. LatestClient.txt in a new session).
-        this.offset = 0;
-        this.partial = '';
+      if (run !== this.run) return;
+      if (this.offset === null) {
+        await this.recover(st.size, run);
+      } else {
+        await this.readNew(st.size, run);
       }
-      if (st.size === this.offset) return;
-      const len = st.size - this.offset;
-      const fd = fs.openSync(this.file, 'r');
-      const buf = Buffer.alloc(len);
-      try {
-        fs.readSync(fd, buf, 0, len, this.offset);
-      } finally {
-        fs.closeSync(fd);
-      }
-      this.offset = st.size;
-      const text = this.partial + buf.toString('utf8');
-      const lines = text.split(/\r?\n/);
-      this.partial = lines.pop() || '';
-      for (const line of lines) {
-        const ev = parseLine(line);
-        if (!ev) continue;
-        if ((ev.type === 'level' || ev.type === 'death') && this.character && ev.character.toLowerCase() !== this.character) continue;
-        this.emit({ ...ev, initial: false });
-      }
+      if (run === this.run && this.fails >= FAILS_TO_REPORT) this.emit({ type: 'status', file: this.file, ok: true });
+      if (run === this.run) this.fails = 0;
     } catch (err) {
-      this.emit({ type: 'status', file: this.file, ok: false, error: err.code || err.message });
+      this.fail(err, run);
     } finally {
-      this.reading = false;
+      if (run === this.run) this.reading = false;
+    }
+  }
+
+  fail(err, run) {
+    if (run !== this.run) return;
+    this.fails++;
+    if (this.fails === FAILS_TO_REPORT) this.emit({ type: 'status', file: this.file, ok: false, error: err.code || err.message });
+  }
+
+  async readNew(size, run) {
+    if (size < this.offset) {
+      // File was recreated/truncated (e.g. LatestClient.txt in a new session).
+      this.offset = 0;
+      this.partial = '';
+      this.decoder = null;
+    }
+    if (size === this.offset) return;
+    const buf = await this.readRange(this.offset, size - this.offset);
+    if (run !== this.run) return;
+    this.offset += buf.length;
+    // A letter split between two reads (e.g. "ã") is completed on the next read.
+    this.decoder ??= new StringDecoder('utf8');
+    const lines = (this.partial + this.decoder.write(buf)).split(/\r?\n/);
+    this.partial = lines.pop() || '';
+    for (const line of lines) {
+      const ev = parseLine(line);
+      if (!ev) continue;
+      if ((ev.type === 'level' || ev.type === 'death') && this.character && ev.character.toLowerCase() !== this.character) continue;
+      this.emit({ ...ev, initial: false });
     }
   }
 }
 
-module.exports = { LogWatcher };
+module.exports = { LogWatcher, parseLine };

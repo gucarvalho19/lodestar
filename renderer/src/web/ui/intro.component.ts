@@ -1,15 +1,12 @@
 import { ChangeDetectionStrategy, Component, HostListener, OnInit, signal } from '@angular/core';
 import { EmblemComponent } from './emblem.component';
 
-/** The intro plays once per app run (the window can be reopened several times). */
+// Once per app run (the window can be reopened several times).
 let played = false;
 
-/** Time with the banner in view before fading (plus 0.5 s of fade). */
+// Plus 0.5 s of fade.
 const SHOW_MS = 1100;
 
-/**
- * Discreet intro: the banner shows briefly in the center and disappears. Any click or key skips it.
- */
 @Component({
   selector: 'app-intro',
   imports: [EmblemComponent],
@@ -81,7 +78,7 @@ export class IntroComponent implements OnInit {
 
   ngOnInit(): void {
     if (played) return;
-    // The app opens hidden in the tray: the animation only starts when the window actually shows.
+    // The app opens hidden in the tray: the animation starts only when the window shows.
     if (document.visibilityState === 'visible') this.start();
     else document.addEventListener('visibilitychange', this.onVisible);
   }

@@ -25,7 +25,6 @@ export class EconomyConverterComponent {
     const a = cur.find((r) => r.id === this.state.convFrom());
     const b = cur.find((r) => r.id === this.state.convTo());
     if (!a || !b || !b.div) return null;
-    // A negative amount makes no sense: treated as 0.
     return (Math.max(0, this.state.convAmount()) * a.div) / b.div;
   });
 
@@ -34,7 +33,6 @@ export class EconomyConverterComponent {
     return { from: cur.find((r) => r.id === this.state.convFrom())?.icon ?? '', to: cur.find((r) => r.id === this.state.convTo())?.icon ?? '' };
   });
 
-  /** A negative amount makes no sense: the field goes back to 0 when the player leaves it. */
   protected fixAmount(input: HTMLInputElement): void {
     if (this.state.convAmount() >= 0) return;
     this.state.convAmount.set(0);

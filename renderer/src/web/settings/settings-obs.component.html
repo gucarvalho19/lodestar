@@ -19,7 +19,6 @@
 </label>
 
 @if (obs().enabled) {
-  <!-- A single full-screen source with everything the Guide shows -->
   <h3 class="set-group gap">{{ 'set.obs.g.all' | t }}</h3>
   <div class="obs-card">
     <div class="obs-card-top">
@@ -38,7 +37,6 @@
     <p class="obs-meta">{{ 'set.obs.all.size' | t }}</p>
   </div>
 
-  <!-- How to set it up -->
   <h3 class="set-group gap obs-sep">{{ 'set.obs.how' | t }}</h3>
   <ol class="obs-steps">
     @for (n of [1, 2, 3, 4]; track n) {

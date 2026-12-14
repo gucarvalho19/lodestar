@@ -1,9 +1,6 @@
 'use strict';
-/**
- * Price check window (modeled on Exiled Exchange 2): open, place, drag and close.
- */
 const { BrowserWindow, screen, ipcMain } = require('electron');
-const { modifiersOf, foregroundInfo, foregroundHandle, copyItemForPrice, copyDeadline, COPY_WAIT_MS, restoreForeground, isKeyDown } = require('../app/win32.cjs');
+const { modifiersOf, foregroundInfo, foregroundHandle, copyItemForPrice, copyItemAfterRelease, cancelCopyAfterRelease, copyDeadline, COPY_WAIT_MS, restoreForeground, isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { DRAG_MS, PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
@@ -12,6 +9,7 @@ const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
 const itemWindow = require('./item-window.cjs');
 const overlays = require('./overlays.cjs');
 const priceTipWindow = require('./price-tip.cjs');
+const { dropFocusable } = require('./overlay-show.cjs');
 
 const priceState = { visible: false, locked: false, engaged: false, holdMods: [], anchor: { x: 0, y: 0 }, shownAt: 0, height: 400, pending: null, lastKey: 0, prevFg: null, gameHwnd: null, guardUntil: 0, pinned: false, moved: null };
 let priceWatch = null;
@@ -34,14 +32,13 @@ function createPriceWindow() {
     webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   shared.priceWin.setAlwaysOnTop(true, 'screen-saver');
-  // When typing ends, give focus back to the game (the window becomes non-focusable again).
   shared.priceWin.on('blur', () => {
-    if (shared.priceWin && !shared.priceWin.isDestroyed()) shared.priceWin.setFocusable(false);
+    dropFocusable(shared.priceWin);
   });
   shared.priceWin.loadURL(overlays.overlayUrl('price', 'price'));
   shared.priceWin.webContents.on('did-finish-load', () => applyZoom(shared.priceWin));
   shared.priceWin.on('closed', () => (shared.priceWin = null));
-  // A crashed page leaves an invisible (transparent) window that never shows a price: drop it so the next check builds a new one.
+  // A crashed page leaves an invisible window that never shows a price: drop it so the next check builds a new one.
   shared.priceWin.webContents.on('render-process-gone', (_e, details) => {
     dlog('preço: janela travou, será recriada', { motivo: String(details?.reason || '') });
     priceState.visible = false;
@@ -50,11 +47,7 @@ function createPriceWindow() {
   });
 }
 
-/**
- * Same position as Exiled Exchange 2: next to the game's side panel, opposite the cursor
- * (cursor on the right half → window left of the right panel; otherwise right of the left panel).
- * The game panel is 986/1600 of the screen height.
- */
+// Next to the game's side panel, opposite the cursor; the game panel is 986/1600 of the screen height.
 function placePriceWindow() {
   if (!shared.priceWin) return;
   const c = priceState.anchor;
@@ -64,7 +57,6 @@ function placePriceWindow() {
   const panel = Math.round(bounds.height * (986 / 1600));
   const x = c.x - bounds.x > bounds.width / 2 ? bounds.x + bounds.width - panel - w : bounds.x + panel;
   const y = bounds.y + 6;
-  // Window dragged by the player: keeps its place (only the height changes) until the next check.
   if (priceState.moved) {
     const m = priceState.moved;
     const d = screen.getDisplayNearestPoint({ x: m.x, y: m.y }).bounds;
@@ -74,7 +66,6 @@ function placePriceWindow() {
   shared.priceWin.setBounds({ x: Math.round(Math.max(bounds.x, x)), y, width: w, height: h });
 }
 
-/** Dragging the price window by the top bar: it follows the cursor until the button is released. */
 let priceDragTimer = null;
 
 function endPriceDrag() {
@@ -108,7 +99,6 @@ function showPrice(text, locked) {
 
 function doShowPrice(text, locked) {
   if (!shared.priceWin) return;
-  // The listing preview is only created on the first check (when the player may hover a row).
   if (!shared.priceTipWin) priceTipWindow.createPriceTipWindow();
   itemWindow.hideItem();
   priceState.anchor = screen.getCursorScreenPoint();
@@ -133,28 +123,20 @@ function hidePrice() {
   priceState.visible = false;
   stopPriceWatch();
   priceTipWindow.hidePriceTip();
-  // Closed while the player was typing in it (Esc, × or a click): hiding a focused window does not hand focus back
-  // to the game, and hotkeys only work with the game in front ("Ctrl+Alt+D does nothing until I click the game").
+  // Hiding a focused window does not hand focus back to the game, and hotkeys only work with the game in front.
   const hadFocus = shared.priceWin.isFocused();
   const back = priceState.prevFg || priceState.gameHwnd;
   priceState.prevFg = null;
-  shared.priceWin.setFocusable(false);
-  shared.priceWin.hide();
   if (hadFocus && back) restoreForeground(back);
+  // Hidden first: made unfocusable while visible, the window would hand the foreground to the taskbar.
+  shared.priceWin.hide();
+  dropFocusable(shared.priceWin);
 }
 
-/**
- * Two modes, like Exiled Exchange 2:
- *  - "auto-close" (default Ctrl+D): closes when the mouse moves away; holding Ctrl keeps it open;
- *  - "no auto-close" (default Ctrl+Alt+D): stays open until Esc, × or a click outside.
- * One press = one item copy and one search.
- */
+// "auto-close" closes when the mouse moves away (holding Ctrl keeps it); "no auto-close" stays until Esc, × or a click outside.
 function startPriceCheck(locked) {
   const now = Date.now();
-  // Key auto-repeat (starts ~500 ms later) and a press right after opening are ignored. A new press while still waiting
-  // for the item sends the copy again and restarts the wait (like Exiled Exchange 2): when the game missed the first copy,
-  // pressing again used to do nothing for 1.5 s.
-  // Logged so a "nothing happened" report can be told apart from a key that never reached the app.
+  // Auto-repeat and a press right after opening are ignored; a new press while waiting copies again and restarts the wait.
   const busy = now - priceState.lastKey < 350 ? 'repetida' : !priceState.pending && priceState.visible && now - priceState.shownAt < 1200 ? 'recém-aberta' : '';
   if (busy) {
     dlog('preço: tecla ignorada', { motivo: busy });
@@ -172,19 +154,32 @@ function startPriceCheck(locked) {
     hidePrice();
     return;
   }
-  // Remembers the game window: if something steals its focus right after the price window opens, focus goes back.
-  if (fg.poeFocused) priceState.gameHwnd = foregroundHandle();
+  // From our own window only the close above applies: the copy keys would go to us, not the game.
+  if (!fg.poeFocused) return;
+  // If something steals the game's focus right after the window opens, focus goes back.
+  priceState.gameHwnd = foregroundHandle();
   const accel = locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck;
   priceState.pending = { locked, since: now, until: now + COPY_WAIT_MS };
-  copyItemForPrice(accel || '');
-  // Checks the clipboard every 40 ms while waiting for the item (like Exiled Exchange 2: 48 ms).
+  // With Shift in the hotkey the game only copies once the chord is let go (same as compare).
+  if (modifiersOf(accel).includes('shift')) {
+    priceState.copyId = copyItemAfterRelease(
+      accel,
+      () => {
+        if (priceState.pending) priceState.pending = { ...priceState.pending, until: Date.now() + COPY_WAIT_MS };
+      },
+      () => foregroundInfo().poeFocused,
+    );
+  } else {
+    priceState.copyId = -1;
+    copyItemForPrice(accel || '');
+  }
   if (pricePoll) clearInterval(pricePoll);
   pricePoll = setInterval(() => {
     // Keys still held: the game may only copy when they are let go, so the wait goes on.
     if (priceState.pending) priceState.pending = { ...priceState.pending, until: copyDeadline(priceState.pending, accel || '') };
     if (!priceState.pending || Date.now() > priceState.pending.until) {
-      // The game did not answer the item copy in time (no item under the cursor, or the keys did not reach it).
       if (priceState.pending) dlog('preço: o jogo não copiou o item a tempo', { locked: priceState.pending.locked });
+      cancelCopyAfterRelease(priceState.copyId ?? -1);
       clearInterval(pricePoll);
       pricePoll = null;
       priceState.pending = null;
@@ -206,19 +201,16 @@ function stopPriceWatch() {
 
 let priceKeyWasDown = false;
 
-/** Closes on: Esc, click outside or (in "auto-close" mode) moving the mouse away without holding Ctrl. */
 function priceTick() {
   if (!priceState.visible || !shared.priceWin || shared.priceWin.isDestroyed()) return stopPriceWatch();
   const p = screen.getCursorScreenPoint();
   const b = shared.priceWin.getBounds();
   const inside = p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
   const age = Date.now() - priceState.shownAt;
-  // Safety net: if the game lost focus without the player asking (the price window must never take it), give it back.
+  // Safety net: the price window must never take the game's focus.
   if (Date.now() < priceState.guardUntil && priceState.gameHwnd && !shared.priceWin.isFocused() && !foregroundInfo().poeFocused) restoreForeground(priceState.gameHwnd);
-  // Left click outside the window = the "hide-on-blur" of Exiled Exchange 2.
   const click = isKeyDown(0x01);
-  // Pinned: only closes with ×, Esc or unpinning (like "Require using the close button" in PoE Overlay II).
-  // Meant for screenshots: neither a click outside nor a distant mouse closes the window.
+  // Pinned (for screenshots): only ×, Esc or unpinning close it.
   if (priceState.pinned) {
     priceKeyWasDown = click;
     return;
@@ -273,7 +265,6 @@ function registerPriceIpc() {
       if (x === lx && y === ly) return;
       lx = x;
       ly = y;
-      // Only counts as "dragged" once the cursor really moves (a plain click does not move it).
       if (!priceState.moved && Math.hypot(p.x - cur.x, p.y - cur.y) < 4) return;
       priceState.moved = { x, y };
       priceState.engaged = true;
@@ -295,11 +286,13 @@ function registerPriceIpc() {
   });
   ipcMain.on('price:blur', () => {
     if (!shared.priceWin || shared.priceWin.isDestroyed()) return;
-    shared.priceWin.blur();
-    shared.priceWin.setFocusable(false);
-    // Gives focus back to the game, otherwise hotkeys only return after a click on it.
-    if (priceState.prevFg) restoreForeground(priceState.prevFg);
+    const had = shared.priceWin.isFocused();
+    const back = priceState.prevFg || (had ? priceState.gameHwnd : null);
     priceState.prevFg = null;
+    // Otherwise hotkeys only return after a click on the game; blur() would hand focus to whatever window is next.
+    const ok = !!back && restoreForeground(back);
+    if (had && !ok) shared.priceWin.blur();
+    dropFocusable(shared.priceWin);
     priceState.guardUntil = Date.now() + 1500;
   });
 }
@@ -308,21 +301,22 @@ function isPriceVisible() {
   return priceState.visible;
 }
 
-/** A price check is waiting for the item copy (it may already be too old to use). */
 function hasPendingPrice() {
   return !!priceState.pending;
 }
 
-/** The player has just pressed the price hotkey and the item copy is still expected. */
 function priceRequested() {
   return !!priceState.pending && Date.now() < priceState.pending.until;
 }
 
-/** Hands over the waiting price check (or null) and clears it. */
+function priceRequestAge() {
+  return priceRequested() ? Date.now() - priceState.pending.since : -1;
+}
+
 function takePendingPrice() {
   const pend = priceState.pending;
   priceState.pending = null;
   return pend;
 }
 
-Object.assign(exports, { createPriceWindow, isPriceVisible, hasPendingPrice, priceRequested, takePendingPrice, hidePrice, showPrice, startPriceCheck, registerPriceIpc });
+Object.assign(exports, { createPriceWindow, isPriceVisible, hasPendingPrice, priceRequested, priceRequestAge, takePendingPrice, hidePrice, showPrice, startPriceCheck, registerPriceIpc });

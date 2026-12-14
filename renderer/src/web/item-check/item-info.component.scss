@@ -1,4 +1,3 @@
-/* Item info / map-info: same look as the app (dark panel, copper border), compact and readable over the game. */
 :host {
   display: block;
   padding: 4px;
@@ -10,7 +9,6 @@
   --r4: #f26bff;
 }
 
-/* The Portuguese item could not be read (translation data unavailable). */
 .lang-err {
   display: flex;
   flex-direction: column;

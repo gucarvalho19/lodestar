@@ -344,7 +344,6 @@
   height: 3px;
 }
 
-/* New layout: lean list and editor in a card; without a note, template choice */
 .diary {
   grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
   gap: 12px;

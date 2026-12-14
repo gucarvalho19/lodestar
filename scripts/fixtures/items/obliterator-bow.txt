@@ -1,0 +1,37 @@
+Item Class: Bows
+Rarity: Rare
+Dread Nock
+Obliterator Bow
+--------
+Quality: +20% (augmented)
+Physical Damage: 208-385 (augmented)
+Elemental Damage: 96-151 (fire), 10-228 (lightning)
+Critical Hit Chance: 9.88% (augmented)
+Attacks per Second: 1.10
+--------
+Requires: Level 78, 163 Dex
+--------
+Sockets: S S 
+--------
+Item Level: 82
+--------
+Bow Attacks fire an additional Arrow (rune)
+Gain 5% of Damage as Extra Damage of all Elements (rune)
+--------
+{ Implicit Modifier }
+50% reduced Projectile Range
+--------
+{ Fractured Prefix Modifier "Merciless" (Tier: 1) — Damage, Physical, Attack }
+179(170-179)% increased Physical Damage
+{ Prefix Modifier "Carbonising" (Tier: 1) — Damage, Elemental, Fire, Attack }
+Adds 96(88-101) to 151(133-154) Fire Damage
+{ Prefix Modifier "Vapourising" (Tier: 1) — Damage, Elemental, Lightning, Attack }
+Adds 10(1-12) to 228(202-234) Lightning Damage
+{ Suffix Modifier "of Unmaking" (Tier: 1) — Attack, Critical }
++4.88(4.41-5)% to Critical Hit Chance
+{ Desecrated Suffix Modifier "of Destruction" (Tier: 1) — Damage, Attack, Critical }
++24(23-25)% to Critical Damage Bonus
+{ Crafted Suffix Modifier "of the Essence" — Attack }
++2 to Level of all Attack Skills
+--------
+Fractured Item

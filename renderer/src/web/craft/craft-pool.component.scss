@@ -90,6 +90,11 @@
   color: var(--muted);
 }
 
+.gr .gc.unk {
+  color: var(--muted);
+  font-style: italic;
+}
+
 .grp.none .gt {
   color: #6a6255;
 }
@@ -160,6 +165,33 @@
 
 .tt tr.off td {
   color: #6a6255;
+}
+
+.tt td.add {
+  width: 1%;
+  padding: 2px 0 2px 6px;
+}
+
+.tt td.add button {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--copper);
+  font-size: var(--fs-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tt td.add button:hover:not(:disabled) {
+  border-color: var(--copper);
+  background: color-mix(in srgb, var(--copper) 15%, transparent);
+}
+
+.tt td.add button:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .tt tr.rt td {

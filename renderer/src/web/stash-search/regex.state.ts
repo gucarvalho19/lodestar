@@ -1,4 +1,3 @@
-// Shared state of the vendor searches, the library and the saved strings.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
@@ -23,7 +22,7 @@ export class RegexState {
 
   readonly limit = SEARCH_LIMIT;
 
-  /** Initial tab: Saved when it has something to show; accepts #/regex?tab=vendor|library|saved (links and tests). */
+  // Accepts #/regex?tab=vendor|library|saved (links and tests).
   readonly tab = signal<Tab>(
     (/[?&]tab=(vendor|library|saved)/.exec(location.hash)?.[1] as Tab) ?? (this.cfg.config().regex.saved.some((s) => !s.kind || s.fav) ? 'saved' : 'vendor'),
   );
@@ -37,19 +36,15 @@ export class RegexState {
   readonly maxReqLevel = signal(0);
   readonly saveName = signal('');
 
-  /** Which button shows the temporary confirmation. */
   readonly done = signal<'' | 'copy' | 'save' | 'star'>('');
 
-  /** Search by modifier (middle column). */
   readonly modQuery = signal('');
 
   groupName(g: VendorGroup): string {
     return this.cfg.config().ui?.gameNames === 'pt' ? g.pt : g.en;
   }
 
-  /** Option name according to the game name preference (English, Portuguese or both). */
   label(o: { en: string; pt: string }): { main: string; sub: string } {
-    // Game names in the chosen language (English only or Portuguese only).
     return { main: this.cfg.config().ui?.gameNames === 'pt' ? o.pt : o.en, sub: '' };
   }
 
@@ -74,17 +69,14 @@ export class RegexState {
     return this.options().has(group + ':' + id);
   }
 
-  /** Something chosen in Create (shows "Clear selection"). */
   readonly hasSelection = computed(
     () => this.classes().size > 0 || this.options().size > 0 || this.moveSpeed() > 0 || this.minItemLevel() > 0 || this.maxReqLevel() > 0,
   );
 
-  /** Saved search being customized: saving in Create updates it instead of adding a new one. */
   readonly fromSaved = signal<string | null>(null);
-  /** Search saved last from Create: saving again with other choices makes a new search instead of replacing it. */
+  // Saving again with other choices makes a new search instead of replacing it.
   justSavedId: string | null = null;
 
-  /** The Create choices, stored with the saved search. */
   vendorSel(): SavedVendorSel {
     return {
       classes: [...this.classes()],
@@ -123,7 +115,6 @@ export class RegexState {
   readonly libFilter = signal('');
   readonly libSection = signal<'all' | 'essentials' | 'class' | 'favs'>('all');
 
-  /** Library searches that are favorites (F6 menu order, which is the My RegEx order). */
   readonly libAll = computed(() => {
     const pt = this.cfg.config().ui?.gameNames === 'pt';
     const favs = this.cfg.config().regex.saved.filter((s) => s.fav && s.variants.length);
@@ -143,7 +134,6 @@ export class RegexState {
     return list.filter((e) => !q || e.name.toLowerCase().includes(q) || e.desc.toLowerCase().includes(q) || e.text.toLowerCase().includes(q));
   });
 
-  /** Library star: saves as favorite in "My Regex" or removes the favorite. */
   libStar(e: { name: string; text: string; fav: boolean; sel: LibrarySel }): void {
     // A search that was saved before (and unstarred) gets its star back instead of a second copy.
     const saved = this.cfg.config().regex.saved.some((s) => s.variants.includes(e.text));
@@ -151,19 +141,16 @@ export class RegexState {
     this.cfg.update((c) => ({ ...c, regex: { ...c.regex, saved: c.regex.saved.map((s) => (s.variants.includes(e.text) ? { ...s, fav: !e.fav } : s)) } }));
   }
 
-  /** Copies a library search to "My Regex" (already as favorite). */
   private saveFromLibrary(e: { name: string; text: string; sel: LibrarySel }): void {
     const item: SavedString = { id: crypto.randomUUID(), name: e.name, category: this.i18n.t('regex.tab.library'), variants: [e.text], fav: true, sel: libToVendor(e.sel) };
     this.cfg.update((c) => ({ ...c, regex: { ...c.regex, saved: [item, ...c.regex.saved] } }));
     this.flash(this.i18n.t('regex.lib.savedOk'));
   }
 
-  /** Library "Customize": opens Create already with the search criteria. */
   customize(sel: LibrarySel): void {
     this.openVendor(libToVendor(sel), null);
   }
 
-  /** Saved "Customize": opens Create (vendor or the tablet/relic/base builder) with the choices that made the search. */
   customizeSaved(s: SavedString): void {
     const sel = this.selOf(s);
     if (!sel) return;
@@ -174,16 +161,13 @@ export class RegexState {
     }
   }
 
-  /**
-   * The Create choices of a saved search. Searches saved without them (older versions, imports, typed by hand) still get
-   * them when the text is exactly a vendor search Create makes; searches with several lines are left to "Edit text".
-   */
+  // Searches saved without choices still get them when the text is exactly a vendor search Create makes.
   selOf(s: SavedString): SavedString['sel'] {
     if (s.sel) return s.sel;
     return !s.kind && s.variants.length === 1 ? (recoverVendorSel(s.variants[0]) ?? undefined) : undefined;
   }
 
-  /** Choices of the search open on the Saved page (computed once per change, not on every redraw). */
+  // Computed once per change, not on every redraw.
   readonly savedCurrentSel = computed(() => {
     const s = this.savedCurrent();
     return s ? this.selOf(s) : undefined;
@@ -191,13 +175,11 @@ export class RegexState {
 
   readonly savedFilter = signal('');
 
-  /** Saved search open in the right panel (the first one, if none was chosen). */
   readonly savedSel = signal<string | null>(null);
 
   readonly importing = signal<string | null>(null);
   readonly editing = signal<SavedString | null>(null);
   readonly editVariants = signal('');
-  /** Searches shown on the Saved page: the vendor/library ones, plus builder searches that are favorites (F6). */
   readonly savedShown = computed(() => this.cfg.config().regex.saved.filter((s) => !s.kind || (s.fav && s.variants.length)));
 
   readonly savedCurrent = computed(() => {
@@ -224,7 +206,6 @@ export class RegexState {
     this.editVariants.set(s.variants.join('\n'));
   }
 
-  /** Empty editor in the right panel for a new saved search. */
   newString(): void {
     this.importing.set(null);
     this.editing.set({ id: '', name: '', category: '', variants: [] });
@@ -251,7 +232,7 @@ export class RegexState {
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Short message at the bottom; a new one restarts the time (an older timer does not cut it short). */
+  // A new message restarts the time (an older timer does not cut it short).
   flash(msg: string): void {
     this.toast.set(msg);
     if (this.toastTimer) clearTimeout(this.toastTimer);
@@ -259,7 +240,6 @@ export class RegexState {
   }
 }
 
-/** Library choices in the shape stored with a saved search. */
 function libToVendor(sel: LibrarySel): SavedVendorSel {
   return { classes: sel.classes ?? [], options: sel.mods ?? [], modMode: 'any', moveSpeed: sel.moveSpeed ? 10 : 0, minItemLevel: 0, maxReqLevel: 0 };
 }

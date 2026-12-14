@@ -1,0 +1,124 @@
+.doll {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(3.6rem, auto));
+  gap: 6px;
+  grid-template-areas:
+    'wpn .   helm .   off'
+    'wpn .   helm amu off'
+    'wpn rg1 body rg2 off'
+    'glv .   body .   boot'
+    'glv .   belt .   boot';
+}
+
+.extras {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px;
+  text-align: center;
+  border: 1px solid #3b3026;
+  border-radius: 8px;
+  background: rgba(10, 9, 8, 0.45);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 0.15s, background 0.15s;
+  &:not(.empty):hover,
+  &:focus-visible {
+    border-color: var(--copper-dim);
+    outline: none;
+  }
+  &.empty {
+    cursor: default;
+    border-style: dashed;
+    border-color: #2e2720;
+    background: rgba(10, 9, 8, 0.2);
+    .sn {
+      color: #5b5247;
+    }
+  }
+  &.new {
+    border-color: var(--copper);
+    box-shadow: inset 0 0 0 1px rgba(201, 138, 82, 0.25);
+  }
+  &.on {
+    border-color: var(--copper-2);
+    background: rgba(201, 138, 82, 0.14);
+  }
+}
+
+.art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 2.6rem;
+  color: var(--muted);
+  // Absolute so the picture follows the slot size (the body spans two rows) instead of its own.
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+.sn {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.1;
+}
+
+.in {
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.r-normal {
+  color: #d6d0c4;
+}
+.r-magic {
+  color: #9b9bff;
+}
+.r-rare {
+  color: #e8e07a;
+}
+.r-unique {
+  color: #d68a48;
+}
+
+// Beside the slot under the mouse, in the top layer (above every panel of the page).
+.tip-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  width: max-content;
+  max-width: min(30rem, calc(100vw - 16px));
+  pointer-events: none;
+}
+
+.hint {
+  margin: var(--space-sm) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}

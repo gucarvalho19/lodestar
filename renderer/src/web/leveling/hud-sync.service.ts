@@ -11,10 +11,7 @@ import { ToolsService } from '../tools/tools.service';
 import { RewardsService } from './rewards.service';
 import type { HudSnapshot } from '../background/models';
 
-/**
- * The main window owns the state; this class publishes a "snapshot"
- * to the HUD and runs the commands coming from it (previous, next, view route).
- */
+// The main window owns the state; this publishes a snapshot to the HUD and runs its commands.
 @Injectable({ providedIn: 'root' })
 export class HudSyncService {
   private guide = inject(GuideEngine);
@@ -28,17 +25,13 @@ export class HudSyncService {
   private log = inject(LogWatcherService);
   private injector = inject(Injector);
 
-  private routeHandler: (() => void) | null = null;
-
-  init(onOpenRoute: () => void): void {
-    this.routeHandler = onOpenRoute;
+  init(): void {
     effect(() => bridge.hud.sendState(this.snapshot()), { injector: this.injector });
     bridge.hud.onRequestState(() => bridge.hud.sendState(this.snapshot()));
     bridge.hud.onCommand((cmd) => {
       if (cmd.type === 'next') this.guide.next();
       else if (cmd.type === 'prev') this.guide.prev();
       else if (cmd.type === 'pause') this.timer.togglePause();
-      else if (cmd.type === 'openRoute') this.routeHandler?.();
       else if (cmd.type === 'close') this.cfg.patch('hud', { enabled: false });
     });
   }
@@ -53,6 +46,9 @@ export class HudSyncService {
     const focusInfo = focus ? this.rewards.optional(focus) : null;
     const bonuses = step ? this.rewards.bonusesOf(step).filter((b) => !focus || b.area === here) : [];
     const focusItems = focusInfo ? this.rewards.withoutBonuses({ items: focusInfo.reward }, bonuses).items : [];
+    // Extra line on top of the usual optionals: the step's area, or the optional side area being played (not a stale log area).
+    const leagueInfo = cfg.guide.showOptionals ? this.rewards.leagueOf(focus ? here : step?.area) : undefined;
+    const league = leagueInfo && { ...leagueInfo, league: true };
     const town = !!step && (step.kind === 'town' || /town/i.test(step.area ?? '')) && !focus;
     const favs = cfg.regex.saved.filter((x) => x.fav && x.variants.length).length;
     return {
@@ -61,7 +57,7 @@ export class HudSyncService {
       stepTitle: focusInfo ? focusInfo.text : step ? this.data.localize(step.title) : '',
       stepKind: focus ? 'optional' : (step?.kind ?? 'quest'),
       stepNotes: focus ? [] : (step?.notes ?? []),
-      optionals: focus || !cfg.guide.showOptionals ? [] : (step?.optionals ?? []).map((o) => this.rewards.optionalOf(step!, o)),
+      optionals: [...(league ? [league] : []), ...(focus || !cfg.guide.showOptionals ? [] : (step?.optionals ?? []).map((o) => this.rewards.optionalOf(step!, o)))],
       rewards: focusInfo ? (focusItems.length ? [{ items: focusItems }] : []) : step ? this.rewards.forStep(step) : [],
       bonuses: bonuses.map((b) => ({ title: b.title, where: this.rewards.bonusPlace(b, this.data.areaName(focus && here ? here : step?.area)), items: this.rewards.questItems(b) })),
       destination: !focus && step?.target ? this.data.areaName(step.target) : '',

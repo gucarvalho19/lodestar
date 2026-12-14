@@ -251,7 +251,7 @@
         {
           "t": "callout",
           "kind": "warn",
-          "text": "Muito cuidado com estas duas: a **Fracturing Orb** trava para sempre um modificador sorteado (o raro precisa ter 4 ou mais), e a **Vaal Orb** corrompe o item, que pode melhorar ou estragar e não pode mais ser mexido. Deixe para o final."
+          "text": "Muito cuidado com estas duas: a **Fracturing Orb** trava para sempre um modificador sorteado (o raro precisa ter 4 ou mais que possam ser fraturados; os **Desecrated** não contam e nunca são fraturados), e a **Vaal Orb** corrompe o item, que pode melhorar ou estragar e não pode mais ser mexido. Deixe para o final."
         }
       ]
     },
@@ -306,7 +306,7 @@
         },
         {
           "t": "p",
-          "text": "O limite padrão de qualidade é **20%**, com poucas exceções. Em armas, cada ponto costuma somar dano físico; em armaduras, atributos defensivos."
+          "text": "O limite padrão de qualidade é **20%**. Alguns efeitos passam disso, até o teto de **50%**. Em armas, cada ponto costuma somar dano físico; em armaduras, atributos defensivos."
         }
       ]
     },

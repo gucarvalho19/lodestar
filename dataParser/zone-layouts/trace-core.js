@@ -1,13 +1,10 @@
-// Zone layout tracer, part 1: pixel colours, masks, connected parts, thinning and line tracing.
-// Plain browser script (canvas pixels in, plain data out); shared through globalThis.ZL. Load order:
-// trace-core.js, trace-elements.js, trace-draw.js, layout-trace.js.
+// Load order: trace-core.js, trace-elements.js, trace-draw.js, layout-trace.js.
 'use strict';
 
 (function (ZL) {
   const SIZE = 600;
   const N = SIZE * SIZE;
 
-  // Colour families of the reference images.
   const F = { BG: 0, WHITE: 1, GREY: 2, GREEN: 3, ORANGE: 4, YELLOW: 5, CYAN: 6, BLUE: 7, PURPLE: 8, BROWN: 9, RED: 10, GOLD: 11, OTHER: 12, MAGENTA: 13 };
   const FAMILIES = 14;
 
@@ -37,7 +34,6 @@
 
   const lumAt = (data, i) => (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
 
-  // 8-connected parts of the pixels where pick(i) is true.
   function components(pick, minArea = 1) {
     const seen = new Uint8Array(N), parts = [];
     const stack = new Int32Array(N);
@@ -63,7 +59,6 @@
     return parts;
   }
 
-  // Square structuring element of radius r.
   function erode(mask, r) {
     const out = new Uint8Array(N);
     for (let y = r; y < SIZE - r; y++) for (let x = r; x < SIZE - r; x++) {
@@ -100,7 +95,7 @@
     return out;
   }
 
-  // Zhang-Suen thinning: turns strokes into 1 px skeletons.
+  // Zhang-Suen thinning.
   function thin(mask) {
     const m = mask.slice();
     const at = (x, y) => m[y * SIZE + x];
@@ -129,7 +124,6 @@
 
   const NB = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
 
-  // Walks a skeleton into polylines (endpoints first, then loops) and joins loose ends to nearby lines.
   function tracePaths(skel, minLen = 3) {
     const visited = new Uint8Array(N), paths = [];
     const nbrs = i => {
@@ -179,7 +173,7 @@
     });
   }
 
-  // Ramer-Douglas-Peucker; closed loops (same first and last pixel) measure from that point.
+  // Ramer-Douglas-Peucker.
   function simplify(pts, eps) {
     if (pts.length < 3) return pts;
     const [ax, ay] = pts[0], [bx, by] = pts[pts.length - 1];
@@ -194,7 +188,6 @@
     return simplify(pts.slice(0, idx + 1), eps).slice(0, -1).concat(simplify(pts.slice(idx), eps));
   }
 
-  // Mask -> simplified polylines.
   function maskToPaths(mask, eps = 1.1) {
     return tracePaths(thin(close1(mask))).map(p => simplify(p, eps));
   }

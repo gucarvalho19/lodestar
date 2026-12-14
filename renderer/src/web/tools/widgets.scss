@@ -19,7 +19,7 @@
   position: relative;
   &.ringing {
     border-color: #a9784a;
-    // Glow by the opacity of a pseudo-element (only the compositor animates; animating box-shadow repaints every frame).
+    // Glow by pseudo-element opacity: only the compositor animates (box-shadow would repaint every frame).
     &::after {
       content: '';
       position: absolute;
@@ -99,7 +99,6 @@
   }
 }
 
-/* Alarms */
 .row {
   display: flex;
   flex-direction: column;

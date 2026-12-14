@@ -1,4 +1,3 @@
-// Upgrader PoB2 › Compare item: the equipped item next to the copied one, then the comparison on the active build.
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { CompareSlotEntry, PobEvaluateData } from '../background/bridge';
@@ -9,6 +8,7 @@ import { itemTitle, slotLabel } from '../compare/compare-text';
 import { readItemText, slotIcon } from '../compare/item-text';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
+import { ItemLangService } from '../item-check/item-lang.service';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
 
 @Component({
@@ -19,16 +19,17 @@ import { SelectComponent, type SelectOption } from '../ui/select.component';
   styleUrl: './pob-compare.component.scss',
 })
 export class PobCompareComponent {
-  /** Item sent from "Test" on a trade listing (Find upgrades); `at` makes the same item sent twice count again. */
+  // `at` makes the same item sent twice count again.
   readonly incoming = input<{ raw: string; at: number } | null>(null);
-  /** The incoming item was taken, so the page does not check it again if it is drawn anew. */
   readonly consumed = output<void>();
 
   protected readonly pob = inject(PobService);
   private readonly cfg = inject(ConfigService);
   private readonly i18n = inject(I18n);
+  private readonly lang = inject(ItemLangService);
 
   protected readonly raw = signal('');
+  private runSeq = 0;
   protected readonly result = signal<PobEvaluateData | null>(null);
   protected readonly slot = signal('');
   protected readonly editOpen = signal(false);
@@ -37,7 +38,6 @@ export class PobCompareComponent {
 
   protected readonly hotkey = computed(() => this.cfg.config().hotkeys.pobCompare || '');
 
-  /** The slot shown: the one the player picked, else PoB's best guess. */
   protected readonly activeSlot = computed<CompareSlotEntry | null>(() => {
     const slots = this.result()?.slots ?? [];
     return slots.find((s) => s.pob_slot === this.slot()) ?? slots.find((s) => s.is_recommended) ?? slots[0] ?? null;
@@ -52,10 +52,9 @@ export class PobCompareComponent {
     return s ? this.i18n.t('pob.cmp.auto', { slot: slotLabel(this.i18n, s.label) }) : this.i18n.t('pob.cmp.waitSlot');
   });
 
-  /** The copied item, read just enough for its card. */
   protected readonly item = computed(() => readItemText(this.raw()));
 
-  /** What is equipped in that slot now (name and base only: PoB does not send its modifiers). */
+  // Name and base only: PoB does not send its modifiers.
   protected readonly current = computed(() => {
     const p = this.activeSlot()?.presentation ?? this.result()?.presentation;
     const against = p?.compared_against;
@@ -63,7 +62,11 @@ export class PobCompareComponent {
     return itemTitle({ ...p, item_name: against.name, base_type: against.base_type || '' });
   });
 
-  protected readonly itemIcon = computed(() => slotIcon(this.activeSlot()?.pob_slot ?? '', this.item()?.base ?? ''));
+  // The icon looks for English words in the base ("Bow", not "Arco").
+  protected readonly itemIcon = computed(() => {
+    const en = readItemText(this.lang.translate(this.raw()));
+    return slotIcon(this.activeSlot()?.pob_slot ?? '', en?.base || en?.name || '');
+  });
   protected readonly currentIcon = computed(() => slotIcon(this.activeSlot()?.pob_slot ?? '', this.current()?.base ?? ''));
 
   constructor() {
@@ -76,7 +79,7 @@ export class PobCompareComponent {
         void this.run();
       });
     });
-    // Another build, Map/Boss or set: the comparison on screen belonged to the old one, so it is worked out again.
+    // Another build, Map/Boss or set: the comparison on screen is worked out again.
     let first = true;
     effect(() => {
       this.pob.loadedBuild();
@@ -90,7 +93,6 @@ export class PobCompareComponent {
     });
   }
 
-  /** "Paste and check item": reads the copied item and compares it at once. */
   protected async pasteAndRun(): Promise<void> {
     this.clipError.set(false);
     let text = '';
@@ -112,7 +114,10 @@ export class PobCompareComponent {
     const raw = this.raw().trim();
     if (!raw) return;
     this.clipError.set(false);
+    const my = ++this.runSeq;
     const res = await this.pob.evaluateText(raw);
+    // A newer item was sent meanwhile: this older answer must not cover it.
+    if (my !== this.runSeq) return;
     if (!res.ok) {
       this.result.set(null);
       return;
@@ -122,7 +127,6 @@ export class PobCompareComponent {
     this.modsOpen.set(false);
   }
 
-  /** Corrupted and Sanctified items can no longer be changed: shown in red, like on the trade card. */
   protected isBadFlag(flag: string): boolean {
     return /corrupt|sanctif|corromp|santific/i.test(flag);
   }

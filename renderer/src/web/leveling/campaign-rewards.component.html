@@ -40,7 +40,6 @@
     <button [class.on]="ui.act() === a" [attr.aria-pressed]="ui.act() === a" (click)="ui.act.set(a)">{{ actName(a) }}</button>
   }
 </nav>
-<!-- Status filter, on the right of the acts -->
 <nav class="chips status">
   @for (s of statusFilters; track s.id) {
     <button [class.on]="ui.status() === s.id" [attr.aria-pressed]="ui.status() === s.id" (click)="ui.status.set(s.id)"><app-icon [name]="s.icon" [size]="16" /> {{ 'camp.r.' + s.id | t }}</button>

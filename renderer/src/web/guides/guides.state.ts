@@ -1,4 +1,3 @@
-// Shared state of the Guides tab: filters, saved lists, the open guide and chapter.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { DataService } from '../background/data.service';
@@ -16,7 +15,6 @@ export interface Seg {
   b: boolean;
 }
 
-/** Reader data stored on the device (favorites, read later, history, read). */
 export interface Saved {
   fav: string[];
   later: string[];
@@ -30,22 +28,18 @@ export type View = 'all' | 'fav' | 'later' | 'recent';
 export class GuidesState {
   private game = inject(DataService);
   private i18n = inject(I18n);
-  /** Creators come from the same catalog as the Builds tab (data/builds.json). */
   private builds = inject(BuildsService);
 
   readonly all = computed(() => guidesFor(this.i18n.lang()));
 
-  /** Open guide (null = library). */
   readonly openId = signal<string | null>(null);
 
   readonly chapter = signal(0);
 
-  // Library filters
   readonly query = signal('');
 
   readonly cat = signal<GuideCategory | 'all'>('all');
   readonly level = signal<GuideLevel | null>(null);
-  /** Creator filter ('' = everyone). */
   readonly creatorId = signal('');
   readonly view = signal<View>('all');
   progress: Record<string, number> = this.loadProgress();
@@ -53,7 +47,6 @@ export class GuidesState {
   readonly copiedPattern = signal('');
   readonly guide = computed<Guide | null>(() => this.all().find((g) => g.id === this.openId()) ?? null);
 
-  /** Step 00 ("About") comes before the first chapter and holds the guide header. */
   readonly isAbout = computed(() => this.chapter() < 0);
 
   private loadProgress(): Record<string, number> {
@@ -100,28 +93,24 @@ export class GuidesState {
     return this.builds.creator(id);
   }
 
-  /** Opens a creator link in the browser without opening the guide card behind it. */
   link(url: string, ev?: Event): void {
     ev?.stopPropagation();
     if (url) void bridge.files.openExternal(url);
   }
 
-  /** Splits "text **bold** text" into pieces, without using innerHTML. */
+  // Without innerHTML.
   segs(text: string): Seg[] {
     return this.game.localize(text).split('**').map((t, i) => ({ t, b: i % 2 === 1 }));
   }
 
-  /** Rarity in the game language. */
   rarityLabel(r: string): string {
     return this.game.term('rarity.' + r);
   }
 
-  /** Item/currency name in the game language (English, or official PoE2DB Portuguese). */
   gn(name: string): string {
     return this.game.gameName(name);
   }
 
-  /** Swaps game names mentioned in the text for the game language (only acts in Portuguese mode). */
   loc(text: string): string {
     return this.game.localize(text);
   }

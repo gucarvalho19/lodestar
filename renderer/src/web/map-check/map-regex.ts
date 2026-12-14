@@ -1,22 +1,12 @@
 import type { MapModDef } from '../../parser/map-parser';
 
-/** Game client language (the search compares with the text the client shows). */
 export type MapLang = 'en' | 'pt';
 
-/**
- * Waystone search for the stash/vendor (idea from poe2.re/waystone; tokens computed here).
- *
- * PoE2 search syntax: quoted terms separated by a space = AND; "a|b" = OR;
- * "!a|b" = NOT (neither a nor b). 250 character limit.
- *
- * For each modifier we pick the shortest snippet of the English text that does not appear in
- * any other modifier, in the lines every waystone has, or in the extra lines that
- * current mods bring ("#% more Waystones found in Area", "#% more Pack size"...).
- */
+// PoE2 search: quoted terms with a space = AND; "a|b" = OR; "!a|b" = NOT. 250 character limit.
+// Each mod gets the shortest English snippet not found in any other mod or in the lines every waystone has.
 
 export const SEARCH_LIMIT = 250;
 
-/** Text that appears on (almost) every waystone and that a token must not hit by mistake. */
 const COMMON = [
   'waystone tier',
   'waystone drop chance',
@@ -43,7 +33,7 @@ const COMMON = [
   '# increased waystones found in area',
 ];
 
-/** The same, in the Portuguese client text (only so the token does not hit these lines by mistake). */
+// Portuguese client text, only so tokens do not hit these lines by mistake.
 const COMMON_PT = [
   'nível da pedra-guia',
   'chance de obtenção de pedra-guia',
@@ -66,12 +56,12 @@ const COMMON_PT = [
   'monstros raros',
 ];
 
-/** Pattern text in lowercase; "#" marks where the item has a number. */
+// "#" marks where the item has a number.
 function plain(pattern: string): string {
   return pattern.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/** Snippets without a number: the token cannot cross the "#" (e.g. "have 1 additional"). */
+// The token cannot cross a "#" (e.g. "have 1 additional").
 function segments(line: string): string[] {
   return line
     .split('#')
@@ -79,26 +69,27 @@ function segments(line: string): string[] {
     .filter(Boolean);
 }
 
-/**
- * Token of each modifier in the Portuguese client text: same method, but accented letters become "." (the game
- * search accepts regex, so the token does not depend on accents) and the check is done as a regex against the other lines.
- * Tokens of at least 4 characters (Portuguese words are long and short ones hit too much text).
- */
+// Portuguese: accented letters become "." (the game search accepts regex); tokens of at least 4 characters.
 function buildMapTokensPt(defs: MapModDef[]): Map<string, string> {
-  const texts = defs.map((d) => ({ id: d.id, lines: (d.ptPatterns ?? []).map((p) => p.map(plain)).flat() }));
+  const texts = defs.map((d) => {
+    const variants = (d.ptPatterns ?? []).map((p) => p.map(plain));
+    return { id: d.id, variants, lines: variants.flat() };
+  });
   const out = new Map<string, string>();
   const dotted = (seg: string) => seg.replace(/[^a-z' #-]/g, '.');
-  for (const { id, lines } of texts) {
+  for (const { id, lines, variants } of texts) {
     if (!lines.length) continue;
     const banned = [...texts.filter((t) => t.id !== id).flatMap((t) => t.lines), ...COMMON_PT].map((b) => b.replace(/#/g, ' '));
+    const hits = (rx: RegExp, l: string) => segments(l).some((s) => rx.test(s));
+    let inEach = (rx: RegExp) => lines.every((l) => hits(rx, l));
     const ok = (tok: string) => {
       if (!/^[a-z][a-z.' -]*[a-z]$/.test(tok) || (tok.match(/\./g) ?? []).length > 2) return false;
       // Snippet that crosses a space: each piece with at least 2 letters ("da d" hits too much text).
       if (tok.split(' ').some((w) => w.length === 1)) return false;
       const rx = new RegExp(tok);
-      return lines.every((l) => segments(l).some((s) => rx.test(s))) && !banned.some((b) => rx.test(b));
+      return inEach(rx) && !banned.some((b) => rx.test(b));
     };
-    const segs = segments(lines[0]);
+    let segs = segments(lines[0]);
     const pick = (allowSpace: boolean) => {
       for (let len = 4; len <= 24; len++) {
         for (const seg of segs) {
@@ -112,13 +103,19 @@ function buildMapTokensPt(defs: MapModDef[]): Map<string, string> {
       }
       return '';
     };
-    const best = pick(false) || pick(true);
+    let best = pick(false) || pick(true);
+    // Multi-line modifier with no snippet common to every line: one line per variant is enough, the search sees the whole item.
+    if (!best && variants.some((v) => v.length > 1)) {
+      inEach = (rx) => variants.every((v) => v.some((l) => hits(rx, l)));
+      segs = variants[0].flatMap(segments);
+      best = pick(false) || pick(true);
+    }
     if (best) out.set(id, best);
   }
   return out;
 }
 
-/** Token of each modifier (id → short snippet). Mods without a unique token are left out. */
+// Mods without a unique token are left out.
 export function buildMapTokens(defs: MapModDef[], lang: MapLang = 'en'): Map<string, string> {
   if (lang === 'pt') return buildMapTokensPt(defs);
   const texts = defs.map((d) => ({ id: d.id, lines: d.patterns.map((p) => p.map(plain)).flat() }));
@@ -151,7 +148,6 @@ export function buildMapTokens(defs: MapModDef[], lang: MapLang = 'en'): Map<str
   return out;
 }
 
-/** Properties that can have a minimum: label on the item (Ctrl+C) and the start of the search. */
 export const MAP_PROPS: { key: string; label: string; prefix: string; ptPrefix: string }[] = [
   { key: 'rarity', label: 'Item Rarity', prefix: 'em rarity: \\+?', ptPrefix: 'raridade de itens: \\+?' },
   { key: 'quantity', label: 'Item Quantity', prefix: 'tity: \\+?', ptPrefix: 'quantidade de itens: \\+?' },
@@ -191,12 +187,10 @@ function minTerm(key: string, min: number, lang: MapLang = 'en'): string {
   return p && min > 0 ? `"${lang === 'pt' ? p.ptPrefix : p.prefix}${atLeastNum(min)}%"` : '';
 }
 
-/* ---------------- Building the search ---------------- */
-
 export type FindMode = 'priority' | 'any' | 'all';
 
 export interface MapSearchInput {
-  avoid: string[]; // ids to avoid
+  avoid: string[];
   want: string[]; // desired ids (already filtered by "priority only", if that is the case)
   findMode: FindMode;
   mins: Record<string, number>;
@@ -205,13 +199,11 @@ export interface MapSearchInput {
 }
 
 export interface MapSearch {
-  /** Search ready to paste in the game. */
   text: string;
   avoidUsed: string[];
   wantUsed: string[];
-  /** Ids without a unique token (they do not enter the search). */
+  // No unique token: left out of the search.
   noToken: string[];
-  /** Ids that did not fit in the 250 characters. */
   cut: string[];
   minsUsed: string[];
 }
@@ -232,7 +224,6 @@ export function buildMapSearch(input: MapSearchInput, tokens: Map<string, string
     }
   }
 
-  // Avoid: a single term, "!a|b|c".
   if (input.useAvoid) {
     const parts: string[] = [];
     for (const id of input.avoid) {
@@ -252,7 +243,6 @@ export function buildMapSearch(input: MapSearchInput, tokens: Map<string, string
     if (parts.length) terms.push('"!' + parts.join('|') + '"');
   }
 
-  // Find: "a|b" (at least one) or "a" "b" (all).
   if (input.useFind) {
     const parts: string[] = [];
     const fits = (cand: string[]) => {

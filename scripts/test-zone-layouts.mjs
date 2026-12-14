@@ -1,5 +1,3 @@
-// Checks the zone layouts: the pure logic of the overlay (levels, remembered choice, labels) and the data
-// (every variant in the index has its drawing, every label is well formed).
 // Usage: npm run test:layouts
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,12 +18,10 @@ const ok = (cond, msg) => {
 };
 const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 
-// Area ids from the log.
 same(zl.normalizeAreaId('G1_5'), 'g1_5', 'maiúsculas');
 same(zl.normalizeAreaId('c_g2_9_2_'), 'g2_9_2', 'id torto do log');
 same(zl.normalizeAreaId(null), '', 'sem área');
 
-// Levels: first level, children, numbers before letters, no grandchildren.
 const v = ['1', '1_1', '1_2', '1_1_1', '2', '10', 'x', 'x_x', '2_1'];
 same(zl.childrenOf(v, ''), ['1', '2', '10', 'x'], 'primeiro nível');
 same(zl.childrenOf(v, '1'), ['1_1', '1_2'], 'filhos de 1');
@@ -34,7 +30,6 @@ same(zl.childrenOf(v, '1_2'), [], 'folha');
 same(zl.childrenOf(v, 'x'), ['x_x'], 'filhos de x');
 same(zl.variantNumber('1_2'), '2', 'número da opção');
 
-// Legends ('x', 'x_x'): shown next to any choice of their level, never clicked further.
 ok(zl.isLegend('x_x') && !zl.isLegend('1_x') && !zl.isLegend(''), 'o que é legenda');
 const w = ['1', '2', '1_1', '1_2', '2_1', 'x', 'x_x'];
 same(zl.viewOf(w, ''), { options: ['1', '2'], legend: 'x', leaf: false }, 'primeiro nível com legenda');
@@ -42,14 +37,12 @@ same(zl.viewOf(w, '1'), { options: ['1_1', '1_2'], legend: 'x_x', leaf: false },
 same(zl.viewOf(w, '2'), { options: ['2_1'], legend: 'x_x', leaf: true }, 'opção única sem nada abaixo já é o desenho final');
 same(zl.viewOf(w, '1_2'), { options: ['1_2'], legend: 'x_x', leaf: true }, 'desenho final sozinho, com a legenda do nível dele');
 
-// Remembered path: cut at the first step that no longer exists.
 same(zl.validPath(v, ['1', '1_1', '1_1_1']), ['1', '1_1', '1_1_1'], 'caminho inteiro');
 same(zl.validPath(v, ['1', '1_9', '1_9_1']), ['1'], 'caminho com passo sumido');
 same(zl.validPath(v, ['9']), [], 'caminho inválido');
 same(zl.pickKey('G1_5', '123'), 'g1_5|123', 'chave da escolha');
 same(Object.keys(zl.trimOldest({ a: 1, b: 2, c: 3 }, 2)), ['b', 'c'], 'guarda só os mais novos');
 
-// Labels: highlight, game names, alignment and fit.
 same(zl.splitHighlight('(checkpoint à {esquerda})'), [{ text: '(checkpoint à ', hl: false }, { text: 'esquerda', hl: true }, { text: ')', hl: false }], 'destaque');
 const legend = zl.labelView({ box: [132, 48, 415, 101], tone: 'white', en: 'direct path', pt: 'caminho direto' }, 'pt', (n) => n);
 ok(!legend.centred && Math.abs(legend.left - 22) < 0.01, 'legenda fica à esquerda na coluna do texto');
@@ -66,7 +59,6 @@ same(zl.turnCss({ r: -1, f: false }), 'rotate(270deg)', 'giro negativo volta par
 same(zl.turnCss('lixo'), '', 'valor que não é giro');
 same(zl.asTurn({ r: 2.5, f: 1 }), { r: 0, f: false }, 'só inteiro e true contam');
 
-// Data: index, drawings and labels.
 const indexFile = path.join(root, 'renderer', 'public', 'data', 'zone-layouts.json');
 const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
 let drawings = 0;

@@ -1,6 +1,5 @@
 <div class="guides-body">
   @if (!state.guide()) {
-    <!-- ===================== Library ===================== -->
     <app-page-head [tabs]="tabs()" [active]="activeTab()" (select)="selectTab($event)">
       <input class="head-search" type="search" [value]="state.query()" (input)="state.query.set($any($event.target).value)" [placeholder]="'guides.search' | t" />
     </app-page-head>
@@ -17,7 +16,6 @@
 
     <p class="lib-note">{{ (filtered().length === 1 ? 'guides.count.one' : 'guides.count') | t: { n: filtered().length } }}</p>
   } @else {
-    <!-- ===================== Reader ===================== -->
     @let g = state.guide()!;
     <div class="rtop">
       <button class="back" (click)="back()"><app-icon name="arrowLeft" [size]="16" /> {{ 'guides.back' | t }}</button>
@@ -28,7 +26,6 @@
       <app-guide-toc />
 
       <div class="rmain">
-        <!-- The full header only appears on step 00; the other steps keep a single line with time, chapter and buttons -->
         @if (state.isAbout() && g.cover) {
           <div class="hero"><img [src]="g.cover" alt="" /></div>
         }

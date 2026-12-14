@@ -14,24 +14,33 @@ export interface CampaignBonus {
   where: string;
   area: string | null;
   how: string;
-  /** Quest items (English names) to take, hand in, place or use, in order; the last one gives the bonus. Pictures: icons/quest/. */
+  // English names in order; the last one gives the bonus.
   items?: { item: string; verb: QuestVerb }[];
   value?: number;
   options?: string[];
   warn?: string;
-  /** Only after finishing everything (last step of the act). */
   atEnd?: boolean;
-  /** Text as written, before the game words are swapped (used by the search). Filled at load time. */
+  // Text before the game words are swapped (used by the search); filled at load time.
   written?: string;
+}
+
+// Guaranteed once per character when the league mechanic of the area is completed.
+export interface LeagueReward {
+  act: number;
+  areas: string[];
+  items?: string;
+  generic?: { en: string; pt: string };
+  // Game item whose image stands for a generic reward ("Amulet" -> Amber Amulet).
+  art?: string;
 }
 
 @Injectable({ providedIn: 'root' })
 export class DataService {
+  readonly leagueRewards = signal<LeagueReward[]>([]);
   readonly areas = signal<AreaInfo[]>([]);
   private readonly guidePt = signal<GuideFile | null>(null);
-  /** English of the steps (by id): title and notes. Empty until loaded. */
   private readonly guideEn = signal<Record<string, { title?: string; notes?: string[] }>>({});
-  /** Campaign guide in the interface language (the base text is in Portuguese; English comes from data/en/guide.json). */
+  // The base text is Portuguese; English comes from data/en/guide.json.
   readonly guide = computed<GuideFile | null>(() => {
     const g = this.guidePt();
     const en = this.guideEn();
@@ -39,7 +48,6 @@ export class DataService {
     return { ...g, acts: g.acts.map((a) => ({ ...a, steps: a.steps.map((s) => (en[s.id] ? { ...s, title: en[s.id].title ?? s.title, notes: en[s.id].notes ?? s.notes } : s)) })) };
   });
   readonly mapMods = signal<MapModDef[]>([]);
-  /** Permanent campaign bonuses (community guide checked against poe2db). */
   private readonly bonusesPt = signal<CampaignBonus[]>([]);
   private readonly bonusesEn = signal<Partial<CampaignBonus>[]>([]);
   readonly bonuses = computed<CampaignBonus[]>(() => {
@@ -56,19 +64,15 @@ export class DataService {
       warn: b.warn && this.localize(b.warn),
     }));
   });
-  /** Portuguese names (poe2db): classes, bases, uniques and areas, indexed by the English name. */
   readonly namesPt = signal<{ classes: Record<string, string>; bases: Record<string, string>; uniques: Record<string, string>; areas: Record<string, string>; items: Record<string, string>; monsters: Record<string, string> }>({ classes: {}, bases: {}, uniques: {}, areas: {}, items: {}, monsters: {} });
   private cfg = inject(ConfigService);
   readonly loaded = signal(false);
-  /** English names of the campaign items that have a picture (data/item-icons.json). */
   private readonly itemArt = signal<ReadonlySet<string>>(new Set());
 
-  /** Picture of a campaign item (English name), if there is one. */
   itemIcon(en: string): string | undefined {
     return this.itemArt().has(en) ? itemIconPath(en) : undefined;
   }
 
-  /** Finds the names of items with a picture in free text already in the game language (longest first). */
   readonly itemFinder = computed(() => {
     const byName = new Map<string, string>();
     for (const en of this.itemArt()) {
@@ -118,7 +122,12 @@ export class DataService {
     } catch {
       /* without the list: the Rewards tab stays empty */
     }
-    // Campaign English (the English interface uses these texts; without the file, it stays in Portuguese).
+    try {
+      const l = await fetch('data/league-rewards.json').then((r) => r.json());
+      this.leagueRewards.set(l.rewards ?? []);
+    } catch {
+      /* without the list: no league line in the campaign */
+    }
     try {
       const [g, b] = await Promise.all([fetch('data/en/guide.json').then((r) => r.json()), fetch('data/en/campaign-bonuses.json').then((r) => r.json())]);
       this.guideEn.set(g);
@@ -141,7 +150,6 @@ export class DataService {
     return this.gameName(en, 'areas');
   }
 
-  /** Portuguese name of a game (English) name, if it exists. */
   ptName(en: string, kind?: 'classes' | 'bases' | 'uniques' | 'areas' | 'items' | 'monsters'): string | undefined {
     const n = this.namesPt();
     if (!en) return undefined;
@@ -149,13 +157,11 @@ export class DataService {
     return n.uniques[en] ?? n.items[en] ?? n.monsters[en] ?? n.bases[en] ?? n.classes[en] ?? n.areas[en];
   }
 
-  /** Game name in the chosen language (Settings → Language): English only or Portuguese only. */
   gameName(en: string, kind?: 'classes' | 'bases' | 'uniques' | 'areas' | 'items' | 'monsters'): string {
     if (this.namesMode() === 'en') return en;
     return this.ptName(en, kind) ?? en;
   }
 
-  /** Game term (rarity, item state, category) in the language chosen for the game. */
   term(key: string, feminine = false): string {
     const t = GAME_TERMS[key];
     if (!t) return key;
@@ -166,7 +172,6 @@ export class DataService {
     return this.cfg.config().ui?.gameNames === 'pt' ? 'pt' : 'en';
   }
 
-  /** English → Portuguese pairs (areas, bosses, items), longest first, to translate free text in the guide. */
   private readonly ptPairs = computed(() => {
     const n = this.namesPt();
     const pairs: [string, string][] = [];
@@ -178,7 +183,6 @@ export class DataService {
       .map(([en, pt]) => ({ en, pt, article: /^(O|A|Os|As) /.test(pt), re: new RegExp('(^|[^\\p{L}])(The )?' + esc(en) + '(?![\\p{L}])', 'gu') }));
   });
 
-  /** Takes the game names and terms mentioned in the text (guides, campaign, builds) to the game language, whatever the text language. */
   localize(text: string): string {
     if (!text) return text;
     const mode = this.namesMode();
@@ -214,10 +218,7 @@ export class DataService {
     return swapGameTerms(out, mode);
   }
 
-  /**
-   * Act (1..6) of an area from the log; 8 = endgame. Areas of acts not in the data yet (5 and 6) come from the id (g5_, g6_).
-   * The old interludes (p1_ to p3_) left the game and no longer count as campaign.
-   */
+  // 8 = endgame. Acts not in the data yet come from the id (g5_, g6_); old interludes (p1_..p3_) are not campaign.
   actOf(areaId: string | null | undefined): number | null {
     if (!areaId) return null;
     const a = this.area(areaId);

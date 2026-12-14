@@ -1,0 +1,63 @@
+@switch (demo()) {
+  @case ('status') {
+    <div class="status">
+      <span class="st"><i class="dot"></i>{{ 'log.watching' | t }}</span>
+      <span class="st"><strong>{{ run.character }}</strong><span class="muted">{{ className() }} · {{ 'level.char' | t }} {{ run.level }}</span></span>
+      <span class="st"><app-icon name="timer" [size]="15" /><span class="val">{{ total }}</span><span class="muted">{{ 'timer.running' | t }}</span></span>
+    </div>
+  }
+  @case ('hud') {
+    <div class="hud">
+      <div class="hud-top">
+        <span class="hud-title">{{ i18n.actLabel(2) }} · {{ areaName() }}</span>
+        <span class="hud-btns"><i>⠿</i><i>×</i></span>
+      </div>
+      <div class="hud-line"><app-icon name="skull" [size]="18" /><span class="goal">{{ goal() }}</span></div>
+      <div class="hud-line bonus"><span class="arrow">‹</span><app-icon name="gift" [size]="18" /><span>{{ bonus() }}</span><span class="arrow">›</span></div>
+      <div class="hud-line dest"><app-icon name="pin" [size]="18" /><span class="muted">{{ 'hud.destination' | t }} ·</span><b>{{ nextName() }}</b></div>
+      <div class="hud-foot">
+        <span><app-icon name="timer" [size]="15" /> {{ total }}</span>
+        <span>{{ 'help.demo.act' | t }} {{ actTime }}</span>
+        <span [class.low]="gap() < 0">{{ 'level.char' | t }} {{ run.level }} ({{ gap() }})</span>
+        <span class="route"><app-icon name="map" [size]="15" /> {{ 'hud.viewRoute' | t }}</span>
+      </div>
+    </div>
+  }
+  @case ('f6') {
+    <div class="menu">
+      <div class="menu-head"><app-icon name="search" [size]="15" /> {{ 'help.demo.f6' | t }}</div>
+      @for (f of run.favorites; track f) {
+        <div class="menu-row" [class.on]="$first"><span class="n">{{ $index + 1 }}</span><span class="label">{{ f }}</span></div>
+      }
+    </div>
+  }
+  @case ('macros') {
+    <div class="menu">
+      <div class="menu-head"><app-icon name="chat" [size]="15" /> {{ 'help.demo.macros' | t }}</div>
+      @for (m of run.macros; track m.cmd) {
+        <div class="menu-row" [class.on]="$first"><span class="n">{{ $index + 1 }}</span><span class="label">{{ m.key | t }}</span><code>{{ m.cmd }}</code></div>
+      }
+    </div>
+  }
+  @case ('filter') {
+    <div class="filter">
+      <div class="filter-head"><app-icon name="layers" [size]="16" /> {{ 'lf.changes' | t }} · <b>{{ run.filter }}</b></div>
+      @for (m of moves(); track m.base) {
+        <div class="filter-row">
+          <span class="cur">{{ m.name }}</span>
+          <span class="tiers"><em>{{ 'help.demo.tier' | t: { t: m.from.toUpperCase() } }}</em> → <em class="to">{{ 'help.demo.tier' | t: { t: m.to.toUpperCase() } }}</em></span>
+        </div>
+      }
+    </div>
+  }
+  @case ('upgrader') {
+    <div class="card">
+      <div class="card-head"><span>{{ run.build }}</span><span class="ctx">{{ 'pob.presets.map' | t }}</span></div>
+      <div class="card-item"><b>Storm Thirst</b><small>{{ base() }}</small></div>
+      <div class="card-score"><span class="score">68</span><span class="verdict">{{ 'help.demo.upgrade' | t }}</span></div>
+      <div class="card-line up">{{ 'help.demo.dps' | t: { n: 14, skill: skill() } }}</div>
+      <div class="card-line down">{{ 'help.demo.life' | t: { n: -12 } }}</div>
+      <div class="card-line ok">{{ 'help.demo.res' | t }}</div>
+    </div>
+  }
+}

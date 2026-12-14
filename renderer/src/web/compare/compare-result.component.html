@@ -1,6 +1,5 @@
 @if (pres(); as p) {
   @if (isPanel()) {
-    <!-- Tools tab: result banner with the two numbers that matter most. -->
     <section class="pv" [class]="'tone-' + verdictTone()">
       <div class="pv-main">
         <span class="pv-lbl">{{ 'pob.cmp.result' | t }}</span>
@@ -21,7 +20,6 @@
       }
     </section>
   } @else {
-    <!-- Game card: item, slot choice and the verdict. -->
     <header class="ihead">
       <div class="iname" [class]="rarityClass()">{{ title().name }}</div>
       @if (title().base) {
@@ -74,7 +72,6 @@
   }
 
   @if (isPanel()) {
-    <!-- Tools tab: the other changes in one table, PoB's own lines on demand. -->
     <section class="pt">
       <header class="pt-head">
         <b>{{ 'pob.cmp.main' | t }}</b>
@@ -122,7 +119,6 @@
       }
     </section>
   } @else if (!expanded()) {
-    <!-- Game card, closed: only what matters for this kind of item. -->
     @if (shortRows().length) {
       <table class="tbl">
         <thead>
@@ -144,7 +140,6 @@
       </table>
     }
   } @else {
-    <!-- Game card, open: everything, by group. -->
     @for (g of groups(); track g.id) {
       <div class="grp">
         <h4><app-icon [name]="groupIcon[g.id]" [size]="14" />{{ 'compare.group.' + g.id | t }}</h4>

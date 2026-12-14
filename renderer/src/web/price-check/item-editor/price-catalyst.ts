@@ -1,9 +1,6 @@
 import { scaleParts, type ItemMod, type ModPart, type ParsedItem } from '../../../parser/item-parser';
 
-/**
- * Catalyst types (as in Exiled Exchange 2): each one increases the modifiers with its tags.
- * `normal` and `refined` are the item ids on the trade site (rings and amulets use the normal one; jewels, the refined one).
- */
+// `normal` and `refined` are trade item ids (rings and amulets use normal; jewels, refined).
 export interface CatalystType {
   id: string;
   tags: string[];
@@ -27,17 +24,16 @@ export const CATALYSTS: CatalystType[] = [
   { id: 'minion', tags: ['Minion'], normal: 'necrotic-catalyst', refined: 'refined-necrotic-catalyst' },
 ];
 
-/** Quality amounts the editor offers (jewels only 0 or 20). */
+// Jewels only 0 or 20.
 export function catalystAmounts(itemClass: string): number[] {
   return itemClass === 'Jewels' ? [0, 20] : [0, 20, 30, 40, 50];
 }
 
-/** The item accepts a catalyst (EE2): ring, amulet or jewel, not unique and still modifiable. */
+// Ring, amulet or jewel, not unique and still modifiable.
 export function canCatalyst(item: ParsedItem): boolean {
   return /^(Rings|Amulets|Jewels)$/.test(item.itemClass) && item.rarity !== 'Unique' && item.rarity !== 'Normal' && !item.corrupted && !item.mirrored && !item.sanctified && !item.unidentified;
 }
 
-/** Tags of the modifier header ("Damage, Fire — 40% Increased" → ["Damage", "Fire"]). */
 function tagsOf(mod: ItemMod): Set<string> {
   return new Set(
     (mod.tags ?? '')
@@ -47,11 +43,7 @@ function tagsOf(mod: ItemMod): Set<string> {
   );
 }
 
-/**
- * Simulates another catalyst on the item (like the Exiled Exchange 2 quality editor): removes the current catalyst bonus
- * (back to the base value) and applies `amount`% to the modifiers that have one of the tags of the chosen type.
- * A null `type` or `amount` 0 leaves the item without a bonus.
- */
+// Removes the current catalyst bonus and applies `amount`% to mods with one of the type's tags; null/0 = no bonus.
 export function applyCatalyst(item: ParsedItem, type: CatalystType | null, amount: number): ParsedItem {
   const out = JSON.parse(JSON.stringify(item)) as ParsedItem;
   const wanted = new Set(type?.tags ?? []);

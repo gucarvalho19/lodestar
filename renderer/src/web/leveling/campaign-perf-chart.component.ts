@@ -1,4 +1,3 @@
-// Performance: chart of the current run against the record.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { CampaignState } from './campaign.state';

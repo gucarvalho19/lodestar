@@ -1,5 +1,4 @@
 <div class="side-shell">
-  <!-- Categories: what the search is for (the settings live in Settings › Regex and maps) -->
   <app-side-nav title="nav.regex" [items]="categoryList" [active]="category()" (select)="openCategory($any($event))" />
 
   <div class="side-main">
@@ -28,7 +27,7 @@
           </app-page-head>
 
           @if (state.tab() === 'vendor') {
-            <div class="vendor-create">
+            <div class="vendor-create split">
               <app-regex-vendor-equip />
               <app-regex-vendor-mods />
             </div>

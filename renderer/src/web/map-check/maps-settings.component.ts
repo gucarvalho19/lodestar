@@ -1,4 +1,3 @@
-// Settings › Regex and maps: the active risk profile, putting its criteria back to the default (the waystone overlay switch is in Settings › Overlays).
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -23,7 +22,6 @@ export class MapsSettingsComponent {
     if (confirm(this.i18n.t('map.resetConfirm'))) this.maps.resetAll();
   }
 
-  /** Risk and farm profiles are managed in Regex › Maps. */
   protected manage(): void {
     void this.router.navigate(['/regex'], { queryParams: { type: 'maps' } });
   }

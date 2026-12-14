@@ -15,7 +15,6 @@
   color: var(--danger);
 }
 
-// Steps before there is a filter to edit (folder, online filter).
 .setup {
   display: flex;
   flex-direction: column;
@@ -76,7 +75,6 @@
   }
 }
 
-// Something to do in the game: changes not applied yet, or a new version of the online filter.
 .banner {
   display: flex;
   align-items: center;
@@ -97,7 +95,6 @@
   }
 }
 
-// Open category: picture, name, its changes and "Reset" for it only.
 .cat-head {
   display: flex;
   align-items: center;
@@ -120,7 +117,6 @@
   }
 }
 
-// Header buttons stay on one line (the search field and the filter box give way first).
 app-page-head .btn {
   white-space: nowrap;
 }

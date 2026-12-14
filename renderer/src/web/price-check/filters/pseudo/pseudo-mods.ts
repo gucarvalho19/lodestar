@@ -1,4 +1,3 @@
-// Pseudo mods: sums of resistances, life, mana, energy shield and attributes.
 import type { StatFilter } from '../interfaces';
 import { withRange } from '../util';
 
@@ -15,7 +14,6 @@ const PSEUDO = {
   int: 'pseudo.pseudo_total_intelligence',
 };
 
-/** Resistance lines: how much each one adds to elemental and to chaos. */
 const RES: Record<string, { ele: number; chaos: number }> = {
   '#% to fire resistance': { ele: 1, chaos: 0 },
   '#% to cold resistance': { ele: 1, chaos: 0 },
@@ -31,7 +29,6 @@ const RES: Record<string, { ele: number; chaos: number }> = {
   '#% to lightning and chaos resistances': { ele: 1, chaos: 1 },
 };
 
-/** Attribute lines: how much each one adds to strength, dexterity and intelligence. */
 const ATTR: Record<string, { str: number; dex: number; int: number }> = {
   '# to strength': { str: 1, dex: 0, int: 0 },
   '# to dexterity': { str: 0, dex: 1, int: 0 },
@@ -42,13 +39,8 @@ const ATTR: Record<string, { str: number; dex: number; int: number }> = {
   '# to dexterity and intelligence': { str: 0, dex: 1, int: 1 },
 };
 
-/**
- * Pseudo mods as in Exiled Exchange 2: sum resistances, life, mana and attributes into a single filter.
- * Checked by default: total elemental resistance, chaos resistance, total life and movement speed
- * (this one only when it does not come just from the base implicit). Mana, energy and attributes stay unchecked.
- * Each strength adds 2 life and each intelligence 2 mana (PoE 2 rule, same as EE2 and the site).
- * Summed mods leave the list (they stay under "Hidden").
- */
+// Checked by default: total elemental res, chaos res, total life and movement speed (unless only from the base implicit).
+// Each strength adds 2 life and each intelligence 2 mana (PoE2 rule); summed mods move under "Hidden".
 export function pseudoFilters(stats: StatFilter[], range: number): StatFilter[] {
   const sum = { ele: 0, chaos: 0, life: 0, mana: 0, es: 0, esInc: 0, str: 0, dex: 0, int: 0, move: 0 };
   const src: Record<keyof typeof sum, StatFilter[]> = { ele: [], chaos: [], life: [], mana: [], es: [], esInc: [], str: [], dex: [], int: [], move: [] };
@@ -77,7 +69,7 @@ export function pseudoFilters(stats: StatFilter[], range: number): StatFilter[] 
       if (s.tag !== 'implicit') moveOnlyImplicit = false;
     }
   }
-  // Strength becomes life and intelligence becomes mana, but only if the item has the life/mana mod (like EE2: "required").
+  // Strength → life and intelligence → mana only if the item has the life/mana mod.
   const lifeTotal = sum.life > 0 ? sum.life + sum.str * 2 : 0;
   const manaTotal = sum.mana > 0 ? sum.mana + sum.int * 2 : 0;
   const out: StatFilter[] = [];
@@ -93,7 +85,7 @@ export function pseudoFilters(stats: StatFilter[], range: number): StatFilter[] 
   if (sum.es > 0) push(PSEUDO.es, `+${sum.es} total maximum Energy Shield`, sum.es, false, src.es);
   if (sum.esInc > 0) push(PSEUDO.esInc, `${sum.esInc}% total increased maximum Energy Shield`, sum.esInc, false, src.esInc);
   if (sum.move > 0 && !moveOnlyImplicit) push(PSEUDO.move, `${sum.move}% increased Movement Speed`, sum.move, true, src.move);
-  // Total resistance per element (EE2): only the strongest element, if unique; hidden and unchecked.
+  // Per element total: only the strongest element, if unique; hidden and unchecked.
   const el = { fire: 0, cold: 0, lightning: 0 };
   for (const s of stats) {
     if (s.kind !== 'stat' || s.value === null || s.tag === 'rune' || !RES[s.key]) continue;
@@ -106,13 +98,13 @@ export function pseudoFilters(stats: StatFilter[], range: number): StatFilter[] 
     const r = withRange(v, range);
     out.push({ key: `pseudo.pseudo_total_${k}_resistance`, kind: 'stat', tradeId: `pseudo.pseudo_total_${k}_resistance`, tag: 'pseudo', text: `+${v}% total to ${k[0].toUpperCase() + k.slice(1)} Resistance`, value: v, enabled: false, hidden: true, min: r.min, max: r.max });
   }
-  // All attributes equal (and the item has "to all Attributes"): a single pseudo, like EE2.
+  // All attributes equal (and the item has "to all Attributes"): a single pseudo.
   if (sum.str > 0 && sum.str === sum.dex && sum.dex === sum.int && stats.some((s) => s.key === '# to all attributes')) {
     const r = withRange(sum.str, range);
     out.push({ key: 'pseudo.pseudo_total_all_attributes', kind: 'stat', tradeId: 'pseudo.pseudo_total_all_attributes', tag: 'pseudo', text: `+${sum.str} total to all Attributes`, value: sum.str, enabled: false, min: r.min, max: r.max });
     return out;
   }
-  // Attributes: only the ones the item has and that are not small next to the highest (like EE2); unchecked.
+  // Attributes: only the ones the item has and not small next to the highest; unchecked.
   const attrs: [keyof typeof sum, string, string][] = [['str', PSEUDO.str, 'Strength'], ['dex', PSEUDO.dex, 'Dexterity'], ['int', PSEUDO.int, 'Intelligence']];
   const biggest = Math.max(sum.str, sum.dex, sum.int);
   for (const [k, id, label] of attrs) {

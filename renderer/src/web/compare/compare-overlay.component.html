@@ -8,10 +8,10 @@
           <span class="tb-ctx">{{ (st.context === 'BOSS' ? 'compare.ctx.boss' : 'compare.ctx.map') | t }}</span>
         }
       </span>
-      <button class="tb-btn pin" [class.on]="st.pinned" (click)="togglePin()" [title]="(st.pinned ? 'compare.unpin' : 'compare.pin') | t" aria-label="pin">
+      <button class="tb-btn pin" [class.on]="st.pinned" (click)="togglePin()" [title]="(st.pinned ? 'compare.unpin' : 'compare.pin') | t" [attr.aria-label]="'compare.pin' | t">
         <svg viewBox="0 0 16 16" width="13" height="13"><path d="M9.5 1.5l5 5-1.4 1.4-1-.3-2.6 2.6.3 2.2-1.2 1.2-2.7-2.7L2 14.2 1.8 14l3.3-3.4L2.4 7.9l1.2-1.2 2.2.3 2.6-2.6-.3-1z" fill="currentColor" /></svg>
       </button>
-      <button class="tb-btn x" (click)="close()" [title]="'compare.close' | t" aria-label="close">×</button>
+      <button class="tb-btn x" (click)="close()" [title]="'compare.close' | t" [attr.aria-label]="'widget.close' | t">×</button>
     </div>
 
     @switch (st.status) {
@@ -29,6 +29,13 @@
         </div>
       }
 
+      @case ('no-pob') {
+        <div class="state warn">
+          <b>{{ 'compare.noPob.title' | t }}</b>
+          <p>{{ 'compare.noPob.body' | t }}</p>
+        </div>
+      }
+
       @case ('error') {
         <div class="state bad">
           <b>{{ errorTitle() }}</b>
@@ -38,7 +45,10 @@
 
       @case ('ready') {
         @if (st.data) {
-          <app-compare-result [data]="st.data" [(selected)]="selectedSlot" [(expanded)]="expanded" />
+          <app-compare-result [data]="st.data" [raw]="st.raw" [(selected)]="selectedSlot" [(expanded)]="expanded" />
+          @if (untranslated()) {
+            <p class="lang-note">{{ 'compare.untranslated' | t: { n: untranslated() } }}</p>
+          }
         }
       }
     }

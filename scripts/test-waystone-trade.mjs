@@ -1,5 +1,3 @@
-// Checks "Search on Trade" for waystones: the query and URL sent to the trade site and the link between the Guide's
-// modifiers and the site's stat ids.
 // Usage: npm run test:trade
 import assert from 'node:assert/strict';
 
@@ -18,7 +16,6 @@ const test = (name, fn) => {
   }
 };
 
-/** Reads the query back from the URL (as the site would). */
 const decode = (url) => {
   const [path, qs] = url.slice(TRADE_SEARCH_BASE.length).split('?q=');
   return { league: decodeURIComponent(path), q: JSON.parse(decodeURIComponent(qs)) };
@@ -149,8 +146,6 @@ test('exemplo completo da especificação', () => {
     sort: { price: 'asc' },
   });
 });
-
-/* ---------------- Guide modifiers → trade ids ---------------- */
 
 const groups = [
   {

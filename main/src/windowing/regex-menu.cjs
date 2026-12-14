@@ -1,9 +1,7 @@
 'use strict';
-/**
- * Quick regex menu (F6): pick a search without opening the app.
- */
 const { BrowserWindow, screen, globalShortcut, clipboard, ipcMain } = require('electron');
-const { foregroundInfo, sendCtrlTap } = require('../app/win32.cjs');
+const { foregroundInfo, sendCtrlTap, isKeyDown, keyRepeatDelayMs, vkOf } = require('../app/win32.cjs');
+const { createPressGuard } = require('../shortcuts/one-press.cjs');
 const shared = require('../app/shared.cjs');
 const { PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
@@ -17,9 +15,11 @@ const overlays = require('./overlays.cjs');
 const regexState = { visible: false, shownAt: 0, height: 400 };
 
 const REGEX_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Up', 'Down', 'Return'];
-/** Esc registered by this menu (only with the app's ESC turned off; otherwise the global ESC closes the menu). */
+// Arrows only move the selection, so they keep the keyboard repeat.
+const REPEAT_KEYS = new Set(['Up', 'Down']);
+const pressGuard = createPressGuard({ isKeyDown, vkOf, repeatDelayMs: keyRepeatDelayMs });
+// Only with the app's ESC turned off; otherwise the global ESC closes the menu.
 let escBound = false;
-/** Stops the click-outside watch of the open menu. */
 let stopOutsideWatch = null;
 
 function regexItems() {
@@ -60,7 +60,6 @@ function createRegexWindow() {
 }
 
 function placeRegexWindow() {
-  // Always next to the mouse.
   const c = screen.getCursorScreenPoint();
   const { bounds } = screen.getDisplayNearestPoint(c);
   const w = regexWidth();
@@ -108,10 +107,10 @@ async function openRegexMenu() {
       closeRegexMenu();
     },
   );
-  // While the menu is open, 1–9, arrows and Enter choose; Esc closes.
   for (const k of REGEX_KEYS) {
+    const send = () => overlays.send(shared.regexWin, 'regex:key', k);
     try {
-      globalShortcut.register(k, () => overlays.send(shared.regexWin, 'regex:key', k));
+      globalShortcut.register(k, REPEAT_KEYS.has(k) ? send : pressGuard.oncePerPress(k, send));
     } catch {
       /* key already taken */
     }
@@ -132,6 +131,7 @@ function closeRegexMenu() {
   stopOutsideWatch = null;
   const keys = escBound ? [...REGEX_KEYS, 'Escape'] : REGEX_KEYS;
   escBound = false;
+  pressGuard.reset();
   for (const k of keys) {
     try {
       globalShortcut.unregister(k);
@@ -142,22 +142,38 @@ function closeRegexMenu() {
   shared.regexWin?.hide();
 }
 
-/** Waits (ms) before Ctrl+F and between Ctrl+F and Ctrl+V (tested by the author in game on 2026-11-30: 15 + 45 worked great). */
+// Tested in game: 15 ms before Ctrl+F, 45 ms before Ctrl+V.
 const PASTE_WAIT_BEFORE_FIND = 15;
 
 const PASTE_WAIT_BEFORE_PASTE = 45;
+const PICK_GAP_MS = 800;
 
-/** One player choice = the search goes to the clipboard and into the search field. */
+let picking = false;
+let lastPickAt = 0;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function pickRegex(id, variantIndex) {
   const item = regexItems().find((s) => s.id === String(id));
   if (!item) return;
+  if (picking || Date.now() - lastPickAt < PICK_GAP_MS) return dlog('regex rapida: escolha ignorada', { motivo: 'seguida' });
+  picking = true;
+  lastPickAt = Date.now();
+  try {
+    await pasteChoice(item, variantIndex);
+  } finally {
+    picking = false;
+  }
+}
+
+async function pasteChoice(item, variantIndex) {
   const text = item.variants[Math.max(0, Math.min(item.variants.length - 1, Number(variantIndex) || 0))];
   const q = shared.config?.regex?.quick || {};
   shared.suppressClipUntil = Date.now() + 2000;
   // A chat message sent just before must not put the old clipboard back over the search.
   chat.cancelClipRestore();
   try {
-    // The paste only goes after the search really is in the clipboard (writing is asynchronous).
+    // Writing is asynchronous: paste only once the search is in the clipboard.
     await clipboard.writeText(text);
   } catch (err) {
     dlog('regex rapida erro', String(err && err.message ? err.message : err));
@@ -170,19 +186,20 @@ async function pickRegex(id, variantIndex) {
   }
   if (q.closeAfter !== false) closeRegexMenu();
   dlog('regex rapida', { id: item.id });
-  // With PoE2 in the foreground: Ctrl+F (focuses the search field) and Ctrl+V (pastes the search).
-  if (foregroundInfo().poeFocused) {
-    // Waits: the 1st lets the chosen key be released; the 2nd gives the game time to focus the field before pasting.
-    // They only change timing, not the number of keys: one player choice = Ctrl+F and Ctrl+V, as before.
-    setTimeout(() => {
-      sendCtrlTap(0x46);
-      setTimeout(() => sendCtrlTap(0x56), PASTE_WAIT_BEFORE_PASTE);
-    }, PASTE_WAIT_BEFORE_FIND);
-  }
+  // Waits let the chosen key be released and the game focus the field; one player choice = Ctrl+F and Ctrl+V.
+  if (!foregroundInfo().poeFocused) return;
+  await sleep(PASTE_WAIT_BEFORE_FIND);
+  if (!foregroundInfo().poeFocused) return dlog('regex rapida: jogo perdeu o foco antes de colar');
+  sendCtrlTap(0x46);
+  await sleep(PASTE_WAIT_BEFORE_PASTE);
+  if (!foregroundInfo().poeFocused) return dlog('regex rapida: jogo perdeu o foco antes de colar');
+  sendCtrlTap(0x56);
 }
 
 function registerRegexIpc() {
-  ipcMain.on('regex:pick', (_e, id, variant) => pickRegex(id, variant));
+  ipcMain.on('regex:pick', (_e, id, variant) => {
+    pickRegex(id, variant).catch((err) => dlog('regex rapida erro', String(err?.message || err)));
+  });
   ipcMain.on('regex:close', () => closeRegexMenu());
   ipcMain.on('regex:size', (_e, height) => {
     regexState.height = Math.max(80, Math.min(900, Math.ceil(Number(height) || 400)));
@@ -198,7 +215,6 @@ function regexOpenMs() {
   return Date.now() - regexState.shownAt;
 }
 
-/** Marks the menu as shown without the usual opening (visual tests). */
 function markRegexShown() {
   regexState.visible = true;
   regexState.shownAt = Date.now();

@@ -10,7 +10,6 @@ interface Palette {
   fog: string;
 }
 
-/** Palettes per act: cold night (A1), desert (A2), jungle (A3), sea (A4), then acts 5 and 6 and the endgame. */
 const PALETTES: Record<number, Palette> = {
   1: { sky: ['#0b1018', '#1a2533', '#2b3644'], far: '#1c2530', mid: '#131a22', near: '#0a0d11', glow: '#ff8a3d', water: '#3d5670', fog: 'rgba(150,170,190,.10)' },
   2: { sky: ['#140c0a', '#3a2016', '#6b3a1f'], far: '#3b2418', mid: '#26170f', near: '#120b07', glow: '#ffb35c', water: '#7a5434', fog: 'rgba(220,160,100,.10)' },
@@ -42,7 +41,6 @@ function ridge(r: () => number, base: number, amp: number, steps: number): strin
   return d + ' L1000 400 Z';
 }
 
-/** Generated illustrated scene (SVG) for the area card — no external images. */
 @Component({
   selector: 'app-scene',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,8 +1,35 @@
 @if (state.plan(); as p) {
-  @if (p.mode === 'search' && p.stats.length && !p.fixedRange) {
+  @let showRange = p.mode === 'search' && p.stats.length && !p.fixedRange;
+  @if (showRange || canQuality()) {
     <div class="rmode">
-      <button class="rm" [class.on]="state.isExact()" (click)="setExact(true)" [title]="'price.rangeExactHint' | t"><i></i>{{ 'price.rangeExact' | t }}</button>
-      <button class="rm" [class.on]="!state.isExact()" (click)="setExact(false)" [title]="'price.rangeBroadHint' | t: { n: state.broadPct() }"><i></i>{{ 'price.rangeBroad' | t: { n: state.broadPct() } }}</button>
+      @if (showRange) {
+        <button class="rm" [class.on]="state.isExact()" (click)="setExact(true)" [title]="'price.rangeExactHint' | t"><i></i>{{ 'price.rangeExact' | t }}</button>
+        <button class="rm" [class.on]="!state.isExact()" (click)="setExact(false)" [title]="'price.rangeBroadHint' | t: { n: state.broadPct() }"><i></i>{{ 'price.rangeBroad' | t: { n: state.broadPct() } }}</button>
+      }
+      @if (canQuality()) {
+        <span class="qed" [title]="'price.simQuality' | t">
+          <span>{{ 'price.quality' | t }}</span>
+          <app-num [inline]="true" [value]="p.simQuality ?? p.itemQuality" [hint]="'price.numHint' | t" (valueChange)="setSimQuality($event)" />
+          <span>%</span>
+          @if (p.simQuality !== null) {
+            <button class="qr" (click)="setSimQuality(null)" [title]="'price.simReset' | t: { q: p.itemQuality }" [attr.aria-label]="'price.simReset' | t: { q: p.itemQuality }">↺</button>
+          }
+        </span>
+      }
+    </div>
+  }
+  @if (watchOpen() && p.mode === 'search') {
+    <div class="wbar">
+      <div class="w-row">
+        <span class="w-l">{{ 'live.maxPrice' | t }}</span>
+        <input class="wmax" type="text" inputmode="decimal" readonly [value]="watchMax()" (click)="editText($event)" (input)="watchMax.set($any($event.target).value)" (keydown.enter)="doneText($event); startWatch()" (blur)="$any($event.target).readOnly = true" />
+        @for (c of currencies; track c) {
+          <button class="wcur" [class.on]="watchCur() === c" (click)="watchCur.set(c)" [title]="'price.currency.' + c | t" [attr.aria-pressed]="watchCur() === c">{{ 'live.cur.' + c | t }}</button>
+        }
+        <span class="grow"></span>
+        <button class="go" [disabled]="watchBusy()" (click)="startWatch()">{{ 'live.start' | t }}</button>
+      </div>
+      <p class="w-msg" [class.bad]="watchMsg()?.bad" [class.good]="watchMsg() && !watchMsg()!.bad">{{ watchMsg()?.text || ('live.startHint' | t) }}</p>
     </div>
   }
   <div class="matched">
@@ -14,6 +41,9 @@
       }
     </span>
     <span class="grow"></span>
+    @if (p.mode === 'search' && svc.tradeUrl()) {
+      <button class="trade" [class.on]="watchOpen()" (click)="toggleWatch()" [title]="'live.watchHint' | t">{{ 'live.watch' | t }}</button>
+    }
     @if (svc.tradeUrl()) {
       <button class="trade" (click)="state.openTrade()" [title]="'price.openSiteHint' | t">{{ 'price.openSite' | t }} ↗</button>
     }

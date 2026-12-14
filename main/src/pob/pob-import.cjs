@@ -1,8 +1,5 @@
 'use strict';
-/**
- * Build import for the PoB2 Comparator: a PoB2 XML, a PoB export code (Base64 + zlib) or a pobb.in link,
- * saved as an XML in the app's own builds folder. Pure Node.js.
- */
+/** Build import (PoB2 XML, export code or pobb.in link), saved as XML in the app's builds folder. */
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
@@ -53,13 +50,35 @@ async function fetchPobbinXml(rawUrl) {
       throw new Error(`pobb.in responded with HTTP ${resp.status}`);
     }
 
-    const arrayBuf = await resp.arrayBuffer();
-    if (arrayBuf.byteLength > MAX_POBBIN_BYTES) {
-      throw new Error('Downloaded pobb.in payload exceeds 5 MB limit');
-    }
-    return Buffer.from(arrayBuf).toString('utf8');
+    return readCapped(resp, MAX_POBBIN_BYTES);
   }
   throw new Error('Too many redirects from pobb.in');
+}
+
+// Stops reading past the cap instead of buffering the whole body first.
+async function readCapped(resp, maxBytes) {
+  const tooBig = () => new Error('Downloaded pobb.in payload exceeds 5 MB limit');
+  const declared = Number(resp.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooBig();
+  if (!resp.body || typeof resp.body.getReader !== 'function') {
+    const buf = Buffer.from(await resp.arrayBuffer());
+    if (buf.length > maxBytes) throw tooBig();
+    return buf.toString('utf8');
+  }
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      reader.cancel().catch(() => {});
+      throw tooBig();
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 function decodePobCode(code) {
@@ -155,7 +174,9 @@ async function importPobCode(rawInput, destPath = '') {
   let xmlText = '';
   if (/^https?:\/\//i.test(input)) {
     sourceKind = 'pobbin';
-    xmlText = await fetchPobbinXml(input);
+    const fetched = (await fetchPobbinXml(input)).trim();
+    // pobb.in's /raw page answers with the export code, not XML.
+    xmlText = fetched.startsWith('<') ? fetched : decodePobCode(fetched);
   } else if (input.startsWith('<')) {
     sourceKind = 'xml';
     xmlText = input;

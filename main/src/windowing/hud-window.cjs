@@ -1,17 +1,13 @@
 'use strict';
-/**
- * HUD window (act tracker): position, click-through and dragging.
- */
 const { screen, BrowserWindow, ipcMain } = require('electron');
 const { isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
 const { DRAG_MS, PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
-const { hudSize, applyZoom } = require('./zoom.cjs');
-const mainWindow = require('./main-window.cjs');
+const { hudSize, savedHudWidth, applyZoom } = require('./zoom.cjs');
+const layoutWindow = require('./layout-window.cjs');
 const overlays = require('./overlays.cjs');
 
-/** Initial position: bottom middle of the screen (the game usually runs borderless fullscreen). */
 function defaultHudPosition() {
   const { bounds } = screen.getPrimaryDisplay();
   return {
@@ -20,7 +16,6 @@ function defaultHudPosition() {
   };
 }
 
-/** Keeps a HUD of this width inside the screen it is on (used when the layout changes its width). */
 function clampHudX(x, width, near) {
   const area = screen.getDisplayMatching(near).workArea;
   return Math.max(area.x, Math.min(x, area.x + area.width - width));
@@ -29,18 +24,18 @@ function clampHudX(x, width, near) {
 function saveHudPosition() {
   if (!shared.hudWin) return;
   const [x, y] = shared.hudWin.getPosition();
-  shared.config.hud = { ...(shared.config.hud || {}), pos: { x, y }, posH: hudSize().height, posV: 3 };
+  shared.config.hud = { ...(shared.config.hud || {}), pos: { x, y }, posH: hudSize().height, posW: hudSize().width, posV: 3 };
   shared.configStore.write(shared.config);
 }
 
 function createHudWindow() {
-  // posV 3: positions saved with the old HUD size are discarded.
   let pos = shared.config?.hud?.posV === 3 && shared.config?.hud?.pos ? shared.config.hud.pos : defaultHudPosition();
-  // If the HUD height changed since the position was saved, keep the bottom edge in the same place.
   if (shared.config?.hud?.posV === 3 && shared.config?.hud?.pos) {
     const savedH = shared.config.hud.posH || 134;
     if (savedH !== hudSize().height) pos = { x: pos.x, y: pos.y - (hudSize().height - savedH) };
-    // A place saved with a smaller HUD (or another screen) must not leave the HUD partly off the screen.
+    // Keeps the center when the width changed (new bar width).
+    const savedW = savedHudWidth(shared.config.hud);
+    if (savedW !== hudSize().width) pos = { x: pos.x + Math.round((savedW - hudSize().width) / 2), y: pos.y };
     pos = { x: clampHudX(pos.x, hudSize().width, { ...pos, ...hudSize() }), y: pos.y };
   }
   shared.hudWin = new BrowserWindow({
@@ -63,8 +58,7 @@ function createHudWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // Not throttled while hidden: OBS shows the HUD even then (it records its own page) and the timer must keep running.
-      // Turned on again right before each show (overlay-show.cjs), or clicks stop working.
+      // Not throttled: OBS shows the HUD even while hidden. Turned on again right before each show (overlay-show.cjs), or clicks stop working.
       backgroundThrottling: false,
     },
   });
@@ -74,7 +68,6 @@ function createHudWindow() {
   shared.hudWin.loadURL(overlays.overlayUrl('hud'));
   shared.hudWin.webContents.on('did-finish-load', () => applyZoom(shared.hudWin));
   shared.hudWin.on('closed', () => (shared.hudWin = null));
-  // Keeps the fixed size even if Windows rescales the window.
   shared.hudWin.on('resize', () => {
     const b = shared.hudWin.getBounds();
     if (b.width !== hudSize().width || b.height !== hudSize().height) shared.hudWin.setBounds({ x: b.x, y: b.y, ...hudSize() });
@@ -84,9 +77,8 @@ function createHudWindow() {
 
 function applyHudLock() {
   if (!shared.hudWin) return;
-  // Clicks always pass through the HUD; buttons and the drag handle release the mouse only while the cursor
-  // is over them (see startHudHitTest). No "forward": forwarding mouse movement through the whole
-  // transparent window made the game stutter when moving the mouse over the HUD.
+  // Clicks pass through; the mouse is released only over buttons (startHudHitTest).
+  // No "forward": forwarding mouse movement through the transparent window made the game stutter.
   shared.hudWin.setIgnoreMouseEvents(true);
   hudHit = false;
   startHudHitTest();
@@ -96,13 +88,11 @@ let hudRects = [];
 let hudHit = false;
 let hudHitTimer = null;
 
-/** Releases the HUD mouse only while the cursor is over a button (rectangles sent by the HUD). */
 function startHudHitTest() {
   if (hudHitTimer) return;
   hudHitTimer = true;
   const loop = () => {
-    // Far from the HUD a check every 50 ms is enough; within 200 px of it, every 10 ms. With 100/25 ms a quick flick onto
-    // a button followed by a click (under ~100 ms) went through to the game: the arrows, × and drag handle "sometimes" failed.
+    // 50 ms far away, 10 ms within 200 px: with 100/25 ms a quick flick and click (under ~100 ms) went through to the game.
     const next = hudHitNear ? 10 : 50;
     setTimeout(loop, next);
     hudHitNear = false;
@@ -117,8 +107,6 @@ function hudHitTick() {
   if (!shared.hudWin || shared.hudWin.isDestroyed() || shared.dragTimer || !shared.hudWin.isVisible()) return;
   const p = screen.getCursorScreenPoint();
   const b = shared.hudWin.getBounds();
-  // Outside the HUD window there is nothing to test (and the click is never ours).
-  // "Near" = within 200 px of the window: the fast checks start before the cursor arrives.
   const NEAR = 200;
   if (p.x >= b.x - NEAR && p.x <= b.x + b.width + NEAR && p.y >= b.y - NEAR && p.y <= b.y + b.height + NEAR) hudHitNear = true;
   if (p.x < b.x - 20 || p.x > b.x + b.width + 20 || p.y < b.y - 20 || p.y > b.y + b.height + 20) {
@@ -128,12 +116,12 @@ function hudHitTick() {
     }
     return;
   }
-  // The zoom the page really has (the button rectangles are in its CSS px), not the one it should have.
+  // The zoom the page really has (button rectangles are in its CSS px).
   const z = shared.hudWin.webContents.getZoomFactor();
-  // 16 px margin: the mouse is released a bit BEFORE reaching the button, so the first click is not lost.
+  // Released a bit before reaching the button, so the first click is not lost.
   const m = 16;
   const inside = hudRects.some((r) => p.x >= b.x + r.x * z - m && p.x <= b.x + (r.x + r.w) * z + m && p.y >= b.y + r.y * z - m && p.y <= b.y + (r.y + r.h) * z + m);
-  // While the mouse button is held it is not released (clicking and dragging slightly outside still completes the click).
+  // While the button is held it is not released (a click dragged slightly outside still completes).
   if (!inside && hudHit && isKeyDown(0x01)) return;
   if (inside !== hudHit) {
     hudHit = inside;
@@ -151,7 +139,8 @@ function registerHudIpc() {
   });
   ipcMain.on('hud:command', (_e, cmd) => {
     dlog('hud-clique', { tipo: String(cmd?.type || '') });
-    if (cmd?.type === 'openRoute' && shared.mainWin) mainWindow.showMainOverGame();
+    // "View route" opens the area layouts over the game, same as the Alt+L key.
+    if (cmd?.type === 'openRoute') return layoutWindow.toggleLayouts();
     overlays.send(shared.mainWin, 'hud:command', cmd);
   });
   ipcMain.on('hud:rects', (_e, rects) => {
@@ -165,7 +154,6 @@ function registerHudIpc() {
     shared.hudWin.setBounds({ ...p, ...hudSize() });
     saveHudPosition();
   });
-  // Drag by the handle: the HUD follows the cursor until the button is released.
   function endHudDrag() {
     if (!shared.dragTimer) return;
     clearInterval(shared.dragTimer);
@@ -185,7 +173,7 @@ function registerHudIpc() {
     const t0 = Date.now();
     shared.dragTimer = setInterval(() => {
       if (!shared.hudWin) return endHudDrag();
-      // Left button released (the pointerup event may get lost): end the drag.
+      // The pointerup event may get lost.
       if (Date.now() - t0 > 250 && !isKeyDown(0x01)) return endHudDrag();
       const p = screen.getCursorScreenPoint();
       const x = p.x - off.x;

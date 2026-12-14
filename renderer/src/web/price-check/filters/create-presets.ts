@@ -1,4 +1,3 @@
-// Builds the final filter list of the chosen preset ("pseudo" or "base") and decides what starts checked.
 import type { PricePlan, PricePreset, StatFilter } from './interfaces';
 import { AUG_CLASSES, baseRuneSockets, ilvlCap } from './item-classes';
 import { pseudoFilters } from './pseudo/pseudo-mods';
@@ -12,7 +11,7 @@ export function applyPreset(item: ParsedItem, plan: PricePlan, stats: StatFilter
   const isUnique = rarity === 'Unique';
   const isWaystone = plan.isWaystone;
   const socketCount = plan.sockets.total;
-  // Base with craft value (EE2: "Item base"): high ilvl, fractured or exceptional quality, without being finished or corrupted.
+  // Base with craft value: high ilvl, fractured or exceptional quality, not finished or corrupted.
   const fractured = item.mods.some((m) => m.origin === 'fractured');
   const crafted = item.mods.some((m) => m.origin === 'crafted');
   const craftingValue = (item.itemLevel ?? 0) >= ilvlCap(item.itemClass) - 15 || fractured || (item.quality ?? 0) > 20 || (item.itemClass === 'Jewels' && rarity === 'Magic') || socketCount > baseRuneSockets(item.itemClass);
@@ -35,28 +34,27 @@ export function applyPreset(item: ParsedItem, plan: PricePlan, stats: StatFilter
     f.noFractured = !fractured;
     for (const x of stats) {
       if (x.tag === 'explicit') {
-        // Rare with 5 or more mods: the base price does not depend on them (like EE2); otherwise only tier 1 and 2 ones.
+        // Rare with 5+ mods: the base price does not depend on them; otherwise only tier 1 and 2.
         const skip = rarity === 'Rare' && explicitCount >= 5;
         if (skip) x.hidden = true;
         x.enabled = !skip && !fractured && (x.tier ?? 9) <= 2;
       } else x.enabled = x.tag !== 'rune' && (x.tag !== 'implicit' || !fractured);
     }
   }
-  // Charms, relics and tablets: all mods count (EE2).
+  // Charms, relics and tablets: all mods count.
   if (!isUnique && /^(Charms|Relics|Tablets)$/.test(item.itemClass)) for (const x of stats) if (!x.hidden) x.enabled = true;
-  // Quality (EE2): charm from 10 up, flask above 20 and exceptional equipment (above 20; not rares).
+  // Quality: charm from 10 up, flask above 20, exceptional equipment above 20 (not rares).
   const q = item.quality ?? 0;
   if (item.itemClass === 'Charms') plan.filters.quality.enabled = q >= 10;
   else if (/Flasks$/.test(item.itemClass)) plan.filters.quality.enabled = q > 20;
   else if (AUG_CLASSES.has(item.itemClass) && q > 20 && rarity !== 'Rare') plan.filters.quality.enabled = true;
-  // Uniques: we check the variable value modifiers (what tells one apart from another) and the variants (Legacy of Silver...);
-  // fixed value ones and runes do not change the price. Few mods and none variable: all checked.
+  // Uniques: check variable-value mods and variants; fixed ones, runes and the granted skill do not change the price.
   if (isUnique) {
-    const visible = plan.stats.filter((s) => !s.hidden && s.kind === 'stat' && s.tag !== 'rune');
+    const visible = plan.stats.filter((s) => !s.hidden && s.kind === 'stat' && s.tag !== 'rune' && s.tag !== 'skill');
     for (const s of visible) s.enabled = !!s.ranged || !!s.variant;
     if (!visible.some((s) => s.enabled) && visible.length && visible.length <= 3) for (const s of visible) s.enabled = true;
   }
-  // Corruption enhancement: part of the price (as in Exiled Exchange 2 and PoE Overlay II).
+  // Corruption enhancement is part of the price.
   for (const s of plan.stats) if (s.origin === 'corrupted' && !isWaystone && !s.hidden) s.enabled = true;
   // Twice corrupted: the price comes from the item type; no modifier enters by default (can be checked by hand).
   if (item.twiceCorrupted) {
@@ -65,7 +63,7 @@ export function applyPreset(item: ParsedItem, plan: PricePlan, stats: StatFilter
   }
   plan.unmatched = unmatched;
   plan.fixedRange = item.itemClass === 'Tablets';
-  // Defense and physical damage compared at quality 20 (EE2): a 0% item is searched as if it were 20%.
+  // Defense and physical damage compared at quality 20: a 0% item is searched as if 20%.
   if (!baseMode && AUG_CLASSES.has(item.itemClass) && q < 20 && plan.stats.some((x) => x.kind === 'prop' && x.propKey && ['ar', 'ev', 'es', 'pdps'].includes(x.propKey))) {
     return applyQuality(plan, item, 20, range);
   }

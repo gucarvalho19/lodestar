@@ -2,12 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, input, output, signal } 
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from './icon.component';
 
-/**
- * Top bar of the game overlays opened by a key or the omnikey (zone layouts, gems, runes), the same bar as the price
- * window and the PoB2 card: the whole bar drags the window (a press on a button does not), then the thumbtack and ×.
- * The page only says when the drag starts and ends; the main process moves the window with the cursor.
- * Content projected inside goes after the title (small badges such as "search pasted").
- */
+// The page only says when the drag starts and ends; the main process moves the window with the cursor.
 @Component({
   selector: 'app-overlay-topbar',
   imports: [TPipe, IconComponent],
@@ -105,7 +100,7 @@ export class OverlayTopbarComponent implements OnDestroy {
   readonly title = input('');
   readonly icon = input('');
   readonly pinned = input(false);
-  /** i18n key of the "back" button's tooltip; empty = no back button. */
+  // Empty = no back button.
   readonly backLabel = input('');
 
   readonly pinChange = output<boolean>();
@@ -117,7 +112,6 @@ export class OverlayTopbarComponent implements OnDestroy {
   protected readonly dragging = signal(false);
   private stopListening: (() => void) | null = null;
 
-  /** Left press on the bar (not on a button or a field): the main process moves the window until the button is let go. */
   protected barDown(e: MouseEvent): void {
     const t = e.target as HTMLElement | null;
     if (e.button !== 0 || t?.closest('button, input, a, select, textarea')) return;
@@ -128,7 +122,7 @@ export class OverlayTopbarComponent implements OnDestroy {
       this.dragging.set(false);
       this.dragEnd.emit();
     };
-    // A release the page did not see (button already up on the next move, or the window lost the mouse) also ends it.
+    // A release the page did not see also ends the drag.
     const onMove = (m: MouseEvent) => {
       if ((m.buttons & 1) === 0) onUp();
     };
@@ -147,5 +141,7 @@ export class OverlayTopbarComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.stopListening?.();
+    // Closed mid-drag: the window must still hear that the drag ended.
+    if (this.dragging()) this.dragEnd.emit();
   }
 }

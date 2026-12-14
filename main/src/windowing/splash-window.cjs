@@ -2,11 +2,7 @@
 const { BrowserWindow } = require('electron');
 const { splashHtml } = require('./splash-page.cjs');
 
-/**
- * Splash screen (main/src/windowing/splash-page.cjs), in a transparent window (only the banner and the glow, no background): as soon as the app
- * starts it shows the still banner; when the UI finishes loading, the compass rose spins, the name appears and everything fades
- * before the app opens. The app may start hidden in the tray, in which case this screen is the only sign it opened. Safety timeout: 15 s.
- */
+// The app may start hidden in the tray, so this screen may be the only sign it opened.
 let splashWin = null;
 
 let splashAt = 0;
@@ -37,7 +33,6 @@ function showSplash() {
   }
 }
 
-/** The UI has loaded: play the name animation, fade and close. */
 function finishSplash() {
   if (!splashWin || splashWin.isDestroyed()) return;
   if (!splashShown) {

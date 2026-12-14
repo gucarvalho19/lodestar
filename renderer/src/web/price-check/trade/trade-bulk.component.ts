@@ -1,10 +1,8 @@
-// Offers of the exchange market (currencies, fragments, essences...).
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { I18n, TPipe } from '../../i18n/i18n';
 import { GamePipe } from '../game-text.service';
 import { PriceService } from './price.service';
 
-/** How many offers of the chosen payment currency are shown. */
 const MAX_ROWS = 12;
 
 @Component({
@@ -18,7 +16,7 @@ export class TradeBulkComponent {
   private i18n = inject(I18n);
   protected svc = inject(PriceService);
 
-  /** Chosen payment currency ('' = the one of the cheapest offer). */
+  // '' = the one of the cheapest offer.
   protected readonly bulkSel = signal('');
 
   protected readonly bulkChips = computed(() => {

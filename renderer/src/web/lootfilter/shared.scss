@@ -1,6 +1,3 @@
-// Pieces shared by the Loot Filter lists (tiers, search, changes).
-
-// Tier label drawn like the game draws a dropped item: the filter's own text, background and border colors.
 .preview {
   display: inline-flex;
   align-items: center;
@@ -16,7 +13,6 @@
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
 
-// The game's font sizes (18 to 45) shown with the app's own text sizes.
 .preview.fs-xs {
   font-size: var(--fs-xs);
 }
@@ -60,7 +56,6 @@
   font-size: var(--fs-sm);
 }
 
-// Show / Hide switch.
 .seg {
   display: inline-flex;
   border: 1px solid var(--line-2);

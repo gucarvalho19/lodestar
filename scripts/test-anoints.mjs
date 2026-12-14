@@ -1,5 +1,3 @@
-// Checks the anoint finder logic (Tools › Anoints): cost, what the stock pays for, reforging (Exile-UI rule), keyword
-// filters and the game search. Synthetic cases always; the real recipes too when Path of Building 2 is installed.
 // Usage: npm run test:anoints
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,27 +19,22 @@ const ok = (cond, msg) => {
 const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
 const stock = (o) => lg.normalizeStock(o);
 
-// Emotions: 13, cheapest to rarest, each with its item name.
 same(lg.EMOTIONS.length, 13, 'treze emoções');
 same(lg.EMOTIONS[0] + '|' + lg.EMOTIONS[12], 'Ire|Contempt', 'ordem das emoções');
 ok(lg.EMOTIONS.every((e) => lg.EMOTION_ITEMS[e]?.endsWith(e)), 'nome do item de cada emoção');
 
-// Counts and stock.
 same([lg.clampCount(-3), lg.clampCount('12'), lg.clampCount(2.9), lg.clampCount('x'), lg.clampCount(1e9)], [0, 12, 2, 0, lg.MAX_COUNT], 'quantidade válida');
 same(Object.keys(stock({ Ire: 2, Junk: 5 })).length, 13, 'estoque com as 13 emoções');
 same(lg.stockTotal(stock({ Ire: 2, Fear: 3 })), 5, 'total do estoque');
 
-// Cost: Σ 3^(place).
 same(lg.recipeCost(['Ire', 'Ire', 'Ire']), 3, 'custo Ire x3');
 same(lg.recipeCost(['Paranoia', 'Greed', 'Isolation']), 27 + 9 + 19683, 'custo Fast Acting Toxins');
 ok(lg.recipeCost(['Ire', 'Nope', 'Ire']) === Infinity, 'emoção desconhecida');
 
-// Affordability without reforging: each use spends one.
 same(lg.affordable(['Ire', 'Ire', 'Guilt'], stock({ Ire: 2, Guilt: 1 }), false), { ok: true, reforges: 0 }, 'paga exato');
 same(lg.affordable(['Ire', 'Ire', 'Ire'], stock({ Ire: 2 }), false).ok, false, 'falta uma');
 same(lg.affordable(['Ire', 'Guilt', 'Greed'], stock({ Ire: 9, Guilt: 9 }), false).ok, false, 'sem Greed e sem reforja');
 
-// Reforging: 3 of the previous make 1; one level deeper when the previous is short; never Ire nor the Potent ones.
 same(lg.affordable(['Greed', 'Ire', 'Ire'], stock({ Ire: 2, Guilt: 3 }), true), { ok: true, reforges: 1 }, 'reforja 3 Guilt → Greed');
 same(lg.affordable(['Greed', 'Ire', 'Ire'], stock({ Ire: 5 }), true), { ok: false, reforges: 0 }, 'Greed não vem de Ire (dois níveis abaixo só para completar o anterior)');
 same(lg.affordable(['Paranoia', 'Ire', 'Ire'], stock({ Ire: 2, Guilt: 9, Greed: 0 }), true), { ok: true, reforges: 4 }, 'Guilt → Greed três vezes e Greed → Paranoia');
@@ -53,7 +46,6 @@ same(lg.affordable(['Isolation'], stock({ Suffering: 3 }), true), { ok: true, re
 same(lg.affordable(['Greed', 'Greed'], stock({ Guilt: 6 }), true), { ok: true, reforges: 2 }, 'reforja de novo para o segundo uso');
 same(lg.affordable(['Greed', 'Guilt'], stock({ Guilt: 3 }), true).ok, false, 'a reforja gasta o que o resto da receita usaria');
 
-// Sorting: cost, then name.
 const recipes = [
   { id: 1, name: 'Beta', stats: ['10% increased Fire Damage'], recipe: ['Guilt', 'Ire', 'Ire'] },
   { id: 2, name: 'Alpha', stats: ['10% increased Cold Damage'], recipe: ['Ire', 'Guilt', 'Ire'] },
@@ -64,7 +56,6 @@ const st = stock({ Ire: 3, Guilt: 1 });
 same(lg.affordableAnoints(recipes, st, false, false).map((r) => r.anoint.name), ['Gamma', 'Alpha', 'Beta'], 'ordem crescente');
 same(lg.affordableAnoints(recipes, st, false, true).map((r) => r.anoint.name), ['Alpha', 'Beta', 'Gamma'], 'ordem decrescente, empate por nome');
 
-// Keywords.
 same(lg.statWords('Damage Penetrates 15% Cold Resistance.'), ['Damage', 'Penetrates', 'Cold', 'Resistance'], 'palavras com maiúscula');
 const dict = lg.buildDictionary(recipes);
 ok(dict.has('Minion') && !dict.has('Minions'), '"Minions" vai para "Minion"');
@@ -87,7 +78,6 @@ ok(!chips2.some((c) => c.word === 'Minion'), 'escolhida não volta como chip');
 const chips3 = lg.keywordChips([['20% increased Critical Hit Chance', 'Critical Damage Bonus']], new Map([['Critical', 5], ['Hit', 5], ['Damage', 5]]), f(['Critical']));
 ok(chips3.some((c) => c.word === 'Critical Hit') && chips3.some((c) => c.word === 'Critical Damage'), 'grupos de duas palavras: ' + JSON.stringify(chips3));
 
-// Game search.
 same(lg.anointSearch('Fast Acting Toxins'), '^(Fast.Acting.Toxins)$', 'busca no jogo');
 same(lg.anointSearch('Morgana, the Storm Seer'), '^(Morgana,.the.Storm.Seer)$', 'vírgula');
 same(lg.anointSearch('A+B (x)'), '^(A\\+B.\\(x\\))$', 'caracteres de regex escapados');

@@ -1,5 +1,3 @@
-// Checks which special item the omnikey copied (gem, uncut gem, liquid emotion, relic), with the real texts copied from the
-// game in English and Portuguese (scripts/fixtures/itens-gemas-emocoes-reliquias.txt, blocks separated by =====).
 // Usage: npm run test:items
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +18,6 @@ const same = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}:
 const fixture = fs.readFileSync(path.join(root, 'scripts/fixtures/itens-gemas-emocoes-reliquias.txt'), 'utf8');
 const blocks = fixture.split(/^=====\s*$/m).map((b) => b.trim()).filter(Boolean);
 
-/** Expected result of each fixture block, in file order (only the fields that matter). */
 const expected = [
   { kind: 'gem', lang: 'en', name: 'Ball Lightning', support: false, level: 21, quality: 20, corrupted: true },
   { kind: 'gem', lang: 'en', name: 'Shock Conduction', support: true },
@@ -48,17 +45,14 @@ blocks.forEach((text, i) => {
   const want = expected[i] || {};
   const label = `bloco ${i + 1} (${text.split('\n')[2] || ''})`;
   for (const [k, v] of Object.entries(want)) same(got[k], v, `${label}.${k}`);
-  // CRLF from the Windows clipboard gives the same answer.
   same(routeItem(text.replace(/\n/g, '\r\n')), got, `${label} com CRLF`);
 });
 
-// Not special items: nothing is routed.
 same(routeItem('').kind, null, 'texto vazio');
 same(routeItem('qualquer texto\ncopiado').kind, null, 'texto que não é item');
 same(routeItem('Item Class: Stackable Currency\nRarity: Currency\nExalted Orb\n--------\nStack Size: 3/20').kind, null, 'moeda comum');
 same(routeItem('Item Class: Rings\nRarity: Rare\nLiquid Band\nRuby Ring').kind, null, 'anel com "Liquid" no nome');
 
-// Every official name of the emotions (English and the Portuguese ones stored in names-pt.json) maps to the same emotion.
 const names = JSON.parse(fs.readFileSync(path.join(root, 'renderer/public/data/names-pt.json'), 'utf8'));
 const all = { ...names.items, ...names.bases, ...names.uniques };
 let ptFound = 0;
@@ -70,7 +64,6 @@ for (const [en, pt] of Object.entries(all)) {
   ptFound++;
 }
 ok(ptFound >= 10, `poucas emoções em português no names-pt.json (${ptFound})`);
-// Every base name and prefix the game uses (PoB2 Data/LiquidEmotions.lua).
 const ladder = { Ire: 'Diluted ', Guilt: 'Diluted ', Greed: 'Diluted ', Paranoia: '', Envy: '', Disgust: '', Despair: '', Fear: 'Concentrated ', Suffering: 'Concentrated ', Isolation: 'Concentrated ', Melancholy: 'Potent ', Ferocity: 'Potent ', Contempt: 'Potent ' };
 for (const [emo, prefix] of Object.entries(ladder)) {
   same(emotionOf(`${prefix}Liquid ${emo}`), { emotion: emo, ancient: false }, `${prefix}Liquid ${emo}`);

@@ -1,4 +1,3 @@
-// Settings › Support the project: optional donation card (moved here from the footer).
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { SUPPORT_URL } from '../background/channel.service';
 import { IconComponent } from '../ui/icon.component';

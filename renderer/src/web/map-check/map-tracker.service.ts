@@ -10,11 +10,9 @@ export interface AtlasMap {
 export interface MapRun {
   mapId: string;
   seed: string | null;
-  /** Area level (from Client.txt). */
   level: number;
-  /** When it started (epoch ms). */
   at: number;
-  /** Seconds inside the map (sum of the trips to the same instance). */
+  // Sum of the trips to the same instance.
   secs: number;
   deaths: number;
 }
@@ -24,7 +22,6 @@ const MAX_RUNS = 2000;
 /** A longer stay is not play time: closing the game inside a map logs nothing until it is opened again. */
 const MAX_TRIP_SECS = 60 * 60;
 
-/** Boss name to display: "beira + ignagduk" → "Beira + Ignagduk"; "blackjaw2" → "Blackjaw". */
 export function bossLabel(b: string | null): string {
   if (!b) return '';
   return b
@@ -35,11 +32,7 @@ export function bossLabel(b: string | null): string {
     .join(' ');
 }
 
-/**
- * List of maps/bosses and log of runs (time and deaths), all from Client.txt
- * ("Generating level ..." and "has been slain"). Reads neither the screen nor the game: only the text the
- * game itself writes. The data stays only on this computer.
- */
+// Only from Client.txt ("Generating level ...", "has been slain"); reads neither the screen nor the game.
 @Injectable({ providedIn: 'root' })
 export class MapTrackerService {
   private log = inject(LogWatcherService);
@@ -48,7 +41,6 @@ export class MapTrackerService {
   private readonly byId = computed(() => new Map(this.maps().map((m) => [m.id, m])));
 
   readonly runs = signal<MapRun[]>(this.load());
-  /** Map the player is in right now (or null). */
   readonly current = signal<AtlasMap | null>(null);
 
   private open: { run: MapRun; since: number } | null = null;
@@ -85,7 +77,7 @@ export class MapTrackerService {
     }
   }
 
-  /** "mapaugury" → "augury"; the boss-only variant ("_noboss") counts as the same map. */
+  // The boss-only variant ("_noboss") counts as the same map.
   private mapKey(areaId: string): string | null {
     const id = areaId.toLowerCase();
     if (!id.startsWith('map') || id.startsWith('maphideout')) return null;
@@ -131,7 +123,6 @@ export class MapTrackerService {
     this.runs.update((l) => l.map((r) => (r === old ? next : r)));
   }
 
-  /** Statistics of a map, only from runs with area level >= minLevel. */
   statsOf(mapId: string, minLevel = 0): { runs: number; avgSecs: number; bestSecs: number; deathRuns: number; deaths: number } {
     const rs = this.runs().filter((r) => r.mapId === mapId && r.level >= minLevel && r.secs > 0);
     if (!rs.length) return { runs: 0, avgSecs: 0, bestSecs: 0, deathRuns: 0, deaths: 0 };

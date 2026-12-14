@@ -1,6 +1,4 @@
-// Generates renderer/public/data/augments.json (runes, soul cores and idols with the effect per equipment type)
-// from the Exiled Exchange 2 data (MIT, © 2020 Alexander Drozdov / kvan7). Usage:
-//   node dataParser/import-ee2-augments.mjs "<Exiled-Exchange-2 folder>"
+// Usage: node dataParser/import-ee2-augments.mjs "<source folder>"
 import fs from 'node:fs';
 import path from 'node:path';
 

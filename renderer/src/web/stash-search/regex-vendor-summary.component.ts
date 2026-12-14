@@ -1,4 +1,3 @@
-// Create, bottom bar: chosen items, generated search, copy and save.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
@@ -19,7 +18,7 @@ export class RegexVendorSummaryComponent {
   protected i18n = inject(I18n);
   protected readonly state = inject(RegexState);
 
-  /** Checked options that still apply to the chosen classes (the ones the class does not have are left out of the search). */
+  // Options the class does not have are left out of the search.
   protected readonly effectiveOptions = computed(() => {
     const cls = this.state.classes();
     return new Set([...this.state.options()].filter((k) => optionAllowed(cls, k.split(':')[0], k.split(':').slice(1).join(':'))));
@@ -41,25 +40,21 @@ export class RegexVendorSummaryComponent {
     }),
   );
 
-  /** Items chosen for the summary (with the name in the chosen language). */
   protected readonly picked = computed(() => {
     const pick = (groups: VendorGroup[], has: (g: string, id: string) => boolean, kind: 'c' | 'm') =>
       groups.flatMap((g) => g.options.filter((o) => has(g.id, o.id)).map((o) => ({ kind, group: g.id, id: o.id, name: this.state.label(o).main })));
     const props = ['rarity', 'defence', 'props'];
     const all = pick(VENDOR_GROUPS, (g, id) => this.state.isOn(g, id) && this.allowed(g, id), 'm');
-    // Properties (rarity, defence, sockets) first, then the modifiers.
     return {
       classes: pick(VENDOR_CLASSES, (_g, id) => this.state.classes().has(id), 'c'),
       mods: [...all.filter((m) => props.includes(m.group)), ...all.filter((m) => !props.includes(m.group))],
     };
   });
 
-  /** Modifiers in the summary count (movement speed and levels included). */
   protected readonly modCount = computed(
     () => this.picked().mods.length + (this.state.moveSpeed() ? 1 : 0) + (this.state.minItemLevel() ? 1 : 0) + (this.state.maxReqLevel() ? 1 : 0),
   );
 
-  /** Chosen items as removable tags: equipment, movement speed, modifiers and levels. */
   protected readonly chips = computed<SumChip[]>(() => {
     const pk = this.picked();
     const t = (k: string, n: number) => this.i18n.t(k, { n });
@@ -85,7 +80,6 @@ export class RegexVendorSummaryComponent {
     }
   }
 
-  /** Suggested name: equipment and the first modifiers chosen. */
   protected readonly suggestedName = computed(() => {
     const pk = this.picked();
     const eq = pk.classes.map((c) => c.name);
@@ -96,7 +90,6 @@ export class RegexVendorSummaryComponent {
     return [head, tail].filter(Boolean).join(' — ').slice(0, 80);
   });
 
-  /** Shows the confirmation on the button for a moment (without opening a window). */
   private confirm(which: 'copy' | 'save' | 'star'): void {
     this.state.done.set(which);
     setTimeout(() => this.state.done.update((d) => (d === which ? '' : d)), 1800);
@@ -110,18 +103,14 @@ export class RegexVendorSummaryComponent {
     this.confirm('copy');
   }
 
-  /**
-   * Saves the current search in Saved (typed or suggested name), with the choices for "Customize". Does not clear the selection.
-   * When a saved search was opened with "Customize", it is updated in place (keeping its star unless "Save and favorite").
-   */
+  // Updates in place when opened with "Customize" (keeping its star unless "Save and favorite"); does not clear the selection.
   protected saveVendor(fav: boolean): void {
     const text = this.result().text;
     const name = (this.state.saveName().trim() || this.suggestedName()).trim();
     if (!text || !name || this.result().over) return;
     const sel = this.state.vendorSel();
     const fromId = this.state.fromSaved();
-    // Saving the same search again updates it instead of adding a copy; a different search after a save is a new one
-    // (only a search opened with "Customize" is updated whatever changed).
+    // Saving the same search again updates it; a different one after a save is new (only "Customize" updates whatever changed).
     const prev = this.cfg.config().regex.saved.find((s) => s.id === fromId);
     const sameAsJustSaved = !prev || fromId !== this.state.justSavedId || prev.variants[0] === text;
     const id = prev && sameAsJustSaved ? prev.id : crypto.randomUUID();

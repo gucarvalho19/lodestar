@@ -1,5 +1,7 @@
 :host {
   display: grid;
+  // minmax(0, 1fr): a wide header never makes the whole app wider than the window (the right side got cut).
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
   background:
@@ -8,7 +10,6 @@
     var(--bg);
 }
 
-/* Header: brand + horizontal navigation (the empty area drags the window) */
 .topbar {
   display: flex;
   align-items: flex-start;
@@ -73,7 +74,6 @@
   -webkit-app-region: no-drag;
 }
 
-/* Help and settings buttons, just left of the native window buttons */
 .tools {
   margin-left: auto;
   display: flex;
@@ -120,8 +120,8 @@
   }
 }
 
-/* Narrow windows: with the Builds item the menu has 8 tabs, so it gets more compact to fit without scrolling sideways */
-@media (max-width: 1180px) {
+// 9 tabs + the warning button: more compact below ~1480px so everything fits
+@media (max-width: 1480px) {
   .topbar {
     gap: 14px;
     padding-left: 22px;
@@ -132,10 +132,55 @@
     letter-spacing: 0.03em;
   }
 }
+// Narrow windows, down to the minimum width (1200px).
+@media (max-width: 1340px) {
+  .topbar {
+    gap: 10px;
+    padding-left: 16px;
+    padding-right: 142px; /* the three window buttons take ~138px */
+  }
+  .topnav {
+    gap: 0;
+  }
+  .nav-item {
+    padding-left: 4px;
+    padding-right: 4px;
+    letter-spacing: 0;
+  }
+  .brand {
+    gap: 8px;
+    .name {
+      font-size: var(--fs-lg);
+    }
+  }
+  .tools {
+    gap: 2px;
+  }
+  .tool {
+    width: 32px;
+  }
+}
+// Minimum window with a large interface scale (150% leaves ~800px): the tabs wrap instead of running under the buttons.
+@media (max-width: 1100px) {
+  .brand .brand-text {
+    display: none;
+  }
+  .topnav {
+    flex-wrap: wrap;
+  }
+  .nav-item {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+}
+
+.tools {
+  flex: none;
+}
 
 .nav-item {
   position: relative;
-  padding: 14px clamp(6px, 0.75vw, 12px) 16px;
+  padding: 14px clamp(6px, calc(0.75vw - 1px), 12px) 16px;
   white-space: nowrap;
   font-family: var(--font-title);
   font-size: var(--fs-xs);
@@ -171,7 +216,6 @@
   }
 }
 
-// Something new in a tab (Loot Filter: a new version of the followed online filter).
 .nav-dot {
   position: absolute;
   top: 9px;
@@ -188,7 +232,6 @@
   overflow: auto;
 }
 
-/* Footer: log state, character, timer, update and signature */
 .statusbar {
   position: relative;
   display: flex;
@@ -199,6 +242,11 @@
   font-size: var(--fs-sm);
   color: var(--text-2);
   background: rgba(10, 9, 8, 0.6);
+}
+
+// The partner card takes the free space; the channel links sit right after it.
+.statusbar app-channel-badge {
+  margin-left: 0;
 }
 
 .st-item {

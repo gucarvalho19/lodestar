@@ -22,6 +22,9 @@
           @if (t.canTurn) {
             <button class="mini" [title]="'zl.rotate' | t" [attr.aria-label]="'zl.rotate' | t" (click)="turn(t, $event, 'rotate')"><app-icon name="reset" [size]="14" [stroke]="2" /></button>
             <button class="mini" [title]="'zl.flip' | t" [attr.aria-label]="'zl.flip' | t" (click)="turn(t, $event, 'flip')"><app-icon name="swap" [size]="14" [stroke]="2" /></button>
+            @if (t.turned) {
+              <button class="mini" [title]="'zl.restore' | t" [attr.aria-label]="'zl.restore' | t" (click)="turn(t, $event, 'restore')"><app-icon name="undo" [size]="14" [stroke]="2" /></button>
+            }
           }
         </figcaption>
       </figure>

@@ -1,18 +1,7 @@
 'use strict';
-/**
- * Loot filter text <-> blocks, without losing a byte.
- *
- * The text is split into chunks: free text (comments, blank lines) and blocks (Show/Hide/Minimal plus their lines).
- * Every line keeps its own text and line ending, so a filter that is read and written back without edits is identical,
- * even with mixed CRLF/LF. Edits replace whole lines of one block (see filter-intents.cjs); the rest is untouched.
- *
- * Generated filters (NeverSink, FilterBlade) tag each block in the header comment: `Show # $type->currency $tier->t1`.
- * FilterBlade also writes switched-off blocks with every line commented out: `#Show  # $type->… $tier->…` / `#\tWidth >= 2`.
- *
- * Pure module: no Electron, no file access.
- */
+// Every line keeps its own text and line ending, so an unedited filter round-trips byte for byte (even mixed CRLF/LF).
+// Generated filters tag blocks as `Show # $type->currency $tier->t1`; switched-off blocks have every line commented out.
 
-/** Lines that change how an item looks or sounds; everything else in a block is a condition (plus Continue). */
 const ACTION_KEYS = new Set([
   'SetTextColor',
   'SetBorderColor',
@@ -30,7 +19,7 @@ const ACTION_KEYS = new Set([
   'EnableDropSoundIfAlertSound',
 ]);
 
-/** Keywords known to be valid inside a block: a switched-off block is only switched on when all its lines use them. */
+// A switched-off block is only switched on when all its lines use these.
 const KNOWN_KEYS = new Set([
   ...ACTION_KEYS,
   'Continue',
@@ -72,9 +61,7 @@ const KNOWN_KEYS = new Set([
 ]);
 
 const OPERATOR_RE = /^(==|!=|<=|>=|<|>|=|!)(?=\s|$)/;
-/** Block header: optional leading spaces, then Show/Hide/Minimal (a switched-off block has `#` right before it). */
 const HEADER_RE = /^([ \t]*)(#?)(Show|Hide|Minimal)(?=\s|#|$)/;
-/** Start of a block line up to its keyword: optional `#` of a switched-off block and the indentation. */
 const LINE_PREFIX_RE = /^(#?[ \t]*)/;
 
 function splitLines(text) {
@@ -101,13 +88,12 @@ function headerOf(text) {
 
 function isBodyLine(text, enabled) {
   if (!text.trim() || headerOf(text)) return false;
-  // Switched-off block lines are `#` followed by indentation; free comments start with `# ` too, but generated
-  // filters always leave a blank line after a block, so the block ends there.
+  // Free comments also start with `# `, but generated filters always leave a blank line after a block.
   if (!enabled) return /^#[ \t]/.test(text);
   return !text.startsWith('#');
 }
 
-/** Values of a filter line: quoted strings or bare words, until an unquoted `#` (a trailing comment). */
+// Values end at an unquoted `#` (trailing comment).
 function tokenize(rest) {
   const values = [];
   let i = 0;
@@ -131,7 +117,6 @@ function tokenize(rest) {
   return { values, trail: '' };
 }
 
-/** One block line (header excluded) → { key, op, values, trail } or null when it is not a filter line. */
 function parseBodyLine(text, enabled) {
   const body = (enabled ? text : text.replace(/^#/, '')).trim();
   const keyMatch = /^([A-Za-z]+)(?=\s|$)/.exec(body);
@@ -150,11 +135,7 @@ function parseTag(comment) {
   return type && tier ? Object.freeze({ type: type[1], tier: tier[1] }) : null;
 }
 
-/**
- * Builds the block chunk (with what it means) from its lines; used again after every edit.
- * `fragile` marks a block that is never edited: filter lines were found after its end (a comment or blank line in the
- * middle of it), or its tag is used by another block too. Editing it could leave lines behind or change only half of it.
- */
+// `fragile`: never edited (filter lines after its end, or a tag shared with another block).
 function makeBlock(lines, fragile = false) {
   const head = headerOf(lines[0].text);
   const conditions = [];
@@ -180,7 +161,6 @@ function makeBlock(lines, fragile = false) {
   });
 }
 
-/** A filter line left outside its block (after a comment or blank line in the middle of the block). */
 function isStrayFilterLine(text, blockEnabled) {
   if (!text.trim()) return false;
   if (blockEnabled && text.startsWith('#')) return false;
@@ -189,7 +169,6 @@ function isStrayFilterLine(text, blockEnabled) {
   return !!parsed && KNOWN_KEYS.has(parsed.key);
 }
 
-/** Marks the blocks that must not be edited (see makeBlock). */
 function markFragile(chunks) {
   const tagCount = new Map();
   for (const c of chunks) {
@@ -211,7 +190,6 @@ function makeText(lines) {
   return Object.freeze({ kind: 'text', lines: Object.freeze(lines.slice()) });
 }
 
-/** Filter from its chunks; `blocks` lists the block chunks in file order. */
 function makeFilter(chunks) {
   const frozen = Object.freeze(chunks.slice());
   return Object.freeze({ chunks: frozen, blocks: Object.freeze(frozen.filter((c) => c.kind === 'block')) });
@@ -246,25 +224,19 @@ function serializeFilter(filter) {
   return out;
 }
 
-/** Index (in `chunks`) of the block tagged with this type and tier, or -1. */
 function findTier(filter, type, tier) {
   return filter.chunks.findIndex((c) => c.kind === 'block' && c.tag && c.tag.type === type && c.tag.tier === tier);
 }
 
-/** Copy of the filter with one chunk replaced. */
 function replaceChunk(filter, index, chunk) {
   const chunks = filter.chunks.slice();
   chunks[index] = chunk;
   return makeFilter(chunks);
 }
 
-/** Lines of the header the game writes on downloaded filters: `#Online Item Filter`, `#name:`, `#hash:`... */
 const ONLINE_HEADER_RE = /^﻿?#(Online Item Filter|[A-Za-z]+:)/;
 
-/**
- * The local copy without the online filter header. With it, `/itemfilter` refuses the local file ("Failed to load
- * Item Filter"), although the game's options menu loads it (confirmed in the game on 05/12/2026). A byte order mark stays.
- */
+// With the online header, `/itemfilter` refuses the local file (the options menu still loads it).
 function stripOnlineHeader(filter) {
   const first = filter.chunks[0];
   if (!first || first.kind !== 'text') return filter;
@@ -278,12 +250,10 @@ function stripOnlineHeader(filter) {
   return replaceChunk(filter, 0, makeText(lines));
 }
 
-/** Text of a value inside a filter line: quoted when it has spaces or when the keyword holds names. */
 function formatValue(value, quote) {
   return quote || /\s/.test(value) ? `"${value}"` : value;
 }
 
-/** Rewritten block line that keeps the original `#`/indentation and trailing comment. */
 function formatLine(prefix, key, op, values, quote, trail = '') {
   const parts = [key];
   if (op) parts.push(op);

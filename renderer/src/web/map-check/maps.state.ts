@@ -1,4 +1,3 @@
-// Shared state of the map screen: criteria, profiles and the quick search.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
@@ -32,7 +31,6 @@ export class MapsState {
   readonly levels = [1, 2, 3];
   readonly toast = signal('');
 
-  /** New/import form open in the Profile tab (build or farm column). */
   readonly form = signal<{ kind: 'build' | 'farm'; action: 'new' | 'import'; text: string; preset: string } | null>(null);
 
   readonly buildOptions = computed<SelectOption[]>(() => this.maps.profileNames().map((n) => ({ value: n, label: this.profileLabel(n) })));
@@ -53,7 +51,6 @@ export class MapsState {
       }));
   });
 
-  /** "Add" selector: which list is receiving and the search text. */
   readonly adding = signal<'danger' | 'want' | null>(null);
 
   readonly pickQuery = signal('');
@@ -78,7 +75,6 @@ export class MapsState {
     return this.i18n.t('map.type.' + t);
   }
 
-  /** Clicking a skull sets the danger; clicking the already selected one clears it. */
   setSkulls(id: string, current: number, n: number): void {
     this.maps.setRank(id, rankOfSkulls(current === n ? 0 : n));
   }
@@ -98,7 +94,7 @@ export class MapsState {
     this.pickQuery.set('');
   }
 
-  /** Property minimum (e.g. rarity >= 50%). Giving a minimum already sets the first star. */
+  // Giving a minimum already sets the first star.
   setMin(id: string, key: string, ev: Event): void {
     const v = Number((ev.target as HTMLInputElement).value) || 0;
     this.maps.setMin(key, v);
@@ -122,21 +118,22 @@ export class MapsState {
     }
   }
 
-  /** The profile being renamed in the Profile tab. */
   readonly renaming = signal<{ kind: 'build' | 'farm'; from: string } | null>(null);
 
-  /** The default profile is called 'Padrão' internally (it is the key); on screen it shows in the interface language. */
+  // 'Padrão' is the storage key; on screen it shows in the interface language.
   profileLabel(n: string): string {
     return n === 'Padrão' ? this.i18n.t('map.profile.default') : n;
   }
 
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+
   flash(msg: string): void {
     this.toast.set(msg);
-    setTimeout(() => this.toast.set(''), 3000);
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.toast.set(''), 3000);
   }
 }
 
-/** Empty when the game text has the same words as the name (numbers, "#", "+" and "%" left out, case ignored). */
 function exampleOf(example: string, label: string): string {
   const norm = (t: string) =>
     t

@@ -1,4 +1,3 @@
-// Reader: content of the open chapter, block by block.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { bridge } from '../background/bridge';
@@ -9,12 +8,13 @@ import { GuideCodeComponent } from './guide-code.component';
 import { GuideFlowComponent } from './guide-flow.component';
 import { GuideIconsService } from './guide-icons.service';
 import { type GuideChapter } from './guide-types';
+import { GuideVideoComponent } from './guide-video.component';
 import { GuidesState } from './guides.state';
 
 @Component({
   selector: 'app-guide-chapter',
   host: { style: 'display: contents' },
-  imports: [TPipe, IconComponent, DecisionTreeComponent, GuideFlowComponent, GuideCodeComponent],
+  imports: [TPipe, IconComponent, DecisionTreeComponent, GuideFlowComponent, GuideCodeComponent, GuideVideoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './guide-chapter.component.html',
   styleUrl: './guide-chapter.component.scss',
@@ -39,10 +39,7 @@ export class GuideChapterComponent {
     if (!this.state.isAbout()) this.state.go(this.state.chapter() - 1);
   }
 
-  /**
-   * Table columns. With 2 columns, the proportion follows the text size (long explanations get more room);
-   * with more, the first one is narrow (e.g. level).
-   */
+  // With 2 columns the proportion follows the text size; with more, the first is narrow.
   protected cols(n: number, rows: string[][]): string {
     if (n > 2) return `minmax(3.5rem, 0.45fr) repeat(${n - 1}, minmax(0, 1fr))`;
     const avg = (i: number): number => (rows.reduce((sum, r) => sum + (r[i]?.replaceAll('**', '').length ?? 0), 0) || 1) / (rows.length || 1);

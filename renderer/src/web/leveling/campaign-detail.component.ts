@@ -1,5 +1,4 @@
-// Current objective: art, area, rewards, notes and the step buttons.
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ConfigService } from '../background/config.service';
 import { LogWatcherService } from '../background/log-watcher.service';
@@ -37,12 +36,8 @@ export class CampaignDetailComponent {
 
   protected readonly step = this.guide.current;
 
-  /** The step's area has layout drawings (same as the Alt+L overlay): shows the button that opens them. */
   protected readonly hasLayouts = computed(() => !!this.layouts.of(normalizeAreaId(this.step()?.area)));
-  /**
-   * Area whose layouts dialog is open; it resets (closes) only when the step moves to another area. The step is rebuilt
-   * on every config save (a turned drawing is one), so the same area must keep the dialog open.
-   */
+  // Resets only when the step moves to another area: the step is rebuilt on every config save.
   protected readonly layoutsArea = linkedSignal<string | undefined, string | null>({
     source: () => this.step()?.area,
     computation: (area, prev) => (prev && prev.source === area ? prev.value : null),
@@ -54,7 +49,6 @@ export class CampaignDetailComponent {
 
   protected artUrl(act?: number): string | null {
     if (!act) return null;
-    // One picture per story act (art/act-<n>.webp); the endgame town (act 8 in the data) has its own.
     const file = act >= ENDGAME_ACT ? 'art/endgame.webp' : `art/act-${act}.webp`;
     return this.state.artMissing().has(file) ? null : file;
   }
@@ -69,7 +63,6 @@ export class CampaignDetailComponent {
     void this.router.navigateByUrl('/regex?tab=saved');
   }
 
-  /** The timer has not started yet (or the campaign is over): the button starts it. */
   private readonly timerStopped = computed(() => this.timer.status() === 'idle' || this.timer.status() === 'finished');
   protected readonly timerIcon = computed(() => (this.timerStopped() || this.timer.manualPause() ? 'play' : 'pause'));
   protected readonly timerTitle = computed(() => 'timer.' + (this.timerStopped() ? 'start' : this.timer.manualPause() ? 'resume' : 'pause'));

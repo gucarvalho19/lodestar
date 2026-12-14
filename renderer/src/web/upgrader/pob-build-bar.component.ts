@@ -1,6 +1,4 @@
-// Active build bar of the Upgrader PoB2: shared by My builds, Compare item and Find upgrades, so the player always sees
-// which build is in use and whether damage is worked out for maps or bosses, and can switch build from any of them.
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import type { PobContext } from '../background/models';
 import { PobService } from '../background/pob.service';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -23,8 +21,11 @@ export class PobBuildBarComponent {
 
   protected readonly stats = computed(() => barStats(this.pob.loadedBuild(), this.i18n));
 
+  // Picking another build here follows it too; the build list handles it (and shows when it fails).
+  readonly pick = output<string>();
+
   protected selectBuild(id: string): void {
-    void this.pob.selectProfile(id);
+    this.pick.emit(id);
   }
 
   protected setContext(context: PobContext): void {

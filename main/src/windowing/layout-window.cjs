@@ -1,9 +1,5 @@
 'use strict';
-/**
- * Zone layouts over the game: our drawings of the current area's layouts (dataParser/zone-layouts, from the Exile-UI
- * images). The player's key opens and closes it, only with PoE2 in front; while open it follows the area from Client.txt.
- * Nothing is read from the screen and no key is sent to the game: the player compares the drawings with the minimap.
- */
+// Nothing is read from the screen and no key is sent: the player compares the drawings with the minimap.
 const { BrowserWindow, screen, ipcMain } = require('electron');
 const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
@@ -14,7 +10,7 @@ const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const overlayDrag = require('./overlay-drag.cjs');
 
-/** Content size in page pixels (the renderer reports it); the window is this times the zoom. */
+// Content size in page pixels; the window is this times the zoom.
 const layoutState = { visible: false, booting: false, width: 320, height: 130 };
 const MIN_SIZE = 60;
 const MAX_SIZE = 1800;
@@ -38,7 +34,7 @@ function createLayoutWindow() {
     webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   shared.layoutWin.setAlwaysOnTop(true, 'screen-saver');
-  // Own origin: Chromium zoom is per origin (another overlay's zoom would change this one).
+  // Own origin: Chromium zoom is per origin.
   shared.layoutWin.loadURL(overlays.overlayUrl('layouts', 'layouts'));
   shared.layoutWin.webContents.on('did-finish-load', () => applyZoom(shared.layoutWin));
   shared.layoutWin.on('closed', () => {
@@ -52,7 +48,6 @@ function windowSize() {
   return { width: Math.round(layoutState.width * z), height: Math.round(layoutState.height * z) };
 }
 
-/** Saved place (dragged by the player), kept inside the screen; first time: top right of the screen with the game. */
 function placeLayoutWindow() {
   const { width, height } = windowSize();
   const saved = overlayDrag.savedPos('layouts');
@@ -61,13 +56,14 @@ function placeLayoutWindow() {
   shared.layoutWin.setBounds(overlayDrag.clampToScreen(workArea.x + workArea.width - width - EDGE, workArea.y + EDGE * 4, width, height));
 }
 
-/** Area the player is in (from the log), as the overlay needs it. */
 function currentArea() {
   const a = shared.game?.area;
   return a ? { areaId: a.areaId, seed: a.seed || '' } : null;
 }
 
 async function openLayouts() {
+  // The HUD button reaches here too, even with the Alt+L key turned off.
+  if (shared.config?.layouts?.enabled === false) return dlog('layouts: não abriu', { motivo: 'desligado' });
   if (layoutState.booting) return dlog('layouts: tecla ignorada', { motivo: 'abrindo' });
   if (!foregroundInfo().poeFocused) return dlog('layouts: tecla ignorada', { motivo: 'jogo sem foco' });
   if (!shared.layoutWin || !shared.layoutWin.__ready) {
@@ -80,7 +76,6 @@ async function openLayouts() {
       layoutState.booting = false;
     }
     if (!ok || !shared.layoutWin || !foregroundInfo().poeFocused) return dlog('layouts: janela não abriu', { pronto: ok });
-    // Turned off in Settings while the window was loading: it stays closed.
     if (shared.config?.layouts?.enabled === false) return dlog('layouts: janela não abriu', { motivo: 'desligado' });
   }
   overlayExclusive.closeOthers('layouts');
@@ -99,21 +94,18 @@ function closeLayouts() {
   overlayDrag.unpin('layouts');
 }
 
-/** Same key opens and closes. */
 function toggleLayouts() {
   if (layoutState.visible) return closeLayouts();
   openLayouts().catch((err) => dlog('layouts: erro', { msg: err.message }));
 }
 
-/** New area in the log: an open overlay changes to it right away. */
 function onAreaChanged() {
   if (layoutState.visible) overlays.send(shared.layoutWin, 'layouts:area', currentArea());
 }
 
-/** Drag by the top bar: the window follows the cursor until the button is released; the place is saved. */
 const drag = overlayDrag.createWindowDrag({ getWin: () => shared.layoutWin, onMoved: (b) => overlayDrag.savePos('layouts', b) });
 
-/** Pinned by the player: only × or the key close it (not a quick Esc, the game losing focus or another overlay). */
+// Pinned: only × or the key close it.
 function isLayoutsPinned() {
   return overlayDrag.isPinnedCfg('layouts');
 }
@@ -133,14 +125,12 @@ function registerLayoutIpc() {
   ipcMain.on('layouts:drag-start', () => drag.start());
   ipcMain.on('layouts:drag-end', () => drag.end());
   ipcMain.on('layouts:pin', (_e, on) => overlayDrag.setPinned('layouts', on));
-  // Settings › Overlays "Restore": back to the starting corner.
   ipcMain.on('layouts:reset-position', () => {
     overlayDrag.resetPos('layouts');
     if (layoutState.visible) placeLayoutWindow();
   });
 }
 
-/** Overlay size changed in Settings: new zoom and window size, keeping the place. */
 function resizeLayoutWindow() {
   if (!shared.layoutWin || shared.layoutWin.isDestroyed()) return;
   applyZoom(shared.layoutWin);

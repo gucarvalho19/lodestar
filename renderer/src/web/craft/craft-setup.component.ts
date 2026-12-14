@@ -1,9 +1,8 @@
-// Item setup: class, base, item level and sockets.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { SelectComponent, SelectOption } from '../ui/select.component';
 import { CraftDataService } from './craft-data.service';
-import { isBound, maxSockets } from './craft-engine';
+import { CATEGORIES, CraftCategory, categoryOf, isBound, maxSockets } from './craft-engine';
 import { CraftState } from './craft.state';
 
 @Component({
@@ -19,7 +18,28 @@ export class CraftSetupComponent {
   protected readonly i18n = inject(I18n);
   protected readonly state = inject(CraftState);
 
-  protected readonly classOptions = computed<SelectOption[]>(() => (this.cd.index()?.classes ?? []).map((c) => ({ value: c.slug, label: this.i18n.t('craft.class.' + c.slug) })));
+  private readonly classes = computed(() => this.cd.index()?.classes ?? []);
+
+  protected readonly category = computed<CraftCategory>(() => {
+    const c = this.classes().find((x) => x.slug === this.state.slug());
+    return c ? categoryOf(c) : 'weapon2';
+  });
+
+  protected readonly categoryOptions = computed<SelectOption[]>(() => {
+    const have = new Set(this.classes().map(categoryOf));
+    return CATEGORIES.filter((c) => have.has(c)).map((c) => ({ value: c, label: this.i18n.t('craft.cat.' + c) }));
+  });
+
+  protected readonly classOptions = computed<SelectOption[]>(() =>
+    this.classes()
+      .filter((c) => categoryOf(c) === this.category())
+      .map((c) => ({ value: c.slug, label: this.i18n.t('craft.class.' + c.slug) })),
+  );
+
+  protected pickCategory(cat: CraftCategory): void {
+    const first = this.classes().find((c) => categoryOf(c) === cat);
+    if (first && cat !== this.category()) void this.state.pickClass(first.slug);
+  }
 
   protected readonly baseOptions = computed<SelectOption[]>(() => {
     const d = this.state.data();

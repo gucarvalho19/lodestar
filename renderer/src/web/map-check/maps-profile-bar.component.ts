@@ -1,4 +1,3 @@
-// Risk (build) or farm profile of one Profile tab column: pick it, and new / import / export / rename / delete beside it.
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
@@ -33,7 +32,6 @@ export class MapsProfileBarComponent {
     const mi = this.cfg.config().mapInfo;
     return this.kind() === 'build' ? mi.profile || 'Padrão' : mi.farmProfile || 'Currency';
   });
-  /** The new / import form open in this column. */
   protected readonly form = computed(() => {
     const f = this.state.form();
     return f && f.kind === this.kind() ? f : null;
@@ -52,7 +50,6 @@ export class MapsProfileBarComponent {
 
   protected openForm(action: 'new' | 'import'): void {
     this.state.renaming.set(null);
-    // The same button again closes the form.
     if (this.form()?.action === action) return this.state.form.set(null);
     this.state.form.set({ kind: this.kind(), action, text: '', preset: 'currency' });
     this.focusField();
@@ -68,7 +65,6 @@ export class MapsProfileBarComponent {
     if (!f) return;
     if (f.action === 'new') {
       if (!f.text.trim()) return;
-      // A name already in use: the form stays open so the player can pick another one.
       if (this.taken(f.text)) return this.state.flash(this.i18n.t('map.profile.exists'));
       if (f.kind === 'build') this.maps.createProfile(f.text);
       else this.maps.createFarm(f.text, f.preset);
@@ -92,12 +88,11 @@ export class MapsProfileBarComponent {
     this.focusField();
   }
 
-  /** Puts the cursor in the field that just opened, once it is on screen. */
   private focusField(): void {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('.rn, .prof-form .txt')?.focus(), { injector: this.injector });
   }
 
-  /** Name already used, also as shown on screen (the default risk profile is shown translated, e.g. "Default"). */
+  // Also as shown on screen (the default risk profile is translated).
   private taken(name: string, except = ''): boolean {
     const t = name.trim().toLowerCase();
     return this.names().some((n) => n !== except && (n.toLowerCase() === t || (this.kind() === 'build' && this.state.profileLabel(n).toLowerCase() === t)));

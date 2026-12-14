@@ -1,14 +1,5 @@
 'use strict';
-/**
- * Anoints tab (Tools › Anoints, `anoints:*`).
- *
- * - Omnikey on an emotion stack in the game (one read per key, like any item copy): that emotion's count becomes the
- *   stack size in `config.anoints.stock`. Ancient emotions do not anoint and are ignored. The normal item popup still opens.
- *   Only while Item info is on (Settings); an unchanged count is not saved again.
- * - A click on a notable puts its search in the clipboard, brings the game to the front and pastes it in the game's
- *   search (Ctrl+F, Ctrl+V), the same keys as the quick regex menu (F6). One click = one search; nothing is sent when the
- *   game does not get the focus.
- */
+// One click = one search; nothing is sent unless the game gets the focus.
 const { clipboard, ipcMain } = require('electron');
 const shared = require('../app/shared.cjs');
 const { dlog } = require('../app/debug-log.cjs');
@@ -19,10 +10,10 @@ const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
 
-/** Same limits as the renderer (web/anoints/anoint-logic.ts). */
+// Same limits as web/anoints/anoint-logic.ts.
 const MAX_COUNT = 99999;
 const SEARCH_MAX = 250;
-/** Waits before Ctrl+F and between Ctrl+F and Ctrl+V: the ones the F6 menu uses (regex-menu.cjs, tested in game). */
+// Same waits as the F6 menu (tested in game).
 const PASTE_WAIT_BEFORE_FIND = 15;
 const PASTE_WAIT_BEFORE_PASTE = 45;
 /** The game just came to the front: a short pause so it takes keys again. */
@@ -35,21 +26,17 @@ const CLICK_GAP_MS = 800;
 const STALE_STOCK_MS = 2000;
 
 let lastSearchAt = 0;
-/** One search at a time: a second click while the game is coming to the front is ignored. */
 let searching = false;
-/** Last stock change made by the omnikey: { before, after, at }. */
 let stockChange = null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Omnikey route 'emotion': saves the stack size. Returns false so the item popup still shows the emotion. */
+// Returns false so the item popup still shows the emotion.
 function takeEmotionStack(_text, parsed) {
   if (!parsed || parsed.ancient || !EMOTIONS.includes(parsed.emotion)) return false;
-  // No "Stack Size" line: the copy was not read right; the saved count stays.
   if (!(Number(parsed.max) > 0)) return false;
   const count = Math.max(0, Math.min(MAX_COUNT, Math.floor(Number(parsed.count) || 0)));
   const prev = shared.config?.anoints || {};
-  // Same count already saved: nothing to write or send to the windows.
   if (prev.stock?.[parsed.emotion] === count) return false;
   const stock = { ...(prev.stock || {}), [parsed.emotion]: count };
   stockChange = { before: prev.stock, after: stock, at: Date.now() };
@@ -60,18 +47,10 @@ function takeEmotionStack(_text, parsed) {
   return false;
 }
 
-/**
- * The emotion route is part of the item read (Settings › Item info): with it off, an emotion copy is not taken and the
- * clipboard watch does not stay on just for this.
- */
 function emotionRouteEnabled() {
   return shared.config?.itemInfo?.enabled !== false;
 }
 
-/**
- * True when a settings save carries the stock from just before the last omnikey read (the UI built it before the new
- * count arrived): the saved stock then stays. Only right after that read and only while nothing else changed the stock.
- */
 function staleStock(nextStock) {
   const c = stockChange;
   if (!c || Date.now() - c.at > STALE_STOCK_MS) return false;
@@ -79,7 +58,6 @@ function staleStock(nextStock) {
   return JSON.stringify(nextStock ?? {}) === JSON.stringify(c.before ?? {});
 }
 
-/** Brings the game to the front after a click in the Guide (hiding the Guide when it was opened over the game). */
 async function bringGame() {
   if (foregroundInfo().poeFocused) return true;
   if (shared.overGame) mainWindow.hideMain();
@@ -98,12 +76,7 @@ async function bringGame() {
   return true;
 }
 
-/**
- * @param {unknown} text search built by the renderer (anointSearch: ^(Name)$)
- * @returns {Promise<{ ok: boolean, reason?: 'invalid' | 'busy' | 'copy-failed' | 'no-game' }>}
- */
 async function searchInGame(text) {
-  // One plain line within the game's limit (no control characters), same rule as the gems search.
   if (typeof text !== 'string' || !text || text.length > SEARCH_MAX || /[\u0000-\u001f\u007f]/.test(text)) return { ok: false, reason: 'invalid' };
   if (searching || Date.now() - lastSearchAt < CLICK_GAP_MS) return { ok: false, reason: 'busy' };
   searching = true;
@@ -130,8 +103,7 @@ async function pasteSearch(text) {
     dlog('unções: jogo não veio para frente');
     return { ok: false, reason: 'no-game' };
   }
-  // Ctrl+F focuses the game's search field, Ctrl+V pastes: one player click, the same pair as F6. The game is checked
-  // again right before each key, so the keys never go to another window.
+  // The game focus is checked again before each key, so keys never go to another window.
   await sleep(PASTE_WAIT_BEFORE_FIND);
   if (!foregroundInfo().poeFocused) return lostGame();
   sendCtrlTap(0x46);

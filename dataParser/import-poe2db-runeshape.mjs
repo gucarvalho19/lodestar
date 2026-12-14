@@ -1,13 +1,4 @@
-/**
- * Generates renderer/public/data/runeshape-rewards.json: the rewards a runeshape combination can give (league Runes of
- * Aldur), read from poe2db.tw/us/Runeshape_Combinations (data from the game files). Only rewards that poe.ninja prices
- * on its exchange pages are kept (runes, currencies, uncut gems, fluxes and sagas); skill gems, quest items, keys and
- * "random unique" rewards are left out because there is no single price for them.
- * Each reward keeps its English name, the poe.ninja category and the stack sizes seen in the combinations ("3x ...").
- *
- * Usage: node dataParser/import-poe2db-runeshape.mjs [saved-page.html]
- *   (with a file the page is read from disk instead of the site)
- */
+// Usage: node dataParser/import-poe2db-runeshape.mjs [saved-page.html]
 import fs from 'node:fs';
 import path from 'node:path';
 import { USER_AGENT } from './user-agent.mjs';
@@ -24,7 +15,6 @@ const decode = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** poe.ninja exchange category of a reward, from the poe2db item class (null = not priced there). */
 function categoryOf(cls, name) {
   if (/\bSoulCore\b/.test(cls)) return 'Runes';
   if (/\bOmen\b/.test(cls)) return /Saga$/.test(name) ? 'Expedition' : null;
@@ -33,7 +23,6 @@ function categoryOf(cls, name) {
   return null;
 }
 
-/** "Chaos Orb x3" → { name: 'Chaos Orb', qty: 3 }; levels only stay on gems and Thaumaturgic Flux. */
 function splitReward(text, category) {
   const m = /^(.*?)\s+x(\d+)$/.exec(text);
   let name = m ? m[1] : text;
@@ -72,7 +61,6 @@ const out = {
   generated: today,
   rewards,
 };
-// One reward per line: small file, readable diffs.
 const head = JSON.stringify({ ...out, rewards: [] }, null, 1).replace(/\[\]\n}$/, '');
 const body = rewards.map((r) => '  ' + JSON.stringify(r)).join(',\n');
 fs.writeFileSync(OUT, head + '[\n' + body + '\n ]\n}\n');

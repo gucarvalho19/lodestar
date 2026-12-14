@@ -15,21 +15,15 @@ interface Row {
   b: CampaignBonus;
   kind: RewardKind;
   stepId: string;
-  /** Position in the guide of the step that shows it (campaign order). */
   pos: number;
-  /** The guide already went past it: the player should have it by now. */
   behind: boolean;
   now: boolean;
-  /** Quest items to look for in the inventory (picture and name). */
   items: HudQuestItem[];
 }
 
 const kindOf = (b: CampaignBonus): RewardKind => (b.cat !== 'vitals' ? b.cat : /mana/i.test(b.title) ? 'mana' : 'life');
 
-/**
- * Permanent rewards of the campaign in the order of the guide, one line each: what the player should have by now
- * and what is still ahead. Nothing is marked by hand: it follows the current step.
- */
+// Nothing is marked by hand: it follows the current step.
 @Component({
   selector: 'app-campaign-rewards',
   imports: [TPipe, IconComponent, GuideTextComponent],
@@ -46,9 +40,7 @@ export class CampaignRewardsComponent {
   readonly goTo = output<string>();
 
   protected readonly kindIcon = KIND_ICON;
-  /** Act filter: 0 = all, then each act that has rewards (acts 5 and 6 show up once their data is in). */
   protected readonly actFilters = computed(() => [0, ...[...new Set(this.data.bonuses().map((b) => b.act))].sort((a, b) => a - b)]);
-  /** Status filter with its icon: all, missed (should already have it) and still ahead on the route. */
   protected readonly statusFilters: { id: RewardStatus; icon: string }[] = [
     { id: 'all', icon: 'gift' },
     { id: 'behind', icon: 'reset' },
@@ -84,7 +76,7 @@ export class CampaignRewardsComponent {
     return { got, total: rows.length, pct: rows.length ? Math.round((got / rows.length) * 100) : 0, passive: sum('passive'), spirit: sum('spirit') };
   });
 
-  /** Acts with at least one reward that passes the filters; the counter is always of the whole act. */
+  // The counter is always of the whole act.
   protected readonly groups = computed(() => {
     const rows = this.rows();
     const act = this.ui.act();
@@ -103,7 +95,6 @@ export class CampaignRewardsComponent {
   });
 
   private searchTexts({ b, kind }: Row): (string | undefined)[] {
-    // The area is searchable by both names, whatever the game language.
     const area = this.data.area(b.area)?.name;
     return [KIND_WORDS[kind], b.written, b.title, b.where, this.place(b), area, this.data.areaName(b.area), b.how, ...(b.options ?? []), b.warn];
   }
@@ -117,7 +108,7 @@ export class CampaignRewardsComponent {
     return this.i18n.actLabel(act);
   }
 
-  /** While searching, closed acts are shown anyway (otherwise the result could be hidden) and cannot be toggled. */
+  // While searching, closed acts show anyway so results are not hidden.
   protected readonly searching = computed(() => !!this.ui.query().trim());
 
   protected isShown(act: number): boolean {

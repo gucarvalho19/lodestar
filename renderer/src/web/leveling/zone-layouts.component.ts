@@ -8,11 +8,7 @@ import { OverlayTopbarComponent } from '../ui/overlay-topbar.component';
 import { normalizeAreaId } from './zone-layouts';
 import { ZoneLayoutsViewComponent } from './zone-layouts-view.component';
 
-/**
- * Zone layouts over the game (#/layouts): the drawings of the area the player is in (picking, turning and the remembered
- * choice live in ZoneLayoutsViewComponent). This wrapper follows the area from the log, sizes the window and handles
- * the top bar (pin, close, drag). Nothing is read from the screen.
- */
+// Nothing is read from the screen.
 @Component({
   selector: 'app-zone-layouts',
   imports: [TPipe, OverlayTopbarComponent, ZoneLayoutsViewComponent],
@@ -25,7 +21,7 @@ export class ZoneLayoutsComponent implements AfterViewInit, OnDestroy {
   private data = inject(DataService);
   private cfg = inject(ConfigService);
 
-  /** Thumbtack (saved by the main process); changes right away on click, then follows the saved value. */
+  // Changes right away on click, then follows the saved value.
   protected readonly pinned = linkedSignal(() => this.cfg.config().layouts?.pinned === true);
   protected readonly area = signal<LayoutArea | null>(null);
   private readonly view = viewChild(ZoneLayoutsViewComponent);

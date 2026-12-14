@@ -14,7 +14,6 @@
       <app-icon name="skull" [size]="22" class="ico danger" />
       <span class="h-txt"><b>{{ 'mp.q.avoid' | t }}</b><small>{{ 'mp.q.avoid.d' | t }}</small></span>
     </label>
-    <!-- Risk profile, right in the title -->
     <span class="prof-pick" [title]="'mp.build' | t">
       <app-select [compact]="true" [label]="'mp.build' | t" icon="bookmark" [options]="state.buildOptions()" [value]="cfg.config().mapInfo.profile || 'Padrão'" (valueChange)="maps.switchProfile($any($event))" />
     </span>
@@ -45,7 +44,6 @@
       <app-icon name="star" [size]="22" class="ico want" />
       <span class="h-txt"><b>{{ 'mp.q.find' | t }}</b><small>{{ 'mp.q.find.d' | t }}</small></span>
     </label>
-    <!-- Farm profile, right in the title -->
     <span class="prof-pick" [title]="'mp.farm' | t">
       <app-select [compact]="true" [label]="'mp.farm' | t" icon="bookmark" [options]="state.farmOptions()" [value]="cfg.config().mapInfo.farmProfile || 'Currency'" (valueChange)="maps.switchFarm($any($event))" />
     </span>

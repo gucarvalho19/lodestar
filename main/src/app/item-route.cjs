@@ -1,23 +1,9 @@
 'use strict';
-/**
- * Which special item was copied in the game (English or Portuguese client), for the features that answer the omnikey
- * on it: skill/support gems, uncut gems, liquid emotions and Sanctum relics. Pure: no Electron, no other app module.
- *
- * routeItem(text) -> { kind: 'gem' | 'uncutGem' | 'emotion' | 'relic' | null, lang: 'en' | 'pt', ...fields }
- *   gem      -> name, support, level, quality, corrupted
- *   uncutGem -> type ('skill' | 'support' | 'spirit'), level
- *   emotion  -> emotion (English base name, e.g. 'Despair'), name, ancient, count, max
- *   relic    -> name, base, rarity, itemLevel, mods
- */
+// routeItem(text) -> { kind: 'gem' | 'uncutGem' | 'emotion' | 'relic' | null, lang: 'en' | 'pt', ...fields }
 
-/** The 13 emotions used by anoint recipes (tree.json `recipe`), by their English base name. */
 const EMOTIONS = ['Ire', 'Guilt', 'Greed', 'Paranoia', 'Envy', 'Disgust', 'Despair', 'Fear', 'Suffering', 'Isolation', 'Melancholy', 'Ferocity', 'Contempt'];
 
-/**
- * Portuguese client: first word of the name -> English emotion. From the official names (names-pt.json, PoE2DB:
- * "Desespero Líquido", "Ira Líquida Diluída", "Isolamento Líquido Concentrado Antigo"...). The three Potent ones have no
- * official Portuguese name stored yet; their stems are the plain Portuguese words (to confirm with a copied item).
- */
+// Portuguese client: first word of the name -> English emotion; the Potent stems are unconfirmed.
 const PT_EMOTION_STEMS = {
   ira: 'Ire',
   culpa: 'Guilt',
@@ -40,7 +26,6 @@ const EN_EMOTION = /^(Ancient\s+)?(?:(?:Diluted|Concentrated|Potent)\s+)?Liquid\
 const PT_LIQUID = /\bl[ií]quid[oa]\b/i;
 const PT_ANCIENT = /\bantig[oa]\b/i;
 
-/** Splits the copied text into its header (class, rarity, name lines) and the sections between the dashed lines. */
 function splitItem(text) {
   const lines = String(text || '')
     .replace(/\r\n?/g, '\n')
@@ -80,7 +65,6 @@ function splitItem(text) {
   return { cls, rarity, lang, names, sections: clean.slice(1) };
 }
 
-/** First number in a property line ("Level: 21 (augmented)", "Quality: +20% (augmented)"). */
 function propNumber(sections, re) {
   for (const s of sections) {
     for (const line of s) {
@@ -128,7 +112,6 @@ function routeUncut(it, type) {
   return { kind: 'uncutGem', lang: it.lang, type, level: m ? Number(m[1]) : null };
 }
 
-/** English base name of an emotion from its name in either client language, or '' when it is not one. */
 function emotionOf(name) {
   const en = EN_EMOTION.exec(name);
   if (en) return EMOTIONS.includes(en[2]) ? { emotion: en[2], ancient: !!en[1] } : null;
@@ -159,17 +142,12 @@ const ITEM_LEVEL = /^(?:Item Level|Nível do Item):\s*(\d+)/;
 function routeRelic(it) {
   const ilvlAt = it.sections.findIndex((s) => s.some((l) => ITEM_LEVEL.test(l)));
   const itemLevel = ilvlAt >= 0 ? propNumber([it.sections[ilvlAt]], ITEM_LEVEL) : null;
-  // Modifiers: the first section after the item level that is not the altar text; "{ Prefix Modifier ... }" lines are
-  // the advanced copy annotations, not modifiers.
+  // "{ Prefix Modifier ... }" lines are advanced-copy annotations, not modifiers.
   const modSection = it.sections.slice(ilvlAt + 1).find((s) => s.length && !s.some((l) => RELIC_FOOTER.test(l))) || [];
   const mods = modSection.filter((l) => !/^\{.*\}$/.test(l));
   return { kind: 'relic', lang: it.lang, name: it.names[0] || '', base: it.names[1] || '', rarity: it.rarity, itemLevel, mods };
 }
 
-/**
- * @param {string} text item text copied from the game (Ctrl+C or Ctrl+Alt+C)
- * @returns {{ kind: 'gem' | 'uncutGem' | 'emotion' | 'relic' | null, lang?: 'en' | 'pt' } & Record<string, unknown>}
- */
 function routeItem(text) {
   const it = splitItem(text);
   if (!it.cls) return { kind: null };

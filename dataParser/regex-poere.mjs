@@ -1,9 +1,3 @@
-// What the regex data takes from poe.re (https://github.com/veiset/poe.re, generated data of poe2.re), on top of PoE2DB:
-//   - the singular form of tablet and relic lines ("Map contains an additional Abyss"), which PoE2DB only shows in plural;
-//   - tablet lines missing on PoE2DB;
-//   - jewels, flasks and charms for the item base builder.
-// Only mod texts and base names are used: the search tokens are always computed by the app (waystones come from elsewhere).
-// Data terms: DATA-LICENSE.md of that repository (credit with a link; files cached; permission needed above ~1000 users).
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -25,7 +19,6 @@ const NUM = /\(\s*-?[\d.]+\s*[—–-]\s*-?[\d.]+\s*\)|\d+(?:\.\d+)?/g;
 const template = (line) => line.replace(/ㅤ/g, '').replace(NUM, '#').trim();
 const maxOf = (line) => Math.max(0, ...[...line.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0])));
 
-/** Their singular line → our (plural) English line. */
 const SINGULAR = {
   tablet: {
     'Unique Monsters have # additional Rare Modifier': 'Unique Monsters have # additional Rare Modifiers',
@@ -42,10 +35,8 @@ const SINGULAR = {
     'The Merchant has an additional Choice': 'The Merchant has # additional Choices',
   },
 };
-/** Lines PoE2DB does not list: English line → tablet type. */
 const MISSING = { tablet: { '#% increased Expedition Monster Rarity in Map': 'expedition' } };
 
-/** [{ en, pt, raw, gen }] of the tablet or relic file, both languages paired. */
 async function rows(id) {
   if (id === 'tablet') {
     const en = (await load('tablet/Generated.Tablet.ENGLISH.json')).tokens;
@@ -57,7 +48,6 @@ async function rows(id) {
   return en.map((t, i) => ({ en: template(t.name), pt: template(pt[i]?.name ?? ''), raw: t.name, gen: t.affix === 'PREFIX' ? 1 : 2 }));
 }
 
-/** Adds the singular forms and missing lines to the tablet and relic data built from PoE2DB. */
 export async function supplement(id, mods) {
   if (!SINGULAR[id]) return;
   const list = await rows(id);
@@ -79,17 +69,14 @@ export async function supplement(id, mods) {
   }
 }
 
-/** Output id → their item category. */
 export const POERE_CLASSES = { jewels: 'Jewels', lflasks: 'Life Flasks', mflasks: 'Mana Flasks', charms: 'Charms' };
 
-/** Lines these items always show (so a search token does not hit them). */
 const EXTRA = {
   jewels: { en: ['place into an allocated jewel socket on the passive skill tree. right click to remove from the socket.'], pt: ['coloque em um encaixe de joia alocado na árvore de habilidades passivas. clique com o botão direito para remover do encaixe.'] },
   flasks: { en: ['recovers # life over # seconds', 'recovers # mana over # seconds', 'consumes # of # charges on use', 'currently has # charges'], pt: ['recupera # de vida em # segundos', 'recupera # de mana em # segundos', 'consome # de # cargas quando usado', 'possui # cargas'] },
   charms: { en: ['lasts # seconds', 'consumes # of # charges on use', 'currently has # charges'], pt: ['dura # segundos', 'consome # de # cargas quando usado', 'possui # cargas'] },
 };
 
-/** Item base data (same shape as the PoE2DB one) of one of the classes above. */
 export async function classData(id) {
   const name = POERE_CLASSES[id];
   const items = { en: await load('item/Generated.Item.ENGLISH.json'), pt: await load('item/Generated.Item.PORTUGUESE.json') };
@@ -102,7 +89,6 @@ export async function classData(id) {
     const of = (list) => list[at].categoryRegex.find((c) => c.category === category)?.modifiers ?? [];
     const pt = of(items.pt);
     of(items.en).forEach((m, i) => {
-      // Both languages are in the same order; the stat ids confirm it.
       const p = pt[i];
       if (!p || p.stats.map((s) => s.id).join() !== m.stats.map((s) => s.id).join()) throw new Error(`${name}: rows out of order`);
       const en = m.desc.split('|').map(template);

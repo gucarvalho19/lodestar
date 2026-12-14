@@ -4,16 +4,13 @@ import { I18n } from '../i18n/i18n';
 import type { WidgetSnapshot } from '../background/models';
 import { ToolsService, clock, hhmm } from './tools.service';
 
-/**
- * The main window owns the alarms and notes; this class publishes what the overlays
- * (alarm and pinned notes) show and runs their buttons (pause, stop, close...).
- */
+// The main window owns the alarms and notes; this publishes what the overlays show and runs their buttons.
 @Injectable({ providedIn: 'root' })
 export class WidgetSyncService {
   private tools = inject(ToolsService);
   private i18n = inject(I18n);
 
-  /** Only changes when the text changes (the internal clock updates 4x per second). */
+  // Only changes when the text changes (the clock ticks 4x per second).
   private readonly snapshot = computed<WidgetSnapshot>(
     () => ({
       alarmOverlay: this.tools.overlay() && !this.tools.overlayClosed(),

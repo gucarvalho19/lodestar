@@ -5,7 +5,6 @@ import { IconComponent } from '../ui/icon.component';
 import { TPipe } from '../i18n/i18n';
 import { SettingsState } from './settings.state';
 
-/** How long the copy button says "Copied". */
 const COPIED_MS = 2000;
 
 @Component({
@@ -21,7 +20,6 @@ export class SettingsObsComponent {
   private cfg = inject(ConfigService);
 
   protected readonly obsStatus = signal<ObsStatus | null>(null);
-  /** Link just copied: shows "Copied" on the button for a moment. */
   protected readonly copied = signal(false);
   private copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,7 +31,7 @@ export class SettingsObsComponent {
     return this.state.c().obs ?? { enabled: false, port: 47631, key: '' };
   }
 
-  /** OBS Browser Source address (the key stays only on this computer). */
+  // The key stays only on this computer.
   private obsUrl(): string {
     const o = this.obs();
     return `http://127.0.0.1:${o.port}/?key=${o.key}`;

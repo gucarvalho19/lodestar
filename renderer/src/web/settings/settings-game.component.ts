@@ -57,7 +57,6 @@ export class SettingsGameComponent {
     this.cfg.patch('window', { gameTitle: text.trim() });
   }
 
-  /** Detect automatically (file = null) or pin the file in use / pick one. */
   protected async autoLog(ev: Event): Promise<void> {
     if ((ev.target as HTMLInputElement).checked) return this.setLogFile(null);
     const file = this.log.file() ?? this.candidates()[0]?.file ?? null;

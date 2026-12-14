@@ -1,4 +1,3 @@
-// Estimated value of rare items.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TPipe } from '../../i18n/i18n';
 import { PriceCheckState } from '../price-check.state';
@@ -15,10 +14,7 @@ export class PriceEstimateComponent {
   private state = inject(PriceCheckState);
   protected svc = inject(PriceService);
 
-  /**
-   * Estimate for rare items: median of the cheapest listings that match the checked filters (in Divine).
-   * Computed here, only with the listings the site already returned; no item data goes to third parties.
-   */
+  // Computed only from listings the site already returned; no item data goes to third parties.
   protected readonly estimate = computed(() => {
     const p = this.state.plan();
     if (!p || p.mode !== 'search' || p.rarity !== 'Rare' || p.unique) return null;

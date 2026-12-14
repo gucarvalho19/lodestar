@@ -1,12 +1,12 @@
 <div class="page">
-  <app-page-head [tabs]="tabs" [active]="tab()" (select)="tab.set($any($event))">
+  <app-page-head [tabs]="tabs()" [active]="tab()" (select)="tab.set($any($event))">
     @if (tab() === 'create' && hasSelection()) {
       <button class="link clear-sel" (click)="reset()"><app-icon name="reset" [size]="15" /> {{ 'regex.clearSel' | t }}</button>
     }
   </app-page-head>
 
   @if (tab() === 'create') {
-    <div class="vendor-create">
+    <div class="vendor-create split">
       <section class="col equip">
         <div class="col-head">
           <h2>{{ 'regex.mod.first.' + kind() | t }}</h2>
@@ -80,6 +80,12 @@
             <button [class.on]="sel().mode === 'affix'" (click)="setMode('affix')" [title]="'regex.mod.affixHint' | t">{{ 'regex.mod.affix' | t }}</button>
           </div>
         </div>
+        @if (kind() === 'base') {
+          <div class="seg pill scope">
+            <button [class.on]="!allMods()" (click)="setAllMods(false)">{{ 'regex.mod.scope.own' | t }}</button>
+            <button [class.on]="allMods()" (click)="setAllMods(true)" [title]="'regex.mod.scope.allHint' | t">{{ 'regex.mod.scope.all' | t }}</button>
+          </div>
+        }
         <input class="pill-search" type="search" [placeholder]="'regex.search.mods' | t" [value]="modQuery()" (input)="modQuery.set($any($event.target).value)" />
         @for (g of groups(); track g.gen) {
           <div class="mgrp">
@@ -92,7 +98,8 @@
               @for (l of g.list; track l.key) {
                 @let on = l.key in sel().mods;
                 <div class="stat">
-                  <button class="ck" [class.on]="on" (click)="toggleMod(l.key)">
+                  @let other = isOther(l);
+                  <button class="ck" [class.on]="on" [class.other]="other" [title]="other ? ('regex.mod.otherItem' | t) : ''" (click)="toggleMod(l.key)">
                     <span class="box">@if (on) {<app-icon name="check" [size]="12" [stroke]="3" />}</span>{{ statName(l) }}
                   </button>
                   @if (on && canMin(l)) {
@@ -109,7 +116,7 @@
             <p class="hint warn">{{ 'regex.mod.failed' | t }}</p>
             <button class="btn small" (click)="retry()">{{ 'regex.mod.retry' | t }}</button>
           } @else {
-            <p class="muted">{{ (data() ? 'map.noMatch' : 'regex.mod.loading') | t }}</p>
+            <p class="muted">{{ (modData() ? 'map.noMatch' : 'regex.mod.loading') | t }}</p>
           }
         }
       </section>
@@ -131,6 +138,8 @@
       (copy)="copyNow()"
       (save)="save($event)"
     />
+  } @else if (tab() === 'trade') {
+    <app-tablet-trade />
   } @else {
     <app-mod-regex-saved [kind]="kind()" />
   }

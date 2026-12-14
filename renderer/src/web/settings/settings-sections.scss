@@ -1,5 +1,3 @@
-/* Look shared by the Settings sections (rows themselves: .set-* in styles.scss). */
-
 input.text {
   width: 300px;
 }
@@ -12,12 +10,10 @@ select.file {
   margin-top: 30px;
 }
 
-/* Rows that only matter while their overlay is on. */
 .sub.off {
   opacity: 0.5;
 }
 
-/* Short text right under a group title (Game integration › Path of Building 2). */
 .set-intro {
   margin: var(--space-sm) 0 var(--space-xs);
   color: var(--text-2);
@@ -29,7 +25,6 @@ select.file {
   margin-top: 22px;
 }
 
-/* Interface and overlays: one expandable block per overlay. */
 .ov-block {
   margin-top: var(--space-md);
   border: 1px solid var(--line);
@@ -96,7 +91,6 @@ select.file {
   color: var(--warn) !important;
 }
 
-/* Transmission (OBS) */
 .obs-state {
   display: inline-flex;
   align-items: center;
@@ -187,7 +181,6 @@ select.file {
   }
 }
 
-/* Note under the steps ("the background is transparent"): its own line, not glued to step 4. */
 .obs-steps + .set-note {
   margin-top: var(--space-md);
 }
@@ -233,7 +226,6 @@ select.file {
   align-self: flex-end;
 }
 
-/* About: blocks split by thin lines (name, safety, credits, GGG note). */
 .ab-block {
   padding: var(--space-lg) 0;
   border-bottom: 1px solid var(--line);
@@ -347,7 +339,6 @@ select.file {
   line-height: 1.5;
 }
 
-/* Support the project: centered card */
 .sup-card {
   display: flex;
   flex-direction: column;
@@ -413,5 +404,230 @@ select.file {
   &:hover {
     background: rgba(194, 122, 67, 0.28);
     border-color: var(--copper);
+  }
+}
+
+// Settings › Community: the creator stands out, partners stay quieter.
+.cm-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 22px 28px 22px 22px;
+  overflow: hidden;
+  border: 1px solid var(--copper-dim);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 85% 20%, rgba(255, 155, 74, 0.16), transparent 55%),
+    linear-gradient(135deg, rgba(201, 138, 82, 0.18), rgba(201, 138, 82, 0.04) 55%, rgba(0, 0, 0, 0.15));
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--copper), var(--ember), #ffd27a, transparent);
+  }
+}
+.cm-emblem {
+  flex: none;
+  width: 64px;
+  height: 128px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+.cm-who {
+  min-width: 0;
+  h3 {
+    margin: 8px 0 2px;
+    font-family: var(--font-title);
+    font-size: var(--fs-3xl);
+    font-weight: 600;
+    line-height: 1.1;
+    background: linear-gradient(90deg, #ffd9a8, var(--copper-2) 55%, var(--copper));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+.cm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid rgba(255, 155, 74, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 155, 74, 0.12);
+  font-family: var(--font-title);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffd9b0;
+}
+.cm-bio {
+  margin: 4px 0 16px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.cm-links,
+.cm-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cm-link,
+.cm-visit {
+  --brand: var(--copper-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 9px;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+  svg {
+    fill: var(--brand);
+  }
+  &.youtube {
+    --brand: #ff4a3a;
+  }
+  &.twitch {
+    --brand: #a970ff;
+  }
+  &.discord {
+    --brand: #7f8cf5;
+  }
+}
+.cm-link {
+  height: 2.5rem;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text);
+  font-size: var(--fs-md);
+  app-icon {
+    color: var(--muted);
+  }
+  &:hover {
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 14%, rgba(0, 0, 0, 0.28));
+  }
+}
+
+.cm-partners {
+  margin-top: 34px;
+}
+.cm-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  h3 {
+    margin: 0;
+    font-family: var(--font-title);
+    font-size: var(--fs-lg);
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--copper-2);
+  }
+}
+.cm-sub {
+  margin: 4px 0 16px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.cm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.01));
+  transition: border-color 0.15s;
+  &:hover {
+    border-color: var(--line-2);
+  }
+}
+.cm-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cm-ini {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 50%;
+  border: 1px solid var(--copper-dim);
+  background: radial-gradient(circle at 35% 30%, #3a2d22, #17130f 75%);
+  font-family: var(--font-title);
+  font-size: var(--fs-lg);
+  color: var(--copper-2);
+}
+.cm-card-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cm-name {
+  color: var(--title);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.cm-tag {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.cm-visit {
+  flex: 1;
+  justify-content: center;
+  height: 2.2rem;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  &:hover {
+    color: var(--text);
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 12%, rgba(0, 0, 0, 0.2));
+  }
+}
+
+.cm-join {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 26px;
+  padding: 16px 20px;
+  border: 1px dashed var(--line-2);
+  border-radius: 12px;
+  color: var(--text-2);
+  > app-icon {
+    flex: none;
+    color: var(--copper-2);
+  }
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+  strong {
+    color: var(--text);
+    font-size: var(--fs-md);
+  }
+  p {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: var(--fs-sm);
   }
 }

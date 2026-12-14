@@ -1,7 +1,4 @@
--- Headless PoB2 trade upgrade bridge.
--- Ports PoB2's TradeQueryGenerator, TradeQueryRequests and TradeQuery logic into the live
--- PoB2 Lua state without changing the equipped items or the build file.
--- Over 800 lines on purpose: it mirrors PoB2's own trade files so it can be compared with them when PoB2 changes.
+-- Headless PoB2 trade upgrade bridge, ported from PoB2's TradeQuery files; never changes the build.
 
 local dkjson = require("dkjson")
 local tradeHelpers = LoadModule("Classes/TradeHelpers")
@@ -1253,6 +1250,7 @@ local function trade_entry_to_raw(trade_entry)
 		currency = price.currency,
 		price_type = price.type or "",
 		whisper = listing.whisper or "",
+		hideout_token = type(listing.hideout_token) == "string" and listing.hideout_token or "",
 		trader = account.name or "",
 		indexed = listing.indexed or "",
 		weight = tonumber(weight_str) or 0,
@@ -1260,6 +1258,45 @@ local function trade_entry_to_raw(trade_entry)
 		api_item = item,
 	}
 end
+
+-- card tiers: begin
+-- "[Resistances|Cold Resistance]" -> "Cold Resistance", "[Spirit]" -> "Spirit".
+local function plain_trade_text(s)
+	local out = tostring(s or ""):gsub("%[[^%]|]*|([^%]]*)%]", "%1"):gsub("%[([^%]]*)%]", "%1")
+	return out
+end
+
+local function tier_key(s)
+	local out = plain_trade_text(s):lower():gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+	return out
+end
+
+local TIER_LISTS = { "explicitMods", "fracturedMods", "desecratedMods", "mutatedMods", "craftedMods" }
+
+-- Trade listings tag each mod with its tier ("P2", "S1"); PoB's mod lines keep only the text.
+local function tiers_by_text(api_item)
+	local out = {}
+	if type(api_item) ~= "table" then
+		return out
+	end
+	for _, key in ipairs(TIER_LISTS) do
+		for _, m in ipairs(type(api_item[key]) == "table" and api_item[key] or {}) do
+			local tiers = {}
+			for _, x in ipairs(type(m) == "table" and type(m.mods) == "table" and m.mods or {}) do
+				if type(x) == "table" and type(x.tier) == "string" and x.tier ~= "" then
+					table.insert(tiers, x.tier)
+				end
+			end
+			if #tiers > 0 then
+				for line in tostring(m.description or m.text or ""):gmatch("[^\n]+") do
+					out[tier_key(line)] = table.concat(tiers, " + ")
+				end
+			end
+		end
+	end
+	return out
+end
+-- card tiers: end
 
 local function build_item_card(parsed_item, api_item)
 	local props = {}
@@ -1323,15 +1360,17 @@ local function build_item_card(parsed_item, api_item)
 		end
 	end
 
-	local function mod_lines_text(list)
+	local function mod_lines_text(list, tiers)
 		local out = {}
 		for _, ml in ipairs(list or {}) do
 			if ml and ml.line and ml.line ~= "" then
+				local text = strip_pob_colors(ml.line)
 				t_insert(out, {
-					text = strip_pob_colors(ml.line),
+					text = text,
 					crafted = ml.crafted and true or false,
 					fractured = ml.fractured and true or false,
 					desecrated = ml.desecrated and true or false,
+					tier = tiers and tiers[tier_key(text)] or nil,
 				})
 			end
 		end
@@ -1358,7 +1397,7 @@ local function build_item_card(parsed_item, api_item)
 		enchant_mods = mod_lines_text(parsed_item.enchantModLines),
 		rune_mods = mod_lines_text(parsed_item.runeModLines),
 		implicit_mods = mod_lines_text(parsed_item.implicitModLines),
-		explicit_mods = mod_lines_text(parsed_item.explicitModLines),
+		explicit_mods = mod_lines_text(parsed_item.explicitModLines, tiers_by_text(api_item)),
 		corrupted = parsed_item.corrupted and true or false,
 		mirrored = parsed_item.mirrored and true or false,
 		sanctified = parsed_item.sanctified and true or false,
@@ -1524,7 +1563,6 @@ function M.evaluate_results(params)
 					local ehp_delta = sanitize_number(new_ehp - base_ehp)
 					local ehp_pct = base_ehp > 0 and sanitize_number((new_ehp / base_ehp - 1) * 100) or 0
 
-					-- Collect exact PoB2 stat comparison tooltip lines
 					local compare_lines = {}
 					local collector = {
 						AddLine = function(_self, _size, text)
@@ -1562,6 +1600,7 @@ function M.evaluate_results(params)
 						price_div = price_div,
 						price_type = raw_entry.price_type,
 						whisper = raw_entry.whisper,
+						hideout_token = raw_entry.hideout_token,
 						trader = raw_entry.trader,
 						indexed = raw_entry.indexed,
 						trade_weight = raw_entry.weight,
@@ -1662,8 +1701,7 @@ function M.parse_url(params)
 	}
 end
 
--- Full PoB stat comparison (the same lines PoB shows in its item tooltip) for one item in one slot.
--- Read-only: GetMiscCalculator works on a copy, the build itself is not changed.
+-- PoB's tooltip comparison for one item in one slot; read-only (GetMiscCalculator works on a copy).
 function M.compare_lines(params)
 	local raw = tostring(params.item_raw or "")
 	local slot_name = tostring(params.slot_name or "")

@@ -1,9 +1,6 @@
 import type { AnointData } from './anoint-logic';
 
-/**
- * A few real recipes (PoB2 tree 0.5) so the tab can be looked at in the test browser (`ng serve`), where the player's
- * PoB2 cannot be read. The app always uses the recipes of the player's own PoB2 install.
- */
+// Sample recipes for `ng serve`, where the player's PoB2 cannot be read.
 export const ANOINT_SAMPLES: readonly AnointData[] = [
   { id: 55, name: 'Fast Acting Toxins', stats: ['Damaging Ailments deal damage 12% faster'], recipe: ['Paranoia', 'Greed', 'Isolation'] },
   { id: 94, name: 'Efficient Killing', stats: ['15% increased Mana Regeneration Rate', 'Recover 2% of maximum Mana on Kill'], recipe: ['Envy', 'Guilt', 'Paranoia'] },

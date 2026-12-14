@@ -26,9 +26,16 @@
 
 .cols {
   display: grid;
-  grid-template-columns: minmax(14rem, 0.85fr) minmax(17rem, 0.9fr) minmax(19rem, 1.25fr);
+  grid-template-columns: minmax(14rem, 1fr) minmax(17rem, 20rem) minmax(19rem, 27.5rem);
   gap: 10px;
   align-items: start;
+}
+
+// Wide windows: the item stops at a card-friendly width and materials share the rest with the mod pool.
+@media (min-width: 1500px) {
+  .cols {
+    grid-template-columns: minmax(14rem, 1fr) minmax(17rem, 24rem) minmax(27.5rem, 0.9fr);
+  }
 }
 
 @media (max-width: 1100px) {
@@ -37,7 +44,6 @@
   }
 }
 
-/* icon that follows the mouse */
 .cursor {
   position: fixed;
   left: 0;
@@ -60,7 +66,6 @@
   object-fit: contain;
 }
 
-/* floating material tooltip (sticks to the mouse, does not touch the layout) */
 .tip {
   position: fixed;
   left: 0;

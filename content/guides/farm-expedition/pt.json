@@ -17,7 +17,7 @@
     },
     {
       "t": "p",
-      "text": "Na árvore da Expedition, pegue **Feeling Lucky?**: o **Farrow** passa a vender **Liquid Verisium**, que rola de novo a recompensa de um Runic Remnant antes da explosão."
+      "text": "Na árvore da Expedition, pegue **Feeling Lucky?**: o **Farrow** passa a vender **Liquid Verisium**, que rola de novo a recompensa de um Runic Remnant (use quando as recompensas vierem meio bullshit)."
     },
     {
       "t": "p",
@@ -93,7 +93,7 @@
         },
         {
           "t": "p",
-          "text": "Craft recomendado: com 6 mods, use **Omen of Chaotic Quantity**, **Omen of Chaotic Rarity** e um **Chaos Orb**, e termine com **Vaal Orb**."
+          "text": "Craft recomendado: chegue a 6 mods com **Orb of Alchemy** e **Exalted Orb**, e termine com **Vaal Orb**."
         },
         {
           "t": "callout",
@@ -118,7 +118,7 @@
         },
         {
           "t": "p",
-          "text": "Abra as **Grand Expeditions** com **Expedition Logbooks** nas **Uncharted Waters** do Atlas. Leia as **Rumours** antes de gastar o Logbook:"
+          "text": "Abra as **Grand Expeditions** com **Expedition Logbooks**. Leia os **Rumours** antes de gastar o Logbook:"
         },
         {
           "t": "table",
@@ -144,7 +144,7 @@
         {
           "t": "callout",
           "kind": "good",
-          "text": "**Dica:** mover itens no inventário e ligar ou desligar as Sagas faz as Rumours mudarem. Às vezes aparece uma Grand Expedition escondida."
+          "text": "**Dica:** mover itens no inventário e ligar ou desligar as Sagas faz os Rumours mudarem. Às vezes aparece uma Grand Expedition escondida."
         },
         {
           "t": "h",
@@ -208,7 +208,7 @@
         {
           "t": "callout",
           "kind": "bad",
-          "text": "**Ativar Uncharted Waters sem ler as Rumours.** Você gasta o Logbook numa Grand Expedition que não queria."
+          "text": "**Ativar Uncharted Waters sem ler os Rumours.** Você gasta o Logbook numa Grand Expedition que não queria."
         }
       ]
     }

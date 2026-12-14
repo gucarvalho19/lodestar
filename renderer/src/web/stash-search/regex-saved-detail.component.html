@@ -58,10 +58,8 @@
     <div class="d-actions" [class.two]="!state.savedCurrentSel()" [class.three]="!!state.savedCurrentSel()">
       <button class="btn primary" [disabled]="!s.variants.length || s.variants[0].length > state.limit" (click)="state.copy(s.variants[0] ?? '')"><app-icon name="copy" [size]="16" /> {{ 'regex.copy' | t }}</button>
       @if (state.savedCurrentSel()) {
-        <!-- Back to Create with the choices that made the search -->
         <button class="btn" (click)="state.customizeSaved(s)" [title]="'regex.saved.customizeHint' | t"><app-icon name="sliders" [size]="16" /> {{ 'regex.lib.customize' | t }}</button>
       }
-      <!-- The search text itself, typed by hand -->
       <button class="btn" (click)="state.edit(s)" [title]="'regex.saved.editTextHint' | t"><app-icon name="edit" [size]="16" /> {{ 'regex.saved.editText' | t }}</button>
     </div>
     <div class="d-foot">

@@ -1,7 +1,12 @@
-/* Look shared by the two tables (item listings and exchange offers). */
-
 .th span:not(:first-child) {
   text-align: right;
+}
+
+.th span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .c-m {
@@ -81,6 +86,11 @@
   min-width: 0;
   overflow: hidden;
   gap: 4px;
+}
+
+.c-price > img,
+.c-price > .dot {
+  flex: none;
 }
 
 .c-price small {

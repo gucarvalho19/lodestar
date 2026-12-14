@@ -1,9 +1,3 @@
-/**
- * Item preview of a listing (appears when hovering the price list, as in Exiled Exchange 2).
- * Converts the item the trade site returns into a simple format, which the preview window draws.
- */
-
-/** Item as it comes from /api/trade2/fetch (only the fields used). */
 export interface TradeItem {
   name?: string;
   typeLine?: string;
@@ -48,16 +42,14 @@ interface TradeProp {
   displayMode?: number;
 }
 
-type TipKind = 'prop' | 'req' | 'socket' | 'enchant' | 'rune' | 'implicit' | 'explicit' | 'fractured' | 'desecrated' | 'crafted' | 'state' | 'desc' | 'flavour';
+export type TipKind = 'prop' | 'req' | 'socket' | 'enchant' | 'rune' | 'implicit' | 'explicit' | 'fractured' | 'desecrated' | 'crafted' | 'state' | 'desc' | 'flavour';
 
 export interface TipLine {
   kind: TipKind;
-  /** Gray part (property name). */
   label?: string;
-  /** Highlighted part (value); `tone` picks the color (1 = augmented, 4 fire, 5 cold, 6 lightning, 7 chaos). */
+  // `tone`: 1 = augmented, 4 fire, 5 cold, 6 lightning, 7 chaos.
   text: string;
   tone?: number;
-  /** Modifier tier (P1, S3...). */
   tier?: string;
 }
 
@@ -108,7 +100,6 @@ function propLine(p: TradeProp, kind: 'prop' | 'req'): TipLine | null {
   return { kind, label: name + ': ', text: vals.join(', '), tone };
 }
 
-/** Builds the preview from the listing item; `null` if there is nothing to show. */
 export function toTip(it: TradeItem | undefined | null): TipItem | null {
   if (!it) return null;
   const rarity = rarityOf(it);

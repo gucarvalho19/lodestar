@@ -1,4 +1,3 @@
-// Loot Filter tab: items found by name in every tier, each with the tier it is in and where it can go.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import type { LootfilterTier } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';

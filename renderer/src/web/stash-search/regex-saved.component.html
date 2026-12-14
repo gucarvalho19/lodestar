@@ -1,12 +1,10 @@
 <div class="saved-split">
-  <!-- Left: search and the saved lists -->
   <section class="saved-list">
     <label class="s-search">
       <app-icon name="search" [size]="16" />
       <input type="search" [placeholder]="'regex.saved.filter' | t" [attr.aria-label]="'regex.saved.filter' | t" [ngModel]="state.savedFilter()" (ngModelChange)="state.savedFilter.set($event)" />
     </label>
 
-    <!-- Quick access: what appears in the in-game quick menu (F6), in number order -->
     <app-regex-quick-list />
 
     <app-regex-other-list />

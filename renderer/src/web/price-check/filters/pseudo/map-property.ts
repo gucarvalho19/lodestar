@@ -2,7 +2,6 @@ import type { StatFilter } from '../interfaces';
 import { num, withRange } from '../util';
 import type { ParsedItem } from '../../../../parser/item-parser';
 
-/** Waystone properties → site filters (item rarity, monster rarity...). */
 const MAP_PROPS: { label: RegExp; key: string; text: string; on: boolean }[] = [
   { label: /^Item Rarity$/, key: 'map_iir', text: 'Item Rarity', on: true },
   { label: /^(Monster )?Pack Size$/, key: 'map_packsize', text: 'Pack Size', on: false },

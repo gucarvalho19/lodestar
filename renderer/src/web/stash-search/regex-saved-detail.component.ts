@@ -1,4 +1,3 @@
-// Saved page, right panel: the chosen search (copy, edit, F6, delete), the editor or the import box.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfigService } from '../background/config.service';
@@ -61,7 +60,6 @@ export class RegexSavedDetailComponent {
     this.state.editing.update((e) => (e ? { ...e, [field]: value } : e));
   }
 
-  /** Typed lines of the editor (empty ones dropped). */
   private editedVariants(): string[] {
     return this.state
       .editVariants()
@@ -70,7 +68,7 @@ export class RegexSavedDetailComponent {
       .filter(Boolean);
   }
 
-  /** Name, at least one search and none over the game limit (the game would cut the rest). */
+  // None over the game limit (the game would cut the rest).
   protected canSaveEditing(): boolean {
     const variants = this.editedVariants();
     return !!this.state.editing()?.name.trim() && variants.length > 0 && variants.every((v) => v.length <= this.state.limit);

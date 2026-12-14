@@ -1,5 +1,5 @@
-// Trade tab of Maps: league, trade ids, site currencies and the URL opened in the browser.
 import { Injectable, inject, signal } from '@angular/core';
+import { tradeSiteUrl } from '../background/trade-site';
 import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { DataService } from '../background/data.service';
@@ -22,7 +22,6 @@ import {
   tradeIdsFor,
 } from './waystone-trade';
 
-/** Trade filters that only exist in the Trade tab (the modifiers come from the criteria). */
 export interface WaystoneTradeFilters {
   tierMin: number;
   tierMax: number;
@@ -47,15 +46,12 @@ const DEFAULT_TRADE_FILTERS: WaystoneTradeFilters = {
   priceMax: 0,
 };
 
-/** Trade site currency (id used in the price filter, English name and the site's picture). */
 export interface TradeCurrency {
   id: string;
   text: string;
-  /** Site picture (https://web.poecdn.com/...), used when the app has no local icon. */
   image?: string;
 }
 
-/** Used until the site data loads (or offline). */
 const FALLBACK_CURRENCIES: TradeCurrency[] = [
   { id: 'chaos', text: 'Chaos Orb' },
   { id: 'exalted', text: 'Exalted Orb' },
@@ -64,7 +60,7 @@ const FALLBACK_CURRENCIES: TradeCurrency[] = [
 
 const FILTERS_KEY = 'gde.waystonetrade.v2';
 
-/** Starred waystone property → trade minimum filter. Item Quantity has no filter on the site. */
+// Item Quantity has no filter on the site.
 const PROP_FILTER: Record<string, 'itemRarity' | 'packSize' | 'dropChance' | 'monsterRarity' | 'effectiveness'> = {
   'p-rarity': 'itemRarity',
   'p-pack': 'packSize',
@@ -76,7 +72,6 @@ const PROP_FILTER: Record<string, 'itemRarity' | 'packSize' | 'dropChance' | 'mo
 export interface WaystoneTradeResult {
   url: string;
   league: string;
-  /** Guide modifiers left out (no trade id or no matching filter). */
   skipped: string[];
 }
 
@@ -94,15 +89,11 @@ export class WaystoneTradeService {
   readonly filters = signal<WaystoneTradeFilters>(this.loadFilters());
   readonly leagues = signal<{ id: string; text: string }[]>([]);
   readonly currencies = signal<TradeCurrency[]>(FALLBACK_CURRENCIES);
-  /** League suggested by the main process (poe.ninja's current league, or the first challenge league). */
   private readonly suggested = signal('');
   private readonly match = signal<WaystoneStatMatch | null>(null);
   private loading: Promise<string | null> | null = null;
 
-  /**
-   * Same rule as the price check and Economy: the saved league (Settings), while it still exists (offline or a private
-   * league "(PL12345)" it is kept); otherwise the suggested one.
-   */
+  // The saved league while it still exists (kept offline or for a private league); otherwise the suggested one.
   league(): string {
     const saved = this.cfg.config().price.league;
     const list = this.leagues();
@@ -110,7 +101,6 @@ export class WaystoneTradeService {
     return this.suggested() || saved || 'Standard';
   }
 
-  /** The player chose the league: saved in Settings, the same one the price check and Economy use. */
   setLeague(id: string): void {
     if (id) this.cfg.patch('price', { league: id });
   }
@@ -124,7 +114,6 @@ export class WaystoneTradeService {
     }
   }
 
-  /** Leagues, site ids and currencies (the main process caches them); returns the error message or null. */
   load(): Promise<string | null> {
     if (this.match() && this.leagues().length) return Promise.resolve(null);
     this.loading ??= this.doLoad().finally(() => (this.loading = null));
@@ -154,12 +143,10 @@ export class WaystoneTradeService {
     return l.ok ? null : l.error;
   }
 
-  /** Currency picture: the app's own icon (offline, instant) or the trade site's. */
   currencyImage(c: TradeCurrency): string {
     return this.icons.get(c.text) || c.image || '';
   }
 
-  /** Same modifiers as the quick search regex (MapInfoService.searchBy): skulls to avoid, stars to find. */
   private modsBy(o: SearchOpts): { avoid: string[]; want: string[] } {
     const mods = this.data.mapMods().filter((m) => m.id !== '000' && !m.legacy);
     const avoidMin = rankOfSkulls(Math.max(1, o.avoidSkulls));
@@ -169,7 +156,7 @@ export class WaystoneTradeService {
     };
   }
 
-  /** Trade options from the criteria (modifiers) and the trade filters. Reactive: reads only signals. */
+  // Reactive: reads only signals.
   options(o: SearchOpts, f: WaystoneTradeFilters): { opts: WaystoneTradeOptions; skipped: string[] } {
     const match = this.match() ?? { ids: new Map(), missing: [] };
     const { avoid, want } = this.modsBy(o);
@@ -194,8 +181,7 @@ export class WaystoneTradeService {
         if (prop) props.push({ id, prop });
         else mods.push(id);
       }
-      // Property minimums are always required on the site (no "one or another"). In "any" mode only the properties
-      // with the most stars become filters (the author's choice); the others are reported as left out.
+      // Property minimums are always required on the site; in "any" mode only the most-starred ones become filters.
       const usable = props.filter((p) => PROP_FILTER[p.id]);
       const top = Math.max(0, ...usable.map((p) => this.maps.interest(p.id)));
       for (const { id, prop } of props) {
@@ -216,18 +202,17 @@ export class WaystoneTradeService {
     return { opts, skipped };
   }
 
-  /** Opens the search in the default browser. */
   async open(o: SearchOpts): Promise<WaystoneTradeResult | { error: string }> {
     const err = await this.load();
     if (err && !this.match()) return { error: err };
     const { opts, skipped } = this.options(o, this.filters());
     const league = this.league();
-    const url = buildWaystoneTradeUrl(league, opts);
+    const url = tradeSiteUrl(buildWaystoneTradeUrl(league, opts), this.data.namesMode());
     await bridge.files.openExternal(url);
     return { url, league, skipped };
   }
 
-  /** Saved filters, checked field by field (an old or hand-edited value falls back to the default). */
+  // An old or hand-edited value falls back to the default.
   private loadFilters(): WaystoneTradeFilters {
     let raw: Record<string, unknown>;
     try {

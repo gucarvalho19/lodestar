@@ -1,4 +1,3 @@
-/* PoB2 Upgrader card: copper border like the price check card, background with the app's gradient (--overlay-bg), readable over the game. */
 :host {
   display: block;
   padding: 4px;
@@ -21,7 +20,6 @@
   border-color: var(--copper-dim);
 }
 
-/* Top bar: build name and context, pin and close. */
 .topbar {
   cursor: grab;
   user-select: none;
@@ -90,7 +88,6 @@
   background: rgba(194, 122, 67, 0.22);
 }
 
-/* Loading, no build and errors. */
 .state {
   display: flex;
   flex-direction: column;
@@ -119,6 +116,14 @@
 
 .state.bad b {
   color: var(--danger);
+}
+
+.lang-note {
+  margin: 0;
+  padding: 6px 14px 10px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.35;
 }
 
 .spinner {

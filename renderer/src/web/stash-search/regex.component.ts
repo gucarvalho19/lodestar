@@ -1,4 +1,3 @@
-// Regex screen: side menu of categories and the vendor page; the parts do the rest. Shared state lives in regex.state.ts.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -24,10 +23,7 @@ const CATEGORIES: (SideNavItem & { id: RegexCategory })[] = [
   { id: 'base', icon: 'shield', label: 'regex.cat.base' },
 ];
 
-/**
- * Regex module: generates searches and only copies them to the clipboard.
- * The player pastes in game (Ctrl+F, Ctrl+V) — no key is sent to the game.
- */
+// Only copies to the clipboard: the player pastes in game, no key is sent to the game.
 @Component({
   selector: 'app-regex',
   imports: [TPipe, IconComponent, SideNavComponent, PageHeadComponent, MapsComponent, ModRegexComponent, RegexVendorEquipComponent, RegexVendorModsComponent, RegexVendorSummaryComponent, RegexLibraryComponent, RegexSavedComponent],
@@ -37,7 +33,6 @@ const CATEGORIES: (SideNavItem & { id: RegexCategory })[] = [
   styleUrls: ['./regex-common.scss', './regex.component.scss'],
 })
 export class RegexComponent {
-  /** What the searches are for (remembered while the app is open). */
   protected readonly category = inject(ModRegexStore).category;
   protected readonly state = inject(RegexState);
 
@@ -61,7 +56,6 @@ export class RegexComponent {
         if (type) this.openCategory(type.id);
         else if (q.has('tab')) this.openCategory('vendor');
       });
-    // With no favorites in the library, opens on "All"; with favorites, starts on them (as in F6).
     if (this.state.libAll().some((e) => e.fav)) this.state.libSection.set('favs');
   }
 }

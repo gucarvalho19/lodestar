@@ -14,7 +14,6 @@ import { EconomyState } from './economy.state';
 export class EconomySearchComponent {
   protected readonly state = inject(EconomyState);
 
-  /** While typing, loads the missing categories so the search looks in all of them. */
   protected async onFilter(v: string): Promise<void> {
     this.state.filter.set(v);
     await this.state.loadAllForSearch();

@@ -1,30 +1,17 @@
-/**
- * Game terms that are not item names: rarities, item states and economy categories.
- * en = as they appear in the game and on PoE2DB; pt = as they appear in the Portuguese client (PoE2DB /pt/).
- * Settings -> Game language decides which one to use (DataService.term).
- *
- * Interface sentences use `{g:key:forms}` markers (see `resolveGameMarkers`):
- *   forms: pl (plural), f (feminine), l (lowercase, Portuguese only), u (capitalized), and article/preposition with the right gender
- *   (o, um, do, no, ao, pelo), e.g. `{g:waystone:pl:o}` = "os waystones" or "as Pedras-guia".
- * Item names use `{n:Name in English}` (official name in the game language, via DataService.gameName).
- */
+// Interface sentences use `{g:key:forms}` (pl, f, l, u, o/um/do/no/ao/pelo) and `{n:English name}` markers.
 export interface GameTerm {
   en: string;
   pt: string;
-  /** Plurals (if missing, en/pt + "s"). */
   enPl?: string;
   ptPl?: string;
-  /** Adjectives: feminine and feminine plural in Portuguese. */
   ptF?: string;
   ptFPl?: string;
-  /** Gender of the word in Portuguese ('m' by default). */
   g?: 'm' | 'f';
-  /** Gender used in a Portuguese sentence when the word shows in English (if missing, g applies). Waystone: feminine, like "pedra-guia". */
+  // Gender in a Portuguese sentence when the word shows in English (Waystone: feminine).
   ge?: 'm' | 'f';
 }
 
 export const GAME_TERMS: Record<string, GameTerm> = {
-  // Rarities and item states (adjectives: agree with the noun in Portuguese).
   'rarity.normal': { en: 'Normal', pt: 'Normal', ptF: 'Normal', ptPl: 'Normais', ptFPl: 'Normais', enPl: 'Normal' },
   'rarity.magic': { en: 'Magic', pt: 'Mágico', ptF: 'Mágica', ptPl: 'Mágicos', ptFPl: 'Mágicas', enPl: 'Magic' },
   'rarity.rare': { en: 'Rare', pt: 'Raro', ptF: 'Rara', ptPl: 'Raros', ptFPl: 'Raras', enPl: 'Rares' },
@@ -57,7 +44,6 @@ export const GAME_TERMS: Record<string, GameTerm> = {
   'kind.Expedition': { en: 'Expedition', pt: 'Expedição', g: 'f' },
   'kind.Delirium': { en: 'Delirium', pt: 'Delírio' },
   'kind.Breach': { en: 'Breach', pt: 'Fenda', g: 'f' },
-  // Game words used inside interface sentences and labels.
   waystone: { en: 'Waystone', pt: 'Pedra-guia', enPl: 'Waystones', ptPl: 'Pedras-guia', g: 'f' },
   currency: { en: 'Currency', pt: 'Moeda', enPl: 'Currencies', ptPl: 'Moedas', g: 'f', ge: 'f' },
   gem: { en: 'Gem', pt: 'Gema', g: 'f' },
@@ -84,7 +70,6 @@ export const GAME_TERMS: Record<string, GameTerm> = {
   'res.cold': { en: 'Cold Resistance', pt: 'Resistência a Gelo', g: 'f' },
   'res.lightning': { en: 'Lightning Resistance', pt: 'Resistência a Raio', g: 'f' },
   'res.chaos': { en: 'Chaos Resistance', pt: 'Resistência a Caos', g: 'f' },
-  // Craft: tabs and badges.
   'craft.currencies': { en: 'Currencies', pt: 'Moedas' },
   'craft.essences': { en: 'Essences', pt: 'Essências' },
   'craft.desecrate': { en: 'Desecrate', pt: 'Profanar' },
@@ -97,6 +82,8 @@ export const GAME_TERMS: Record<string, GameTerm> = {
   'craft.desecrated': { en: 'Desecrated', pt: 'Profanado' },
   'craft.desecratedPl': { en: 'Desecrated', pt: 'Profanados' },
   'craft.otherworldly': { en: 'Otherworldly', pt: 'Otherworldly' },
+  instill: { en: 'Instill', pt: 'Imbuir' },
+  instilled: { en: 'Instilled Modifier', pt: 'Modificador Imbuído' },
 };
 
 const ARTICLES: Record<string, [string, string, string, string]> = {
@@ -111,7 +98,6 @@ const ARTICLES: Record<string, [string, string, string, string]> = {
 
 const plural = (w: string) => (w.endsWith('s') ? w : w + 's');
 
-/** Resolves a game word: game language ('en' | 'pt'), interface language and forms (pl, f, l, o, um, do, no, ao, pelo). */
 function gameTermText(key: string, mode: 'en' | 'pt', uiLang: 'pt-BR' | 'en', forms: string[] = []): string {
   const t = GAME_TERMS[key];
   if (!t) return key;
@@ -130,7 +116,6 @@ function gameTermText(key: string, mode: 'en' | 'pt', uiLang: 'pt-BR' | 'en', fo
   return `${cap(ARTICLES[art][(pl ? 2 : 0) + (gender === 'f' ? 1 : 0)])} ${word}`;
 }
 
-/** Replaces `{g:key:forms}` with the term in the game language and `{n:Name in English}` with the official item name. */
 export function resolveGameMarkers(text: string, mode: 'en' | 'pt', uiLang: 'pt-BR' | 'en', itemName: (en: string) => string): string {
   if (!text.includes('{g:') && !text.includes('{n:')) return text;
   return text

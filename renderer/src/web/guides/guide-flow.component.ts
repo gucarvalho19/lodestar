@@ -1,4 +1,3 @@
-// Block: item before and after using a currency.
 import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
 import { IconComponent } from '../ui/icon.component';
 import { GuideIconsService } from './guide-icons.service';

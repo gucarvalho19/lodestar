@@ -1,10 +1,8 @@
-// Defense and damage filters of equipment, and the quality simulation.
 import type { PricePlan, StatFilter } from '../interfaces';
 import { PDPS_CLASSES } from '../item-classes';
 import { avgRange, lineText, num, propRange, withRange } from '../util';
 import type { ParsedItem } from '../../../../parser/item-parser';
 
-/** Base properties: defense (armour) and damage per second (weapons), like Exiled Exchange 2. */
 export function propertyFilters(item: ParsedItem, range: number): StatFilter[] {
   const out: StatFilter[] = [];
   const prop = (re: RegExp) => item.properties.find((p) => re.test(p.label))?.value;
@@ -30,7 +28,7 @@ export function propertyFilters(item: ParsedItem, range: number): StatFilter[] {
     const edps = ele * aps;
     const dps = pdps + edps;
     if (dps > 0) {
-      // Like EE2: with elemental damage the total DPS comes checked; physical only on weapons where it matters.
+      // With elemental damage the total DPS comes checked; physical only on weapons where it matters.
       if (edps > 0) out.push(mk('dps', `Total DPS: ${dps.toFixed(1)}`, dps, true));
       if (edps > 0) out.push(mk('edps', `Elemental DPS: ${edps.toFixed(1)}`, edps, edps / dps >= 0.15));
       if (pdps > 0) out.push(mk('pdps', `Physical DPS: ${pdps.toFixed(1)}`, pdps, PDPS_CLASSES.has(item.itemClass) && pdps / dps >= 0.67));
@@ -38,7 +36,7 @@ export function propertyFilters(item: ParsedItem, range: number): StatFilter[] {
   }
   const spirit = num(prop(/^Spirit$/));
   if (spirit && spirit > 0) out.push(mk('spirit', `Spirit: ${spirit}`, spirit, true));
-  // Like EE2: block, runic ward, attacks per second, critical and reload come unchecked (the player checks what matters).
+  // Block, runic ward, attacks per second, critical and reload come unchecked.
   const dec = (propKey: string, text: string, v: number): StatFilter => {
     const r = propRange(propKey, v, range);
     return { key: 'prop:' + propKey, kind: 'prop', tradeId: '', propKey, tag: 'property', text, value: v, orig: v, enabled: false, min: r.min, max: r.max };
@@ -55,7 +53,6 @@ export function propertyFilters(item: ParsedItem, range: number): StatFilter[] {
   return out;
 }
 
-/** Sum of the item's "#% increased X" that apply to the defense/damage `kind`. */
 function increasedFor(item: ParsedItem, kind: 'ar' | 'ev' | 'es' | 'pdps'): number {
   const names: Record<string, string[]> = {
     ar: ['armour', 'armour and evasion', 'armour and energy shield'],
@@ -73,10 +70,7 @@ function increasedFor(item: ParsedItem, kind: 'ar' | 'ev' | 'es' | 'pdps'): numb
   return sum;
 }
 
-/**
- * Quality editor: recomputes defenses and physical damage per second for another quality
- * (base = total / (1 + (quality + % increased)); new = base * (1 + (new + % increased))).
- */
+// base = total / (1 + (quality + % increased)); new = base * (1 + (new + % increased)).
 export function applyQuality(plan: PricePlan, item: ParsedItem, quality: number | null, range: number): PricePlan {
   const oldQ = item.quality ?? 0;
   const newQ = quality ?? oldQ;
@@ -89,7 +83,6 @@ export function applyQuality(plan: PricePlan, item: ParsedItem, quality: number 
     const shown = s.propKey === 'pdps' ? v.toFixed(1) : String(Math.round(v));
     return { ...s, value: v, text: `${label}: ${shown}`, min: r.min, max: r.max };
   });
-  // Total DPS = physical (at the simulated quality) + elemental.
   const pd = stats.find((s) => s.propKey === 'pdps');
   const ed = stats.find((s) => s.propKey === 'edps');
   const out = stats.map((s) => {

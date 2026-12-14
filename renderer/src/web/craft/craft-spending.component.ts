@@ -1,4 +1,3 @@
-// Footer: materials used and their price.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DataService } from '../background/data.service';
 import { TPipe } from '../i18n/i18n';
@@ -21,7 +20,6 @@ export class CraftSpendingComponent {
   private readonly game = inject(DataService);
   protected readonly state = inject(CraftState);
 
-  /** Spending: price in Exalted and Divine, and the list of what was used. */
   protected readonly usedList = computed(() => {
     const u = this.state.used();
     const mats = new Map<string, string>();

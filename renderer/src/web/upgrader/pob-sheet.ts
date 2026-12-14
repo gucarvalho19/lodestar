@@ -1,4 +1,3 @@
-// Numbers of the loaded build, shared by the active build bar and the build sheet (Upgrader PoB2 › My builds).
 import type { PobLoadBuildData } from '../background/bridge';
 import { isResLow } from '../compare/compare-view';
 import type { I18n } from '../i18n/i18n';
@@ -20,10 +19,8 @@ export interface SheetRes {
 
 const RES_KEYS = ['fire', 'cold', 'lightning', 'chaos'] as const;
 const MAX_HIT_KEYS = ['physical_max_hit', 'fire_max_hit', 'cold_max_hit', 'lightning_max_hit', 'chaos_max_hit'];
-/** Below this a number is written in full ("1.584"); above it in short form ("38,8 mil"). */
 const COMPACT_FROM = 10_000;
 
-/** PoB's numbers grouped as offense, defense and resources (empty groups when nothing is loaded). */
 function buildGroups(build: PobLoadBuildData | null): { off: Group; def: Group; res: Group } {
   const n = (build?.build?.normalized ?? {}) as Record<string, Group>;
   return { off: n['offense'] ?? {}, def: n['defense'] ?? {}, res: n['resources'] ?? {} };
@@ -46,13 +43,12 @@ function mainDps(off: Group): unknown {
   return off['primary_dps'] ?? off['full_dps'] ?? off['total_dps'];
 }
 
-/** The smallest of the max hits PoB reports, like the comparison's "largest hit taken". */
+// Like the comparison's "largest hit taken".
 function worstMaxHit(def: Group): number | null {
   const vals = MAX_HIT_KEYS.map((k) => Number(def[k])).filter((n) => Number.isFinite(n) && n > 0);
   return vals.length ? Math.min(...vals) : null;
 }
 
-/** The four numbers of the active build bar: damage, effective life, life and energy shield. */
 export function barStats(build: PobLoadBuildData | null, i18n: I18n): SheetStat[] {
   const { off, def } = buildGroups(build);
   const locale = i18n.locale();
@@ -64,7 +60,6 @@ export function barStats(build: PobLoadBuildData | null, i18n: I18n): SheetStat[
   ];
 }
 
-/** Build sheet: offense and defense columns, only with what PoB reported. */
 export function sheetStats(build: PobLoadBuildData | null, i18n: I18n): { off: SheetStat[]; def: SheetStat[] } {
   const { off, def, res } = buildGroups(build);
   const locale = i18n.locale();
@@ -83,7 +78,6 @@ export function sheetStats(build: PobLoadBuildData | null, i18n: I18n): { off: S
     { key: 'evasion', label: t('evasion'), value: fmtNum(def['evasion'], locale) },
     { key: 'maxhit', label: t('worst_max_hit'), value: fmtNum(worstMaxHit(def), locale) },
   ];
-  // A zero or missing line (no armour, no mana shown by PoB) only takes space.
   const shown = (s: SheetStat) => s.value !== '—' && s.value !== '0';
   return { off: offense.filter(shown), def: defense.filter(shown) };
 }

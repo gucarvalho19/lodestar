@@ -1,7 +1,6 @@
 <header class="hdr">
   <h1><app-icon name="swords" [size]="22" [stroke]="1.8" /> {{ 'tools.tab.pob' | t }}</h1>
 
-  <!-- Path of Building 2 status; the full options live in Settings › Integrations. -->
   <div class="install" [class]="'st-' + installState()" [title]="pob.pobConfig().pobPath || ''">
     <span class="dot"></span>
     <div class="in-t">
@@ -20,7 +19,6 @@
   </div>
 </header>
 
-<!-- The three pages -->
 <nav class="nav" role="tablist">
   @for (v of views; track v.id) {
     <button role="tab" [attr.aria-selected]="view() === v.id" [class.on]="view() === v.id" (click)="view.set(v.id)">
@@ -31,25 +29,39 @@
   }
 </nav>
 
-@if (pob.error()) {
-  <div class="err-banner">
-    <span [title]="pob.errorDetail()">{{ pob.error() }}</span>
-    <button class="x-btn" (click)="pob.clearError()" aria-label="close">×</button>
+@if (follow.withoutPob()) {
+  <div class="nopob-banner">
+    <app-icon name="info" [size]="16" />
+    <span>{{ 'pob.follow.noPob' | t: { name: follow.build()!.name } }}</span>
+    <button class="btn small" (click)="openFollowing()">{{ 'pob.follow.open' | t }}</button>
   </div>
 }
 
-<!-- "How to use" needs no build: the bar of the active build is left out there -->
+@if (followFailed()) {
+  <div class="err-banner">
+    <span>{{ 'pob.follow.failed' | t }}</span>
+    <button class="x-btn" (click)="followFailed.set(false)" [attr.aria-label]="'widget.close' | t">×</button>
+  </div>
+}
+
+@if (pob.error()) {
+  <div class="err-banner">
+    <span [title]="pob.errorDetail()">{{ pob.error() }}</span>
+    <button class="x-btn" (click)="pob.clearError()" [attr.aria-label]="'widget.close' | t">×</button>
+  </div>
+}
+
 @if (view() === 'help') {
   <app-pob-help />
 } @else {
-  <app-pob-build-bar />
+  <app-pob-build-bar (pick)="useProfile($event)" />
 }
 
 @if (view() === 'upgrade') {
   <app-pob-upgrade (testItem)="testFromTrade($event)" />
 }
 
-<!-- Kept alive while hidden, so the comparison on screen stays when the player looks at another page. -->
+<!-- Kept alive while hidden, so the comparison on screen stays. -->
 @if (pob.activeProfile()) {
   <app-pob-compare [hidden]="view() !== 'compare'" [incoming]="incoming()" (consumed)="incoming.set(null)" />
 } @else if (view() === 'compare') {
@@ -58,7 +70,6 @@
 
 @if (view() === 'builds') {
   <div class="cols">
-    <!-- Saved builds -->
     <div class="col">
       <section class="card list">
         <header class="c-head">
@@ -73,8 +84,13 @@
                 <input class="rename-inp" [ngModel]="editingName()" (ngModelChange)="editingName.set($event)" (keydown.enter)="saveRename(prof.id)" (keydown.escape)="editingId.set('')" />
                 <button class="icon-btn" (click)="saveRename(prof.id)" [attr.aria-label]="'pob.profiles.rename' | t"><app-icon name="check" [size]="14" /></button>
               } @else {
-                <button class="prof-main" (click)="pob.selectProfile(prof.id)">
-                  <span class="pname">{{ prof.name }}</span>
+                <button class="prof-main" (click)="useProfile(prof.id)">
+                  <span class="pname">
+                    {{ prof.name }}
+                    @if (pob.activeProfile()?.id === prof.id) {
+                      <span class="following">{{ 'pob.follow.tag' | t }}</span>
+                    }
+                  </span>
                   <span class="pmeta">
                     <span class="tag">{{ 'pob.profiles.source.' + prof.sourceKind | t }}</span>
                     @if (prof.meta?.ascendClassName || prof.meta?.className) {
@@ -89,7 +105,7 @@
                   <button class="icon-btn" [title]="'pob.profiles.rename' | t" [attr.aria-label]="'pob.profiles.rename' | t" (click)="startRename(prof.id, prof.name)">
                     <app-icon name="edit" [size]="14" />
                   </button>
-                  <button class="icon-btn del" [title]="'pob.profiles.delete' | t" [attr.aria-label]="'pob.profiles.delete' | t" (click)="pob.deleteProfile(prof.id)">
+                  <button class="icon-btn del" [title]="'pob.profiles.delete' | t" [attr.aria-label]="'pob.profiles.delete' | t" (click)="follow.removeProfile(prof.id)">
                     <app-icon name="trash" [size]="14" />
                   </button>
                 </div>
@@ -100,7 +116,7 @@
           }
         </div>
 
-        <button class="btn primary wide" [disabled]="pob.busy()" (click)="pob.addProfileFromXml()">
+        <button class="btn primary wide" [disabled]="pob.busy()" (click)="addXml()">
           <app-icon name="plus" [size]="14" /> {{ 'pob.profiles.addXml' | t }}
         </button>
 
@@ -128,7 +144,6 @@
       </section>
     </div>
 
-    <!-- Build sheet -->
     <div class="col">
       @if (pob.activeProfile(); as active) {
         <section class="card sheet">

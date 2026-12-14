@@ -1,13 +1,6 @@
 'use strict';
-/**
- * Updater: checks the latest GitHub Release (zahduk/guia-do-exilado),
- * downloads the right EXE (installer or portable) and runs it.
- *
- * - Installed version (NSIS): downloads the installer, runs it silently (/S) and reopens the app.
- * - Portable version: downloads the new portable into the same folder and opens it.
- * Only downloads release files of this repository (github.com), checks the size and the SHA-256
- * reported by GitHub (without a SHA-256 the update is refused).
- */
+// Only this project's release files (PROJECT_REPO in user-agent.cjs): the exact Lodestar EXE of that version, from its
+// releases on github.com; size and GitHub's SHA-256 are checked (no SHA-256 = refused). 404 = no release yet, not an error.
 const { app } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -16,28 +9,73 @@ const { spawn } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { tr } = require('./lang.cjs');
+const { PRODUCT_NAME, PROJECT_REPO, APP_USER_AGENT } = require('./user-agent.cjs');
 
-const REPO = 'zahduk/guia-do-exilado';
+const RELEASES_API = `https://api.github.com/repos/${PROJECT_REPO}/releases/latest`;
 /** Longest wait for the release check, and longest time the installer download may go without receiving any data. */
 const CHECK_TIMEOUT_MS = 15000;
 const DOWNLOAD_STALL_MS = 60 * 1000;
-const HEADERS = { 'User-Agent': 'guia-do-exilado-updater', Accept: 'application/vnd.github+json' };
+const HEADERS = { 'User-Agent': APP_USER_AGENT, Accept: 'application/vnd.github+json' };
 
+// Semver-like "1.2.3" or "1.2" with optional "v" and "-pre.release"; anything else (release-2026, nightly) is not a version.
 function parseVersion(v) {
-  return String(v || '')
-    .replace(/^v/i, '')
-    .split(/[.-]/)
-    .slice(0, 3)
-    .map((n) => parseInt(n, 10) || 0);
+  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9a-z.-]+))?(?:\+[0-9a-z.-]+)?$/i.exec(String(v ?? '').trim());
+  if (!m) return null;
+  return { nums: [m[1], m[2], m[3] || '0'].map(Number), pre: m[4] ? m[4].split('.') : [] };
+}
+
+function comparePre(a, b) {
+  // No pre-release ranks above any pre-release of the same version (0.9.0-beta < 0.9.0).
+  if (!a.length || !b.length) return b.length - a.length;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] === b[i]) continue;
+    const na = /^\d+$/.test(a[i]);
+    const nb = /^\d+$/.test(b[i]);
+    if (na && nb) return Number(a[i]) - Number(b[i]);
+    if (na !== nb) return na ? -1 : 1;
+    return a[i] < b[i] ? -1 : 1;
+  }
+  return a.length - b.length;
 }
 
 function isNewer(latest, current) {
   const a = parseVersion(latest);
-  const b = parseVersion(current);
+  if (!a) return false;
+  const b = parseVersion(current) || { nums: [0, 0, 0], pre: [] };
   for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i] > b[i];
+    if (a.nums[i] !== b.nums[i]) return a.nums[i] > b.nums[i];
   }
-  return false;
+  return comparePre(a.pre, b.pre) > 0;
+}
+
+/** EXE name published for a version: Lodestar-<version>-portatil.exe for the portable, -instalador.exe otherwise. */
+function assetName(version, kind) {
+  return `${PRODUCT_NAME}-${version}-${kind === 'portable' ? 'portatil' : 'instalador'}.exe`;
+}
+
+/**
+ * The release EXE for this kind of install. Only the exact name of this product and of the release version (the tag
+ * without "v") is accepted: an EXE of another product (such as the Guia do Exilado ones), of another version or a side file
+ * (.blockmap) is ignored.
+ */
+function pickAsset(release, kind) {
+  const version = String(release?.tag_name || '').replace(/^v/i, '');
+  if (!version) return undefined;
+  const want = assetName(version, kind).toLowerCase();
+  return (release?.assets || []).find((a) => String(a?.name || '').toLowerCase() === want);
+}
+
+/**
+ * Download address accepted: https on github.com (default port), inside this repository's releases. GitHub then
+ * redirects to its file server; what arrives is checked by size and SHA-256.
+ */
+function checkDownloadUrl(href) {
+  const url = new URL(href);
+  const prefix = `/${PROJECT_REPO}/releases/download/`.toLowerCase();
+  if (url.protocol !== 'https:' || url.host !== 'github.com' || !url.pathname.toLowerCase().startsWith(prefix)) {
+    throw new Error(tr('Endereço de download inesperado', 'Unexpected download address'));
+  }
+  return url;
 }
 
 class Updater {
@@ -61,9 +99,13 @@ class Updater {
     if (this.busy) return this.status;
     this.set({ state: 'checking', error: undefined });
     try {
-      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+      const res = await fetch(RELEASES_API, { headers: HEADERS, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+      // 404 = no update, silently: the repository has no release published yet. Not an error for the player; a release
+      // found earlier is dropped.
       if (res.status === 404) {
-        this.set({ state: 'none', checkedAt: Date.now() });
+        this.release = null;
+        this.set({ state: 'none', latest: undefined, url: undefined, notes: undefined, checkedAt: Date.now() });
+        this.log('update check', { current: this.current, status: 404 });
         return this.status;
       }
       if (!res.ok) throw new Error(tr('GitHub respondeu ', 'GitHub replied ') + res.status);
@@ -87,14 +129,11 @@ class Updater {
   }
 
   pickAsset() {
-    const assets = this.release?.assets || [];
-    const want = this.kind === 'portable' ? /portatil\.exe$/i : /instalador\.exe$/i;
-    return assets.find((a) => want.test(a.name));
+    return pickAsset(this.release, this.kind);
   }
 
   async download(asset, dest) {
-    const url = new URL(asset.browser_download_url);
-    if (url.hostname !== 'github.com') throw new Error(tr('Endereço de download inesperado', 'Unexpected download address'));
+    const url = checkDownloadUrl(asset.browser_download_url);
     // Aborts only a stalled download (no data for a while): a slow connection that keeps progressing is not cut.
     const ctl = new AbortController();
     let stall = setTimeout(() => ctl.abort(), DOWNLOAD_STALL_MS);
@@ -131,10 +170,8 @@ class Updater {
       },
     });
     try {
-      // pipeline reports any failure (connection lost, disk full, folder without write access) and closes the file.
       await pipeline(Readable.fromWeb(res.body), meter, fs.createWriteStream(tmp));
       if (asset.size && done !== asset.size) throw new Error(tr('Download incompleto', 'Incomplete download'));
-      // The SHA-256 reported by GitHub is mandatory: without it there is no way to know the downloaded EXE is the published one.
       const digest = String(asset.digest || '');
       if (!digest.startsWith('sha256:')) throw new Error(tr('A Release não informa o SHA-256 do arquivo; atualização recusada por segurança.', 'The release does not provide the file SHA-256; update refused for safety.'));
       if (digest.slice(7).toLowerCase() !== hash.digest('hex')) throw new Error(tr('Arquivo corrompido (SHA-256 diferente)', 'Corrupted file (SHA-256 mismatch)'));
@@ -152,19 +189,24 @@ class Updater {
   }
 
   async install() {
-    if (this.busy) return;
+    if (this.busy || this.installing) return;
     if (this.kind === 'dev') {
       this.set({ state: 'error', error: tr('Atualização automática só funciona no EXE.', 'Automatic update only works in the packaged app.') });
       return;
     }
-    if (!this.release) await this.check();
-    const asset = this.pickAsset();
-    if (!asset) {
-      this.set({ state: 'error', error: tr('A release não tem o EXE esperado.', 'The release does not have the expected EXE.') });
-      return;
-    }
-    this.busy = true;
+    // Locked before the check (which has its own busy flag): two quick clicks never download twice.
+    this.installing = true;
+    let spawned = false;
     try {
+      if (!this.release) await this.check();
+      // A failed check already shows its own error (offline, GitHub down).
+      if (!this.release) return;
+      const asset = this.pickAsset();
+      if (!asset) {
+        this.set({ state: 'error', error: tr('A release não tem o EXE esperado.', 'The release does not have the expected EXE.') });
+        return;
+      }
+      this.busy = true;
       this.set({ state: 'downloading', progress: 0, error: undefined });
       const dir = this.kind === 'portable' ? path.dirname(this.portableFile) : app.getPath('temp');
       // basename: the file always lands in dir, whatever the release lists as its name.
@@ -177,14 +219,17 @@ class Updater {
       // Only closes the app once the new EXE really started (a blocked or removed file fails here).
       await new Promise((resolve, reject) => child.once('spawn', resolve).once('error', reject));
       child.unref();
+      // Stays locked until the app closes: a click in these 600 ms must not start a second install.
+      spawned = true;
       setTimeout(() => app.quit(), 600);
     } catch (err) {
       this.set({ state: 'error', error: String(err.message || err) });
       this.log('update erro', String(err.message || err));
     } finally {
       this.busy = false;
+      this.installing = spawned;
     }
   }
 }
 
-module.exports = { Updater };
+module.exports = { Updater, RELEASES_API, isNewer, assetName, pickAsset, checkDownloadUrl };

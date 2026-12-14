@@ -38,7 +38,7 @@ campanha). Todas as páginas foram lidas nesta data; quando a fonte traz data ou
 | POEDB | https://poedb.tw/us/Developer_API | Sem data |
 | RD-2018 | https://www.reddit.com/r/pathofexiledev/comments/7xw0cl/ | 2018; só o trecho do buscador foi lido (Reddit bloqueou o scraping) |
 | OBS | Testes próprios: `GET /api/trade2/data/*`, `POST /api/trade2/search/poe2/Standard`, `GET /api/trade2/fetch/...`, `GET https://web.poecdn.com/api/currency-exchange/poe2`, `GET https://api.pathofexile.com/league?realm=poe2` | 2026-12-05 |
-| OBS-CX | Testes próprios da fase 1 da D10: `GET https://web.poecdn.com/api/currency-exchange/poe2/<id>` só das horas 13:00, 14:00 e 15:00 UTC de 2026-12-07 (poucos pedidos, sem varrer o histórico; a de 15:00 de novo às 16:06), com o UA do app; depois, as 24 horas que o app baixou no teste em dev | 2026-12-07 |
+| OBS-CX | Testes próprios da fase 1 da D12: `GET https://web.poecdn.com/api/currency-exchange/poe2/<id>` só das horas 13:00, 14:00 e 15:00 UTC de 2026-12-07 (poucos pedidos, sem varrer o histórico; a de 15:00 de novo às 16:06), com o UA do app; depois, as 24 horas que o app baixou no teste em dev | 2026-12-07 |
 
 ---
 
@@ -248,7 +248,7 @@ A tabela-mestra traz paths, métodos e scopes. Abaixo, o formato resumido das re
   `{"next_change_id":1733515200,"markets":[]}` (2024-12-06 20:00 UTC, perto do lançamento do Early Access) com
   `Cache-Control: max-age=30354831`. Ou seja, as horas passadas são imutáveis e o app pode guardá-las em cache para sempre.
   [INFERIDO]
-  **[OBSERVADO 2026-12-07]** (OBS-CX, fase 1 da D10):
+  **[OBSERVADO 2026-12-07]** (OBS-CX, fase 1 da D12):
   - **Semântica do id:** `GET .../poe2/<X>` com `X` = unix do início de uma hora devolve as trocas de `[X, X+1h)` com
     `next_change_id = X+3600`. Pedido às 15:31 UTC: `X` = 13:00 UTC (duas horas antes) deu `200`, 1.886 mercados,
     `next_change_id` = 14:00; `X` = 14:00 UTC (hora anterior) deu `200`, 1.927 mercados, `next_change_id` = 15:00;
@@ -271,7 +271,7 @@ A tabela-mestra traz paths, métodos e scopes. Abaixo, o formato resumido das re
     pares inteiros como no jogo (ex.: `{Divine: 1, Exalted: 477}`); mercado sem troca tem razão `0:0`. Não há preço médio.
   - **Cabeçalhos:** `Cache-Control`/`Expires` (acima), `Akamai-Cache-Status`. **Nenhum `X-Rate-Limit-*` nem `Retry-After`.**
   - **Nomes:** o digest não traz nome nem ícone. Todos os ids das duas horas têm nome no export `base_items` do RePoE
-    (REPOE); 8 deles não aparecem nos dados estáticos do trade [INFERIDO: itens novos]. Ver D10.
+    (REPOE); 8 deles não aparecem nos dados estáticos do trade [INFERIDO: itens novos]. Ver D12.
 - **Passive Skill Tree URL v7** (PoE2, desde 0.5.0): base64url de `uint32 version=7, uint8 class, uint8 ascendancy, uint16 n,
   data[n]`. Cada `data` é `uint16 node hash, uint16 flags, ?uint8 weapon set (flags&1), ?uint16 skill override hash (flags&2)`.
   Exemplo: `https://pathofexile2.com/game/passive-skill-tree/AAAABwoAAAXO9AAArTcAAjpP1-wAAjpPNGMAAjpPvEYAAA==` (D-REF).
@@ -478,7 +478,7 @@ Esta seção é análise minha [INFERIDO], apoiada nas seções anteriores.
 
 1. **Economia de moedas:** histórico por hora da Currency Exchange em `https://web.poecdn.com/api/currency-exchange/poe2/<id>`.
    O app (ou um backend nosso) pode varrer as horas passadas e guardá-las em cache para sempre, porque o conteúdo é imutável.
-   Não há dados da hora corrente, então o preço "ao vivo" exige outra fonte. **Feito na D10:** o app baixa sob demanda só as
+   Não há dados da hora corrente, então o preço "ao vivo" exige outra fonte. **Feito na D12:** o app baixa sob demanda só as
    últimas 24 horas, ao lado do poe.ninja.
 2. **Builds:** a árvore passiva oficial (`poe2-skilltree-export`), para renderizar e calcular caminhos, e o formato de URL v7,
    para gerar links do viewer oficial em `pathofexile2.com`. Atenção: o repositório não tem licença, então convém baixar em

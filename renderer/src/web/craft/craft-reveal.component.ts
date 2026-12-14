@@ -1,4 +1,3 @@
-// Options of an unrevealed desecrated modifier.
 import { ChangeDetectionStrategy, Component, Input, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { modText, reveal, revealOptions } from './craft-engine';
@@ -22,7 +21,6 @@ export class CraftRevealComponent {
     return this.state.omens().some((o) => o.effect === 'echoes');
   }
 
-  /** Abyssal Echoes omen: rerolls the options once. */
   protected rerollReveal(): void {
     const it = this.state.item();
     const d = this.state.data();
@@ -46,7 +44,6 @@ export class CraftRevealComponent {
     this.state.say(this.i18n.t('craft.revealed', { mod: modText(r.added, this.state.lang()) }), 'ok');
   }
 
-  /** Tag of the reveal option: Abyss lord, Otherworldly, or nothing for a normal modifier. */
   protected optTag(o: CraftRow): string {
     if (o.lord) return this.state.lordName(o.lord);
     const other = (this.state.data()?.sources ?? []).some((s) => s.id === 'otherworldly' && s.rows.some((r) => r.id === o.id));

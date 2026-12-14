@@ -11,7 +11,6 @@
   text-decoration: underline;
 }
 
-/* Current objective, with the act landscape in the background */
 .detail {
   position: relative;
   min-height: 0;
@@ -31,7 +30,6 @@
   inset: 0;
 }
 
-/* Illustration per location: on the right, fading into the dark background where the text sits */
 .detail .art.photo {
   inset: 0;
   opacity: 0.9;
@@ -147,7 +145,6 @@
   color: var(--muted);
 }
 
-/* Permanent bonuses of the current step. */
 .step-bonus {
   list-style: none;
   margin: 0;
@@ -204,8 +201,17 @@
   margin-bottom: 6px;
 }
 
+// Row layout: the item art is taller than the text, so inline it pushed the reward name above the line.
+.optionals li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+}
+
+// Flex, not block: a block keeps a text line's descender gap under the icons and lifts them.
 .optionals .opt-rw {
-  margin-left: 10px;
+  display: flex;
 }
 
 .notes {
@@ -237,7 +243,6 @@
   z-index: 1;
 }
 
-/* Opens the zone layout drawings of this step's area (same as the Alt+L overlay) */
 .layouts-link {
   display: inline-flex;
   align-items: center;

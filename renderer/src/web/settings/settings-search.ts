@@ -1,7 +1,5 @@
-// Settings search: while the player types, every section is drawn one under the other and this hides what does not match.
-// It works on the drawn page (not on a list of keys), so new rows are found without registering them anywhere.
+// Works on the drawn page, so new rows are found without registering them.
 
-/** Lower case and without accents, so "configuracao" finds "Configuração". */
 function normalizeSearch(text: string): string {
   return text
     .normalize('NFD')
@@ -13,13 +11,12 @@ function normalizeSearch(text: string): string {
 
 const HIT = 'sr-hit';
 const HIDE = 'sr-hide';
-/** One setting: its label is what gets compared (not the values inside selects, which would match almost anything). */
+// Only the label is compared (select values would match almost anything).
 const ROW = '.set-row';
 const ROW_TEXT = '.set-label';
-/** Expandable overlay block: a match on its title keeps the whole block. */
 const BLOCK = '.ov-block';
 const BLOCK_TITLE = '.ov-title';
-/** Kept even without a match, so a matching row still shows which overlay it belongs to. */
+// Kept so a matching row still shows which overlay it belongs to.
 const KEEP = '.ov-head';
 
 function matches(el: Element | null, words: string[]): boolean {
@@ -28,7 +25,6 @@ function matches(el: Element | null, words: string[]): boolean {
   return words.every((w) => text.includes(w));
 }
 
-/** Hides everything inside `root` that neither is, holds, nor sits inside a match. */
 function prune(root: Element): void {
   for (const child of Array.from(root.children)) {
     if (child.classList.contains(HIT)) continue;
@@ -37,10 +33,6 @@ function prune(root: Element): void {
   }
 }
 
-/**
- * Marks the matching rows of each `[data-sr-sec]` section and hides the rest.
- * A section whose name matches stays whole. Returns how many sections have something to show.
- */
 export function applySettingsFilter(body: HTMLElement, query: string): number {
   const words = normalizeSearch(query).split(' ').filter(Boolean);
   let shown = 0;

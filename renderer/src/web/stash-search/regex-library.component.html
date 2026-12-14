@@ -21,7 +21,6 @@
     </div>
     <div class="cards">
       @for (e of sec.items; track e.id) {
-        <!-- Compact card: icon, name and actions; what it searches shows on hover -->
         <article class="rx-card" [title]="e.sub">
           <span class="c-ic"><app-icon [name]="e.icon" [size]="20" [stroke]="1.6" /></span>
           <b class="c-name">{{ e.name }}</b>

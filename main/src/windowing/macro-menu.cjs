@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Chat macro menu.
- */
 const { BrowserWindow, screen, globalShortcut, ipcMain } = require('electron');
 const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
@@ -37,7 +34,7 @@ function createMacroWindow() {
     webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   shared.macroWin.setAlwaysOnTop(true, 'screen-saver');
-  // Own origin: Chromium zoom is per origin, and the menu's smaller zoom would shrink the HUD (its arrows stopped answering clicks).
+  // Own origin: Chromium zoom is per origin, and the menu's smaller zoom would shrink the HUD.
   shared.macroWin.loadURL(overlays.overlayUrl('macros', 'macros'));
   shared.macroWin.webContents.on('did-finish-load', () => applyZoom(shared.macroWin));
   shared.macroWin.on('closed', () => (shared.macroWin = null));
@@ -53,9 +50,8 @@ function placeMacroWindow() {
 }
 
 let macroBooting = false;
-/** Esc registered by this menu (only with the app's ESC turned off; otherwise the global ESC closes the menu). */
+// Only with the app's ESC turned off; otherwise the global ESC closes the menu.
 let escBound = false;
-/** Stops the click-outside watch of the open menu. */
 let stopOutsideWatch = null;
 
 async function openMacroMenu() {
@@ -91,7 +87,6 @@ async function openMacroMenu() {
       closeMacroMenu();
     },
   );
-  // While the menu is open, 1–9 choose and Esc closes.
   MACRO_KEYS.forEach((k, i) => {
     try {
       globalShortcut.register(k, () => runMacro(i).catch((err) => dlog('macro: erro', { msg: err.message })));
@@ -126,6 +121,8 @@ function closeMacroMenu() {
 }
 
 async function runMacro(index) {
+  // A double click arrives after the menu closed: one choice = one message.
+  if (!macroState.visible) return;
   const item = macroItems()[index];
   closeMacroMenu();
   if (item) await chat.sendChatCommand(item.command);
@@ -148,7 +145,6 @@ function macroOpenMs() {
   return Date.now() - macroState.shownAt;
 }
 
-/** Marks the menu as shown without the usual opening (visual tests). */
 function markMacroShown() {
   macroState.visible = true;
   macroState.shownAt = Date.now();

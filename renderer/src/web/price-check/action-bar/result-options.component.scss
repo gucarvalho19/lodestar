@@ -16,7 +16,7 @@
   display: flex;
   flex-direction: column;
   border: 1px solid #5a4733;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #15110e;
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6);
 }
@@ -61,14 +61,22 @@
 
 .drow .dd-b {
   width: 100%;
+  min-height: 28px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 3px 8px;
-  font-size: 12px;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.drow .dd-b i {
-  font-style: normal;
-  font-size: 10px;
+.drow .dd-b .chev {
+  flex: none;
+  color: var(--muted);
+}
+
+.drow .dd-b:hover {
+  border-color: #5a4733;
 }

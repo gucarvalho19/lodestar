@@ -1,0 +1,273 @@
+@use '../ui/overlay-type' as type;
+
+:host {
+  display: inline-block;
+}
+
+.lc {
+  @include type.overlay-type-scale;
+  display: flex;
+  flex-direction: column;
+  width: 370px;
+  max-height: calc(100vh - 6px);
+  font-size: var(--fs-md);
+}
+
+// Copper line on top, as in the app's cards.
+.lc::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  opacity: 0.85;
+  background: linear-gradient(90deg, transparent, var(--copper) 20%, var(--ember) 50%, var(--copper) 80%, transparent);
+  pointer-events: none;
+}
+
+.card.pinned {
+  border-color: var(--copper-dim);
+}
+
+.lc-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+// Section title, as in the build card.
+.lbl {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-family: var(--font-title);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.box {
+  border: 1px solid #3b3026;
+  border-radius: 10px;
+  background: rgba(10, 9, 8, 0.45);
+  overflow: hidden;
+}
+
+.warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 7px 10px;
+  border: 1px solid rgba(240, 160, 75, 0.35);
+  border-radius: 10px;
+  color: var(--warn);
+  background: rgba(240, 160, 75, 0.08);
+  font-size: var(--fs-sm);
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 10px;
+  & + & {
+    border-top: 1px solid #2e251c;
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #f1e6d4;
+    font-weight: 600;
+  }
+}
+
+.main .item {
+  &[data-rarity='Rare'] {
+    color: #f1c453;
+  }
+  &[data-rarity='Magic'] {
+    color: #8fb6ff;
+  }
+  &[data-rarity='Unique'] {
+    color: #ff9a3c;
+  }
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.instant {
+  color: var(--copper-2);
+}
+
+
+.x {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-lg);
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-sm);
+  padding-left: 48px;
+  .btn {
+    margin: 0;
+  }
+  .timer {
+    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.note {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+
+.more {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  color: var(--copper-2);
+  font-size: var(--fs-xs);
+  padding: 0 2px;
+  cursor: pointer;
+  &:hover {
+    color: var(--title);
+  }
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.srow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 7px 10px;
+  & + & {
+    border-top: 1px solid #2e251c;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  &[data-status='live'] .dot {
+    background: var(--ok);
+    box-shadow: 0 0 6px rgba(159, 208, 140, 0.6);
+  }
+  &[data-status='connecting'] .dot,
+  &[data-status='retrying'] .dot {
+    background: var(--warn);
+  }
+}
+
+.ic {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  padding: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  &:hover:not(:disabled) {
+    color: var(--title);
+    border-color: var(--line-2);
+  }
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+.box > .note {
+  padding: 0 10px 6px;
+}
+
+// Small item picture, framed in the rarity colour.
+.thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #3b3026;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.35));
+  color: var(--muted);
+  overflow: hidden;
+  img {
+    max-width: 36px;
+    max-height: 36px;
+    object-fit: contain;
+  }
+  &[data-rarity='Rare'] {
+    border-color: rgba(241, 196, 83, 0.45);
+  }
+  &[data-rarity='Magic'] {
+    border-color: rgba(143, 182, 255, 0.45);
+  }
+  &[data-rarity='Unique'] {
+    border-color: rgba(255, 154, 60, 0.5);
+  }
+}
+
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: #f1e6d4;
+  font-variant-numeric: tabular-nums;
+  .cur {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
+  small {
+    color: var(--muted);
+    font-size: var(--fs-xs);
+  }
+}

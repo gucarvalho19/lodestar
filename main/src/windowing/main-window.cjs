@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Main window: normal, over the game and hidden in the tray.
- */
 const { BrowserWindow, app, shell } = require('electron');
 const { foregroundInfo } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
@@ -11,7 +8,6 @@ const gameFocus = require('../shortcuts/game-focus.cjs');
 const overlays = require('./overlays.cjs');
 const splashWindow = require('./splash-window.cjs');
 
-/** Shows the main window over the game (borderless fullscreen), like the Exile-UI menu. */
 function showMainOverGame() {
   if (!shared.mainWin) return;
   gameFocus.rememberGame();
@@ -24,7 +20,6 @@ function showMainOverGame() {
   shared.mainWin.moveTop();
 }
 
-/** Shows the main window normally (tray, second instance, "See route"). */
 function showMain() {
   if (!shared.mainWin) return;
   gameFocus.rememberGame();
@@ -33,13 +28,12 @@ function showMain() {
   shared.mainWin.focus();
 }
 
-/** Hides the main window (the app keeps running, with a tray icon). */
 function hideMain() {
   if (!shared.mainWin || shared.mainWin.isDestroyed()) return;
   shared.overGame = false;
-  shared.mainWin.setAlwaysOnTop(false);
-  // Focus goes back first, while the Guide is still in front (Windows refuses it more often once the Guide is hidden).
+  // Focus goes back first, while the Guide is still in front (Windows refuses it more often once hidden).
   gameFocus.giveBackToGame();
+  shared.mainWin.setAlwaysOnTop(false);
   shared.mainWin.hide();
 }
 
@@ -65,17 +59,16 @@ function createMainWindow() {
     },
   });
   shared.mainWin.loadURL(overlays.rendererUrl('campanha'));
-  // Old zoom stored in the profile (from when overlays were also file://): the main window stays at 100%.
+  // Old zoom stored in the profile: the main window stays at 100%.
   shared.mainWin.webContents.on('did-finish-load', () => {
     shared.mainWin?.webContents.setZoomFactor(appZoom());
     splashWindow.finishSplash();
   });
   shared.mainWin.once('ready-to-show', () => {
-    // Starts hidden, tray icon only (Settings → Behavior); shows up when holding ESC in game.
     if (shared.config?.window?.startMinimized === true && !process.env.GDE_SNAPSHOT_DIR) return;
-    shared.mainWin.show();
+    if (foregroundInfo().poeFocused) shared.mainWin.showInactive();
+    else shared.mainWin.show();
   });
-  // ESC inside the Guide opened over the game: hide it and go back to the game.
   // Ignores the ESC still held since opening (and its auto-repeat).
   shared.mainWin.webContents.on('before-input-event', (ev, input) => {
     if (input.key !== 'Escape' || input.type !== 'keyDown' || !shared.overGame) return;
@@ -83,16 +76,16 @@ function createMainWindow() {
     ev.preventDefault();
     hideMain();
   });
-  // Closing with X only hides: the app keeps running in the tray (quit from the icon menu).
   shared.mainWin.on('close', (ev) => {
     if (shared.quitting || process.env.GDE_SNAPSHOT_DIR) return;
     ev.preventDefault();
     hideMain();
   });
   shared.mainWin.on('minimize', () => gameFocus.giveBackToGame());
+  shared.mainWin.on('focus', () => gameFocus.noteMainFocused());
   shared.mainWin.on('blur', () => {
     if (!shared.overGame) return;
-    // Right after opening (ESC still held) the game may pull focus back: do not hide, take it again.
+    // Right after opening (ESC still held) the game may pull focus back: take it again.
     if (shared.escHeld || Date.now() - overGameAt < 800) {
       setTimeout(() => {
         if (shared.overGame && shared.mainWin && !shared.mainWin.isFocused()) shared.mainWin.focus();
@@ -102,7 +95,6 @@ function createMainWindow() {
     shared.overGame = false;
     shared.mainWin.setAlwaysOnTop(false);
     gameFocus.forgetGame();
-    // Clicked on the game: the Guide goes away (still in the tray).
     setTimeout(() => {
       if (!shared.overGame && foregroundInfo().poeFocused) shared.mainWin?.hide();
     }, 50);

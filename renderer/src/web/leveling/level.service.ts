@@ -3,11 +3,7 @@ import { DataService } from '../background/data.service';
 import { LogWatcherService } from '../background/log-watcher.service';
 import type { LevelState } from '../background/models';
 
-/**
- * Area level indicator (over/under-level), computed only with log data:
- * character level ("is now level") and area level ("Generating level N").
- * Same safe range Exile-UI uses for PoE2: 3 + level/16.
- */
+// Log data only: character level ("is now level") and area level ("Generating level N"). Safe range: 3 + level/16.
 @Injectable({ providedIn: 'root' })
 export class LevelService {
   private log = inject(LogWatcherService);
@@ -48,7 +44,6 @@ export class LevelService {
     return (d ?? 0) > 0 ? 'level.over' : 'level.under';
   });
 
-  /** Recommended range (min–max) for the current area, when known. */
   readonly recommended = computed(() => {
     const a = this.data.area(this.log.areaId());
     if (!a || a.levelMin == null) return '';

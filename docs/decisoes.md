@@ -44,7 +44,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `OAuth <clientId>/<versão> (contact: ...)`) desligada por feature flag e pedir cadastro quando reabrir. O MVP funciona sem login.
 - **Disponível já, sem cadastro:** histórico horário da Currency Exchange (`web.poecdn.com/api/currency-exchange/poe2`) e o
   export oficial da árvore passiva (`grindinggear/poe2-skilltree-export`, sem arquivo de licença: baixar, não redistribuir).
-  A Currency Exchange já é usada na aba Economia (D10).
+  A Currency Exchange já é usada na aba Economia (D12).
 
 ## D6: Price check igual ao do Guia do Exilado (aceita, 2026-12-07)
 - **Decisão do usuário:** manter o price check do Guia como está: `api/trade2` com o login oficial dentro do app (D3), uma
@@ -64,7 +64,9 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   O código ainda carrega a identidade e a infraestrutura do projeto original.
 - **Precisa mudar antes de distribuir um build:**
   1. Updater (`main/src/app/updater.cjs`, `REPO = 'zahduk/guia-do-exilado'`): aponta para os releases do Guia. Um build nosso
-     se substituiria pelo app original. Trocar para o nosso repositório ou desligar até existir um.
+     se substituiria pelo app original. **Resolvido** na branch `feat/updater-lodestar` (2026-12-07): o updater e
+     `scripts/publish-release.ps1` usam `gucarvalho19/lodestar` e os nomes `Lodestar-<versão>-*.exe` (ver D8, "Updater e
+     publicação").
   2. `package.json`: `name` `guia-do-exilado`, `productName` `Guia do Exilado`, `appId` `br.guiadoexilado.app` (o instalador
      colidiria com o Guia instalado), `author`. **Feito** na branch `feat/identidade-lodestar` (ver D8, "Como ficou").
   3. `.github/workflows/release.yml` e `twitch-status.yml`, Worker em `cloudflare/` (`guia-twitch-status.zahduk.workers.dev`):
@@ -78,8 +80,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Nome do app:** **Lodestar** (inglês). Substitui a identidade "Guia do Exilado" (nome, `productName`, `appId`, autor,
   README, textos do app), mantendo os créditos do Guia do Exilado e do Exile-UI. Escolhido entre opções sem conflito com
   outras ferramentas de PoE no GitHub; evitamos termos do jogo (Waypoint, Atlas, Sextant) e "Exile".
-- **Distribuição:** repositório **público** `gucarvalho19/lodestar`, para o updater baixar os nossos releases sem login.
-  A troca para público é o último passo, depois da identidade e do updater, com confirmação do usuário.
+- **Distribuição:** repositório **público** `gucarvalho19/lodestar` (público desde 2026-12-07, a pedido do usuário), para
+  o updater baixar os nossos releases sem login.
 - **Engenharia reversa do MultiTool:** fica no repositório **privado** `gucarvalho19/lodestar-docs`. O histórico do
   repositório público foi recriado a partir da v0.8.0 do Guia sem esses relatórios; o repositório privado antigo
   `mtpoe2-mvp` guarda o histórico anterior.
@@ -98,7 +100,26 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - **Continuam com o Guia (pendente de decisão do usuário):** wiki (botão "Documentação"), Discord (suporte, bugs, ideias),
     selo do canal do Zahduk (Twitch/YouTube, status via `guia-twitch-status.zahduk.workers.dev` e branch `status` do repo
     dele) e a página de apoio (LivePix do Zahduk). Os textos dessas telas dizem que são do Guia do Exilado. O updater
-    (D7 item 1) e `scripts/publish-release.ps1` ficam para a tarefa B.
+    (D7 item 1) e `scripts/publish-release.ps1` foram trocados depois (abaixo).
+- **Updater e publicação (branch `feat/updater-lodestar`, 2026-12-07):**
+  - Repositório num lugar só: `PROJECT_REPO` em `main/src/app/user-agent.cjs`, junto de `PRODUCT_NAME` e `APP_USER_AGENT`.
+    O updater monta a URL da API (`api.github.com/repos/gucarvalho19/lodestar/releases/latest`) a partir dele e se
+    identifica com o `APP_USER_AGENT` (antes: `guia-do-exilado-updater`). O `publish-release.ps1` repete o repositório e o
+    formato do User-Agent (o PowerShell não lê o `.cjs`); `npm run test:updater-lodestar` confere que script, `package.json` e
+    updater batem.
+  - EXE aceito: só o nome exato `Lodestar-<versão da tag>-instalador.exe` (versão instalada) ou `-portatil.exe` (portátil),
+    os nomes que o `npm run dist` gera e o script publica. EXE do Guia, de outra versão ou arquivo auxiliar (`.blockmap`) é
+    ignorado. Antes valia qualquer nome terminado em `instalador.exe`/`portatil.exe`.
+  - Download: só `https://github.com/gucarvalho19/lodestar/releases/download/...` (antes: qualquer caminho em `github.com`).
+    Tamanho e SHA-256 (`digest` da API do GitHub) continuam obrigatórios; sem SHA-256 a atualização é recusada.
+  - **404 = sem atualização.** O repositório é público, mas ainda não tem nenhuma release, e por isso a API do GitHub
+    responde 404 a `releases/latest`. O updater mostra "Você está na versão mais recente" nas Configurações, nada no
+    rodapé, e só registra o 404 no `debug.log` (`scripts/test-updater-lodestar.mjs`). Outros códigos (limite 403, 5xx, sem rede)
+    seguem como no Guia: "Não foi possível verificar agora." nas Configurações.
+  - **Observado em 2026-12-07** (`curl` anônimo, com o repositório já público): 200 em `/repos/gucarvalho19/lodestar`,
+    lista de releases vazia e 404 em `releases/latest`. Até a primeira release, todo build responde "sem atualização".
+  - Versão continua 0.8.0, a mesma do Guia. Como o `appId` mudou, o Lodestar instala ao lado do Guia, com pasta de dados
+    própria, e nenhum dos dois atualiza o outro. Publicar release (tag, draft) é decisão do usuário.
 
 ## D9: Modo de gravação, controle remoto local só em desenvolvimento (implementada, 2026-12-07)
 - **O quê:** enquanto o jogador joga e grava um vídeo, o coordenador (outro agente) mostra, esconde e fixa os overlays e
@@ -124,7 +145,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
      do jogo (o teste confere o código de `rec-actions.cjs`);
   2. defesa em profundidade: enquanto um comando remoto roda, e em tudo o que ele dispara (timers e promises, via
      `AsyncLocalStorage`), as funções de input do `win32.cjs` (`sendKeyTap`, `sendCtrlTap`, `sendChatPaste`,
-     `sendAdvancedCopy`, `copyItemForPrice`, `focusGameWindow`, `restoreForeground`) recusam e registram
+     `sendAdvancedCopy`, `copyItemForPrice`, `copyItemAfterRelease`, `focusGameWindow`, `restoreForeground`) recusam e registram
      `modo gravação: input ao jogo recusado` no `debug.log`. O teste confere que toda função do `win32.cjs` que chama
      `keybd_event` ou `SetForegroundWindow` está na lista. Teclas e cliques do jogador (eventos do Electron) não têm esse
      contexto e passam normalmente, mesmo durante um comando.
@@ -136,7 +157,32 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   main → renderer no `price-check` e de respeitar os limites do trade que o app já respeita); girar/espelhar o desenho dos
   layouts (hoje só por clique no renderer, sem canal vindo do main).
 
-## D10: Bolsa oficial da GGG (Currency Exchange) na aba Economia, sob demanda (implementada, 2026-12-07)
+## D10: Sincronização com o Guia v0.8.4 após o histórico reescrito (feita, 2026-12-11)
+- **Observado:** em 2026-12-07 o upstream (`zahduk/guia-do-exilado`) reescreveu o histórico. O commit raiz novo, `34ee4f8`
+  ("Limpando repo..."), substitui o v0.8.0 antigo (`42e2ca2`, base do fork), sem ancestral comum; a tag `v0.8.0` foi movida
+  para ele. Depois vieram 32 commits até a v0.8.4 (`2c615e0`, 2026-12-10). A limpeza tirou sobretudo comentários
+  (`git diff --stat 42e2ca2 34ee4f8`: 496 arquivos, +2.086/−6.283).
+- **Como foi feito:** um commit de ponte com a árvore de `upstream/main` e dois pais (`42e2ca2` e `upstream/main`). O merge
+  da ponte na `main` usa `42e2ca2` como base, ou seja, um merge de três vias de verdade. Como `upstream/main` passa a ser
+  ancestral da `main`, os próximos `git merge upstream/main` voltam a funcionar normalmente.
+- **Conflitos (21 arquivos):** quase todos eram comentários que nós tínhamos renomeado para Lodestar e o upstream apagou.
+  Prevalece o código do upstream, com a identidade Lodestar (D8) e o modo de gravação (D9) mantidos. O `package.json` fica
+  `lodestar` 0.8.4.
+- **Ajustes em código novo do upstream:** User-Agent do Lodestar no import de builds (`main/src/follow/import-net.cjs`) e
+  nos importadores novos do `dataParser` (antes `Mozilla/5.0 (compatible; guia-do-exilado-import ...)`, que se passava por
+  navegador). Também: nome Lodestar na ajuda nova (`renderer/src/web/help/`), no guia `divines-comeco-da-liga`, no resumo
+  da campanha e no `SEGURANCA.md`; caminho `dist/lodestar` e `%APPDATA%\lodestar` em código e testes. A função nova
+  `copyItemAfterRelease` (manda Ctrl+C ao jogo) entrou na trava do modo de gravação.
+- **Ficou como está (pendências de D7):** aba Comunidade ("Conheça quem faz parte do Guia do Exilado"), links de Discord,
+  wiki e LivePix na ajuda nova, updater e `publish-release.ps1`.
+- **Testes:** `npm run build`, `check:ipc` e `check:i18n` passam, e 48 dos 53 `test:*` também. Os 5 que falham
+  (`test:lang`, `test:travel`, `test:item-parser`, `test:price-filters`, `test:trade-query`) falham igual no
+  `upstream/main` puro: dependem de `docs/EXEMPLOS_ITENS.md` ou de dados locais que o Guia não publica, e o
+  `test:travel` quebra em `trade.cjs:390`.
+- **Para buscar novidades:** `git fetch --no-tags upstream && git merge upstream/main`. Sem `--no-tags` o fetch é recusado,
+  porque a tag local `v0.8.0` (antiga) conflita com a reescrita.
+
+## D12: Bolsa oficial da GGG (Currency Exchange) na aba Economia, sob demanda (implementada, 2026-12-07)
 - **O quê:** a aba Economia mostra, ao lado do preço do poe.ninja, o valor da Currency Exchange do jogo ("Bolsa oficial
   (GGG)"), sem login. Na tabela é uma coluna; no painel do item, um bloco com o valor em Divine e em Exalted, o volume, o
   estoque, a faixa de razões e a tendência das últimas 24 h. O rodapé diz "dados até HH:00, horário local". Quando a liga

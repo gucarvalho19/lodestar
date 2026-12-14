@@ -1,4 +1,3 @@
-// Loot Filter tab: the player's changes in plain words, what did not fit the newer version, undo one or all.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { I18n, TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
@@ -87,7 +86,6 @@ export class LootfilterChangesComponent {
   private i18n = inject(I18n);
   protected readonly state = inject(LootfilterState);
 
-  /** Each change in plain words, with the reason when it did not fit the current version of the online filter. */
   protected readonly rows = computed<ChangeRow[]>(() => {
     const unresolved = this.state.unresolved();
     return (this.state.view()?.intents ?? []).map((intent, index) => {

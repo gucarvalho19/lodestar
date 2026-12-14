@@ -1,9 +1,6 @@
 import type { Pob2GemInfo, PobBuildData, PobGemData, PobSkillGroup } from '../background/bridge';
 
-/**
- * Sample build for the browser test only (#/gems?demo=1): in the app the build comes from the player's PoB2 file and
- * the gem colors and tags from their PoB2 install.
- */
+// Sample build for the browser test only (#/gems?demo=1).
 const gem = (name: string, support: boolean, level: number | null, enabled = true): PobGemData => ({ name, support, enabled, level, quality: 0, gemId: '' });
 const group = (label: string, gems: PobGemData[], source = ''): PobSkillGroup => ({ label, enabled: true, slot: '', source, gems });
 

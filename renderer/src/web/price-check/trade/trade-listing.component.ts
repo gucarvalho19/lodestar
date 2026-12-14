@@ -1,4 +1,3 @@
-// List of item listings shown under the price filters.
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,23 +14,22 @@ import { GamePipe, GameTextService } from '../game-text.service';
 import type { PricePlan } from '../filters/interfaces';
 import { PriceService, type ListingRow } from './price.service';
 
-/** Width of each column. "price" takes the space the others leave. */
 const COLUMN = {
   preview: '22px',
-  price: 'minmax(0,1fr)',
+  // The price keeps room for amount and icon; seller and listed shrink first.
+  price: 'minmax(6rem,1fr)',
   gemLevel: '34px',
   quality: '34px',
   dps: '46px',
   itemLevel: '36px',
-  seller: '88px',
-  listed: '74px',
+  seller: 'minmax(0,88px)',
+  listed: 'minmax(0,74px)',
   action: '22px',
+  actions: '50px',
 };
 
-/** How many listings are shown (the rest is on the site). */
 const MAX_ROWS = 10;
 
-/** Value of the socketed runes, when buying the item just for them is worth it. */
 export interface Extraction {
   total: number;
   orb: number;
@@ -54,7 +52,6 @@ export class TradeListingComponent {
 
   readonly plan = input.required<PricePlan>();
   readonly extraction = input<Extraction | null>(null);
-  /** The player asked to search again with another payment currency. */
   readonly currency = output<string>();
   readonly openSite = output<void>();
 
@@ -69,7 +66,7 @@ export class TradeListingComponent {
   protected readonly hasDps = computed(() => this.rows().some((r) => r.dps));
   protected readonly showSeller = computed(() => this.cfg.config().price.showSeller);
 
-  /** Grid template of the table, in the same order as the columns of the HTML. */
+  // Same order as the HTML columns.
   protected readonly cols = computed(() =>
     [
       COLUMN.preview,
@@ -80,11 +77,10 @@ export class TradeListingComponent {
       ...(this.hasItemLevel() ? [COLUMN.itemLevel] : []),
       ...(this.showSeller() ? [COLUMN.seller] : []),
       COLUMN.listed,
-      COLUMN.action,
+      this.rows().some((r) => r.hideoutToken) ? COLUMN.actions : COLUMN.action,
     ].join(' '),
   );
 
-  /** Row under the mouse: its item is shown in a preview window beside this one. */
   protected readonly tipId = signal('');
 
   protected hover(row: ListingRow | null, ev?: Event): void {

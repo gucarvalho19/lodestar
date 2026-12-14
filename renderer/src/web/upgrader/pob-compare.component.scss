@@ -1,11 +1,9 @@
-/* Upgrader PoB2 › Compare item: slot bar, equipped vs copied item cards, then the comparison. */
 :host {
   display: flex;
   flex-direction: column;
   gap: var(--space-lg);
 }
 
-/* Kept alive while another page is open. */
 :host([hidden]) {
   display: none;
 }
@@ -92,7 +90,6 @@
   gap: var(--space-sm);
 }
 
-/* Equipped → copied */
 .pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -214,7 +211,6 @@
   font-size: var(--fs-sm);
   line-height: 1.45;
 
-  /* Same colours as the trade card in Find upgrades. */
   .k-implicit,
   .k-enchant {
     color: #b8c8e8;
@@ -236,7 +232,6 @@
     color: #b4b4ff;
   }
 
-  /* Rune lines come first: a small gap before the item's own modifiers. */
   .k-rune + li:not(.k-rune) {
     margin-top: var(--space-xs);
   }
@@ -278,7 +273,6 @@
   color: var(--muted);
 }
 
-/* Item colours, as on the item and price cards. */
 .r-cur {
   color: var(--copper-2);
 }

@@ -4,8 +4,8 @@ import { ConfigService } from '../background/config.service';
 import { I18n, TPipe } from '../i18n/i18n';
 import { bestIds, formatPrice, layoutTab, passesMin, tabIds, validTab, type CoreCurrency, type StashTabsData } from './stash-layout';
 
-/** Sample only: overlay zoom of a 1080p screen at size 100% (BASE_SCALE in main/src/windowing/zoom.cjs). */
-const DEMO_ZOOM = 0.6336;
+// Overlay zoom of a 1080p screen at 100% (BASE_SCALE in main/src/windowing/zoom.cjs).
+const DEMO_ZOOM = 0.69696;
 
 type Status = 'idle' | 'loading' | 'ready' | 'offline';
 
@@ -19,21 +19,15 @@ interface Tag {
   best: boolean;
 }
 
-/** Browser sample (#/stash-prices?demo=1): made-up prices, Divine worth 400 exalted / 30 chaos. */
 const DEMO_RATES = { exalted: 400, chaos: 30 };
 
-/** Stable made-up price per item (0.001 to ~3 Divine), so the sample looks the same on every reload. */
 function demoPrice(id: string): number {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return Math.round(Math.pow((h % 1000) / 1000, 4) * 3000) / 1000 + 0.001;
 }
 
-/**
- * Prices over a special stash tab (#/stash-prices), shown while the player holds the stash prices key.
- * The window covers the game window; each slot of the chosen tab gets a small tag with the poe.ninja price (cached by the
- * main process; nothing new is downloaded here and nothing is read from the screen). A strip at the top switches the tab.
- */
+// Prices are cached by the main process; nothing is downloaded here and nothing is read from the screen.
 @Component({
   selector: 'app-stash-overlay',
   imports: [TPipe],
@@ -50,12 +44,10 @@ export class StashOverlayComponent implements OnDestroy {
   protected readonly frame = signal<StashShow | null>(null);
   private readonly data = signal<StashTabsData | null>(null);
   protected readonly status = signal<Status>('idle');
-  /** Price in Divine by poe.ninja id. */
   private readonly prices = signal<Map<string, number>>(new Map());
   private readonly rates = signal<Record<string, number>>({});
-  /** CSS px per game pixel: 1 / devicePixelRatio (screen scale and this window's zoom). The sample uses 1 (a 1080p screen at 100%). */
+  // CSS px per game pixel: 1 / devicePixelRatio (the sample uses 1).
   protected readonly scale = signal(1);
-  /** Sample only: the whole 1920x1080 frame is shrunk to fit the browser tab, text included (like the real screen). */
   protected readonly fit = signal(1);
 
   private readonly stash = computed(() => this.cfg.config().stash);
@@ -72,7 +64,6 @@ export class StashOverlayComponent implements OnDestroy {
     return layoutTab(tab, f.clientH, { inFolder: !!s.folders?.[this.tab()], offsetX: s.offsetX, offsetY: s.offsetY });
   });
 
-  /** Frame of the game window in CSS px. */
   protected readonly box = computed(() => {
     const f = this.frame();
     const k = this.scale();
@@ -92,12 +83,11 @@ export class StashOverlayComponent implements OnDestroy {
     const best = bestIds(shown.map((s) => ({ id: s.ninjaId, div: prices.get(s.ninjaId) ?? 0 })));
     return shown.map((s) => {
       const text = formatPrice(prices.get(s.ninjaId) ?? 0, rates, core, locale);
-      // Anchored at the box's bottom right corner: a longer price grows to the left, like Exile-UI's right-aligned text.
+      // Anchored at the box's bottom right: a longer price grows to the left.
       return { key: s.name, left: (s.x + s.size) * k, top: (s.y + s.size) * k, width: s.size * k, n: text.n, unit: text.unit, best: best.has(s.ninjaId) };
     });
   });
 
-  /** Sample only: the slot outlines, to see where the tags land. */
   protected readonly outlines = computed(() => {
     const p = this.placed();
     const k = this.scale();
@@ -130,13 +120,11 @@ export class StashOverlayComponent implements OnDestroy {
       }),
     );
     window.addEventListener('resize', this.onResize);
-    // Each key press (new frame) and each tab picked on the strip or on the game's rune sub-tabs asks for the prices again
-    // (from the app's memory; the main process only downloads when they are old).
+    // Prices come from memory; the main process only downloads when they are old.
     effect(() => {
       this.tab();
       if (this.frame()) untracked(() => void this.loadPrices());
     });
-    // After each drawing, tell the main process where the strip and the game's sub-tab buttons are.
     effect(() => {
       this.tab();
       this.box();
@@ -158,8 +146,7 @@ export class StashOverlayComponent implements OnDestroy {
   private fitScale(): void {
     const f = this.frame();
     if (!f) return;
-    // In the app one game pixel is 1/devicePixelRatio CSS px (the overlay zoom is part of it). The sample uses the
-    // default zoom of a 1080p screen, so tags and strip have the size they have in the game, and is shrunk as a whole.
+    // One game pixel is 1/devicePixelRatio CSS px (the overlay zoom is part of it).
     if (!this.demo) return this.scale.set(1 / (window.devicePixelRatio || 1));
     const k = 1 / DEMO_ZOOM;
     this.scale.set(k);
@@ -177,7 +164,7 @@ export class StashOverlayComponent implements OnDestroy {
       return;
     }
     if (!types.length) return this.status.set('offline');
-    // Prices already shown stay while the new ones arrive (they come from the app's memory, usually at once).
+    // Prices already shown stay while the new ones arrive.
     if (!this.prices().size) this.status.set('loading');
     try {
       const league = await this.currentLeague();
@@ -199,7 +186,6 @@ export class StashOverlayComponent implements OnDestroy {
     }
   }
 
-  /** League of the price check (Settings), or the current one poe.ninja suggests. */
   private async currentLeague(): Promise<string> {
     const wanted = this.cfg.config().price.league;
     if (wanted) return wanted;

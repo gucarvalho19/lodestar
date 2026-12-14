@@ -8,10 +8,6 @@ import { ClickOutsideDirective } from '../ui/click-outside.directive';
 
 const NOTE_ICONS = ['target', 'shield', 'map', 'hammer', 'edit', 'gem', 'skull', 'swords', 'flame', 'star', 'book', 'bag'];
 
-/**
- * Notes (Exile's Journal): league goals, build upgrades, farm strategy and crafting steps.
- * Each note has a description and a list of objectives with progress; it can be pinned in an overlay over the game.
- */
 @Component({
   selector: 'app-notes',
   imports: [TPipe, FormsModule, IconComponent, PageHeadComponent, ClickOutsideDirective],

@@ -1,4 +1,3 @@
-// State shared by the parts of the price check window.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { parseItem, type ParsedItem } from '../../parser/item-parser';
 import { bridge } from '../background/bridge';
@@ -14,42 +13,34 @@ import { socketedAugments } from './item-editor/price-extraction';
 import { PriceDataService, type AnointData, type Augment } from './trade/price-data.service';
 import { PriceService } from './trade/price.service';
 
-/** Search margin of a Normal item: 100% takes the minimum of its defense and damage down to 0 (EE2). */
+// 100% takes the minimum of its defense and damage down to 0.
 const NORMAL_ITEM_RANGE_PCT = 100;
 
-/**
- * The item on screen, the search built from it and what the player changed.
- * What only one part of the window needs stays in that part's component.
- */
 @Injectable()
 export class PriceCheckState {
+  // Each unrecognised line is logged once per session, so re-checking an item does not flood debug.log.
+  private readonly loggedUnmatched = new Set<string>();
   private cfg = inject(ConfigService);
   private i18n = inject(I18n);
   private data = inject(PriceDataService);
   private svc = inject(PriceService);
   private itemLang = inject(ItemLangService);
   private game = inject(GameTextService);
-  /** Loads the game icon map (Vaal, Fracturing Orb, bone, essence...). */
   private readonly iconsReady = inject(IconsService).load();
 
   readonly item = signal<ParsedItem | null>(null);
   readonly plan = signal<PricePlan | null>(null);
   readonly listing = signal<Listing>('securable');
-  /** The filters changed since the last search. */
   readonly dirty = signal(false);
   readonly preparing = signal(false);
   readonly problem = signal<string | null>(null);
-  /** Pinned: does not close by itself (for a screenshot). */
   readonly pinned = signal(false);
   readonly showHidden = signal(false);
   readonly collapsed = signal(false);
-  /** Open list (listing, date or currency): one at a time. */
   readonly dd = signal<'' | 'listing' | 'listed' | 'currency'>('');
   readonly totalCount = computed(() => this.plan()?.stats.length ?? 0);
-  /** Anoint data (oils of each "Allocates X"); arrives when the item has an enchantment. */
   readonly anoints = signal<AnointData | null>(null);
 
-  /* ---------- Catalyst (rings, amulets and jewels) ---------- */
   readonly catOpen = signal(false);
   readonly catSel = signal<{ id: string; amount: number } | null>(null);
   readonly catPrices = signal<Map<string, number>>(new Map());
@@ -61,14 +52,12 @@ export class PriceCheckState {
     if (league === this.svc.league()) this.catPrices.set(prices);
   }
 
-  /** The item as the filters see it: with the chosen catalyst applied, when there is one. */
   private withCatalyst(it: ParsedItem): ParsedItem {
     const sel = this.catSel();
     const type: CatalystType | undefined = sel ? CATALYSTS.find((c) => c.id === sel.id) : undefined;
     return type && sel ? applyCatalyst(it, type, sel.amount) : it;
   }
 
-  /** Picks the type (again = removes) and the amount; redoes the filters with the simulated values. */
   pickCatalyst(id: string | null, amount?: number): void {
     const cur = this.catSel();
     const amounts = this.catAmounts();
@@ -84,19 +73,14 @@ export class PriceCheckState {
     this.dirty.set(true);
   }
 
-  /* ---------- Rune editor ---------- */
   readonly augOpen = signal(false);
   readonly augAll = signal<Augment[]>([]);
   readonly augPicked = signal('');
   readonly augQuery = signal('');
 
-  /* ---------- Extraction value (Σ), like Exiled Exchange 2 ---------- */
   private readonly augPrices = signal<Map<string, number>>(new Map());
 
-  /**
-   * Is it worth buying the item just for the runes? Sums the price of the socketed runes, subtracts the Orb of Extraction and compares with the cheapest listing.
-   * Only shows when there is profit.
-   */
+  // Worth buying just for the runes? Socketed rune prices minus the Orb of Extraction vs the cheapest listing; only shown with profit.
   readonly extraction = computed(() => {
     const it = this.item();
     const first = this.svc.listings()[0]?.div;
@@ -111,7 +95,6 @@ export class PriceCheckState {
     return { total, orb, profit, names: runes.map((r) => (r.count > 1 ? `${r.count}× ${this.game.name(r.name)}` : this.game.name(r.name))).join(', ') };
   });
 
-  /** Loads what the Σ needs (rune list and prices) when the item has socketed runes. */
   private async loadExtraction(it: ParsedItem): Promise<void> {
     if (!it.mods.some((m) => m.kind === 'rune')) return;
     if (!this.augAll().length) this.augAll.set(await this.data.augments());
@@ -120,19 +103,17 @@ export class PriceCheckState {
     if (league === this.svc.league()) this.augPrices.set(prices);
   }
 
-  /** Search margin: 0 on exact match; otherwise the margin from settings (default 10%, "Broad"). */
   readonly broadPct = computed(() => 10);
   readonly isExact = computed(() => !!this.cfg.config().price.exact);
   rangePct(): number {
-    // Normal item (like EE2): the price is the base, so defense and damage start at 0 instead of narrowing the search.
+    // Normal item: the price is the base, so defense and damage start at 0 instead of narrowing the search.
     if (this.item()?.rarity === 'Normal') return NORMAL_ITEM_RANGE_PCT;
     return this.isExact() ? 0 : this.broadPct();
   }
 
-  /** Number of the check on screen: when a newer one starts, the older ones give up after each wait. */
+  // When a newer check starts, older ones give up after each wait.
   private checkNo = 0;
 
-  /** Reads the copied item and runs the first search. */
   async start(text: string): Promise<void> {
     const check = ++this.checkNo;
     try {
@@ -160,9 +141,8 @@ export class PriceCheckState {
     this.catSel.set(null);
     bridge.price.tip(null, 0);
     this.svc.reset();
-    // Game in Portuguese: the lists that show the game text in Portuguese start loading (also for an English item).
     this.game.prepare();
-    // Portuguese client: translates the item text into the English format before reading.
+    // Portuguese client: translate the item text into the English format before reading.
     if (this.itemLang.isPt(text)) {
       this.preparing.set(true); // the first time downloads the Portuguese lists (a few seconds)
       const lerr = await this.itemLang.load();
@@ -191,6 +171,10 @@ export class PriceCheckState {
     }
     const plan = this.withDefaults(buildPlan(parsed, this.data, this.rangePct()));
     this.plan.set(plan);
+    // Lines the site did not recognise go to debug.log, so a player's report shows which mod failed.
+    const fresh = plan.unmatched.filter((text) => !this.loggedUnmatched.has(text));
+    fresh.forEach((text) => this.loggedUnmatched.add(text));
+    if (fresh.length) bridge.price.logUnmatched(fresh.map((text) => ({ id: parsed.itemClass, text })));
     void this.loadExtraction(parsed);
     if (plan.stats.some((s) => s.tag === 'enchant')) {
       void this.data.anoints().then((a) => this.anoints.set(a));
@@ -203,13 +187,12 @@ export class PriceCheckState {
     await this.search();
   }
 
-  /** "Check all filters" setting: turns on all visible modifiers (like EE2). */
   private withDefaults(plan: PricePlan): PricePlan {
     if (!this.cfg.config().price.defaultAll || plan.mode !== 'search' || plan.statsIgnored) return plan;
     return { ...plan, stats: plan.stats.map((s) => (s.kind === 'stat' && !s.hidden && s.tradeId ? { ...s, enabled: true } : s)) };
   }
 
-  /** Builds the filters again from the item (the chosen rune is dropped). */
+  // The chosen rune is dropped.
   rebuild(preset: 'pseudo' | 'base'): void {
     const it = this.item();
     if (!it) return;
@@ -230,7 +213,6 @@ export class PriceCheckState {
     await this.svc.run(plan, this.listing());
   }
 
-  /** A filter was changed in place: publishes a new plan so the window redraws. */
   touch(): void {
     this.plan.update((p) => (p ? { ...p, filters: { ...p.filters }, stats: [...p.stats] } : p));
     this.dirty.set(true);
@@ -256,11 +238,9 @@ export class PriceCheckState {
     if (url) void bridge.files.openExternal(url);
   }
 
-  /** Changes league: drops what belonged to the previous one and redoes the check. */
   changeLeague(id: string): void {
     if (id === this.svc.league()) return;
     this.svc.pickLeague(id);
-    // Prices that belong to the previous league are dropped and asked again.
     this.catPrices.set(new Map());
     this.augPrices.set(new Map());
     if (this.catOpen() || this.catSel()) void this.loadCatPrices();

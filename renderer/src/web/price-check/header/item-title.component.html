@@ -1,17 +1,16 @@
 @if (state.plan(); as p) {
-  <div class="ihead" [class.hero]="p.mode === 'search'">
-    <div class="ititle">
-      <div class="iname" [class]="rarityClass()">
-        @if (headIcon(); as ic) {
-          <img [src]="ic" alt="" class="hico" />
+  @if (p.mode !== 'search') {
+    <div class="ihead">
+      <div class="ititle">
+        <div class="iname" [class]="rarityClass()">
+          {{ headTitle() | game }}
+        </div>
+        @if (p.subtitle && headTitle() === p.title) {
+          <div class="ibase">{{ p.subtitle | game }}</div>
+        } @else if (p.subtitleLevel) {
+          <div class="ibase">{{ 'price.gemLevelN' | t: { n: p.subtitleLevel } }}</div>
         }
-        {{ headTitle() | game }}
       </div>
-      @if (p.subtitle && headTitle() === p.title) {
-        <div class="ibase">{{ p.subtitle | game }}</div>
-      } @else if (p.subtitleLevel) {
-        <div class="ibase">{{ 'price.gemLevelN' | t: { n: p.subtitleLevel } }}</div>
-      }
     </div>
-  </div>
+  }
 }

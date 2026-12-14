@@ -1,5 +1,4 @@
-// One key press = one action: the hotkey guard ignores Windows auto-repeat while a key is held.
-// Run: npm run test:keys
+// Usage: npm run test:keys
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
@@ -18,7 +17,6 @@ const test = (name, fn) => {
   }
 };
 
-/** Fake clock, timers and keyboard. */
 function rig(repeatDelay = 500) {
   let t = 0;
   const timers = new Map();
@@ -92,7 +90,6 @@ test('a fake key-up from the app does not let the repeats through (price check)'
     r.advance(33);
   }
   assert.equal(runs, 1);
-  // Once the repeats stop for longer than the repeat delay, a new press counts again.
   r.advance(700);
   fire();
   assert.equal(runs, 2);
@@ -138,7 +135,6 @@ test('hold to show: one show on press, one hide on release, repeats ignored', ()
   r.advance(KEY_POLL_MS * 2);
   assert.deepEqual(log, ['down', 'up']);
   assert.equal(r.timers.size, 0);
-  // A new press shows it again.
   r.press(F7);
   fire();
   assert.deepEqual(log, ['down', 'up', 'down']);

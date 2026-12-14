@@ -1,4 +1,3 @@
-// Price check window: puts the parts together. Shared state lives in price-check.state.ts.
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, inject } from '@angular/core';
 import { bridge } from '../background/bridge';
 import { TPipe } from '../i18n/i18n';
@@ -17,10 +16,7 @@ import { PriceService } from './trade/price.service';
 import { TradeBulkComponent } from './trade/trade-bulk.component';
 import { TradeListingComponent } from './trade/trade-listing.component';
 
-/**
- * Price check (Exiled Exchange 2 model): copied item → editable filters → trade site listings
- * or, for currencies, the exchange market. The window only queries when the player presses the hotkey or "Search".
- */
+// The window only queries when the player presses the hotkey or "Search".
 @Component({
   selector: 'app-price-check',
   imports: [
@@ -53,8 +49,7 @@ export class PriceCheckComponent implements AfterViewInit, OnDestroy {
   constructor() {
     document.body.classList.add('hud-mode');
     this.unsub = bridge.price.onShow((p) => void this.state.start(p.text));
-    // Warms up (site data, league, exchange) so the first check does not wait for the network.
-    // A failure here is shown again by the check itself, which calls prepare() and reports the error.
+    // Warm-up so the first check does not wait for the network; a failure here is reported again by the check itself.
     void this.svc.prepare().catch(() => null);
   }
 

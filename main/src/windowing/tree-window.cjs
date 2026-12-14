@@ -1,21 +1,6 @@
 'use strict';
-/**
- * PoB2 passive tree over the game (Exile-UI "skilltree schematics" model): the nodes of the active build's tree drawn
- * on a transparent window the size of the game, new nodes green, kept white, removed red. The player's key opens and
- * closes it, only with PoE2 in front. Nothing is read from the screen: the player opens the tree in the game and lines
- * the drawing up by hand (drag, zoom, arrows), and the place is saved.
- *
- * Clicks go through the whole window to the game; the mouse is released only over the small toolbar (rectangles sent
- * by the page, same model as the HUD). Its keys (Settings › Hotkeys; Q/E, arrows and +/- by default) are only read (never taken from the game, so a skill on Q
- * still fires) and only act while the mouse is over the toolbar; nothing is sent to the game.
- *
- * Follow the drag (config.tree.follow, on by default): while the player holds the left button on the game and moves the
- * mouse, the game pans its tree and the drawing moves by the same cursor delta (only the cursor position and the button
- * state are read; see tree-pan.cjs). The game's mouse-wheel zoom cannot be followed (no wheel hook).
- *
- * Pinned (config.tree.pinned, thumbtack on the toolbar): only ×, the key or holding Esc for the Guide close it; a quick
- * Esc and other overlays opening leave it, and while the game is not in front it is hidden and comes back with it.
- */
+// Nothing is read from the screen; the toolbar keys are only read, never taken from the game (a skill on Q still fires).
+// The game's mouse-wheel zoom cannot be followed (no wheel hook).
 const { BrowserWindow, screen, ipcMain } = require('electron');
 const { foregroundInfo, isKeyDown } = require('../app/win32.cjs');
 const shared = require('../app/shared.cjs');
@@ -27,18 +12,12 @@ const overlays = require('./overlays.cjs');
 const overlayExclusive = require('./overlay-exclusive.cjs');
 const { PAN_IDLE, panStep } = require('./tree-pan.cjs');
 
-/**
- * lastGame: game rectangle the window was last fitted to ('' = not fitted yet); stopKeys: stops the key reading;
- * away: pinned tree hidden while the game is not in front (it comes back with the game).
- */
+// away: pinned tree hidden while the game is not in front.
 const treeState = { visible: false, away: false, booting: false, rects: [], hit: false, hitTimer: null, saveTimer: null, lastGame: '', boundsAt: 0, stopKeys: null, pan: PAN_IDLE };
 
-/** Numpad + and − always zoom too, besides the zoom keys chosen in Settings › Hotkeys. */
 const NUMPAD_ZOOM = { zoomInNum: 0x6b, zoomOutNum: 0x6d };
-/** Arrow-like actions: the bigger step with Shift held. */
 const PAN_ACTIONS = new Set(['up', 'down', 'left', 'right']);
 
-/** Keys read while the tree is visible (Settings › Hotkeys): action → virtual-key code. */
 function treeKeys() {
   const hk = shared.config?.hotkeys || {};
   const chosen = overlayExclusive.overlayKeys({
@@ -51,7 +30,7 @@ function treeKeys() {
     left: hk.treeLeft ?? 'Left',
     right: hk.treeRight ?? 'Right',
   });
-  // Numpad +/- are extra zoom keys only when no chosen action already uses them (one key = one action).
+  // Only when no chosen action already uses them (one key = one action).
   const used = new Set(Object.values(chosen));
   const extra = Object.fromEntries(Object.entries(NUMPAD_ZOOM).filter(([, vk]) => !used.has(vk)));
   return { ...chosen, ...extra };
@@ -61,15 +40,14 @@ const VK_CONTROL = 0x11;
 const VK_ALT = 0x12;
 const VK_LBUTTON = 0x01;
 const VK_RBUTTON = 0x02;
-/** The game window is looked at this often while the tree is open (moved or resized game: the drawing follows). */
 const BOUNDS_MS = 500;
 const MAX_RECTS = 20;
-/** Margin around the toolbar buttons (DIP): the mouse is released a bit before reaching them, so the first click counts. */
+// Released a bit before reaching the buttons, so the first click counts.
 const HIT_MARGIN = 12;
 const HIT_NEAR_MS = 10;
 const HIT_FAR_MS = 50;
 const NEAR = 200;
-/** Check interval while the drawing follows the game's drag (about one frame at 60 Hz). */
+// About one frame at 60 Hz.
 const PAN_MS = 16;
 const SAVE_MS = 400;
 const SCALE_MIN = 0.3;
@@ -95,7 +73,7 @@ function createTreeWindow() {
   });
   shared.treeWin.setAlwaysOnTop(true, 'screen-saver');
   shared.treeWin.setIgnoreMouseEvents(true);
-  // Own origin: Chromium zoom is per origin (another overlay's zoom would change this one).
+  // Own origin: Chromium zoom is per origin.
   shared.treeWin.loadURL(overlays.overlayUrl('tree', 'tree'));
   shared.treeWin.webContents.on('did-finish-load', () => applyZoom(shared.treeWin));
   shared.treeWin.on('closed', () => {
@@ -106,7 +84,6 @@ function createTreeWindow() {
   });
 }
 
-/** The window covers the game (or the screen under the mouse when the game window is not found). */
 function treeBounds() {
   const game = gameBounds();
   if (game && game.width > 0 && game.height > 0) return game;
@@ -118,7 +95,6 @@ function showPayload() {
   return { zoom: win.webContents.getZoomFactor(), gameHeight: win.getBounds().height };
 }
 
-/** A press counts only with the tree visible, PoE2 in front, the mouse over the toolbar and no Ctrl/Alt held. */
 function treeKeysActive() {
   return treeState.visible && treeState.hit && !!shared.lastFg?.poeFocused && !isKeyDown(VK_CONTROL) && !isKeyDown(VK_ALT);
 }
@@ -129,7 +105,6 @@ function onTreeKey(name) {
   overlays.send(shared.treeWin, 'tree:key', key);
 }
 
-/** Keys are read without being taken from the game (the game still gets Q, E, arrows...). */
 function startTreeKeys() {
   if (treeState.stopKeys) return;
   treeState.stopKeys = overlayExclusive.watchKeyPresses(treeKeys(), treeKeysActive, onTreeKey);
@@ -140,7 +115,6 @@ function stopTreeKeys() {
   treeState.stopKeys = null;
 }
 
-/** Fits the window to the game; returns true when the size or place changed. */
 function fitToGame(force) {
   const b = treeBounds();
   const key = [b.x, b.y, b.width, b.height].map((n) => Math.round(n)).join(',');
@@ -163,7 +137,6 @@ async function openTree() {
       treeState.booting = false;
     }
     if (!ok || !shared.treeWin || !foregroundInfo().poeFocused) return dlog('árvore: janela não abriu', { pronto: ok });
-    // Turned off in Settings while the window was loading: it stays closed.
     if (shared.config?.tree?.enabled === false) return dlog('árvore: janela não abriu', { motivo: 'desligado' });
   }
   overlayExclusive.closeOthers('tree');
@@ -174,7 +147,7 @@ async function openTree() {
   overlays.send(shared.treeWin, 'tree:show', showPayload());
   shared.treeWin.showInactive();
   treeState.visible = true;
-  // A press already held when the tree opens never pans (it did not start with the tree on screen).
+  // A press already held when the tree opens never pans.
   treeState.pan = { ...PAN_IDLE, down: isKeyDown(VK_LBUTTON) || isKeyDown(VK_RBUTTON) };
   startTreeKeys();
   startHitTest();
@@ -191,15 +164,11 @@ function closeTree() {
   shared.treeWin?.hide();
 }
 
-/** Thumbtack on the toolbar (config.tree.pinned): a quick Esc and other overlays opening leave the tree open. */
 function isTreePinned() {
   return shared.config?.tree?.pinned === true;
 }
 
-/**
- * The game left or came back to the front (game-focus.cjs). Not pinned: close. Pinned: hidden while the game is away
- * (never drawn over another program) and shown again, fitted to the game, when it is back.
- */
+// Pinned: hidden while the game is away (never drawn over another program).
 function setTreeGameFocus(focused) {
   if (!treeState.visible) return;
   if (!isTreePinned()) {
@@ -225,7 +194,6 @@ function setTreeGameFocus(focused) {
   }
 }
 
-/** Same key opens and closes. */
 function toggleTree() {
   if (treeState.visible) return closeTree();
   openTree().catch((err) => dlog('árvore: erro', { msg: err.message }));
@@ -234,8 +202,6 @@ function toggleTree() {
 function isTreeOpen() {
   return treeState.visible;
 }
-
-/* ---------- Mouse: released only over the toolbar ---------- */
 
 function startHitTest() {
   if (treeState.hitTimer) return;
@@ -253,7 +219,6 @@ function stopHitTest() {
   if (shared.treeWin && !shared.treeWin.isDestroyed()) shared.treeWin.setIgnoreMouseEvents(true);
 }
 
-/** Moved or resized game: the window follows (only when the game window is found; never the screen under the mouse). */
 function followGame() {
   const now = Date.now();
   if (now - treeState.boundsAt < BOUNDS_MS) return;
@@ -265,22 +230,16 @@ function followGame() {
   if (fitToGame(false) && shared.treeWin.getBounds().height !== before) overlays.send(shared.treeWin, 'tree:show', showPayload());
 }
 
-/** Follow the drag is on, the tree is visible and the game is in front. */
 function followActive() {
   return treeState.visible && shared.config?.tree?.follow !== false && !!shared.lastFg?.poeFocused;
 }
 
-/** The tree is visible and the game is in front (the right-button drag works even with follow off). */
+// The right-button drag works even with follow off.
 function gameHere() {
   return treeState.visible && !!shared.lastFg?.poeFocused;
 }
 
-/**
- * Follow the drag: a button held on the game (the press started outside the toolbar and inside the game) moves the
- * drawing by the cursor delta. Left button: only with follow on (the game pans its tree with it). Right button (alone or
- * with the left, the Exile-UI way): always, so the player can also move the drawing by hand to align it. Only reads
- * the cursor and the buttons; the window stays click-through and the clicks still reach the game.
- */
+// Left button pans only with follow on; right button always, so the player can align the drawing by hand.
 function panTick(win, p, b, left, right, onToolbar) {
   const inGame = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
   const active = right ? gameHere() : followActive();
@@ -289,20 +248,18 @@ function panTick(win, p, b, left, right, onToolbar) {
   if (step.dx || step.dy || step.end) overlays.send(win, 'tree:pan', { dx: step.dx, dy: step.dy, end: step.end });
 }
 
-/** Tree closed mid-drag: the place the drawing reached is saved. */
 function endPan() {
   if (treeState.pan.panning && treeState.pan.moved) overlays.send(shared.treeWin, 'tree:pan', { dx: 0, dy: 0, end: true });
   treeState.pan = PAN_IDLE;
 }
 
-/** One check of the cursor against the toolbar (and of the game's drag); returns the ms until the next check. */
 function hitTick() {
   const win = shared.treeWin;
   if (!win || win.isDestroyed() || !win.isVisible()) return HIT_FAR_MS;
   followGame();
   const p = screen.getCursorScreenPoint();
   const b = win.getBounds();
-  // The zoom the page really has (the rectangles are in its CSS px).
+  // The zoom the page really has (rectangles are in its CSS px).
   const z = win.webContents.getZoomFactor();
   const box = (r, m) => ({ x1: b.x + r.x * z - m, y1: b.y + r.y * z - m, x2: b.x + (r.x + r.w) * z + m, y2: b.y + (r.y + r.h) * z + m });
   const inBox = (q) => p.x >= q.x1 && p.x <= q.x2 && p.y >= q.y1 && p.y <= q.y2;
@@ -322,14 +279,11 @@ function hitTick() {
   return near ? HIT_NEAR_MS : idleMs;
 }
 
-/* ---------- Saved view ---------- */
-
 function clampNumber(v, min, max, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
 
-/** Validated view from the page; only the fields it sent change. */
 function cleanView(v, cur) {
   const out = { ...cur };
   if (!v || typeof v !== 'object') return out;
@@ -344,7 +298,7 @@ function cleanView(v, cur) {
   return out;
 }
 
-/** The config copy changes now; the file and the other windows hear it once the player stops (drag, arrows held). */
+// The file and other windows hear it once the player stops (drag, arrows held).
 function scheduleSave() {
   if (treeState.saveTimer) clearTimeout(treeState.saveTimer);
   treeState.saveTimer = setTimeout(() => {
@@ -365,7 +319,6 @@ function registerTreeIpc() {
     shared.config.tree = cleanView(v, shared.config.tree || { enabled: true });
     scheduleSave();
   });
-  // Settings › Overlays "Restore": class start back to the game centre, zoom 100%.
   ipcMain.on('tree:reset-position', () => {
     shared.config.tree = { ...(shared.config.tree || { enabled: true }), pos: null, scale: 1 };
     if (treeState.saveTimer) clearTimeout(treeState.saveTimer);
@@ -375,7 +328,6 @@ function registerTreeIpc() {
   });
 }
 
-/** Overlay size changed in Settings: new zoom for the toolbar; the tree keeps its size on the game. */
 function resizeTreeWindow() {
   if (!shared.treeWin || shared.treeWin.isDestroyed()) return;
   applyZoom(shared.treeWin);

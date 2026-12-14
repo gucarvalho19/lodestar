@@ -1,8 +1,5 @@
 'use strict';
-/**
- * Local Path of Building Community (PoE2) discovery and path validation, in pure Node.js.
- * Build import (XML, code, pobb.in) is in pob-import.cjs.
- */
+/** Local PoB2 discovery and path validation; build import is in pob-import.cjs. */
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');

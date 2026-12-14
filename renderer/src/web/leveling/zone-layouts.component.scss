@@ -1,6 +1,5 @@
 @use '../ui/overlay-type' as type;
 
-// Zone layouts overlay (card shared with the alarm and note overlays: widgets.scss; top bar: ui/overlay-topbar).
 :host {
   display: inline-block;
 }
@@ -11,7 +10,6 @@
   min-width: 290px;
 }
 
-// Pinned (thumbtack on): copper border, like the PoB2 card.
 .card.pinned {
   border-color: var(--copper-dim);
 }
@@ -42,7 +40,7 @@
   gap: 4px;
 }
 
-// One drawing: a square with our SVG; the written text sits on top, sized by the tile width (cqw).
+// Text sits on top, sized by the tile width (cqw).
 .draw {
   position: relative;
   width: 222px;

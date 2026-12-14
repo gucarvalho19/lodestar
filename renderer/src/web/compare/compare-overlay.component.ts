@@ -1,10 +1,11 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, OnDestroy, computed, inject, signal } from '@angular/core';
 import { bridge, type CompareOverlayState } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
+import { ItemLangService } from '../item-check/item-lang.service';
+import { untranslatedMods } from '../../parser/item-lang';
 import { IconComponent } from '../ui/icon.component';
 import { CompareResultComponent } from './compare-result.component';
 
-// Error codes from the PoB2 engine that have their own player-facing text.
 const KNOWN_ERRORS = new Set([
   'UNSUPPORTED_GAME_LANGUAGE',
   'ITEM_UNSUPPORTED',
@@ -13,9 +14,9 @@ const KNOWN_ERRORS = new Set([
   'POB_PATH_INVALID',
   'POB_BOOT_FAILED',
   'BUILD_NOT_FOUND',
+  'TRANSLATION_FAILED',
 ]);
 
-/** In-game PoB2 comparison card: top bar, loading/error states and the shared comparison result. */
 @Component({
   selector: 'app-compare-overlay',
   imports: [TPipe, IconComponent, CompareResultComponent],
@@ -26,16 +27,19 @@ const KNOWN_ERRORS = new Set([
 export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
   private host = inject(ElementRef<HTMLElement>);
   private i18n = inject(I18n);
+  private lang = inject(ItemLangService);
   private unsub: (() => void) | null = null;
   private ro: ResizeObserver | null = null;
   private lastSeq = -1;
+  private translatedSeq = -1;
 
   protected readonly state = signal<CompareOverlayState | null>(null);
   protected readonly selectedSlot = signal('');
-  /** Full comparison open; kept from one item to the next. */
+  // Kept from one item to the next.
   protected readonly expanded = signal(false);
-  /** Top bar held down to move the card. */
   protected readonly dragging = signal(false);
+  // Modifiers PoB2 received still in Portuguese: it ignores them.
+  protected readonly untranslated = signal(0);
 
   private readonly errorCode = computed(() => {
     const code = String(this.state()?.code || '');
@@ -46,7 +50,7 @@ export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
     this.i18n.t(this.errorCode() ? `compare.err.${this.errorCode()}.title` : 'compare.err.generic.title'),
   );
 
-  // Unknown codes get a friendly text: the engine's own message is in English and may hold folder paths.
+  // The engine's own message is English and may hold folder paths.
   protected readonly errorBody = computed(() =>
     this.i18n.t(this.errorCode() ? `compare.err.${this.errorCode()}.body` : 'compare.err.generic.body'),
   );
@@ -57,9 +61,34 @@ export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
       if (next.seq !== undefined && next.seq !== this.lastSeq) {
         this.lastSeq = next.seq ?? -1;
         this.selectedSlot.set(next.data?.recommended_slot || '');
+        this.untranslated.set(0);
       }
       this.state.set(next);
+      if (next.translate && next.seq !== undefined && next.seq !== this.translatedSeq) {
+        this.translatedSeq = next.seq;
+        void this.translate(next.seq, next.raw);
+      }
     });
+  }
+
+  private async translate(seq: number, raw: string): Promise<void> {
+    try {
+      const err = await this.lang.load();
+      if (err) return bridge.compare.translated(seq, null);
+      const text = this.lang.translate(raw);
+      bridge.compare.translated(seq, text);
+      if (seq === this.lastSeq) this.untranslated.set(this.countUntranslated(raw, text));
+    } catch {
+      bridge.compare.translated(seq, null);
+    }
+  }
+
+  private countUntranslated(raw: string, text: string): number {
+    try {
+      return untranslatedMods(raw, text);
+    } catch {
+      return 0;
+    }
   }
 
   ngAfterViewInit(): void {
@@ -84,7 +113,7 @@ export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
     bridge.compare.close();
   }
 
-  /** Drag the card by the top bar, like the price window (pinned or not). A click without moving is still a click. */
+  // A click without moving is still a click.
   protected barDown(e: MouseEvent): void {
     const t = e.target as HTMLElement | null;
     if (e.button !== 0 || t?.closest('.tb-btn')) return;
@@ -96,7 +125,7 @@ export class CompareOverlayComponent implements AfterViewInit, OnDestroy {
       this.dragging.set(false);
       bridge.compare.dragEnd();
     };
-    // A release the card did not see (button already up on the next move, or the window lost the mouse) also ends it.
+    // A release the card did not see also ends the drag.
     const onMove = (m: MouseEvent) => {
       if ((m.buttons & 1) === 0) onUp();
     };

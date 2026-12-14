@@ -1,7 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { bridge, UpdateStatus } from './bridge';
 
-/** Updater state (the heavy work stays in the main process: main/src/updater.cjs). */
 @Injectable({ providedIn: 'root' })
 export class UpdateService {
   readonly status = signal<UpdateStatus | null>(null);

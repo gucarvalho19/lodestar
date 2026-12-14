@@ -38,6 +38,8 @@ yarn-error.log
 testem.log
 /typings
 __screenshots__/
+# Raw captures of third-party build pages (guide text, account names): local only
+scripts/fixtures/follow/raw/
 
 # System files
 .DS_Store

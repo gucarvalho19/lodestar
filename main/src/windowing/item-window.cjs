@@ -1,7 +1,4 @@
 'use strict';
-/**
- * Item info: window near the cursor with the copied item data.
- */
 const { BrowserWindow, shell, app, screen, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -32,17 +29,18 @@ function createItemWindow() {
     webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   shared.itemWin.setAlwaysOnTop(true, 'screen-saver');
-  shared.itemWin.setIgnoreMouseEvents(true, { forward: true });
+  // Forwarding installs a system-wide mouse hook on Windows: only while the card is shown (hideItem/doShowItem).
+  shared.itemWin.setIgnoreMouseEvents(true);
   shared.itemWin.loadURL(overlays.overlayUrl('item', 'item'));
   shared.itemWin.webContents.on('did-finish-load', () => applyZoom(shared.itemWin));
   shared.itemWin.on('closed', () => (shared.itemWin = null));
 }
 
-/** Opens Craft of Exile (PoE2) with the item imported. Long URLs go through a local redirect page. */
+// Long URLs go through a local redirect page.
 function openCraftOfExile(text) {
   const clean = text
     .replace(/\r\n/g, '\n')
-    // Items the character cannot use carry this warning, which breaks the import (same as Exile-UI).
+    // This warning breaks the import.
     .replace(/-{8}\nYou cannot use this item[^\n]*\n?/g, '')
     .trim();
   const base = 'https://www.craftofexile.com/?game=poe2';
@@ -51,7 +49,7 @@ function openCraftOfExile(text) {
     return;
   }
   const url = base + '&eimport=' + encodeURIComponent(clean);
-  // Windows tends to truncate URLs above ~2000 characters when calling the browser: use a local redirect.
+  // Windows tends to truncate URLs above ~2000 characters when calling the browser.
   if (url.length <= 1900) {
     shell.openExternal(url);
     return;
@@ -72,7 +70,6 @@ function placeItemWindow() {
   const c = itemState.anchor;
   const { bounds } = screen.getDisplayNearestPoint(c);
   const h = Math.min(itemState.height, bounds.height - 20);
-  // To the right of the cursor; if it does not fit, to the left.
   let x = c.x + 28;
   if (x + itemWidth() > bounds.x + bounds.width) x = c.x - itemWidth() - 28;
   let y = c.y - Math.round(h / 3);
@@ -85,8 +82,7 @@ let pendingItemText = null;
 
 function showItem(text) {
   if (shared.itemWin && shared.itemWin.__ready) return doShowItem(text);
-  // Window not ready yet (the game just gained focus): create/wait and show right after.
-  // If another text arrives while the window loads, only the last one counts (one press = one panel).
+  // Window not ready yet: only the last text counts (one press = one panel).
   pendingItemText = text;
   if (itemBooting) return;
   itemBooting = true;
@@ -110,28 +106,27 @@ function doShowItem(text) {
   itemState.visible = true;
   overlays.send(shared.itemWin, 'item:show', text);
   placeItemWindow();
+  shared.itemWin.setIgnoreMouseEvents(true, { forward: true });
   shared.itemWin.showInactive();
 }
 
 function hideItem() {
   if (!shared.itemWin || !itemState.visible) return;
   itemState.visible = false;
-  shared.itemWin.setIgnoreMouseEvents(true, { forward: true });
+  shared.itemWin.setIgnoreMouseEvents(true);
   shared.itemWin.hide();
 }
 
 function registerItemIpc() {
   ipcMain.on('item:size', (_e, height) => {
-    // The window measures in CSS px; with zoom the real size is larger.
     itemState.height = Math.max(60, Math.min(1600, Math.round((Number(height) || 300) * itemZoom())));
     if (itemState.visible) placeItemWindow();
   });
   ipcMain.on('item:hide', () => hideItem());
-  // "Craft of Exile" button: opens the site with the item already imported (eimport parameter, text copied from the game).
-  // Only runs on a player click; the item text goes to the browser and from there to craftofexile.com.
+  // Only on a player click; the item text goes to the browser.
   ipcMain.on('item:craft', (_e, text) => openCraftOfExile(String(text ?? '')));
   ipcMain.on('item:interactive', (_e, on) => {
-    if (shared.itemWin) shared.itemWin.setIgnoreMouseEvents(!on, { forward: true });
+    if (shared.itemWin && itemState.visible) shared.itemWin.setIgnoreMouseEvents(!on, { forward: true });
   });
 }
 
@@ -139,7 +134,6 @@ function isItemVisible() {
   return itemState.visible;
 }
 
-/** Goes away when the mouse moves off, after a while or if the game loses focus; stays while the mouse is over it (to click the links). */
 function autoHideItem() {
   if (!itemState.visible || !shared.itemWin) return;
   const p = screen.getCursorScreenPoint();

@@ -77,4 +77,7 @@
       <app-icon name="globe" [size]="18" /> {{ 'mp.t.open' | t }} <span class="ext">↗</span>
     </button>
   </div>
+  @if (copyNote(); as cn) {
+    <p class="copy-note" [class.ok]="cn.ok">{{ cn.key | t }}</p>
+  }
 </div>

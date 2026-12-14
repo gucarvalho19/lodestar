@@ -1,4 +1,3 @@
-// Profile tab: the two columns and the full catalog.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';

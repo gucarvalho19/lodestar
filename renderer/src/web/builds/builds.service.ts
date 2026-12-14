@@ -16,7 +16,6 @@ export interface BuildCreator {
 
 type BuildLinkType = 'mobalytics' | 'maxroll' | 'video' | 'pob';
 
-/** A creator guide/link for the build (e.g. "Leveling guide" on Mobalytics). */
 interface BuildLink {
   type: BuildLinkType;
   label: string;
@@ -27,19 +26,17 @@ interface BuildLink {
 export interface BuildEntry {
   id: string;
   name: string;
-  /** Class and ascendancy: official names in English (as in game). */
+  // Official English names (as in game).
   class: string;
   ascendancy: string;
   skill: string;
   summary: string;
   summaryEn?: string;
   purposes: BuildPurpose[];
-  /** Languages of the creator's guides for this build. */
   languages: ContentLang[];
   creator: string;
-  /** Image in renderer/public/ (e.g. builds/ice-shot.webp). Empty = default art. */
+  // Empty = default art.
   image: string;
-  /** Optional: they only show when filled in. */
   status?: BuildStatus;
   league?: string;
   playstyle?: string;
@@ -58,14 +55,13 @@ interface Catalog {
 const KEY = 'gde.builds.v1';
 
 const str = (v: unknown, max = 200): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
-/** Accepts only https addresses (the app only opens those) of a reasonable size. */
+// Only https (the app only opens those).
 const url = (v: unknown): string => {
   const s = str(v, 400);
   return /^https:\/\/[^\s]+$/.test(s) ? s : '';
 };
 const list = <T extends string>(v: unknown, allowed: readonly T[]): T[] => (Array.isArray(v) ? v.filter((x): x is T => allowed.includes(x as T)) : []);
 
-/** Checks and cleans the catalog (a file of the app itself; the check protects against typos). */
 function parse(raw: unknown): Catalog {
   const r = (raw ?? {}) as { creators?: unknown[]; builds?: unknown[] };
   const creators: BuildCreator[] = (Array.isArray(r.creators) ? r.creators : []).map((c) => {
@@ -96,8 +92,8 @@ function parse(raw: unknown): Catalog {
         purposes: list(o['purposes'], ['league-start', 'endgame'] as const),
         languages: list(o['languages'], ['pt-BR', 'en'] as const),
         creator: str(o['creator'], 40),
-        // Images only from inside the app (relative path), never from an external address.
-        image: /^[\w\-./]+$/.test(image) && !image.includes('..') ? image : '',
+        // Images only from inside the app, never an external address.
+        image: /^[\w\-./]+$/.test(image) && !image.includes('..') && !image.startsWith('/') ? image : '',
         status: status === 'current' || status === 'waiting' || status === 'old' ? status : undefined,
         league: str(o['league'], 60) || undefined,
         playstyle: str(o['playstyle'], 60) || undefined,
@@ -112,16 +108,11 @@ function parse(raw: unknown): Catalog {
   return { creators, builds };
 }
 
-/**
- * Catalog of creator builds (renderer/public/data/builds.json, bundled with the app) and the player's favorites
- * (stored only on this computer). The app does not make builds: it only shows them and links to the creator's content.
- */
 @Injectable({ providedIn: 'root' })
 export class BuildsService {
   private readonly catalog = signal<Catalog>({ creators: [], builds: [] });
   readonly loaded = signal(false);
   private readonly i18n = inject(I18n);
-  /** Catalog in the interface language: with English, summary, difficulty and link labels come from the *En fields. */
   readonly builds = computed(() => {
     const list = this.catalog().builds;
     if (this.i18n.lang() !== 'en') return list;

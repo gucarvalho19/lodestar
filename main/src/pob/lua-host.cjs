@@ -1,8 +1,5 @@
 'use strict';
-/**
- * Native Node.js + koffi LuaJIT 5.1 host running Path of Building (PoE2)
- * headlessly via the user's installed lua51.dll without any Python runtime.
- */
+/** Node.js + koffi host running PoB2 headless through the user's lua51.dll. */
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');

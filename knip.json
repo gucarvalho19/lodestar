@@ -1,14 +1,13 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "main/src/main.cjs",
     "main/src/preload.cjs",
     "main/src/pob/pob-host-process.cjs",
+    "main/src/lootfilter/alert-sound-worker.cjs",
     "dataParser/*.mjs",
     "scripts/*.{mjs,cjs}",
     "cloudflare/twitch-status/worker.js"
   ],
   "project": ["main/src/**/*.cjs", "renderer/src/**/*.ts", "ipc/**/*.ts", "dataParser/**/*.mjs", "scripts/**/*.{mjs,cjs}"],
-  "ignore": ["main/src/server/vendor/**"],
   "ignoreDependencies": ["prettier"]
 }

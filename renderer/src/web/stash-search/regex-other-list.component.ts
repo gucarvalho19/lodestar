@@ -1,4 +1,3 @@
-// My RegEx: the other saved strings.
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';

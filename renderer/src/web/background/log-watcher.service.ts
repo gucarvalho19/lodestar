@@ -1,10 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { bridge } from './bridge';
+import { acceptLevel } from './character-pick';
 import { ConfigService } from './config.service';
 import type { EnvInfo, LogAreaEvent, LogEvent, LogLevelEvent } from './models';
 
-/** Last character level seen in the log, remembered between sessions. */
 const LEVEL_KEY = 'gde.lastLevel';
 
 interface SavedLevel {
@@ -24,10 +24,6 @@ function readSavedLevel(): SavedLevel | null {
   }
 }
 
-/**
- * Receives from the main process the Client.txt events (area, level, login)
- * and the environment state (game focus, inactivity).
- */
 @Injectable({ providedIn: 'root' })
 export class LogWatcherService {
   readonly areaId = signal<string | null>(null);
@@ -39,19 +35,18 @@ export class LogWatcherService {
   readonly status = signal<'waiting' | 'ok' | 'not-found' | 'error'>('waiting');
   readonly env = signal<EnvInfo>({ focusDetection: false, poeFocused: true, appFocused: true, idleSec: 0 });
 
-  /** "Live" area events (does not include the initial history read). */
+  // Live only (excludes the initial history read).
   readonly areaEntered$ = new Subject<LogAreaEvent>();
   readonly levelUp$ = new Subject<LogLevelEvent>();
-  /** All areas, including the one recovered from history when the app opens (initial=true). */
   readonly area$ = new Subject<LogAreaEvent>();
-  /** Went back to the login/character selection screen. */
   readonly login$ = new Subject<void>();
-  /** The character died: the next area is the respawn, not an advance on the route. */
+  // The next area is the respawn, not a route advance.
   readonly death$ = new Subject<void>();
 
   private started = false;
-  /** True while character/level come from the remembered value and not from the log. */
   private seeded = false;
+  private afterLogin = false;
+  private readonly levelsSinceLogin = new Map<string, number>();
   private cfg = inject(ConfigService);
 
   start(): void {
@@ -60,7 +55,6 @@ export class LogWatcherService {
     this.seedLevel();
     bridge.log.onEvent((ev) => this.handle(ev));
     bridge.env.onUpdate((env) => this.env.set(env));
-    // Asks the main process to (re)start reading now that we are listening.
     void bridge.log.restart().then((s) => {
       this.file.set(s.file);
       if (!bridge.isElectron) this.status.set('waiting');
@@ -80,11 +74,10 @@ export class LogWatcherService {
         if (!ev.initial) this.areaEntered$.next(ev);
         break;
       case 'level':
-        // No character configured: follows the first one seen and ignores party members.
-        // A new character (level ≤ 2) takes its place.
-        // A remembered level (seeded) never blocks a real one, even from another character.
-        if (!this.seeded && !this.cfg.config().log.character && this.character() && ev.character !== this.character() && ev.level > 2 && !ev.initial) break;
+        if (!this.pickLevel(ev)) break;
         this.seeded = false;
+        this.afterLogin = false;
+        this.levelsSinceLogin.clear();
         this.character.set(ev.character);
         this.className.set(ev.className);
         this.level.set(ev.level);
@@ -96,15 +89,31 @@ export class LogWatcherService {
         if (!ev.initial && (this.seeded || !this.character() || ev.character === this.character())) this.death$.next();
         break;
       case 'login':
+        this.afterLogin = true;
+        this.levelsSinceLogin.clear();
         this.login$.next();
         break;
     }
   }
 
-  /**
-   * The log only has "is now level" lines when the character levels up, so a fresh session (or a log that
-   * only holds the current session) starts with no level. Shows the last known one until the log tells.
-   */
+  private pickLevel(ev: LogLevelEvent): boolean {
+    // Only level-ups in a row count: another name leveling in between starts over.
+    if ([...this.levelsSinceLogin.keys()].some((name) => name !== ev.character)) this.levelsSinceLogin.clear();
+    const times = (this.levelsSinceLogin.get(ev.character) ?? 0) + 1;
+    if (this.afterLogin) this.levelsSinceLogin.set(ev.character, times);
+    return acceptLevel(
+      {
+        current: this.character(),
+        seeded: this.seeded,
+        configured: !!this.cfg.config().log.character?.trim(),
+        afterLogin: this.afterLogin,
+        timesSinceLogin: times,
+      },
+      ev,
+    );
+  }
+
+  // The log only has level lines on level-up, so show the last known level until it does.
   private seedLevel(): void {
     if (this.level() != null) return;
     const saved = readSavedLevel();

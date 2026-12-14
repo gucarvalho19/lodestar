@@ -1,9 +1,6 @@
 import { Directive, ElementRef, HostListener, inject, output } from '@angular/core';
 
-/**
- * Reports when the user clicks outside the element (or presses Esc). Use on any menu, list or tooltip that opens on top:
- * put the directive on the container that has the button AND the panel and close the panel on the event. App rule: clicking outside always closes.
- */
+// Put it on the container that has the button AND the panel. App rule: clicking outside always closes.
 @Directive({ selector: '[appClickOutside]' })
 export class ClickOutsideDirective {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

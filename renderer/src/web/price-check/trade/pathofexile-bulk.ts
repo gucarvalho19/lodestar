@@ -1,6 +1,5 @@
 import type { Listing } from '../filters/interfaces';
 
-/** Body of POST /api/trade2/exchange (exchange market). */
 export function buildExchangeQuery(want: string, have: string[], listing: Listing, minimum?: number): unknown {
   return {
     engine: 'new',

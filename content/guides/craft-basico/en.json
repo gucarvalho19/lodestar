@@ -248,7 +248,7 @@
         {
           "t": "callout",
           "kind": "warn",
-          "text": "Be very careful with these two: the **Fracturing Orb** permanently locks a random modifier (the rare needs 4 or more), and the **Vaal Orb** corrupts the item, which may get better or worse and can no longer be changed. Leave them for last."
+          "text": "Be very careful with these two: the **Fracturing Orb** permanently locks a random modifier (the rare needs 4 or more that can be fractured; **Desecrated** ones don't count and are never fractured), and the **Vaal Orb** corrupts the item, which may get better or worse and can no longer be changed. Leave them for last."
         }
       ]
     },
@@ -303,7 +303,7 @@
         },
         {
           "t": "p",
-          "text": "The default quality limit is **20%**, with few exceptions. On weapons, each point usually adds physical damage; on armour, defensive stats."
+          "text": "The default quality limit is **20%**. Some effects go past it, up to a cap of **50%**. On weapons, each point usually adds physical damage; on armour, defensive stats."
         }
       ]
     },

@@ -1,17 +1,5 @@
 'use strict';
-/**
- * What the Loot Filter tab keeps between sessions (userData/lootfilter.json) and the files it writes.
- *
- * {
- *   version: 1,
- *   gameDir: string | null,                    // folder picked by the player (null = found automatically)
- *   active: { file, name } | null,             // followed online filter being edited (file in OnlineFilters, #name)
- *   intents: { [onlineName]: Intent[] },       // the player's changes, per online filter
- *   applied: { [onlineName]: { hash, at, changes } } // online version (sha1) and changes (sha1) last written to the game
- * }
- *
- * Before the local filter is overwritten, the previous one is copied to userData/lootfilter-backups (the last 5 stay).
- */
+// The previous local filter is copied to userData/lootfilter-backups before being overwritten (last 5 kept).
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -29,7 +17,7 @@ let data = EMPTY;
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const cleanName = (v) => (typeof v === 'string' && v.trim() && v.length <= 200 && !/[\r\n]/.test(v) ? v : null);
 
-/** Data read from disk, with anything unexpected dropped (an edited or old file never breaks the tab). */
+// An edited or old file never breaks the tab.
 function normalize(raw) {
   if (!isPlainObject(raw)) return EMPTY;
   const intents = {};
@@ -57,7 +45,6 @@ function initStore(dir, onProblem) {
 
 const getData = () => data;
 
-/** Saves a new version of the data (never changes the current object). */
 function update(change) {
   data = { ...data, ...change };
   return store ? store.write(data) : false;
@@ -66,10 +53,7 @@ function update(change) {
 const setGameDir = (gameDir) => update({ gameDir: gameDir || null });
 const setActive = (active) => update({ active });
 
-/**
- * The followed filter is now known by another file or `#name:` (renamed on the site, downloaded again): the changes and
- * the "applied" mark go with it, so the player does not lose them.
- */
+// The followed filter was renamed or downloaded again: its changes and "applied" mark follow it.
 function followActive(file, name) {
   const from = data.active ? data.active.name : '';
   if (!from || (data.active.file === file && from === name)) return;
@@ -84,13 +68,11 @@ function followActive(file, name) {
 const intentsFor = (name) => (name && data.intents[name]) || [];
 const setIntents = (name, list) => update({ intents: { ...data.intents, [name]: list.slice(-MAX_INTENTS) } });
 const markApplied = (name, hash, changes) => update({ applied: { ...data.applied, [name]: { hash, at: Date.now(), changes } } });
-/** Fingerprint of a list of changes, to tell whether the game already has them. */
 const changesKey = (list) => crypto.createHash('sha1').update(JSON.stringify(list)).digest('hex');
 
 /** Down to the millisecond: two Applies in the same second must not overwrite each other's backup. */
 const stamp = (d) => d.toISOString().replace(/[-:.]/g, '').replace('T', '-').slice(0, 18);
 
-/** Copies the current local filter aside before it is overwritten; keeps the newest few. */
 function backupLocal(filePath) {
   if (!backupDir || !fs.existsSync(filePath)) return;
   fs.mkdirSync(backupDir, { recursive: true });
@@ -107,14 +89,13 @@ function backupLocal(filePath) {
   for (const f of listBackups().slice(0, -BACKUPS_KEPT)) fs.rmSync(path.join(backupDir, f), { force: true });
 }
 
-/** Writes the whole file or nothing (a half-written filter would break the player's loot). */
+// Whole file or nothing: a half-written filter would break the player's loot.
 function writeAtomic(filePath, text) {
   const tmp = filePath + '.tmp';
   try {
     fs.writeFileSync(tmp, text, 'utf8');
     fs.renameSync(tmp, filePath);
   } catch (err) {
-    // A leftover .tmp would sit next to the player's filters.
     fs.rmSync(tmp, { force: true });
     throw err;
   }

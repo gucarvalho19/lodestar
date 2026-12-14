@@ -1,0 +1,22 @@
+Item Class: Rings
+Rarity: Rare
+Golem Finger
+Breach Ring
+--------
+Requires: Level 59
+--------
+Item Level: 79
+--------
+{ Implicit Modifier }
+Maximum Quality is 50(40)%
+--------
+{ Prefix Modifier "Humming" (Tier: 9) — Damage, Elemental, Lightning, Attack }
+Adds 1 to 5(4-6) Lightning damage to Attacks
+{ Prefix Modifier "Gentian" (Tier: 5) — Mana }
++92(90-104) to maximum Mana
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++31(31-33) to Strength
+{ Suffix Modifier "of the Philosopher" (Tier: 4) — Attribute }
++24(21-24) to Intelligence
+{ Suffix Modifier "of Euphoria" (Tier: 2) — Mana }
+59(50-59)% increased Mana Regeneration Rate

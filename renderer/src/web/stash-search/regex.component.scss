@@ -3,14 +3,13 @@
   height: 100%;
 }
 
-/* "Clear selection" in the Create header */
 .clear-sel {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-/* Create: the summary bar sits on the bottom edge, so the page has no bottom padding under it */
+/* The summary bar sits on the bottom edge, so no bottom padding. */
 .page:has(app-regex-vendor-summary) {
   padding-bottom: 0;
 }

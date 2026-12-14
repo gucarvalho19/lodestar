@@ -1,11 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 
-/**
- * Game icons drawn for this project (own SVG, no game art):
- * gems, gold, book, charm, rune, ring, amulet, orb, waystone, potion, tool,
- * waypoint, portal, checkpoint and NPC.
- */
+// Own SVG, no game art.
 const ICONS: Record<string, { color: string; svg: string }> = {
   'gem-skill': { color: '#5aa8ff', svg: '<path d="M12 2.5l7.5 4.3v8.6L12 19.7 4.5 15.4V6.8z" fill="currentColor" fill-opacity=".25"/><path d="M12 2.5l7.5 4.3v8.6L12 19.7 4.5 15.4V6.8zM12 2.5v17.2M4.5 6.8l15 8.6M19.5 6.8l-15 8.6"/>' },
   'gem-support': { color: '#6fd27f', svg: '<path d="M12 3l8 8.5-8 9-8-9z" fill="currentColor" fill-opacity=".25"/><path d="M12 3l8 8.5-8 9-8-9zM12 8v8M8 12h8"/>' },
@@ -28,7 +24,7 @@ const ICONS: Record<string, { color: string; svg: string }> = {
   npc: { color: '#ffd76a', svg: '<circle cx="12" cy="7" r="3.5"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/><path d="M15.5 3.5l2-1.5M17 6h2.5"/>' },
 };
 
-/** Game icons (Path of Exile 2 art © Grinding Gear Games, via Exile-UI), as on the minimap. */
+// Path of Exile 2 art © Grinding Gear Games, as on the minimap.
 const GAME_PNG: Record<string, string> = {
   waypoint: 'waypoint',
   portal: 'portal',
@@ -61,6 +57,6 @@ export class GameIconComponent {
   private sanitizer = inject(DomSanitizer);
   protected readonly png = computed(() => GAME_PNG[this.name()]);
   protected readonly icon = computed(() => ICONS[this.name()] ?? ICONS['relic']);
-  /** Fixed SVG of the app itself (constant above), so it can be marked as trusted. */
+  // Fixed SVG of the app itself, so it can be marked as trusted.
   protected readonly svg = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.icon().svg));
 }

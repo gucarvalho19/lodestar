@@ -1,4 +1,3 @@
-// PoB2 Upgrader: "How to use" page (fourth page of the Upgrader): what it does, the steps and how to read the score.
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';

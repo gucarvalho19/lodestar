@@ -1,4 +1,3 @@
-// Criteria column: desired modifiers (stars).
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ConfigService } from '../background/config.service';
 import { I18n, TPipe } from '../i18n/i18n';

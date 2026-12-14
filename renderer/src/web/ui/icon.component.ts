@@ -1,8 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-/** SVG icons (stroke), drawn for this project. */
 const PATHS: Record<string, string> = {
-  /* Vendor equipment classes (Regex › Create) */
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
   helmet: 'M5 14a7 7 0 0 1 14 0v5h-4.5v-3.5h-5V19H5zM12 7v5',
   armour: 'M8 4l4 2 4-2 4 3-2 4-2-1v10H8V10l-2 1-2-4z',
@@ -47,6 +45,7 @@ const PATHS: Record<string, string> = {
   hammer: 'M12.500 6.500 17 2l5 5-4.500 4.500zM13 11 4.500 19.500a1.500 1.500 0 0 0 2 2L15 13M9.500 5.500 12 8',
   bell: 'M6 9a6 6 0 1 1 12 0c0 5 2 6.500 2 6.500H4S6 14 6 9zM10 19a2 2 0 0 0 4 0',
   hourglass: 'M7 3h10M7 21h10M8 3c0 5 4 6 4 9s-4 4-4 9M16 3c0 5-4 6-4 9s4 4 4 9',
+  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.300 2.700-6 6-6s6 2.700 6 6M16 4.300a3.500 3.500 0 0 1 0 6.400M18 14.200c1.800.800 3 2.600 3 4.800',
   coffee: 'M4 8h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 9h1.500a2.500 2.500 0 0 1 0 5H16M7 3v2M10 3v2M13 3v2',
   coins: 'M9 4a5 3 0 1 0 0 6 5 3 0 0 0 0-6zM4 7v4c0 1.700 2.200 3 5 3M15 9a5 3 0 1 1 0 6M10 12v3c0 1.700 2.200 3 5 3s5-1.300 5-3v-6',
   swap: 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4',
@@ -80,11 +79,16 @@ const PATHS: Record<string, string> = {
   pause: 'M8 5v14M16 5v14',
   play: 'M7 4.5v15l12-7.5z',
   reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5',
+  undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   folder: 'M3 6.5h6l2 2h10V19H3z',
+  paste: 'M9 4h6v3H9zM15 5.5h3V20H6V5.5h3',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-.9 2-1.8 0-1.3-1-1.5-1-2.7 0-.9.8-1.5 1.8-1.5H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01',
+  type: 'M5 7V4h14v3M12 4v16M9 20h6',
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.500 1 1.200 1 2.100h5c0-.900.4-1.600 1-2.100A6 6 0 0 0 12 3z',
+  volume: 'M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11',
   shield: 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z',
   hood: 'M12 3c-4 0-7 4-7 9v8h3.5c0-3 1.6-5.5 3.5-5.5s3.5 2.5 3.5 5.5H19v-8c0-5-3-9-7-9zM9.5 12c.7-1.5 1.5-2.3 2.5-2.3s1.8.8 2.5 2.3',
   compass: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z',
-  /* Upgrader PoB2 card */
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   trendUp: 'M3 17l6-6 4 4 8-8M15 7h6v6',
   trendDown: 'M3 7l6 6 4-4 8 8M15 17h6v-6',
