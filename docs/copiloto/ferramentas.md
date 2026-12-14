@@ -82,7 +82,7 @@ Só `BUILD` reproduz os números que o PoB2 mostra ao abrir o arquivo (ver relat
 
 | Ferramenta | Entrada principal | Saída / efeito |
 |---|---|---|
-| `import_build` | `input` (código, XML ou link; no app também personagem do poe.ninja, Mobalytics e PoE Vault com PoB), `name?`, `activate?` | salva como r1, valida no PoB2, ativa; resumo com DPS, vida, ES, EHP |
+| `import_build` | `input` (código, XML ou link; no app também personagem do poe.ninja, Mobalytics e PoE Vault com PoB), `name?`, `activate?` | salva como r1 (ou, no app, atualiza a build do mesmo link), valida no PoB2, ativa; `import_outcome` e resumo com DPS, vida, ES, EHP |
 | `list_builds` | — | builds salvas, qual está ativa |
 | `load_build` | `build`, `revision?` | torna ativa e carrega no PoB2 |
 | `export_build` | `build?`, `revision?`, `format` (code/xml/both) | código de importação do PoB2 e/ou XML |
@@ -149,8 +149,11 @@ PoB que o leitor achou; o resto do `import_build` é o de sempre (validação no
   | `busy` (outra importação por site em andamento) | `CONFLICT` |
   | `blocked`, `network`, `invalid`, `no-pob`, `unsupported`, `error` | `IMPORT_FAILED` |
 - **Janela.** Escondida; só aparece quando o site pede a verificação do Cloudflare, igual a Minha build.
-- **Não atualiza build existente.** O mesmo link importado de novo vira outra build (o Copiloto não escreve no arquivo
-  de uma build, D13).
+- **O mesmo link de novo atualiza a build** (no app; `docs/decisoes.md` D14): casa pelo `sourceRef` do perfil na forma
+  do `classifyInput`, só em arquivo que o app gravou em `pob-builds/`, e grava pelo `PobWorker.importCode`. A versão
+  nova vira a revisão corrente (`reason: 'upgrader'`). `import_outcome` na resposta: `created`, `updated` ou
+  `unchanged` (build igual à salva: nada é gravado). Código colado e arquivo sempre criam build nova; na CLI e no MCP
+  o link repetido ainda cria outra.
 - **Risco conhecido**: o poe.ninja declara os endpoints de personagem e de PoB como internos (`dados.md`, seção do
   poe.ninja). O Copiloto só faz o pedido que a aba Minha build já fazia, uma vez por link colado pelo jogador.
 

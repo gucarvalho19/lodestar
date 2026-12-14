@@ -102,9 +102,15 @@ Copiloto ainda não diz isso (frente da interface); o comportamento já é esse.
    - **Outros erros**: personagem que não existe ou é privado, "Build não encontrada…"; site barrou, rede caiu ou
      janela fechada, as mesmas mensagens de Minha build. O mesmo link de novo em menos de 30 s pede para esperar.
      Link de outro site é recusado sem pedido nenhum.
-   - **Limite conhecido**: importar o mesmo personagem de novo cria outra build em Minhas builds (o Copiloto não
-     escreve no arquivo de uma build que já existe, D13). Para atualizar um personagem, use **Atualizar** em Minha
-     build.
+   - **O mesmo link de novo atualiza a build** (D14), em vez de criar outra. Cole de novo um link já importado
+     (depois de 30 s, no caso dos sites): Minhas builds continua com uma build só, com o mesmo nome. Se a build do
+     site mudou, a tela diz "Esse link já estava em Minhas builds: a build foi atualizada e a versão anterior ficou em
+     Revisões", e **Revisões** ganha uma revisão corrente com motivo `upgrader`. Se está igual, a tela diz "…a build
+     continua igual: nada mudou" e nenhuma revisão nasce. O link pode vir escrito de outro jeito (com `www.`, barra
+     final, `?utm_...` ou pelo link da lista de builds do poe.ninja). Código colado ou arquivo sempre criam build
+     nova, e um perfil que aponta para um arquivo seu (aberto pelo Upgrader) nunca é sobrescrito. Conferido no app em
+     dev em 2026-12-14 com o personagem do poe.ninja: duas importações, 1 build e 1 revisão; com o arquivo salvo
+     alterado à mão para simular versão antiga, a terceira manteve 1 build e criou a revisão nova.
    - Fora do app (CLI, MCP) esses links continuam recusados com `UNAVAILABLE`: lá não existe a janela do app.
 
 ### Conferir a lista única (D13)
