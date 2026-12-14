@@ -72,6 +72,14 @@ Para desligar: desmarque **Ativar copiloto** e salve. A build e as simulações 
    | Resistências | 75 / 75 / 75 / caos 35 |
 
    Avisos de espírito −91 e de mana. Também aparecem as habilidades e suportes e o equipamento.
+4. **Por código do PoB2**: o mesmo resultado sai colando na caixa o código que o PoB2 exporta (ou o que a ferramenta
+   `export_build` gera da fixture: `node scripts/copilot.mjs --data-dir <pasta> call export_build --json
+   '{"format":"code"}'` depois de importar o XML).
+5. **Por link**: cole um link do pobb.in. O app baixa a build do site com o User-Agent dele. O importador também aceita
+   poe.ninja, Maxroll, Mobalytics, poe2db, pastebin e rentry, mas só o pobb.in foi conferido no app. Exemplo público
+   usado no teste: `https://pobb.in/Gb9irfbJJydT` (Deadeye nível 95, Ice Shot): vida 1.482, ES 2.186 e resistências
+   75/75/75/24 iguais às do site; DPS 160.401 e EHP 25.992 diferem do que o site mostra porque o Lodestar calcula com
+   o preset de mapa dele por cima da configuração da build.
 
 ## 4. Conversar
 
@@ -83,7 +91,8 @@ O chat fica à direita da aba Copiloto.
    vida 1.677 + ES 1.918.
 3. Ações que gravam (salvar ou restaurar revisão, equipar item, mudar plano, gravar `.build` no jogo) param e pedem
    **confirmação** antes.
-4. As conversas ficam em **Histórico de conversas**. **+ Nova** começa outra. Acima da caixa de texto aparecem
+4. Links na resposta só abrem (no navegador do sistema) se forem `https:`; `http:` e outros aparecem como texto.
+5. As conversas ficam em **Histórico de conversas**. **+ Nova** começa outra. Acima da caixa de texto aparecem
    perguntas prontas conforme a tela (ex.: "Vale trocar?" depois de simular um item).
 
 ## 5. Simular um item
@@ -106,9 +115,16 @@ O chat fica à direita da aba Copiloto.
 
 - **Revisões**: salvar uma revisão, comparar duas, exportar e restaurar (restaurar pede confirmação).
 - **Progressão**: **Diagnóstico** (problemas por gravidade com o número do PoB2), **Criar plano** e **Último plano**
-  (plano por nível), **Próximos 3 pontos** (passivas medidas no PoB2; a tela usa o objetivo dano, e na Deadeye o
-  primeiro passo sugerido é Chaos Inoculation: DPS combinado +8,3% e EHP −32,9%), **Simular suportes** e **Exportar
-  Planner (JSON)** (não grava nada na pasta do jogo).
+  (plano por nível), **Próximos 3 pontos**, **Simular suportes** e **Exportar Planner (JSON)** (não grava nada na pasta
+  do jogo).
+  - **Próximos 3 pontos** usa o **Objetivo** escolhido ao lado (Equilibrado por padrão, Dano ou Defesa). Cada linha
+    mostra a passiva e, lado a lado, a variação de DPS, de EHP e do golpe máximo, medidas no PoB2. Keystones ficam de
+    fora, e uma passiva que derruba DPS, EHP ou golpe máximo em mais de 5% nunca é sugerida: aparece à parte, em "Com
+    contrapartida forte", com os números da queda.
+  - Na Deadeye: Equilibrado sugere Evasion and Energy Shield (EHP +3,6%) e Evasion (EHP +5,9%); Dano sugere
+    Elemental Attack Damage (+2,9%) e Shock Effect duas vezes (+2,5%, +2,4%). Antes desta correção, Dano sugeria
+    Chaos Inoculation (DPS +8,3%, EHP −32,9%). Pelo chat ou pela CLI, com `include_keystones: true`, ela aparece só
+    em `strong_tradeoffs` (EHP −32,9%, golpe máximo de fogo −46,6%).
 - **Mercado**: cotação de moedas (poe.ninja e bolsa oficial, com origem e horário) e ranking de itens colados por
   ganho e preço. Item raro não tem preço automático.
 
@@ -123,6 +139,9 @@ O chat fica à direita da aba Copiloto.
    - O modelo (1,6 GB, uma vez) baixa com `uvx --from huggingface_hub hf download
      mobiuslabsgmbh/faster-whisper-large-v3-turbo` (detalhes em `voz.md`).
 3. **Verificar** e depois **Carregar agora**. Esperado: "Carregado na GPU em ~3,7 s".
+   - Se o Python do Whisper estiver em outro lugar, use **Escolher Python…**: o diálogo de arquivo é do próprio app, que
+     só aceita um `python.exe` que responda como Python 3. **Busca automática** volta a procurar nos lugares padrão. A
+     janela não consegue gravar esse caminho por conta própria.
 4. Atalho de falar: **F9** por padrão (toque para ligar e desligar, ou segure). Também há o botão de microfone no chat.
    A resposta pode ser lida com as vozes do Windows (**Ler respostas automaticamente**).
 
@@ -134,22 +153,25 @@ explicação. O item fica disponível em **Usar último item**. Nada é enviado 
 
 ## O que foi conferido no app empacotado (2026-12-14)
 
-Observado com o `Lodestar-0.8.6-portatil.exe` final (com o polimento da UI), aberto com `GDE_USER_DATA` numa pasta
-descartável e dirigido pela porta de depuração do Chromium (`--remote-debugging-port`, só para o teste). Um
-executável anterior, sem o polimento, deu os mesmos números.
+Observado com o `Lodestar-0.8.6-portatil.exe` final da rodada 5 (132.103.339 bytes, sha256
+`d18b250f72088278ba41ec605d211b3b48716c4697f86ee752c7d749e5d9ccfa`), aberto com `GDE_USER_DATA` numa pasta
+descartável e dirigido pela porta de depuração do Chromium (`--remote-debugging-port`, só para o teste).
 
-- A aba Copiloto abre nos Primeiros passos. Nas configurações, o claude-code aparece "Disponível", a pasta do PoB2
-  valida ("Pasta válida 0.25.0") e o teste do provedor responde. O `status()` lista as 45 ferramentas. Aberto com
-  `LODESTAR_COPILOT_MOCK=1`, o empacotado continua no host real (`mock: false`).
-- Importar a Deadeye pelo botão de arquivo leva 5,0 s e mostra DPS 2.529.885 e EHP 48.037. O motor do PoB2
-  (utilityProcess, koffi, `copilot_bridge.lua` desempacotado) funciona empacotado.
-- Chat (claude-code, haiku): `diagnose_build` e `calc_stats` pela ponte MCP ("mcp connected", 45 ferramentas),
-  turno de 7,7 s, resposta em Markdown com os números certos.
-- Simular o anel: Anel 1 com DPS −348.707 (−13,8%) e EHP +4,8%, com o aviso do frio. O Anel 2 também é mostrado.
-- Progressão › Próximos 3 pontos responde (`suggest_passives`, 9,3 s).
-- Voz: o sidecar sobe de `app.asar.unpacked` com o runtime desta máquina, o modelo carrega na GPU em 3,5 s, e uma
-  frase em pt-BR gerada pelas vozes do Windows é transcrita igual em 308 ms.
-- Ao fechar (`Browser.close`), não sobra processo (app, PoB2, sidecar) e a pasta temporária do portátil some.
+- Configurações: claude-code "Disponível", "Pasta válida 0.25.0", "Provedor respondeu".
+- Importar a Deadeye pelo **código do PoB2** (gerado por `export_build` a partir da fixture) mostra DPS 2.529.885 e EHP
+  48.037, como pelo XML. `import_build` levou 4,5 s (o PoB2 subindo).
+- Importar pelo **link** `https://pobb.in/Gb9irfbJJydT` funcionou em 1,2 s (números no passo 3).
+- Chat (claude-code, haiku): `diagnose_build` e `calc_stats`, turno de 9,5 s, resposta com os números do PoB2.
+- Simular o anel: Anel 1 com DPS −348.707 (−13,8%) e EHP +4,8%, com o aviso do frio.
+- Progressão › Próximos 3 pontos: o seletor abre em Equilibrado; sem Chaos Inoculation em Equilibrado (6,4 s) nem em
+  Dano (9,9 s).
+- Ponte: `copilotVoice.setConfig` com um caminho de Python responde `FORBIDDEN` e não grava nada;
+  `openExternal` com `http:` ou `file:` devolve `false`.
+- Ao fechar (`Browser.close`), não sobra processo (app, PoB2). Desta vez a pasta temporária do portátil ficou com o
+  `Lodestar.exe` extraído (239 MB) e foi apagada à mão; na rodada 4 ela tinha sumido sozinha.
+- Da rodada 4 (executável anterior, mesmo motor): voz carregada na GPU em 3,5 s e frase em pt-BR transcrita em 308 ms;
+  aberto com `LODESTAR_COPILOT_MOCK=1`, o empacotado fica no host real.
 
-Não conferido: instalador (só o portátil), microfone físico e a tecla F9, overlay com o jogo aberto, importação por
-código ou link, contas Anthropic e OpenAI, gravação do `.build` na pasta do jogo e o app em inglês.
+Não conferido: instalador (só o portátil), o diálogo **Escolher Python…** clicado à mão (a recusa do caminho vindo da
+janela e a checagem do Python têm teste, e a recusa foi vista no empacotado), microfone físico e a tecla F9, overlay
+com o jogo aberto, contas Anthropic e OpenAI, gravação do `.build` na pasta do jogo e o app em inglês.
