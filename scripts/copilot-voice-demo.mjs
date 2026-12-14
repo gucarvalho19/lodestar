@@ -1,7 +1,7 @@
 // Real demo of the copilot's local transcription: makes a Portuguese WAV with a Windows system voice
 // (System.Speech, offline), sends it through createVoice().transcribe() with the local provider and times it.
 //
-// Usage: node scripts/copilot-voice-demo.mjs [--wav file.wav --ref "texto esperado"] [--runs 3] [--keep]
+// Usage: node scripts/copilot-voice-demo.mjs [--wav file.wav --ref "texto esperado"] [--runs 3] [--device auto|cuda|cpu] [--keep]
 // Runtime: LODESTAR_VOICE_PYTHON=<python.exe of the sidecar venv> (or stt.local.python); see docs/copiloto/voz.md.
 // Model: found in the Hugging Face cache (HF_HUB_CACHE) or set LODESTAR_VOICE_MODEL to a folder with model.bin.
 import { execFileSync } from 'node:child_process';
@@ -86,7 +86,7 @@ const voice = createVoice({
     language: 'pt',
     stt: {
       provider: 'local',
-      local: { python: process.env.LODESTAR_VOICE_PYTHON || '', model: process.env.LODESTAR_VOICE_MODEL || 'large-v3-turbo', idleUnloadMin: 0 },
+      local: { python: process.env.LODESTAR_VOICE_PYTHON || '', model: process.env.LODESTAR_VOICE_MODEL || 'large-v3-turbo', device: opt('--device', 'auto'), idleUnloadMin: 0 },
     },
   }),
   log: (msg, data) => logs.push(`${msg} ${data ? JSON.stringify(data) : ''}`),

@@ -65,6 +65,18 @@ export class VoiceRecorder {
       } else throw micError(err);
     }
     const stream = this.stream;
+    // The recorder starts first: the player talks right after pressing the key, so every millisecond before
+    // start() is speech lost (the level meter can wait).
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported(m));
+    this.chunks = [];
+    this.recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    this.recorder.ondataavailable = (e) => {
+      if (e.data.size) this.chunks.push(e.data);
+    };
+    this.recorder.start(250);
+    this.startedAt = performance.now();
+    this.limit = setTimeout(() => opts.onLimit(), opts.maxSeconds * 1000);
+
     this.ctx = new AudioContext();
     const analyser = this.ctx.createAnalyser();
     analyser.fftSize = 1024;
@@ -75,16 +87,6 @@ export class VoiceRecorder {
       // RMS of speech sits around 0.02-0.2; scaled so a normal voice fills most of the meter.
       this.level.set(Math.min(1, levelOf(buf).rms * 6));
     }, LEVEL_MS);
-
-    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((m) => MediaRecorder.isTypeSupported(m));
-    this.chunks = [];
-    this.recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    this.recorder.ondataavailable = (e) => {
-      if (e.data.size) this.chunks.push(e.data);
-    };
-    this.recorder.start(250);
-    this.startedAt = performance.now();
-    this.limit = setTimeout(() => opts.onLimit(), opts.maxSeconds * 1000);
   }
 
   /** Stops recording and returns the WAV (16 kHz mono PCM 16-bit). */

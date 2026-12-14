@@ -23,6 +23,7 @@
 
 const { isCopilotError } = require('./errors.cjs');
 
+// Channel names are written as literals at each ipcMain call too: scripts/check-ipc.mjs reads them from the source.
 const CH = Object.freeze({
   status: 'copilot-voice:status',
   getConfig: 'copilot-voice:get-config',
@@ -62,26 +63,23 @@ function registerVoiceIpc(ipcMain, voice, opts = {}) {
     return envelope(() => fn(arg, e));
   };
 
-  ipcMain.handle(CH.status, guard((arg) => voice.status({ probe: !!(arg && arg.probe) })));
-  ipcMain.handle(CH.getConfig, guard(() => voice.getConfig()));
-  ipcMain.handle(CH.setConfig, guard((patch) => voice.setConfig(patch && typeof patch === 'object' ? patch : {})));
-  ipcMain.handle(
-    CH.transcribe,
+  ipcMain.handle('copilot-voice:status', guard((arg) => voice.status({ probe: !!(arg && arg.probe) })));
+  ipcMain.handle('copilot-voice:get-config', guard(() => voice.getConfig()));
+  ipcMain.handle('copilot-voice:set-config', guard((patch) => voice.setConfig(patch && typeof patch === 'object' ? patch : {})));
+  ipcMain.handle('copilot-voice:transcribe',
     guard((arg) => voice.transcribe(arg && arg.audio, { language: typeof arg?.language === 'string' ? arg.language : undefined })),
   );
-  ipcMain.handle(
-    CH.synthesize,
+  ipcMain.handle('copilot-voice:synthesize',
     guard(async (arg) => {
       const r = await voice.synthesize(arg && arg.text, { provider: arg?.provider, rate: arg?.rate });
       // Uint8Array crosses the structured clone as is (a Node Buffer would too, but this keeps the type plain).
       return { audio: new Uint8Array(r.audio.buffer, r.audio.byteOffset, r.audio.byteLength), mime: r.mime, provider: r.provider, elapsedMs: r.elapsedMs };
     }),
   );
-  ipcMain.handle(CH.warmup, guard(() => voice.warmup()));
-  ipcMain.handle(CH.keys, guard(() => voice.keys()));
-  ipcMain.handle(CH.setKey, guard((arg) => voice.setKey(arg && arg.which, arg ? arg.value : null)));
-  ipcMain.handle(
-    CH.subscribe,
+  ipcMain.handle('copilot-voice:warmup', guard(() => voice.warmup()));
+  ipcMain.handle('copilot-voice:keys', guard(() => voice.keys()));
+  ipcMain.handle('copilot-voice:set-key', guard((arg) => voice.setKey(arg && arg.which, arg ? arg.value : null)));
+  ipcMain.handle('copilot-voice:subscribe',
     guard((_arg, e) => {
       const wc = e.sender;
       if (subs.has(wc)) subs.delete(wc); // re-subscribing moves the window to the end: it becomes the ptt target
@@ -90,8 +88,7 @@ function registerVoiceIpc(ipcMain, voice, opts = {}) {
       return true;
     }),
   );
-  ipcMain.handle(
-    CH.unsubscribe,
+  ipcMain.handle('copilot-voice:unsubscribe',
     guard((_arg, e) => {
       subs.delete(e.sender);
       return true;
@@ -100,12 +97,12 @@ function registerVoiceIpc(ipcMain, voice, opts = {}) {
   const onEnded = (e) => {
     if (trusted(e.sender)) voice.recordingEnded();
   };
-  ipcMain.on(CH.recordingEnded, onEnded);
+  ipcMain.on('copilot-voice:recording-ended', onEnded);
 
   const off = voice.onEvent((evt) => {
     for (const wc of [...subs]) if (wc.isDestroyed()) subs.delete(wc);
     const targets = evt.type === 'ptt' ? [...subs].slice(-1) : [...subs];
-    for (const wc of targets) wc.send(CH.event, evt);
+    for (const webContents of targets) webContents.send('copilot-voice:event', evt);
   });
 
   return {
