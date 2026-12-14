@@ -47,7 +47,8 @@ motor recebe isso como uma "fonte de builds" (`createEngine({ buildSource })`, `
 MCP não passam fonte e usam o cadastro descrito acima.
 
 Nada sai da máquina: não há telemetria. A única rede é baixar uma build quando o usuário passa um link (pobb.in,
-poe.ninja/pob, poe2db, pastebin, rentry), uma vez, pelo `import-net.cjs` herdado (User-Agent do Lodestar).
+poe.ninja/pob, poe2db, pastebin, rentry), uma vez, pelo `import-net.cjs` herdado (User-Agent do Lodestar). Dentro do
+app, os links que só a janela de página lê passam pelo importador do app (abaixo).
 
 ## Caminho do PoB2
 
@@ -81,7 +82,7 @@ Só `BUILD` reproduz os números que o PoB2 mostra ao abrir o arquivo (ver relat
 
 | Ferramenta | Entrada principal | Saída / efeito |
 |---|---|---|
-| `import_build` | `input` (código, XML ou link), `name?`, `activate?` | salva como r1, valida no PoB2, ativa; resumo com DPS, vida, ES, EHP |
+| `import_build` | `input` (código, XML ou link; no app também personagem do poe.ninja, Mobalytics e PoE Vault com PoB), `name?`, `activate?` | salva como r1 (ou, no app, atualiza a build do mesmo link), valida no PoB2, ativa; `import_outcome` e resumo com DPS, vida, ES, EHP |
 | `list_builds` | — | builds salvas, qual está ativa |
 | `load_build` | `build`, `revision?` | torna ativa e carrega no PoB2 |
 | `export_build` | `build?`, `revision?`, `format` (code/xml/both) | código de importação do PoB2 e/ou XML |
@@ -118,8 +119,43 @@ Só `BUILD` reproduz os números que o PoB2 mostra ao abrir o arquivo (ver relat
 - `equip_item` não grava joias em sockets da árvore. `simulate_passives` não escolhe atributo de nós de atributo nem
   pontos de weapon set; usa a árvore ativa.
 - As ferramentas usam o item set, tree set e loadout ativos da build; trocar de set não está exposto.
-- Links de poe.ninja (personagem), maxroll e mobalytics precisam do importador do app (`engineOptions.importer`); na CLI e
-  no MCP devolvem `UNAVAILABLE` (cole o código do PoB).
+- Links de poe.ninja (personagem), Mobalytics e PoE Vault precisam do importador do app (`engineOptions.importer`); na
+  CLI e no MCP devolvem `UNAVAILABLE` (cole o código do PoB). Maxroll não tem PoB para importar em lugar nenhum.
+
+### Importador do app (`site-importer.cjs`)
+
+O `main.cjs` passa `importer: createSiteImporter()` ao `createCopilotHost`, que o repassa ao motor. Ele chama o
+`importBuild` de `main/src/follow/follow-import.cjs` (os leitores da aba Minha build, sem alteração) e devolve o XML do
+PoB que o leitor achou; o resto do `import_build` é o de sempre (validação no PoB2, perfil no Upgrader, D13).
+
+| Link | Resultado |
+|---|---|
+| Personagem do poe.ninja | importa (janela de página do app, `page-window.cjs`) |
+| PoB do poe.ninja (`/poe2/pob/<id>`) | importa; pedido direto e, se barrado, a janela de página |
+| Mobalytics (build pública ou de perfil) | importa se o guia traz código do PoB; senão `no-pob` |
+| Guia do PoE Vault | importa se o guia traz link do pobb.in; senão `no-pob` |
+| Maxroll (planner e guia), planner do PoE Vault | `no-pob`, sem nenhum pedido |
+
+- **Só os sites do app.** O importador classifica o texto de novo com `classifyInput` (`import-input.cjs`, lista fechada
+  de hosts, só https) e recusa o que não for desses tipos; os pedidos, o User-Agent e a janela são os dos leitores.
+- **Erros** chegam como `CopilotError` com o código do leitor em `details.reason` e o tipo do link em `details.kind`
+  (nunca o link, que traz conta e personagem). A mensagem é a da aba Minha build, no idioma do app.
+
+  | `details.reason` | `code` |
+  |---|---|
+  | `not-found` | `NOT_FOUND` |
+  | `cancelled` (janela fechada pelo jogador) | `CANCELLED` |
+  | `wait` (mesmo link em menos de 30 s) | `RATE_LIMITED` |
+  | `busy` (outra importação por site em andamento) | `CONFLICT` |
+  | `blocked`, `network`, `invalid`, `no-pob`, `unsupported`, `error` | `IMPORT_FAILED` |
+- **Janela.** Escondida; só aparece quando o site pede a verificação do Cloudflare, igual a Minha build.
+- **O mesmo link de novo atualiza a build** (no app; `docs/decisoes.md` D14): casa pelo `sourceRef` do perfil na forma
+  do `classifyInput`, só em arquivo que o app gravou em `pob-builds/`, e grava pelo `PobWorker.importCode`. A versão
+  nova vira a revisão corrente (`reason: 'upgrader'`). `import_outcome` na resposta: `created`, `updated` ou
+  `unchanged` (build igual à salva: nada é gravado). Código colado e arquivo sempre criam build nova; na CLI e no MCP
+  o link repetido ainda cria outra.
+- **Risco conhecido**: o poe.ninja declara os endpoints de personagem e de PoB como internos (`dados.md`, seção do
+  poe.ninja). O Copiloto só faz o pedido que a aba Minha build já fazia, uma vez por link colado pelo jogador.
 
 ## Ferramentas de plano (grupo `plan`)
 

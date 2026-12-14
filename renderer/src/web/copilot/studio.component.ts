@@ -72,6 +72,7 @@ export class StudioComponent {
   restoring = false;
   exported = '';
   imported = false;
+  importedKey = 'cp.importedUpgrader';
   private refreshPending = false;
   constructor() {
     const pob = inject(PobService);
@@ -160,9 +161,15 @@ export class StudioComponent {
   change(name: string, args: Args) {
     this.run(async () => {
       this.imported = false;
-      await this.call(name, args);
+      const done = await this.call(name, args);
       this.input = '';
       await this.refresh();
+      this.importedKey =
+        done?.outcome === 'updated'
+          ? 'cp.importedUpdated'
+          : done?.outcome === 'unchanged'
+            ? 'cp.importedSame'
+            : 'cp.importedUpgrader';
       this.imported = name === 'import_build' && !this.status()?.mock && !!this.active;
     });
   }

@@ -2,14 +2,15 @@
 /**
  * The Upgrader's builds as the copilot's build source (engine/build-source.cjs lists the methods).
  *
- * What the Upgrader keeps (inherited code, read here and changed only by adding a build):
+ * What the Upgrader keeps (inherited code, read here; changed only by adding a build or importing a link again):
  * - the list: config.pob.profiles, one entry per build of Upgrader › Minhas builds ({ id, name, sourceKind, xmlPath,
  *   sourceRef, context, meta, updatedAt }). The XML is in <userData>/pob-builds/<id>.xml for imported builds, or
  *   wherever the player's own file is (sourceKind 'xml');
  * - the active build: the followed build of the Minha build tab (config.follow.activeId -> follow/<id>.json), through
  *   its pob.profileId. The page mirrors it into config.pob.activeProfileId.
  *
- * Nothing here deletes a build or writes to a build file that already exists. Everything the app owns is injected
+ * Nothing here deletes a build. A build file that already exists is written again only by updateBuild, through the
+ * Upgrader's own import, and only when the app wrote that file (never the player's own file). Everything the app owns is injected
  * (no require('electron')), so this runs in plain Node with fakes:
  *
  * @param {object} o
@@ -67,12 +68,18 @@ function createUpgraderBuildSource({ getConfig, setConfig, isReady = () => true,
     return profile;
   }
 
+  // A file the app wrote into the Upgrader builds folder; the player's own file (sourceKind 'xml') never is.
+  function managed(p) {
+    if (!p || p.sourceKind === 'xml' || !/\.xml$/i.test(p.xmlPath)) return false;
+    return path.dirname(path.resolve(p.xmlPath)).toLowerCase() === dir.toLowerCase();
+  }
+
   return {
     name: 'upgrader',
     ready: () => isReady() === true,
 
     list() {
-      return profiles().map((p) => ({ id: p.id, name: String(p.name || ''), xmlPath: p.xmlPath, sourceKind: p.sourceKind || 'code', ...(p.sourceRef ? { sourceUrl: p.sourceRef } : {}) }));
+      return profiles().map((p) => ({ id: p.id, name: String(p.name || ''), xmlPath: p.xmlPath, sourceKind: p.sourceKind || 'code', managed: managed(p), ...(p.sourceRef ? { sourceUrl: p.sourceRef } : {}) }));
     },
 
     activeId() {
@@ -92,6 +99,25 @@ function createUpgraderBuildSource({ getConfig, setConfig, isReady = () => true,
       if (!res?.ok || !res.data?.xml_path) throw new Error(String(res?.error || 'The Upgrader could not save the build.'));
       const profile = addProfile({ id, name, xmlPath: res.data.xml_path, kind, url, info });
       log('copiloto: build importada para o Upgrader', { id });
+      return { id, name: profile.name, xmlPath: profile.xmlPath };
+    },
+
+    // The same link imported again: the Upgrader's import writes the new build over the file of that profile. The
+    // profile keeps its id, name and link; class, level and date become the new ones.
+    async updateBuild({ id, xml, info } = {}) {
+      if (typeof importCode !== 'function') throw new Error('The Upgrader import is not available.');
+      const profile = profiles().find((p) => p.id === id);
+      if (!profile) throw new Error('Build not found in Upgrader › Minhas builds.');
+      const stem = path.basename(profile.xmlPath).replace(/\.xml$/i, '');
+      if (!managed(profile) || !/^[A-Za-z0-9_-]+$/.test(stem)) throw new Error('This build file is not one the app wrote.');
+      const res = await importCode(String(xml || ''), stem);
+      if (!res?.ok || !res.data?.xml_path) throw new Error(String(res?.error || 'The Upgrader could not save the build.'));
+      if (path.resolve(res.data.xml_path).toLowerCase() !== path.resolve(profile.xmlPath).toLowerCase()) throw new Error('The Upgrader saved the build to another file.');
+      const cfg = getConfig() || {};
+      const pob = cfg.pob || {};
+      const meta = { ...(profile.meta || {}), className: info?.class || '', ascendClassName: info?.ascendancy || '', ...(info?.level ? { level: String(info.level) } : {}) };
+      setConfig({ ...cfg, pob: { ...pob, profiles: (Array.isArray(pob.profiles) ? pob.profiles : []).map((p) => (p && p.id === id ? { ...p, meta, updatedAt: now() } : p)) } });
+      log('copiloto: build do Upgrader atualizada pelo link', { id });
       return { id, name: profile.name, xmlPath: profile.xmlPath };
     },
 

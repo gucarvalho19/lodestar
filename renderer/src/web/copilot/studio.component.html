@@ -50,7 +50,7 @@
             <a routerLink="/upgrader" [queryParams]="{ sub: 'builds' }">{{ 'cp.manageBuilds' | t }}</a>
           </div>
           @if (imported) {
-            <p class="good" role="status">{{ 'cp.importedUpgrader' | t }}</p>
+            <p class="good" role="status">{{ importedKey | t }}</p>
           }
           @if (list.rows.length) {
             <small id="build-scope">{{ 'cp.buildScope' | t }}</small>

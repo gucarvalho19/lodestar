@@ -356,3 +356,61 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     adaptador real com configuração simulada, o cadastro real de builds seguidas e o import real do Upgrader.
 - **Testes:** `npm run test:copilot-upgrader` (fonte, import, arquivo intacto, XML atualizado, build excluída,
   migração e, com `LODESTAR_POB_PATH`, o PoB2 real com os dois processos).
+
+## D14: Links de site no `import_build` do Copiloto (implementada na branch, 2026-12-14; merge depende do usuário)
+- **Pedido do usuário:** importar por link de personagem do poe.ninja também na aba Copiloto, e não só em Minha build.
+- **Desenho:** `main/src/copilot/site-importer.cjs` é o `importer` que o `main.cjs` passa ao `createCopilotHost`. Ele
+  chama os leitores da aba Minha build (`main/src/follow/follow-import.cjs`, sem alteração nesse código) e entrega ao
+  motor o XML do PoB que o leitor achou. Daí em diante é o `import_build` da D13: validação no PoB2 e perfil em
+  Upgrader › Minhas builds. Fora do app (CLI, MCP) não há `importer` e o erro continua `UNAVAILABLE`.
+- **Cobertura:** personagem e link de PoB do poe.ninja; Mobalytics e guia do PoE Vault quando trazem PoB. Maxroll e o
+  planner do PoE Vault não têm PoB: erro claro (`no-pob`), sem pedido, e a tela aponta Minha build. Tabela e códigos
+  de erro em `copiloto/ferramentas.md`, "Importador do app".
+- **Limites que valem:** só os sites e os pedidos que os leitores já faziam (lista fechada de `import-input.cjs`); uma
+  importação por site por vez; o mesmo link espera 30 s (a mesma folga do botão Atualizar de Minha build); a janela de
+  página fica escondida e só aparece na verificação do Cloudflare; o link não vai para o log.
+- **Risco conhecido, para o usuário decidir antes do merge:** o poe.ninja declara os endpoints de personagem e de PoB
+  como internos, "not available for third-party use" (NINJA, em `pesquisa/apis-oficiais-poe2.md`, tabela de lacunas).
+  A aba Minha build, herdada do Guia, já fazia esse pedido; a D14 abre o mesmo pedido pelo Copiloto, inclusive pelo
+  chat quando o jogador dá o link. `copiloto/dados.md` dizia que o Copiloto não usava essas páginas e foi corrigido.
+- **Observado (2026-12-14, app em dev, pasta de dados descartável):** um personagem público do poe.ninja entrou pela
+  caixa de importar do Copiloto em cerca de 10 s e apareceu em Upgrader › Minhas builds como build ativa. Link do
+  Maxroll, personagem inexistente e link de outro site devolveram as mensagens esperadas.
+- **O mesmo link de novo atualiza a build (decisão do usuário, 2026-12-14).** Vale para todo link (personagem e PoB
+  do poe.ninja, pobb.in, Mobalytics, PoE Vault, poe2db, pastebin, rentry) que já deu origem a uma build de Minhas
+  builds. Código colado e arquivo continuam criando build nova.
+  - **Casamento:** só pelo `sourceRef` do perfil, comparado na forma que o `classifyInput` devolve (`import-input.cjs`):
+    maiúsculas no host, `www.`, `http`, barra final, `#...` e parâmetros de rastreio não contam, e o link da lista de
+    builds do poe.ninja é o mesmo personagem do link de perfil. Nunca por nome nem por conteúdo. Com mais de um perfil
+    do mesmo link (duplicatas antigas), vale o ativo; senão, o primeiro da lista.
+  - **O que pode ser escrito:** só arquivo dentro de `<userData>/pob-builds/` e com `sourceKind` diferente de `xml`.
+    Perfil do arquivo do próprio jogador, ou fora dessa pasta, nunca é sobrescrito: nesse caso nasce uma build nova.
+  - **Caminho da escrita:** `PobWorker.importCode(xml, <nome do arquivo sem .xml>)`, o import do próprio Upgrader, que
+    é quem já grava esse arquivo (`upgrader-source.cjs`, `updateBuild`). Não usei o `refreshFromXml` de
+    `follow-pob.cjs` porque ele não grava o XML: só relê as etapas da build seguida depois que o arquivo muda. Ele
+    continua sendo acionado por conta própria, pelo `fs.watchFile` do `follow-ipc.cjs` (build ativa) ou na próxima vez
+    que a build for escolhida (`followProfile`), e assim a aba Minha build acompanha. Também não usei o
+    `importAndFollow` de Minha build: ele sempre torna a build a ativa, o que quebraria `activate: false`.
+  - **Perfil:** mantém id, nome (inclusive o que o jogador deu), arquivo e link; `updatedAt`, classe e nível passam a
+    ser os novos.
+  - **Copiloto:** o arquivo mudado entra pelo caminho "XML mudou no Upgrader" da D13: uma revisão nova
+    (`reason: 'upgrader'`), que vira a corrente; as anteriores ficam. É uma revisão por atualização (a listagem
+    seguinte já encontra o arquivo conferido). Isto ajusta a D13: o Copiloto continua sem escrever no arquivo de uma
+    build por `equip_item`, `save_revision` ou `restore_revision`; a única escrita é esta, pelo import do Upgrader.
+  - **Build igual à salva:** nada é gravado (nem arquivo, nem perfil, nem revisão) e a resposta diz que já estava
+    atualizada.
+  - **Ativa:** se a build atualizada era a ativa, continua; se não era, vale `activate` como numa importação nova.
+  - **Resposta e tela:** `import_build` devolve `import_outcome` (`created`, `updated` ou `unchanged`); a tela mostra
+    "Esse link já estava em Minhas builds: a build foi atualizada…" ou "…a build continua igual: nada mudou."
+  - **Efeito colateral conhecido:** uma build seguida que veio de link pela aba Minha build e é atualizada pelo Copiloto
+    fica marcada como editada (`pob.edited`, pelo `fs.watchFile`), e a conferência ao abrir o app deixa de reimportá-la
+    sozinha (`checksOnStart`). O botão Atualizar de Minha build continua funcionando.
+  - **Fora do app (CLI, MCP):** não feito. Lá o mesmo link continua criando outra build no cadastro próprio; atualizar
+    exigiria validar a revisão nova no PoB2 antes de aceitá-la e desfazê-la se falhar, o que o cadastro próprio não tem.
+  - **Observado (2026-12-14, app em dev, pasta descartável):** o mesmo personagem do poe.ninja importado duas vezes
+    (a segunda 32 s depois, com o link escrito de outra forma) deixou 1 build em Minhas builds e 1 revisão no Copiloto,
+    com a mensagem de "continua igual". Com o arquivo salvo alterado à mão para simular uma versão antiga (nível 95),
+    a terceira importação manteve 1 build, devolveu o nível 96 e criou a revisão corrente `r3` (a `r2` é a alteração
+    manual, vista pelo Copiloto como mudança do Upgrader).
+- **Não feito:** o nome da build não usa o nome do personagem. Mobalytics, PoE Vault e o link de PoB do poe.ninja só
+  foram exercitados nos testes automáticos (`npm run test:copilot-upgrader`), e o pobb.in repetido também.

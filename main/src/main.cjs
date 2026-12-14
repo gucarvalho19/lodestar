@@ -137,6 +137,8 @@ function registerIpc() {
         getAppConfig: () => shared.config, currencyExchange: cxIpc.currencyExchange,
         fetchImpl: (url, init) => net.fetch(url, init),
         buildSource,
+        // Links only the app reads (a poe.ninja character, Mobalytics, PoE Vault): the readers of the Minha build tab.
+        importer: require('./copilot/site-importer.cjs').createSiteImporter({ log: dlog }),
       });
       shared.copilotVoice = host.voice;
       require('./copilot/voice/index.cjs').registerVoiceIpc(ipcMain, host.voice, {

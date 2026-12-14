@@ -14,10 +14,10 @@
  * Pure Node.js; inside Electron the worker uses utilityProcess by itself.
  */
 const path = require('node:path');
-const { CopilotError, CODES } = require('../errors.cjs');
+const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { createJsonStore } = require('../store/json-store.cjs');
 const { createBuildStore, sha256 } = require('../store/build-store.cjs');
-const { createSourceLink, migratedIds } = require('./build-source.cjs');
+const { createSourceLink, migratedIds, contentHash } = require('./build-source.cjs');
 const xmlUtil = require('./xml.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
@@ -73,7 +73,8 @@ function engineError(res, fallback = CODES.ENGINE_ERROR) {
  * @param {Function} [opts.log]
  * @param {object} [opts.store] json store (store/json-store.cjs); default <dataDir>/copilot
  * @param {object} [opts.worker] a PobWorker-like object ({ request, shutdown, getStatus }); default: own PobWorker
- * @param {Function} [opts.importer] async (input) => xml, for build links Node alone cannot read (app-only sites)
+ * @param {Function} [opts.importer] async (input, target) => PoB2 XML or code, for build links Node alone cannot read
+ *   (app-only sites; in the app, site-importer.cjs). Throws CopilotError; anything else becomes IMPORT_FAILED
  * @param {object} [opts.buildSource] outside build register that owns the list of builds and the active one
  *   (engine/build-source.cjs lists its methods); without it the engine uses its own register, as the CLI does
  * @param {object} [opts.env] environment (default process.env)
@@ -353,10 +354,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   async function fetchBuildText(input) {
     const { classifyInput } = require('../../follow/import-input.cjs');
     const target = classifyInput(input);
-    if (target.error) throw new CopilotError(CODES.IMPORT_FAILED, `Unsupported build input (${target.error}). Use a PoB2 code, PoB2 XML or a pobb.in / poe.ninja PoB / poe2db / pastebin / rentry link.`);
+    if (target.error) {
+      const sites = typeof importer === 'function' ? 'pobb.in / poe.ninja (PoB or character) / Mobalytics / PoE Vault / poe2db / pastebin / rentry' : 'pobb.in / poe.ninja PoB / poe2db / pastebin / rentry';
+      throw new CopilotError(CODES.IMPORT_FAILED, `Unsupported build input (${target.error}). Use a PoB2 code, PoB2 XML or a ${sites} link.`);
+    }
     if (target.kind === 'pob-code') return { text: target.code, kind: 'code' };
     if (target.kind === 'pob-xml') return { text: target.xml, kind: 'xml' };
-    if (target.kind === 'paste') {
+    // The app's importer first for the links a plain request rarely gets (it retries them inside the site's page).
+    const viaImporter = typeof importer === 'function' && (target.kind !== 'paste' || require('../site-importer.cjs').prefersImporter(target));
+    if (target.kind === 'paste' && !viaImporter) {
       const { fetchText } = require('../../follow/import-net.cjs');
       try {
         const text = await fetchText(target.rawUrl, { hosts: [target.host] });
@@ -365,9 +371,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         throw new CopilotError(CODES.IMPORT_FAILED, `Could not download the build from ${target.host}: ${err?.message || err}`, { url: target.url, reason: err?.code || null });
       }
     }
-    if (typeof importer === 'function') {
-      const text = await importer(input, target);
-      return { text, kind: target.kind, url: target.url };
+    if (viaImporter) {
+      let text;
+      try {
+        text = await importer(input, target);
+      } catch (err) {
+        if (isCopilotError(err)) throw err;
+        throw new CopilotError(CODES.IMPORT_FAILED, `Could not import the build from this link: ${err?.message || err}`, { kind: target.kind, reason: err?.code || null });
+      }
+      return { text, kind: target.kind === 'paste' ? target.sourceKind : target.kind, url: target.url };
     }
     throw new CopilotError(CODES.UNAVAILABLE, `Links from ${target.kind} need the app's site importer; paste the PoB2 code instead.`, { kind: target.kind });
   }
@@ -389,6 +401,47 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   const skillLabelOf = (buildInfo) => String(buildInfo?.main_skill_identity?.display_label || buildInfo?.main_skill || '').replace(/^[-\s]+|[-\s]+$/g, '');
 
   /**
+   * The build of the source that came from this same link, when the source can write it again. Links are compared in
+   * the form classifyInput gives them (host case, "www.", trailing slash and query string do not matter); never by
+   * name or content. Only files the source wrote itself count.
+   */
+  function linkedEntry(url) {
+    if (!url || typeof buildSource.updateBuild !== 'function') return null;
+    const { classifyInput } = require('../../follow/import-input.cjs');
+    const canon = (u) => {
+      const t = classifyInput(u);
+      // PoE Vault's planner carries the build in the query string: without its id, two links are not "the same".
+      return t.error || !t.url || (t.kind === 'poevault-planner' && !t.uid) ? '' : t.url;
+    };
+    const key = canon(url);
+    if (!key) return null;
+    const same = buildSource.list().filter((e) => e && e.managed === true && e.sourceUrl && canon(e.sourceUrl) === key);
+    if (!same.length) return null;
+    const active = String(buildSource.activeId() || '');
+    return same.find((e) => e.id === active) || same[0];
+  }
+
+  /** Writes the new build over the one that came from the same link; 'unchanged' when the site still has the same build. */
+  async function updateLinkedUnlocked(entry, xml, info) {
+    const before = link.sync().find((m) => link.sourceIdOf(m) === entry.id) || null;
+    let saved = null;
+    try {
+      saved = require('node:fs').readFileSync(entry.xmlPath, 'utf8');
+    } catch {
+      /* the file is gone: the import writes it again */
+    }
+    if (before && saved !== null && contentHash(saved) === contentHash(xml)) return 'unchanged';
+    try {
+      await buildSource.updateBuild({ id: entry.id, xml, info });
+    } catch (err) {
+      throw new CopilotError(CODES.IMPORT_FAILED, `The build could not be updated in the app's builds: ${err?.message || err}`);
+    }
+    // The changed file becomes the new current revision here (build-source.cjs syncOne), once.
+    const after = link.sync().find((m) => link.sourceIdOf(m) === entry.id);
+    return before && after && after.current_revision === before.current_revision ? 'unchanged' : 'updated';
+  }
+
+  /**
    * Import with a build source: the build is checked by PoB2 on a pending file first, then added to the source by the
    * source's own import; the copilot keeps its working copy (r1) under the same id.
    */
@@ -408,11 +461,19 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     } finally {
       store.remove(pendingRel);
     }
+    // A link imported before updates that build; a pasted code or a file is always a new build.
+    const linked = linkedEntry(fetched.url);
     let added;
-    try {
-      added = await buildSource.importBuild({ xml, name: name || (skill ? `${defaultName} · ${skill}` : defaultName), kind: fetched.kind, url: fetched.url, info });
-    } catch (err) {
-      throw new CopilotError(CODES.IMPORT_FAILED, `The build could not be added to the app's builds: ${err?.message || err}`);
+    let outcome = 'created';
+    if (linked) {
+      outcome = await updateLinkedUnlocked(linked, xml, info);
+      added = { id: linked.id };
+    } else {
+      try {
+        added = await buildSource.importBuild({ xml, name: name || (skill ? `${defaultName} · ${skill}` : defaultName), kind: fetched.kind, url: fetched.url, info });
+      } catch (err) {
+        throw new CopilotError(CODES.IMPORT_FAILED, `The build could not be added to the app's builds: ${err?.message || err}`);
+      }
     }
     const meta = link.sync().find((m) => link.sourceIdOf(m) === added.id);
     if (!meta) throw new CopilotError(CODES.IMPORT_FAILED, 'The build was added to the app, but its file could not be read back.', { build_id: added.id });
@@ -422,14 +483,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     } catch (err) {
       if (err?.code !== CODES.POB_NOT_CONFIGURED) throw err;
     }
-    if (activate) {
+    // An updated build that was the active one stays active as it is.
+    if (activate && !(linked && String(buildSource.activeId() || '') === added.id)) {
       try {
         await buildSource.setActive(added.id);
       } catch (err) {
         warnings.push(`NOT_ACTIVE: imported, but it could not be made the active build (${err?.message || err}).`);
       }
     }
-    return { build: briefMeta(meta), snapshot: snap, warnings };
+    return { build: briefMeta(meta), snapshot: snap, warnings, outcome };
   }
 
   async function importBuildUnlocked({ input, name, activate = true } = {}) {

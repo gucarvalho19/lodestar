@@ -79,11 +79,39 @@ Copiloto ainda não diz isso (frente da interface); o comportamento já é esse.
 4. **Por código do PoB2**: o mesmo resultado sai colando na caixa o código que o PoB2 exporta (ou o que a ferramenta
    `export_build` gera da fixture: `node scripts/copilot.mjs --data-dir <pasta> call export_build --json
    '{"format":"code"}'` depois de importar o XML).
-5. **Por link**: cole um link do pobb.in. O app baixa a build do site com o User-Agent dele. O importador também aceita
-   poe.ninja, Maxroll, Mobalytics, poe2db, pastebin e rentry, mas só o pobb.in foi conferido no app. Exemplo público
-   usado no teste: `https://pobb.in/Gb9irfbJJydT` (Deadeye nível 95, Ice Shot): vida 1.482, ES 2.186 e resistências
-   75/75/75/24 iguais às do site; DPS 160.401 e EHP 25.992 diferem do que o site mostra porque o Lodestar calcula com
-   o preset de mapa dele por cima da configuração da build.
+5. **Por link**: cole o link na mesma caixa.
+   - **pobb.in, poe2db, pastebin, rentry**: o app baixa a build do site com o User-Agent dele. Exemplo público usado
+     no teste: `https://pobb.in/Gb9irfbJJydT` (Deadeye nível 95, Ice Shot): vida 1.482, ES 2.186 e resistências
+     75/75/75/24 iguais às do site; DPS 160.401 e EHP 25.992 diferem do que o site mostra porque o Lodestar calcula
+     com o preset de mapa dele por cima da configuração da build.
+   - **Personagem do poe.ninja** (`https://poe.ninja/poe2/builds/<liga>/character/<conta>/<personagem>` ou
+     `.../poe2/profile/<conta>/<liga>/character/<personagem>`): o Copiloto usa o mesmo leitor da aba Minha build
+     (`main/src/copilot/site-importer.cjs`), que abre a página do site numa janela escondida do app e pega o PoB do
+     personagem. A janela só aparece se o site pedir a verificação do Cloudflare, como em Minha build. Conferido no
+     app em dev em 2026-12-14 com um personagem público da lista de Deadeyes da liga Conquerors of Wraeclast: em uns
+     10 s a tela mostrou "Build adicionada a Upgrader › Minhas builds", a build "Deadeye Lv 96 · Ice Shot" (Ranger,
+     DPS 48.489, EHP 24.081, vida 1.419), e Upgrader › Minhas builds passou a listá-la como "Seguindo". O perfil guarda
+     o link em `sourceRef`.
+   - **Link de PoB do poe.ninja** (`https://poe.ninja/poe2/pob/<id>`): pedido direto primeiro; se o site barrar, a
+     mesma janela busca. Só nos testes automáticos, não conferido no app.
+   - **Mobalytics e guias do PoE Vault**: entram quando o guia traz um código do PoB (Mobalytics) ou um link do
+     pobb.in (PoE Vault). Só nos testes automáticos, não conferido no app.
+   - **Sem PoB** (planner e guias do Maxroll, planner do PoE Vault, guia do Mobalytics sem código): a tela responde
+     "Esse link não traz um Path of Building para o Copiloto calcular. Abra-o na aba Minha build, ou cole o código do
+     PoB2." Para o Maxroll e o planner do PoE Vault, nenhum pedido sai do app.
+   - **Outros erros**: personagem que não existe ou é privado, "Build não encontrada…"; site barrou, rede caiu ou
+     janela fechada, as mesmas mensagens de Minha build. O mesmo link de novo em menos de 30 s pede para esperar.
+     Link de outro site é recusado sem pedido nenhum.
+   - **O mesmo link de novo atualiza a build** (D14), em vez de criar outra. Cole de novo um link já importado
+     (depois de 30 s, no caso dos sites): Minhas builds continua com uma build só, com o mesmo nome. Se a build do
+     site mudou, a tela diz "Esse link já estava em Minhas builds: a build foi atualizada e a versão anterior ficou em
+     Revisões", e **Revisões** ganha uma revisão corrente com motivo `upgrader`. Se está igual, a tela diz "…a build
+     continua igual: nada mudou" e nenhuma revisão nasce. O link pode vir escrito de outro jeito (com `www.`, barra
+     final, `?utm_...` ou pelo link da lista de builds do poe.ninja). Código colado ou arquivo sempre criam build
+     nova, e um perfil que aponta para um arquivo seu (aberto pelo Upgrader) nunca é sobrescrito. Conferido no app em
+     dev em 2026-12-14 com o personagem do poe.ninja: duas importações, 1 build e 1 revisão; com o arquivo salvo
+     alterado à mão para simular versão antiga, a terceira manteve 1 build e criou a revisão nova.
+   - Fora do app (CLI, MCP) esses links continuam recusados com `UNAVAILABLE`: lá não existe a janela do app.
 
 ### Conferir a lista única (D13)
 

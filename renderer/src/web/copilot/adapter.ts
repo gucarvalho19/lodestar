@@ -185,6 +185,7 @@ export function adapt(value: unknown) {
     items: strings(d['items']),
     lines: strings(d['lines']),
     verdict: str(d['verdict']),
+    outcome: str(d['import_outcome']),
   };
 }
 export type Block = ReturnType<typeof adapt>;
