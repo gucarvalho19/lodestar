@@ -151,6 +151,8 @@
     },
     "files": [
       "main/src/**",
+      "!main/src/copilot/voice/sidecar/.venv/**",
+      "content/guides/**/*.json",
       "dist/lodestar/browser/**",
       "package.json",
       "LICENSE",
@@ -159,7 +161,8 @@
     "asarUnpack": [
       "node_modules/koffi/**",
       "node_modules/@koromix/**",
-      "main/src/pob/lua/**"
+      "main/src/pob/lua/**",
+      "main/src/copilot/voice/sidecar/**"
     ],
     "electronFuses": {
       "runAsNode": false,

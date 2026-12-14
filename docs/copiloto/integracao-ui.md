@@ -371,8 +371,8 @@ da frente de voz, ajustado ao host):
    `tryRegister`, `isKeyDown` e `vkOf` já existem no arquivo. O atalho padrão é `F9`; segurar = falar, tocar = liga e
    desliga (`ptt.mode: 'auto'`).
 
-5. `package.json` › `build`: em `asarUnpack` acrescentar `"main/src/copilot/voice/sidecar/**"` (o Python não lê
-   dentro do asar); em `files` acrescentar `"!main/src/copilot/voice/sidecar/.venv/**"`.
+5. `package.json` › `build`: já feito na integração. `asarUnpack` tem `"main/src/copilot/voice/sidecar/**"` (o Python
+   não lê dentro do asar) e `files` tem `"!main/src/copilot/voice/sidecar/.venv/**"`.
 
 6. Microfone: a sessão padrão não tem `setPermissionRequestHandler` (o Electron concede). Se a UI criar um, libere
    `media` com `mediaTypes: ['audio']` para as janelas do app.
@@ -387,10 +387,9 @@ da frente de voz, ajustado ao host):
 
 ## 7. Empacotamento (para o `npm run dist`)
 
-- `content/guides/**/*.json` não está em `build.files`: no app empacotado o conhecimento fica sem os guias do app (os
-  dados do PoB2 continuam). Acrescentar `"content/guides/**/*.json"` resolve.
-- `main/src/pob/lua/**` já está em `asarUnpack` e cobre o `copilot_bridge.lua` do motor.
-- O sidecar da voz precisa do `asarUnpack` da seção 6.
+- `build.files` ganhou `"content/guides/**/*.json"` (os guias do app entram no conhecimento do app empacotado) e
+  `asarUnpack` ganhou o sidecar da voz (seção 6). `main/src/pob/lua/**` já estava em `asarUnpack` e cobre o
+  `copilot_bridge.lua` do motor. Nenhum `npm run dist` foi feito na integração: o empacotamento não foi testado.
 - O servidor MCP stdio (`npm run copilot:mcp`) só roda pelo repositório: o fuse `runAsNode` está desligado. Expor MCP
   no app exige outro transporte sobre `createMcpServer(toolbox)`.
 - O `@modelcontextprotocol/sdk` traz express e hono (transportes HTTP que o copiloto não usa) para o app empacotado.

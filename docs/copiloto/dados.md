@@ -175,5 +175,5 @@ Falta ou é limitado:
   `createCopilotHost` (`main/src/copilot/app-host.cjs`) passa `net.fetch`, a liga das configurações (`price.league`) e o
   `currencyExchange` de `economy/cx-ipc.cjs` (ver `integracao-ui.md`).
 - Registrado em `docs/decisoes.md` (D11) e `docs/README.md`.
-- **Pendente:** `content/guides/**/*.json` em `build.files` do `package.json`, para os guias entrarem no conhecimento do
-  app empacotado (hoje só no dev). Arquivo da frente de UI.
+- `content/guides/**/*.json` entrou em `build.files` do `package.json`, para os guias entrarem no conhecimento do app
+  empacotado (não testado com `npm run dist`).

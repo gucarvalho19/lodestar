@@ -215,8 +215,8 @@ turbo em `int8_float16`); uso com o jogo aberto disputando a GPU.
    `copilotVoice?` no `ExiladoBridge`, tipado com `CopilotVoiceBridge` de `voice-bridge.ts`): os trechos estão no
    relatório da frente; com eles `npm run check:ipc` passa sem aviso e o `ng build` compila (verificado aplicando e
    revertendo).
-4. `package.json` › `build`: `asarUnpack` + `"main/src/copilot/voice/sidecar/**"` (o Python precisa ler o
-   `server.py` do disco) e, em `files`, `"!main/src/copilot/voice/sidecar/.venv/**"`.
+4. `package.json` › `build` (feito na integração): `asarUnpack` + `"main/src/copilot/voice/sidecar/**"` (o Python
+   precisa ler o `server.py` do disco) e, em `files`, `"!main/src/copilot/voice/sidecar/.venv/**"`.
 5. Permissão de microfone: hoje a sessão padrão não tem `setPermissionRequestHandler`, e o Electron concede tudo.
    Se um handler for criado, liberar `media` só com `mediaTypes: ['audio']` para as janelas do app.
 
