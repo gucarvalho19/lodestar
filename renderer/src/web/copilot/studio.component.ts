@@ -5,6 +5,7 @@ import { PobService } from '../background/pob.service';
 import { FollowService } from '../builds/follow/follow.service';
 import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
+import { IconComponent } from '../ui/icon.component';
 import { TPipe, I18n } from '../i18n/i18n';
 import { ChatComponent } from './chat.component';
 import {
@@ -17,7 +18,7 @@ import {
 } from './adapter';
 import type { Status, Args } from '../../../../ipc/copilot';
 @Component({
-  imports: [FormsModule, RouterLink, PageHeadComponent, TPipe, ChatComponent],
+  imports: [FormsModule, RouterLink, PageHeadComponent, IconComponent, TPipe, ChatComponent],
   templateUrl: './studio.component.html',
   styleUrls: ['./common.scss', './studio.component.scss'],
 })
@@ -73,15 +74,15 @@ export class StudioComponent {
   exported = '';
   imported = false;
   importedKey = 'cp.importedUpgrader';
+  readonly follow = inject(FollowService);
   private refreshPending = false;
   constructor() {
     const pob = inject(PobService);
-    const follow = inject(FollowService);
     // config:changed also replaces the profiles array on unrelated settings changes.
     const profiles = computed(() => JSON.stringify([pob.profiles(), pob.activeProfile()?.id]));
     effect(() => {
       profiles();
-      follow.build();
+      this.follow.build();
       untracked(() => {
         const s = this.status();
         if (s && !s.error && !s.mock && s.config.pobPath) this.requestRefresh();

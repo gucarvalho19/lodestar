@@ -53,6 +53,9 @@
       </button>
     </div>
   </header>
+  @if (follow.withoutPob()) {
+    <small class="muted">{{ 'follow.head.noPob' | t }}</small>
+  }
 
   <div class="layout">
     <div class="main">

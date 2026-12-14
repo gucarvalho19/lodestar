@@ -2,23 +2,23 @@
   <div class="row heading">
     <h2>{{ 'nav.copilot' | t }}</h2>
     <select
-      [disabled]="busy()"
-      [ngModel]="id"
-      (ngModelChange)="open($event)"
+      [disabled]="session.busy()"
+      [ngModel]="session.id"
+      (ngModelChange)="session.open($event)"
       [attr.aria-label]="'cp.history' | t"
     >
       <option value="">{{ 'cp.history' | t }}</option>
-      @for (h of history(); track h.id) {
+      @for (h of session.history(); track h.id) {
         <option [value]="h.id">{{ h.title }}</option>
       }
     </select>
-    <button [disabled]="busy()" (click)="open('')">+ {{ 'cp.new' | t }}</button>
-    @if (id) {
-      <button [disabled]="busy()" (click)="remove()">{{ 'cp.delete' | t }}</button>
+    <button [disabled]="session.busy()" (click)="session.open('')">+ {{ 'cp.new' | t }}</button>
+    @if (session.id) {
+      <button [disabled]="session.busy()" (click)="session.remove()">{{ 'cp.delete' | t }}</button>
     }
   </div>
   <div #log class="log" aria-live="polite">
-    @for (turn of turns(); track $index) {
+    @for (turn of session.turns(); track $index) {
       <article>
         <p class="user">{{ turn.text }}</p>
         <small>{{ turn.at | date: 'dd/MM HH:mm' }} · {{ 'cp.sources' | t }}</small>
@@ -42,12 +42,12 @@
               }
             </details>
           }
-          @if (e.type === 'confirm_request' && pending() === e.id) {
+          @if (e.type === 'confirm_request' && session.pending() === e.id) {
             <strong>{{ toolLabel(e.name) }}?</strong>
             <pre>{{ e.args | json }}</pre>
             <div class="row">
-              <button class="primary" (click)="decide(true)">{{ 'cp.approve' | t }}</button><button
-                (click)="decide(false)"
+              <button class="primary" (click)="session.decide(true)">{{ 'cp.approve' | t }}</button><button
+                (click)="session.decide(false)"
               >
                 {{ 'cp.reject' | t }}
               </button>
@@ -61,14 +61,14 @@
     }
   </div>
   <footer>
-    @if (error()) {
+    @if (session.error()) {
       <p class="warn">{{ 'cp.failed' | t }}</p>
     }
-    @if (busy()) {
+    @if (session.busy()) {
       <div class="row">
         {{ 'cp.wait' | t }}
-        @if (streaming()) {
-          <button (click)="cancel()">{{ 'cp.cancel' | t }}</button>
+        @if (session.streaming()) {
+          <button (click)="session.cancel()">{{ 'cp.cancel' | t }}</button>
         }
       </div>
     } @else {
@@ -89,7 +89,7 @@
         @if (voice()) {
           <copilot-voice-button [speak]="speak()" (transcript)="send($event)" />
         }</span
-      ><button class="primary" [disabled]="busy() || !draft.trim()" (click)="send()">
+      ><button class="primary" [disabled]="session.busy() || !draft.trim()" (click)="send()">
         {{ 'cp.send' | t }}
       </button>
     </div>
