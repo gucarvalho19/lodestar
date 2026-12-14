@@ -441,6 +441,13 @@ Regras que valem para a UI:
 - Números do motor e do mercado vêm com `source` e `as_of` (ISO 8601) e, quando couber, `warnings` (strings
   `CÓDIGO: detalhe`, ex.: `RES_CAP_LOST: cold_res drops below cap (75 -> 66, cap 75)`) e `assumptions` (contexto MAP ou
   BOSS, inimigo). Mostre origem e idade de cada bloco.
+- Gema que a versão do PoB2 não reconhece (renomeada ou tirada por uma atualização do PoB2; ver `ferramentas.md` ›
+  "PoB2 0.25.0 → 0.26.0"): as respostas das ferramentas de build e de plano trazem em `warnings` uma string
+  `UNRECOGNIZED_GEMS: ...`; `list_skills` marca a gema com `unrecognized: true` (o campo só existe nesse caso);
+  `validate_build` traz a issue `UNRECOGNIZED_GEM`, `diagnose_build` o problema de mesmo código, e
+  `export_build_planner` devolve `unrecognized_gems[]` (`{ group, gem_index, name, enabled, message }`) e o aviso
+  `UNRECOGNIZED_GEMS_NOT_EXPORTED`. A tela pode mostrar a gema riscada ou com um aviso; hoje nada na interface usa
+  esses campos.
 - Argumentos com objeto, não string solta: `compare_builds({ a: { build, revision? }, b: { build, revision? } })`,
   `get_market_prices({ items: [{ name, rarity?, category? }] })`, `estimate_budget_options({ budget: { amount,
   currency? }, candidates: [{ name, gain?, gain_label?, ... }] })`.
@@ -696,7 +703,8 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 
 ## 9. Verificação desta branch
 
-Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODESTAR_POB_PATH`:
+Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODESTAR_POB_PATH` (registro daquela
+rodada; a conferência com o PoB2 0.26.0 está em `ferramentas.md` › "PoB2 0.25.0 → 0.26.0"):
 
 - Passam: `test:copilot-core` (26), `test:copilot-host` (8), `test:copilot-agent` (41), `test:copilot-knowledge` (12,
   com o PoB2 real), `test:copilot-market` (16), `test:copilot-voice` (47), `test:copilot-engine` (9),

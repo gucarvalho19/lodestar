@@ -22,20 +22,26 @@ serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo t
 
 ### 1. Path of Building 2 do jogador (fonte preferida do conhecimento)
 
-- **O que é lido** (observado, PoB2 0.25.0 portátil em `F:\IA\Trabalhos\pob2-portable\v0.25.0`):
-  - `Data/Gems.lua`: 970 gemas (402 de habilidade, 568 de suporte), com tags, divisão de atributos, tier e nível máximo.
-  - `Data/Skills/{act,sup}_{str,dex,int}.lua`, `other.lua`, `minion.lua`: 1176 efeitos (descrição, `skillTypes`,
-    `requireSkillTypes`/`excludeSkillTypes` dos suportes, custo e requisito por nível, tempo de conjuração).
-  - `Data/Bases/*.lua`: 1832 bases (1813 depois de tirar as marcadas `not_for_sale`).
-  - `Data/Uniques/*.lua`: 435 únicos (só a variante mais nova de cada linha `{variant:N}`).
-  - `Data/ModItem.lua`, `ModCorrupted.lua`, `ModJewel.lua`, `ModFlask.lua`, `ModCharm.lua`: 3183 modificadores (texto com
-    faixas, nome do afixo, prefixo/sufixo, nível mínimo, grupo e as tags de item em que rolam, de `weightKey`/`weightVal`).
-  - `Data/ModRunes.lua`: 305 runas, núcleos de alma e afins, com o efeito por slot.
-  - `Data/CurrencyNames.lua`: 440 nomes de moedas e itens de troca.
+- **O que é lido** (observado no PoB2 0.26.0 portátil; entre parênteses, o que o 0.25.0 trazia):
+  - `Data/Gems.lua`: 1243 gemas, 586 de habilidade e 657 de suporte (970: 402 e 568), com tags, divisão de atributos,
+    tier e nível máximo. No 0.26.0, 473 entradas do arquivo vêm com `Tier = 0` (286 no 0.25.0): para essas gemas, muitas
+    delas as novas da 1.0, o tier que o Copiloto mostra é 0 e não diz nada.
+  - `Data/Skills/{act,sup}_{str,dex,int}.lua`, `other.lua`, `minion.lua`: cerca de 1576 efeitos (1176), com descrição,
+    `skillTypes`, `requireSkillTypes`/`excludeSkillTypes` dos suportes, custo e requisito por nível e tempo de conjuração.
+  - `Data/Bases/*.lua`: 1910 bases, 1890 depois de tirar as marcadas `not_for_sale` (1832 e 1813).
+  - `Data/Uniques/*.lua`: 435 únicos nas duas versões (só a variante mais nova de cada linha `{variant:N}`).
+  - `Data/ModItem.lua`, `ModCorrupted.lua`, `ModJewel.lua`, `ModFlask.lua`, `ModCharm.lua`: 3326 modificadores (3183), com
+    texto com faixas, nome do afixo, prefixo/sufixo, nível mínimo, grupo e as tags de item em que rolam, de
+    `weightKey`/`weightVal`.
+  - `Data/ModRunes.lua`: 318 runas, núcleos de alma e afins (305), com o efeito por slot.
+  - `Data/CurrencyNames.lua`: 459 nomes de moedas e itens de troca (440).
   - `TreeData/<mais nova>/tree.lua`: 4987 nós com nome e stats; receita de unção da árvore mais nova que a tiver (a 1_0 veio
     sem receitas; usa `anointRecipes` de `main/src/pob/pob2-data.cjs`).
-  - `manifest.xml` e `changelog.txt`: versão do PoB2 (0.25.0) e data (2026-12-11). A versão do jogo é o nome da pasta de
-    árvore mais nova (`1_0` = 1.0).
+  - `manifest.xml` e `changelog.txt`: versão do PoB2 (0.26.0) e data (2026-12-14). A versão do jogo é o nome da pasta de
+    árvore mais nova (`1_0` = 1.0, nas duas versões).
+  - Arquivos que o 0.26.0 acrescentou em `Data/`: `Bases/coin.lua` e `Uniques/coin.lua` entram no índice, porque
+    `readBases` e a leitura dos únicos percorrem a pasta inteira (`pob-data-reader.cjs`); `ModAssassinCoin.lua`,
+    `RenamedBases_1_0.lua` e `CharacterSkillDisplayMods.lua` não são lidos (não estão na lista acima).
 - **Como**: os `.lua` são lidos como dados pelo parser só de literais do app (`main/src/pob/lua-table.cjs`); nenhum Lua é
   executado. Nos arquivos de skills, blocos com chamadas de função (`statMap`, `baseMods`) e valores `function ... end`
   são cortados antes (`pob-data-reader.cjs`). Índice completo em ~0,6 a 0,8 s; recarga do cache em ~75 ms (observado).

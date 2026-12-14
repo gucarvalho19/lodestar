@@ -479,3 +479,25 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `historyMaxTurns`, notas por conversa, sincronizar notas entre máquinas, e apagar notas quando a build é excluída.
 - **Para o usuário decidir:** os valores dos limites; a política de confirmação acima; se o Copiloto pode alterar
   nota do jogador (hoje pode, com confirmação); se as notas da build ativa devem ir também no modo overlay (hoje vão).
+
+## D16: Avisar quando o PoB2 é mais novo do que o testado (proposta, 2026-12-14)
+- **Contexto:** o Copiloto foi feito com o PoB2 0.25.0. O 0.26.0 saiu no mesmo dia em que o dono atualizou a pasta, e
+  a conferência (`copiloto/ferramentas.md` › "PoB2 0.25.0 → 0.26.0") achou uma exportação que quebrava, uma gema que
+  deixou de contar sem aviso e números bem diferentes para a mesma build. Nada disso aparecia na tela.
+- **Observado:** `validatePobPath` (`main/src/pob/pob-discovery.cjs`) confere arquivos (`Launch.lua`, `Modules/Main.lua`,
+  `Modules/Build.lua`, `Data/ModItem.lua`, `lua51.dll`, `lua/xml.lua`) e lê a versão do `manifest.xml`. Não há versão
+  mínima nem máxima: qualquer versão com esses arquivos vale, e "Pasta válida <versão>" só repete o número. O que
+  depende de versão falha na hora do uso (ex.: `EXPORTER_UNAVAILABLE` sem o exportador do 0.24.0).
+- **Feito nesta rodada (sem tela):** aviso `UNRECOGNIZED_GEMS` nas respostas quando a build tem gema que a versão do
+  PoB2 não conhece; a exportação do Build Planner não quebra mais com isso; os testes com o motor dizem com que versão
+  rodaram e têm os valores por versão.
+- **Proposta:** guardar no código a lista das versões do PoB2 conferidas (hoje 0.25.0 e 0.26.0) e devolver em
+  `status()` e em `get_engine_status` um campo `pob.tested` (`yes`, `newer`, `older`, `unknown`). Com `newer`:
+  na validação da pasta, "Pasta válida 0.27.0. Versão mais nova do que a conferida com o Lodestar (0.26.0): os números
+  vêm do seu PoB2, mas algo pode não funcionar"; na aba Copiloto, uma linha discreta com o mesmo texto; e uma linha no
+  contexto do agente para ele dizer isso quando um número parecer estranho. Com `older` (abaixo de 0.24.0), dizer que
+  a exportação para o Build Planner não existe. Nunca bloquear: o jogador atualiza o PoB2 antes de nós.
+- **Junto com isso:** ao trocar de versão do PoB2, avisar uma vez que os números das builds salvas podem mudar (o
+  motor já recalcula tudo; as revisões guardam o arquivo, não os números).
+- **Não decidido:** o texto e o lugar do aviso na tela (frente da interface), e se a lista de versões conferidas entra
+  no app ou num arquivo que possa ser atualizado sem release.
