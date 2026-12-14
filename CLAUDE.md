@@ -79,8 +79,10 @@ terminal enquanto o jogador joga. Nada vai para o jogo (`docs/decisoes.md` D9). 
   de preço só abrem pela tecla do jogador, e `main hide` não devolve o foco ao jogo.
 
 ## Copiloto
-Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interface é uma frente separada. Documentação em
-`docs/copiloto/` (a UI liga pelo `integracao-ui.md`).
+Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interface está em `renderer/src/web/copilot/`
+(aba Copiloto, chat, configurações, voz, janela de item) e liga pelo `main/src/copilot/copilot-ipc.cjs`. Documentação em
+`docs/copiloto/`: **`como-testar.md`** (passo a passo no app: PoB2, provedor, build, chat, item, voz) e
+`integracao-ui.md` (API do host e IPC).
 - `app-host.cjs`: `createCopilotHost`, o único ponto que o app chama (configuração, chaves via `safeStorage`, agente, voz,
   `status()`). Começa desligado: nada vai a serviço de IA até o jogador escolher um provedor.
 - `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
@@ -93,9 +95,15 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
 - Sem `--data-dir`/`LODESTAR_COPILOT_DATA`, a CLI e o chat usam `%APPDATA%\lodestar\copilot`, a mesma pasta do app:
   em testes, aponte para uma pasta própria.
 - Testes: `npm run test:copilot-core`, `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
-  `-plan`, `-plan-engine` (com PoB2), `test:cx`. Com rede ou modelo: `test:copilot-market-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
+  `-plan`, `-plan-engine` (com PoB2), `-ui` (ponte IPC com o host real), `test:cx`, `check:ipc`. Com Electron:
+  `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
   logado e PoB2; pula com aviso sem eles). `node scripts/copilot-tools-doc.mjs` regenera
   `docs/copiloto/ferramentas-referencia.md`.
+- App empacotado: `npm run dist` gera `release\Lodestar-<versão>-portatil.exe` e o instalador (Node 24.21.0 sozinho
+  no PATH). Para testar sem mexer nos dados reais, abra com `GDE_USER_DATA=<pasta descartável>`. O modo de gravação não
+  existe no empacotado: para dirigir a janela num teste, abra com `--remote-debugging-port=<porta>` e use o CDP
+  (`Runtime.evaluate`, `DOM.setFileInputFiles`, `Page.captureScreenshot`); feche com `Browser.close`.
+  `LODESTAR_COPILOT_MOCK=1` liga o backend simulado da UI (só para desenvolver a interface).
 - Variáveis: `LODESTAR_POB_PATH`, `LODESTAR_COPILOT_DATA`, `LODESTAR_CLAUDE_PATH` (caminho do `claude.exe` no chat e nos testes),
   `LODESTAR_E2E_MODEL` (padrão `haiku`), `LODESTAR_LIVE_MODEL`, `LODESTAR_VOICE_PYTHON` (Python do sidecar; nesta máquina
   `F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe`), `LODESTAR_VOICE_MODEL` (demo de voz), `LODESTAR_CHAT_DEBUG`.

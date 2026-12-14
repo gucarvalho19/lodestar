@@ -1,10 +1,10 @@
 # Copiloto: como a interface liga o backend real
 
 Estado em 2026-12-14, branch `feat/copilot-mvp`. O backend do copiloto (motor, ferramentas, conhecimento, mercado,
-agente, voz) está integrado e testado em Node puro. Falta a interface: este guia diz à frente de UI o que chamar, o
-que vem de volta e o que precisa entrar nos arquivos dela (`main/src/main.cjs`, `main/src/preload.cjs`,
-`ipc/types.ts`, `ipc/copilot.ts`, `main/src/copilot/copilot-ipc.cjs`, `main/src/shortcuts/hotkeys.cjs`,
-`package.json` › `build`). Nada disso foi editado na integração.
+agente, voz) e a interface (aba Copiloto, chat, configurações, voz, janela de item) estão integrados, e o app
+empacotado foi conferido (ver `como-testar.md`). Este guia diz o que a interface chama, o que vem de volta e o que entrou
+nos arquivos dela (`main/src/main.cjs`, `main/src/preload.cjs`, `ipc/types.ts`, `ipc/copilot.ts`,
+`main/src/copilot/copilot-ipc.cjs`, `main/src/shortcuts/hotkeys.cjs`, `package.json` › `build`).
 
 Documentos ao lado: `ferramentas-referencia.md` (todas as ferramentas, gerado do toolbox real, com um exemplo real de
 cada), `agente.md` (provedores, isolamento do CLI, o que sai da máquina), `voz.md`, `dados.md`, `ferramentas.md`
@@ -418,7 +418,10 @@ da frente de voz, ajustado ao host):
 
 - `build.files` ganhou `"content/guides/**/*.json"` (os guias do app entram no conhecimento do app empacotado) e
   `asarUnpack` ganhou o sidecar da voz (seção 6). `main/src/pob/lua/**` já estava em `asarUnpack` e cobre o
-  `copilot_bridge.lua` do motor. Nenhum `npm run dist` foi feito na integração: o empacotamento não foi testado.
+  `copilot_bridge.lua` do motor. O `npm run dist` passou (2026-12-14, 202 s) sem mudança nessa configuração. No
+  portátil conferimos: motor do PoB2 (utilityProcess e koffi), chat pelo claude-code com a ponte MCP, simulação de item,
+  `suggest_passives` e o sidecar da voz a partir de `app.asar.unpacked`, com transcrição na GPU. O passo a passo e a
+  lista do que ficou de fora estão em `como-testar.md`.
 - O servidor MCP stdio (`npm run copilot:mcp`) só roda pelo repositório: o fuse `runAsNode` está desligado. Expor MCP
   no app exige outro transporte sobre `createMcpServer(toolbox)`.
 - O `@modelcontextprotocol/sdk` traz express e hono (transportes HTTP que o copiloto não usa) para o app empacotado.
