@@ -247,6 +247,15 @@
             <section class="panel">
               <h2>{{ label(r.verdict || tab) }} {{ r.slot }}</h2>
               <small>{{ stamp(r) }}</small>
+              @if (r.slots.length > 1) {
+                <div class="row">
+                  @for (slot of r.slots; track slot) {
+                    <button [class.primary]="slot === r.slot" (click)="selectSlot(slot)">
+                      {{ slot }}
+                    </button>
+                  }
+                </div>
+              }
               @if (r.changes.length) {
                 <table>
                   <thead>
@@ -283,7 +292,7 @@
               @if (tab === 'item' && s.config.enabled) {
                 <button
                   [disabled]="chat()?.busy()"
-                  (click)="chat()?.send(label('explain'), simulated)"
+                  (click)="chat()?.send(label('explain') + ' ' + r.slot, simulated)"
                 >
                   {{ 'cp.explain' | t }}
                 </button>
@@ -295,7 +304,7 @@
         }
       </main>
       @if (s.config.enabled && build) {
-        <app-copilot-chat [voice]="!s.mock" [build]="active" (updated)="navigate(tab)" />
+        <app-copilot-chat [voice]="!s.mock" [build]="active" (updated)="refreshAfterChat()" />
       } @else {
         <aside class="panel">
           <h2>{{ 'nav.copilot' | t }}</h2>

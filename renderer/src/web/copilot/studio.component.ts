@@ -5,7 +5,7 @@ import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
 import { TPipe, I18n } from '../i18n/i18n';
 import { ChatComponent } from './chat.component';
-import { tool, type Block } from './adapter';
+import { comparison, tool, type Block } from './adapter';
 import type { Status, Args } from '../../../../ipc/copilot';
 @Component({
   imports: [FormsModule, RouterLink, PageHeadComponent, TPipe, ChatComponent],
@@ -70,8 +70,15 @@ export class StudioComponent {
   call(name: string, args: Args = {}) {
     return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock);
   }
-  async refresh() {
-    this.result = this.build = this.revisions = undefined;
+  selectSlot(slot: string) {
+    if (this.result?.rawComparison) this.result = comparison(this.result.rawComparison, slot);
+  }
+  refreshAfterChat() {
+    this.run(() => this.refresh(true));
+  }
+  async refresh(keepChat = false) {
+    this.result = this.revisions = undefined;
+    if (!keepChat) this.build = undefined;
     this.restoring = false;
     this.builds = await this.call('list_builds');
     this.active = this.builds.active;

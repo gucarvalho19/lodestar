@@ -1912,6 +1912,7 @@ export const PT_BR: Record<string, string> = {
   'cp.limited': 'Busca limitada aos candidatos simulados.',
   'cp.heuristic': 'Ordem sugerida por heurística, com base na árvore da build.',
   'cp.overlayPrompt': 'Explique a troca em uma frase curta, sem Markdown. Use simulate_item para o item em contexto.',
+  'cp.badItem': 'Cole o texto completo do item copiado no jogo em inglês.',
   'cp.ready': 'Disponível',
   'cp.mock': 'Demonstração · dados simulados',
   'cp.engine': 'Motor indisponível',

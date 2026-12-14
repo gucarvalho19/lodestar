@@ -14,7 +14,7 @@ main {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(114px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
   gap: 7px;
 }
 .metric {
@@ -31,6 +31,7 @@ main {
 .metric:nth-child(-n + 2) b {
   color: #f4c285;
   font-size: var(--fs-xl);
+  white-space: nowrap;
 }
 table {
   width: 100%;

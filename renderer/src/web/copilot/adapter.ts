@@ -32,6 +32,8 @@ export function adapt(value: unknown) {
     at: Number.isFinite(Date.parse(stamp)) ? stamp : '',
     rows,
     slot: str(d['slot']),
+    slots: list(d['results']).map((r) => str(r['slot'])),
+    rawComparison: d['results'] ? d : null,
     primary: str(d['primary']),
     active: str(d['active']),
     id: str(d['id']),
@@ -68,6 +70,8 @@ function list(x: unknown): Args[] {
 }
 async function raw(api: CopilotApi, name: string, args: Args) {
   const r = await api.call(name, args);
+  if (!r.ok && name === 'simulate_item' && ['INVALID_ARGS', 'ITEM_PARSE_FAILED'].includes(r.code))
+    throw Error('badItem');
   if (!r.ok) throw Error(r.code === 'NO_BUILD_LOADED' ? 'NO_BUILD' : r.error);
   return object(r.data);
 }
@@ -131,9 +135,9 @@ export function overview(summary: Args, calc: Args, defenses: Args, validation: 
       .join(' · '),
   });
 }
-export function comparison(d: Args) {
+export function comparison(d: Args, selected?: string) {
   const slots = list(d['results']);
-  const r = slots.find((v) => v['slot'] === d['recommended_slot']) || slots[0] || d;
+  const r = slots.find((v) => v['slot'] === (selected || d['recommended_slot'])) || slots[0] || d;
   const before: Args = {},
     after: Args = {};
   const aliases: Record<string, string> = {

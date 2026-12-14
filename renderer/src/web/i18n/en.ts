@@ -1913,6 +1913,7 @@ export const EN: Record<string, string> = {
   'cp.limited': 'Search limited to simulated candidates.',
   'cp.heuristic': 'Suggested order based on a heuristic using the build tree.',
   'cp.overlayPrompt': 'Explain the swap in one short sentence without Markdown. Use simulate_item for the item in context.',
+  'cp.badItem': 'Paste the full item text from the English game client.',
   'cp.ready': 'Ready',
   'cp.mock': 'Demo · simulated data',
   'cp.engine': 'Engine unavailable',

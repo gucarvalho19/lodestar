@@ -74,6 +74,7 @@ export class ChatComponent {
   id = '';
   history = signal<{ id: string; title: string }[]>([]);
   turns = signal<Turn[]>([]);
+  private changed = false;
   pending = signal('');
   busy = signal(false);
   streaming = signal(false);
@@ -83,8 +84,19 @@ export class ChatComponent {
       if (this.id !== conversationId || !this.streaming()) return;
       if (event.type === 'done') this.speak.set(event.message);
       if (event.type === 'confirm_request') this.pending.set(event.id);
-      if (event.type === 'tool_result' && event.ok && event.name === 'save_revision')
-        this.updated.emit();
+      if (
+        event.type === 'tool_result' &&
+        event.ok &&
+        [
+          'save_revision',
+          'restore_revision',
+          'equip_item',
+          'import_build',
+          'load_build',
+          'set_simulation_config',
+        ].includes(event.name)
+      )
+        this.changed = true;
       this.turns.update((rows) =>
         rows.map((r, n) => (n === rows.length - 1 ? { ...r, events: [...r.events, event] } : r)),
       );
@@ -137,6 +149,10 @@ export class ChatComponent {
         await this.api.send(this.id, text, { mode: 'chat', build: this.build(), item_text: item });
       } finally {
         this.streaming.set(false);
+        if (this.changed) {
+          this.changed = false;
+          this.updated.emit();
+        }
         this.pending.set('');
       }
       this.history.set(await this.api.list());
