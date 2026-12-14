@@ -52,7 +52,7 @@ const BASE_RAW = {
   LightningResist: 75, LightningResistMax: 75, MissingLightningResist: 0, ChaosResist: 10, ChaosResistMax: 75, MissingChaosResist: 65, Str: 100, Dex: 150, Int: 80, ReqStr: 90, ReqDex: 150, ReqInt: 80,
   PhysicalMaximumHitTaken: 4000, FireMaximumHitTaken: 9000, ColdMaximumHitTaken: 8000, LightningMaximumHitTaken: 9000, ChaosMaximumHitTaken: 3000, ManaPerSecondCost: 10, ManaRegenRecovery: 20, MovementSpeedMod: 1.3,
 };
-function fakeWorker({ raw = BASE_RAW, fail } = {}) {
+function fakeWorker({ raw = BASE_RAW, fail, unrecognizedGems } = {}) {
   const calls = [];
   const info = { class: 'Warrior', ascendancy: 'Titan', level: 90, main_socket_group: 1, main_skill: '', main_skill_identity: { display_label: 'Tempest Flurry', gems: ['Tempest Flurry'] }, primary_metric: 'CombinedDPS' };
   const equipment = [
@@ -72,7 +72,7 @@ function fakeWorker({ raw = BASE_RAW, fail } = {}) {
       if (method === 'copilot_session') {
         const isPending = /pending-/.test(session.build_path || '');
         const eq = isPending && pendingBase ? equipment.map((e) => (e.slot === 'Ring 2' ? { slot: 'Ring 2', equipped: true, base_name: pendingBase, name: pendingBase } : e)) : equipment;
-        return { ok: true, data: { build: info, metrics: { ...raw }, equipment: eq, slots: eq.map((e) => e.slot), presets: { item_sets: {}, tree_sets: {}, loadouts: {} }, tree: params.with_tree ? { tree_version: '0_5', keystones: [{ name: 'Resolute Technique' }], notables: [{ name: 'Thrill of Battle' }], ascendancy_nodes: [], jewel_sockets: [], points_used: 100 } : undefined, host_ms: 1 } };
+        return { ok: true, data: { build: info, metrics: { ...raw }, equipment: eq, ...(unrecognizedGems ? { unrecognized_gems: unrecognizedGems } : {}), slots: eq.map((e) => e.slot), presets: { item_sets: {}, tree_sets: {}, loadouts: {} }, tree: params.with_tree ? { tree_version: '0_5', keystones: [{ name: 'Resolute Technique' }], notables: [{ name: 'Thrill of Battle' }], ascendancy_nodes: [], jewel_sockets: [], points_used: 100 } : undefined, host_ms: 1 } };
       }
       if (method === 'copilot_bridge') {
         if (params.method === 'parse_item') {
@@ -555,6 +555,39 @@ await test('tools: summary, skills, items, validate, character state, compare', 
   assert.equal(cmp.data.primary.abs, 0);
   const same = await call('compare_builds', { a: { revision: 'r2' }, b: {} });
   assert.equal(same.code, CODES.INVALID_ARGS);
+});
+
+await test('gems the PoB2 version does not know: warning on every build answer, flagged in list_skills and validate_build', async () => {
+  // PoB2 keeps a gem it cannot resolve (renamed or removed by a PoB2 update) with an error and counts nothing for it.
+  const gone = [{ group: 3, gem_index: 3, name: 'Lightning Penetration', enabled: true, message: "Unrecognised gem name 'Lightning Penetration'" }];
+  const dir = fs.mkdtempSync(path.join(TMP, 'copilot-gems-'));
+  const withGone = createCopilot({ dataDir: dir, pobPath: FAKE_POB, engineOptions: { worker: fakeWorker({ unrecognizedGems: gone }), discover: false } });
+  const plain = createCopilot({ dataDir: fs.mkdtempSync(path.join(TMP, 'copilot-gems-')), pobPath: FAKE_POB, engineOptions: { worker: fakeWorker(), discover: false } });
+  try {
+    const imp = await withGone.toolbox.call('import_build', { input: TITAN });
+    assert.ok(imp.ok, JSON.stringify(imp));
+    for (const res of [imp, await withGone.toolbox.call('calc_stats', {}), await withGone.toolbox.call('get_defenses', {})]) {
+      const w = res.data.warnings.filter((x) => x.startsWith('UNRECOGNIZED_GEMS'));
+      assert.equal(w.length, 1, JSON.stringify(res.data.warnings));
+      assert.match(w[0], /'Lightning Penetration' \(skill group 3, gem 3\)/);
+      assert.match(w[0], /PoB2 \S+ does not know/);
+    }
+    const skills = (await withGone.toolbox.call('list_skills', {})).data;
+    const flagged = skills.groups.flatMap((g) => g.gems.filter((x) => x.unrecognized).map((x) => `${g.index}:${x.gem_index}:${x.name}`));
+    assert.deepEqual(flagged, ['3:3:Lightning Penetration']);
+    const val = (await withGone.toolbox.call('validate_build', {})).data;
+    const issue = val.issues.find((i) => i.code === 'UNRECOGNIZED_GEM');
+    assert.equal(issue.severity, 'warning');
+    assert.equal(issue.data.name, 'Lightning Penetration');
+    // A build PoB2 knows entirely carries none of it.
+    const clean = await plain.toolbox.call('import_build', { input: TITAN });
+    assert.ok(!clean.data.warnings.some((x) => x.startsWith('UNRECOGNIZED_GEMS')));
+    assert.ok(!(await plain.toolbox.call('list_skills', {})).data.groups.some((g) => g.gems.some((x) => 'unrecognized' in x)));
+    assert.ok(!(await plain.toolbox.call('validate_build', {})).data.issues.some((i) => i.code === 'UNRECOGNIZED_GEM'));
+  } finally {
+    await withGone.shutdown();
+    await plain.shutdown();
+  }
 });
 
 await test('tools: passives and gem swap (simulated), equip_item and revisions', async () => {

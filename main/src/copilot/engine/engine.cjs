@@ -54,6 +54,18 @@ function briefMeta(meta) {
   };
 }
 
+/**
+ * Warnings every tool answer about a build carries when the loaded PoB2 does not know some of its gems: a PoB2
+ * update renamed, merged or removed them (the game data changed), PoB2 keeps the slot and counts nothing for it.
+ */
+function unrecognizedGemWarnings(gems, pobVersion) {
+  if (!Array.isArray(gems) || !gems.length) return [];
+  const list = gems.map((g) => `'${g.name}' (skill group ${g.group}, gem ${g.gem_index})`).join(', ');
+  return [
+    `UNRECOGNIZED_GEMS: PoB2 ${pobVersion || '?'} does not know ${gems.length === 1 ? 'this gem' : 'these gems'} of the build: ${list}. ${gems.length === 1 ? 'It counts' : 'They count'} for nothing in these numbers. The game data changed since the build was saved (gem renamed, merged or removed): tell the player and look for the current gem with search_game_knowledge or list_support_gems.`,
+  ];
+}
+
 function engineError(res, fallback = CODES.ENGINE_ERROR) {
   const engineCode = String(res?.code || 'ENGINE_ERROR');
   let code = fallback;
@@ -328,12 +340,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     }
     const t0 = Date.now();
     const data = await hostCall('copilot_session', { session, with_tree: withTree, with_config: withConfig });
+    const unrecognizedGems = Array.isArray(data.unrecognized_gems) ? data.unrecognized_gems : [];
     const snap = {
       build: briefMeta(meta),
       revision: rev,
       info: data.build || {},
       raw: data.metrics || {},
       equipment: data.equipment || [],
+      unrecognized_gems: unrecognizedGems,
+      build_warnings: unrecognizedGemWarnings(unrecognizedGems, pob.version),
       slots: data.slots || [],
       presets: data.presets || {},
       tree: data.tree || null,

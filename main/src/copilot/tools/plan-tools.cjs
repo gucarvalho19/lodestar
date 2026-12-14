@@ -108,7 +108,7 @@ function createTools() {
     {
       name: 'diagnose_build',
       description:
-        'Diagnose a build: prioritized problems with the PoB2 number behind each one (unmet attributes, over-reservation, mana cost above pool, resistances below cap and by how much, weak maximum hit per damage type, small life/ES pool or little mitigation for the level, mana sustain, empty slots). Each problem says if its threshold is engine data or a rule of thumb (basis), with a short suggestion.',
+        'Diagnose a build: prioritized problems with the PoB2 number behind each one (unmet attributes, over-reservation, mana cost above pool, resistances below cap and by how much, weak maximum hit per damage type, small life/ES pool or little mitigation for the level, mana sustain, empty slots, gems this PoB2 version does not know). Each problem says if its threshold is engine data or a rule of thumb (basis), with a short suggestion.',
       inputSchema: obj({ build: BUILD, revision: REVISION }),
       timeoutMs: 240_000,
       handler: (args, ctx) => diagnoseBuild(ctx, args),
@@ -163,7 +163,7 @@ function createTools() {
     {
       name: 'export_build_planner',
       description:
-        "Export a build to the Path of Exile 2 in-game Build Planner format (.build JSON, format version 1, experimental), produced by PoB2's own exporter. One loadout per file (passive tree, skill set, item set; default the active ones). Passive ids come from PoB2's tree data: trees 0_1-0_3 have none (no passives in the file unless convert_tree), and PoB2 0.25.0's 1_0 tree uses node names (PoB2 issue #2728; the tool warns). With plan, passives get level ranges from that progression plan. Returns the file content, a suggested file name and the game's BuildPlanner folder; it writes nothing (use save_build_planner_file after the player agrees).",
+        "Export a build to the Path of Exile 2 in-game Build Planner format (.build JSON, format version 1, experimental), produced by PoB2's own exporter. One loadout per file (passive tree, skill set, item set; default the active ones). Passive ids come from PoB2's tree data: trees 0_1-0_3 have none (no passives in the file unless convert_tree); 0_4, 0_5 and 1_0 have them (PoB2 0.25.0 had node names in the 1_0 tree, PoB2 issue #2728, fixed in 0.26.0; the tool warns when it sees that). Gems this PoB2 version does not know are left out and listed in unrecognized_gems. With plan, passives get level ranges from that progression plan. Returns the file content, a suggested file name and the game's BuildPlanner folder; it writes nothing (use save_build_planner_file after the player agrees).",
       inputSchema: obj({
         build: BUILD,
         revision: REVISION,

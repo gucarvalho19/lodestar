@@ -285,6 +285,14 @@ try {
     const raw = ok(await call('export_build_planner', { build: ids.titan }));
     assert.equal(raw.tree.passives_in_file, 0);
     assert.ok(raw.warnings.some((w) => w.startsWith('TREE_WITHOUT_GAME_IDS')));
+    // A gem this PoB2 version does not know (0.26.0 no longer has the Titan's "Lightning Penetration") must not stop
+    // the export: it is left out, listed, and it is the same gem list_skills and validate_build point at.
+    const unknown = ok(await call('list_skills', { build: ids.titan })).groups.flatMap((g) => g.gems.filter((x) => x.unrecognized).map((x) => `${g.index}:${x.gem_index}:${x.name}`));
+    assert.deepEqual(raw.unrecognized_gems.map((g) => `${g.group}:${g.gem_index}:${g.name}`), unknown);
+    assert.equal(raw.warnings.some((w) => w.startsWith('UNRECOGNIZED_GEMS_NOT_EXPORTED')), unknown.length > 0);
+    assert.equal(ok(await call('validate_build', { build: ids.titan })).issues.filter((i) => i.code === 'UNRECOGNIZED_GEM').length, unknown.length);
+    if (unknown.length) console.log(`    nota: este PoB2 não reconhece ${unknown.join(', ')} (gema da fixture que mudou nos dados do jogo)`);
+    assert.ok(raw.summary.skills > 0, 'the other skills are in the file');
     const conv = ok(await timed('export_build_planner_convert', () => call('export_build_planner', { build: ids.titan, convert_tree: '0_5', plan: planId })));
     assert.equal(conv.tree.version, '0_5');
     assert.equal(conv.tree.converted.from, '0_3');
@@ -297,11 +305,21 @@ try {
     assert.deepEqual(await stats(ids.titan), before, 'the conversion lived only inside the export');
   });
 
-  await test('export_build_planner to the latest tree flags ids equal to names (PoB2 issue #2728)', async () => {
+  await test('export_build_planner to the latest tree: game ids, or the warning when PoB2 has names there (issue #2728)', async () => {
+    // PoB2 0.25.0 shipped the 1_0 tree with node names as ids (issue #2728); 0.26.0 ships real ids. Either way the
+    // warning must say what the file carries.
     const d = ok(await call('export_build_planner', { build: ids.storm, convert_tree: 'latest' }));
+    assert.equal(d.tree.version, d.tree.latest);
+    assert.ok(d.tree.passives_in_file > 0);
+    const pids = passiveIds(d.content);
+    const withSpaces = pids.filter((id) => /\s/.test(id)).length;
     const named = d.tree.passive_ids_equal_names > 0;
     assert.equal(d.warnings.some((w) => w.startsWith('PASSIVE_IDS_ARE_NAMES')), named);
-    if (!named) console.log('    nota: a árvore mais nova do PoB2 já traz ids de jogo (issue #2728 resolvida?)');
+    if (!named) assert.equal(withSpaces, 0, 'no warning means no display name went out as an id');
+    const version = String((await copilot.engine.status()).pob?.version || '');
+    if (version === '0.25.0') assert.ok(named, 'PoB2 0.25.0 has names in the 1_0 tree');
+    if (version === '0.26.0') assert.ok(!named, 'PoB2 0.26.0 has game ids in the 1_0 tree');
+    console.log(`    nota: PoB2 ${version}, árvore ${d.tree.version}: ${named ? `${d.tree.passive_ids_equal_names} ids iguais ao nome (issue #2728)` : 'ids de jogo'}`);
   });
 
   await test('save_build_planner_file: confirmation, conflict and overwrite with backup', async () => {

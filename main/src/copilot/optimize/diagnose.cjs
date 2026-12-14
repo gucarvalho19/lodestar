@@ -54,6 +54,10 @@ function diagnoseSnapshot(engine, snap) {
     out.push(problem('critical', 'NO_MAIN_SKILL_DAMAGE', 'The main skill shows no damage in PoB2', { field: primary.field, value: primary.value }, { suggestion: 'Check the main skill selection, weapon requirements and the skill setup in PoB2.' }));
   }
 
+  for (const g of snap.unrecognized_gems || []) {
+    out.push(problem('high', 'UNRECOGNIZED_GEM', `The gem '${g.name}' is not in this PoB2 version`, { name: g.name, group: g.group, gem_index: g.gem_index, pob_message: g.message || null }, { suggestion: 'The game data changed since the build was saved (gem renamed, merged or removed) and the gem counts for nothing. Replace it with the current gem.' }));
+  }
+
   const res = m.resistances(raw);
   for (const [el, r] of Object.entries(res)) {
     if (el === 'chaos' || !(r.missing_to_cap > 0)) continue;

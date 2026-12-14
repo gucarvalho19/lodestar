@@ -449,6 +449,29 @@ local function is_support_instance(gem)
 	return gem.gemData and gem.gemData.grantedEffect and gem.gemData.grantedEffect.support and true or false
 end
 
+-- Gems the loaded PoB2 could not resolve: no gem data and no granted effect. This happens when a PoB2 update renames,
+-- merges or removes a gem the build was saved with (PoB2 0.26.0 dropped "Lightning Penetration" for "Elemental
+-- Penetration", with another variant id). PoB2 keeps the slot with an error message and counts nothing for it.
+local function is_unrecognized_gem(gem)
+	return not gem.gemData and not gem.grantedEffect and type(gem.nameSpec) == "string" and gem.nameSpec:match("%S") ~= nil
+end
+
+local function unrecognized_gems_in(groups)
+	local out = {}
+	for group_index, group in ipairs(groups or {}) do
+		for gem_index, gem in ipairs(group.gemList or {}) do
+			if is_unrecognized_gem(gem) then
+				out[#out + 1] = { group = group_index, gem_index = gem_index, name = gem.nameSpec, enabled = gem.enabled ~= false, message = gem.errMsg }
+			end
+		end
+	end
+	return out
+end
+
+function M.unrecognized_gems()
+	return { gems = unrecognized_gems_in(build.skillsTab and build.skillsTab.socketGroupList) }
+end
+
 local function new_gem_instance(gem_data)
 	local skillsTab = build.skillsTab
 	local gem = {
@@ -1313,14 +1336,37 @@ function M.export_build_planner(params)
 		description = params.description,
 		useGeneratedItemText = params.use_generated_item_text ~= false,
 	}
-	local text, err = exporter.Export(build, metadata, selection)
+	-- PoB2's exporter (0.25.0 and 0.26.0) indexes the gem data of every non-active gem in a group, so one unrecognized
+	-- gem stops the whole export with a Lua error. Such a gem has no game id and could not go into the file anyway:
+	-- leave it out of the lists for the call, put it back right after, and report it.
+	local unrecognized = unrecognized_gems_in(skillSet.socketGroupList)
+	local kept_lists = {}
+	if #unrecognized > 0 then
+		for _, group in ipairs(skillSet.socketGroupList) do
+			local filtered, removed = {}, false
+			for _, gem in ipairs(group.gemList or {}) do
+				if is_unrecognized_gem(gem) then removed = true else filtered[#filtered + 1] = gem end
+			end
+			if removed then
+				kept_lists[group] = group.gemList
+				group.gemList = filtered
+			end
+		end
+	end
+	local export_ok, text, err = pcall(exporter.Export, build, metadata, selection)
+	for group, list in pairs(kept_lists) do
+		group.gemList = list
+	end
+	if not export_ok then
+		error({ code = "EXPORT_FAILED", message = tostring(text) })
+	end
 	if not text then
 		error({ code = "EXPORT_FAILED", message = tostring(err) })
 	end
 	local name = (metadata.name and metadata.name ~= "") and metadata.name or ((build.buildName and build.buildName ~= "") and build.buildName or "Unnamed")
 	local suggested = exporter.BuildPath(name, spec.treeVersion, "dir/")
-	-- Ids as the file will carry them. PoB2 0.25.0's 1_0 tree data has the display name as stringId (PoB2 issue
-	-- #2728), counted here so the tool can warn.
+	-- Ids as the file will carry them. PoB2 0.25.0's 1_0 tree data had the display name as stringId (PoB2 issue
+	-- #2728; 0.26.0 ships real ids), counted here so the tool can warn when a PoB2 version does that.
 	local passive_ids, without_sid, name_ids = {}, 0, 0
 	for id, node in pairs(spec.allocNodes or {}) do
 		if type(id) == "number" and id < 65536 and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
@@ -1340,6 +1386,7 @@ function M.export_build_planner(params)
 		main_passives_in_tree = main_nodes(spec),
 		passives_without_game_id = without_sid,
 		passive_ids_equal_names = name_ids,
+		unrecognized_gems = unrecognized,
 		tree_versions = treeVersionList,
 		passive_ids = passive_ids,
 		converted = converted,
