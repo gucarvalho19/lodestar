@@ -1,0 +1,364 @@
+<app-page-head [title]="'nav.copilot' | t" [tabs]="tabs" [active]="tab" (select)="navigate($event)">
+  <div class="row">
+    @if (status()?.mock) {
+      <small class="warn">{{ 'cp.mock' | t }}</small>
+    }
+    <a routerLink="/configuracoes" [queryParams]="{ s: 'copilot' }">{{ 'cp.settings' | t }}</a>
+  </div>
+</app-page-head>
+@if (status(); as s) {
+  @if (!s.error && (!s.config.enabled || (!build && !busy()))) {
+    <section class="panel steps">
+      <h2>{{ 'cp.setup' | t }}</h2>
+      <a
+        routerLink="/configuracoes"
+        [queryParams]="{ s: 'copilot', focus: 'pob' }"
+        [class.good]="s.config.pobPath || s.mock"
+        >1. {{ 'cp.choosePath' | t }} {{ s.config.pobPath || s.mock ? '✓' : '' }}</a
+      >
+      <a
+        routerLink="/configuracoes"
+        [queryParams]="{ s: 'copilot', focus: 'provider' }"
+        [class.good]="s.config.enabled"
+        >2. {{ 'cp.chooseProvider' | t }} {{ s.config.enabled ? '✓' : '' }}</a
+      >
+      <button
+        [disabled]="(!s.config.pobPath && !s.mock) || busy()"
+        [class.good]="!!build"
+        (click)="focusImport()"
+      >
+        3. {{ 'cp.import' | t }} {{ build ? '✓' : '' }}
+      </button>
+    </section>
+  }
+  @if (s.error) {
+    <p class="warn">{{ 'cp.engine' | t }} · {{ s.error }}</p>
+  } @else if (!s.mock && !s.config.pobPath) {
+    <p>{{ 'cp.noPath' | t }}</p>
+  } @else {
+    <div class="layout">
+      <main>
+        @if (busy()) {
+          <p role="status">{{ 'cp.wait' | t }}</p>
+        }
+        @if (error()) {
+          <p role="alert" class="warn">{{ label(error()) }}</p>
+        }
+        @if (builds; as list) {
+          @if (list.rows.length) {
+            <div class="row">
+              <select
+                class="grow"
+                [disabled]="busy()"
+                [ngModel]="active"
+                (ngModelChange)="change('load_build', { buildId: $event })"
+              >
+                @for (r of list.rows; track r.id) {
+                  <option [value]="r.id">{{ r.name }}</option>
+                }</select
+              ><small>{{ stamp(list) }}</small>
+            </div>
+          }
+          @if (tab === 'build' || !build) {
+            <details id="copilot-import" class="panel" [open]="!build">
+              <summary>{{ 'cp.import' | t }}</summary>
+              <textarea [(ngModel)]="input" [placeholder]="'cp.code' | t"></textarea>
+              <div class="row">
+                <input
+                  class="grow"
+                  type="file"
+                  accept=".xml,.txt"
+                  #fileInput
+                  (change)="file(fileInput.files)"
+                /><button
+                  class="primary"
+                  [disabled]="busy() || !input.trim()"
+                  (click)="change('import_build', { input: input.trim() })"
+                >
+                  {{ 'cp.import' | t }}
+                </button>
+              </div>
+            </details>
+          }
+        }
+        @if (build; as block) {
+          @switch (tab) {
+            @case ('build') {
+              <section class="panel">
+                <div class="row">
+                  <h2 class="grow">{{ 'cp.stats' | t }}</h2>
+                  <small>{{ stamp(block) }}</small>
+                </div>
+                <small>{{ block.primary }}</small>
+                <div class="metrics">
+                  @for (m of block.metrics; track m.key) {
+                    <div class="metric">
+                      <small>{{ label(m.key) }}</small>
+                      <b>{{ metric(m.n, m.key) }}</b>
+                      @if (m.cap !== null) {
+                        <small [class.warn]="m.extra < 0"
+                          >{{ 'cp.cap' | t }} {{ m.cap }}% · {{ metric(m.extra, '', true) }}</small
+                        >
+                      }
+                      @if (m.required !== null) {
+                        <small [class.warn]="m.n < m.required"
+                          >{{ 'cp.requires' | t }} {{ m.required }}</small
+                        >
+                      }
+                    </div>
+                  } @empty {
+                    <small>{{ 'cp.UNAVAILABLE' | t }}</small>
+                  }
+                </div>
+                @for (w of block.warnings; track $index) {
+                  <p class="warn">{{ 'cp.warning' | t }} · {{ label(w) }}</p>
+                }
+              </section>
+              @for (
+                group of [
+                  { key: 'skills', rows: block.skills },
+                  { key: 'items', rows: block.items },
+                ];
+                track group.key
+              ) {
+                <section class="panel">
+                  <div class="row">
+                    <h3 class="grow">{{ label(group.key) }}</h3>
+                    <small>{{ stamp(block) }}</small>
+                  </div>
+                  @for (row of group.rows; track $index) {
+                    <p>{{ row }}</p>
+                  } @empty {
+                    <small>{{ 'cp.UNAVAILABLE' | t }}</small>
+                  }
+                </section>
+              }
+            }
+            @case ('item') {
+              <section class="panel">
+                <h2>{{ 'cp.item' | t }}</h2>
+                <textarea
+                  rows="5"
+                  [(ngModel)]="item"
+                  (ngModelChange)="result = undefined"
+                  [disabled]="busy()"
+                  maxlength="64000"
+                  [placeholder]="'cp.paste' | t"
+                ></textarea>
+                <div class="row">
+                  <button [disabled]="busy()" (click)="last()">{{ 'cp.last' | t }}</button><button
+                    class="primary"
+                    [disabled]="busy() || !item.trim()"
+                    (click)="query('simulate_item', { item })"
+                  >
+                    {{ 'cp.item' | t }}
+                  </button>
+                </div>
+              </section>
+            }
+            @case ('revisions') {
+              <section class="panel">
+                <div class="row">
+                  <h2 class="grow">{{ 'cp.revisions' | t }}</h2>
+                  <button [disabled]="busy()" (click)="change('save_revision', {})">
+                    {{ 'cp.saveRevision' | t }}
+                  </button>
+                </div>
+                @if (revisions; as rev) {
+                  <small>{{ stamp(rev) }}</small>
+                  @if (rev.rows.length) {
+                    <div class="row">
+                      <select
+                        [disabled]="busy()"
+                        [(ngModel)]="a"
+                        (ngModelChange)="result = undefined"
+                      >
+                        @for (r of rev.rows; track r.id) {
+                          <option [value]="r.id">{{ r.name }}</option>
+                        }
+                      </select>
+                      →
+                      <select
+                        [disabled]="busy()"
+                        [(ngModel)]="b"
+                        (ngModelChange)="result = undefined; restoring = false"
+                      >
+                        @for (r of rev.rows; track r.id) {
+                          <option [value]="r.id">{{ r.name }}</option>
+                        }
+                      </select>
+                      <button
+                        class="primary"
+                        [disabled]="busy() || a === b"
+                        (click)="query('compare_builds', { a, b })"
+                      >
+                        {{ 'cp.compare' | t }}
+                      </button>
+                    </div>
+                    <div class="row">
+                      <button [disabled]="busy()" (click)="restoring = true">
+                        {{ 'cp.restore' | t }} #{{ b }}</button
+                      ><button [disabled]="busy()" (click)="export()">
+                        {{ 'cp.export' | t }} #{{ b }}
+                      </button>
+                    </div>
+                    @if (restoring) {
+                      <div class="row">
+                        {{ 'cp.confirm' | t }} #{{ b
+                        }}<button
+                          [disabled]="busy()"
+                          (click)="change('restore_revision', { id: b })"
+                        >
+                          {{ 'cp.approve' | t }}</button
+                        ><button (click)="restoring = false">{{ 'cp.cancel' | t }}</button>
+                      </div>
+                    }
+                    @if (exported) {
+                      <small>{{ exported }}</small>
+                    }
+                  } @else {
+                    <small>{{ 'cp.empty' | t }}</small>
+                  }
+                }
+              </section>
+            }
+            @case ('plan') {
+              <section class="panel">
+                <h2>{{ 'cp.plan' | t }}</h2>
+                <div class="row">
+                  @for (action of actions; track action) {
+                    @if (action === 'suggest_passives') {
+                      <label class="objective"
+                        >{{ 'cp.objective' | t }}
+                        <select
+                          [disabled]="busy()"
+                          [(ngModel)]="objective"
+                          (ngModelChange)="result = undefined"
+                        >
+                          @for (o of objectives; track o) {
+                            <option [value]="o">{{ 'cp.objective.' + o | t }}</option>
+                          }
+                        </select></label
+                      >
+                    }
+                    <button
+                      [disabled]="busy()"
+                      (click)="query(action, action === 'suggest_passives' ? { points: 3, objective } : {})"
+                    >
+                      {{ label(action) }}
+                    </button>
+                  }
+                </div>
+                @if (exported) {
+                  <small>{{ exported }}</small>
+                }
+              </section>
+            }
+            @case ('market') {
+              <section class="panel">
+                <h2>{{ 'cp.budget' | t }}</h2>
+                <div class="row">
+                  <input
+                    type="number"
+                    min="1"
+                    [disabled]="busy()"
+                    [(ngModel)]="budget"
+                    (ngModelChange)="result = undefined"
+                  />
+                  Exalted Orbs
+                  <button
+                    [disabled]="busy() || !(budget > 0)"
+                    (click)="query('get_market_prices', { budget })"
+                  >
+                    {{ 'cp.quote' | t }}
+                  </button>
+                  <textarea [(ngModel)]="candidates" [placeholder]="'cp.candidates' | t"></textarea
+                  ><button [disabled]="busy() || !candidates.trim()" (click)="rank()">
+                    {{ 'cp.rank' | t }}
+                  </button>
+                </div>
+              </section>
+            }
+          }
+          @if (result; as r) {
+            <section class="panel">
+              <h2>{{ label(r.verdict || tab) }} {{ label(r.slot) }}</h2>
+              <small>{{ stamp(r) }}</small>
+              @if (r.slots.length > 1) {
+                <div class="row">
+                  @for (slot of r.slots; track slot) {
+                    <button [class.primary]="slot === r.slot" (click)="selectSlot(slot)">
+                      {{ label(slot) }}
+                    </button>
+                  }
+                </div>
+              }
+              @if (r.changes.length) {
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{{ 'cp.stats' | t }}</th>
+                      <th>{{ 'cp.before' | t }}</th>
+                      <th>{{ 'cp.after' | t }}</th>
+                      <th>Δ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (c of r.changes; track c.key) {
+                      <tr>
+                        <td>{{ label(c.key) }}</td>
+                        <td>{{ metric(c.before, c.key) }}</td>
+                        <td>{{ metric(c.after, c.key) }}</td>
+                        <td [class.warn]="c.improvement < 0" [class.good]="c.improvement > 0">
+                          {{ changeValue(c.delta, c.key) }}
+                          @if (c.pct !== null) {
+                            <span class="pct">({{ pct(c.pct) }})</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                @for (line of r.lines; track $index) {
+                  <p>{{ label(line) }}</p>
+                } @empty {
+                  <small>{{ 'cp.UNAVAILABLE' | t }}</small>
+                }
+              }
+              @for (w of r.warnings; track $index) {
+                <p class="warn">{{ 'cp.warning' | t }} · {{ label(w) }}</p>
+              }
+              @if (tab === 'item' && s.config.enabled) {
+                <button
+                  [disabled]="chat()?.busy()"
+                  (click)="chat()?.send(label('explain') + ' ' + r.slot, simulated)"
+                >
+                  {{ 'cp.explain' | t }}
+                </button>
+              }
+            </section>
+          }
+        }
+      </main>
+      @if (s.config.enabled && build) {
+        <app-copilot-chat
+          [item]="tab === 'item' && result ? simulated : ''"
+          [slot]="result?.slot || ''"
+          [voice]="!s.mock"
+          [build]="active"
+          (updated)="refreshAfterChat()"
+        />
+      } @else {
+        <aside class="panel">
+          <h2>{{ 'nav.copilot' | t }}</h2>
+          <p>{{ (s.config.enabled ? 'cp.NO_BUILD' : 'cp.localOnly') | t }}</p>
+        </aside>
+      }
+    </div>
+  }
+} @else if (busy()) {
+  <p role="status">{{ 'cp.wait' | t }}</p>
+} @else if (error()) {
+  <p role="alert" class="warn">{{ label(error()) }}</p>
+}

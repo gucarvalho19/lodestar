@@ -9,6 +9,9 @@ v0.8.0. O código, os guias e a identidade visual herdados vêm de lá; a licen�
 - [poe.re](https://github.com/veiset/poe.re)
 - [ExileLens](https://github.com/arewoz/ExileLens)
 - [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
+- [RePoE (fork)](https://github.com/repoe-fork/RePoE): de onde vêm os nomes dos itens da bolsa oficial
+  (`main/src/economy/cx-items.json`, gerado por `dataParser/import-cx-items.mjs`). Os dados são da GGG (ver abaixo).
+- Dependências do copiloto (`main/src/copilot/`): ver "Copiloto: dependências" no fim deste arquivo.
 
 ## Guia do Exilado (MIT)
 
@@ -139,6 +142,67 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## RePoE (MIT)
+
+Usamos só o export `base_items` do PoE2 (`https://repoe-fork.github.io/poe2/base_items.min.json`), não o código. A
+licença diz que o conteúdo gerado pertence à Grinding Gear Games.
+
+```
+MIT License
+
+Copyright (c) 2016 brather1ng
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+
+Contents of generated files (all files in the `data` directory) are owned
+by Grinding Gear Games and shall not be used or published without being in
+accordance with their terms of use.
+```
+
+## Copiloto: dependências
+
+O copiloto (`main/src/copilot/`, D11 em `docs/decisoes.md`) acrescentou estas dependências de produção, instaladas pelo
+npm e empacotadas com o app. Cada pacote leva o próprio texto de licença na sua pasta em `node_modules`.
+
+| Pacote | Versão | Licença | Para quê |
+|---|---|---|---|
+| [@modelcontextprotocol/sdk](https://github.com/modelcontextprotocol/typescript-sdk) | 1.32.2 | MIT | Servidor MCP das ferramentas (stdio para agentes externos; ponte HTTP local do provedor `claude-code`) |
+| [@anthropic-ai/sdk](https://github.com/anthropics/anthropic-sdk-typescript) | 1.20.0 | Apache-2.0 | Provedor `anthropic` (API da Anthropic com a chave do jogador) |
+
+Transitivas novas em produção: do `@anthropic-ai/sdk`, `@opentelemetry/api` (Apache-2.0), `json-schema-to-ts`,
+`@babel/runtime`, `ts-algebra`, `standardwebhooks` e `@stablelib/base64` (MIT) e `fast-sha256` (Unlicense); do
+`@modelcontextprotocol/sdk`, `express`, `hono`, `@hono/node-server`, `ajv`, `ajv-formats`, `cors`, `cross-spawn`,
+`eventsource`, `jose`, `pkce-challenge`, `zod` (MIT, antes só em desenvolvimento), `zod-to-json-schema` e as
+dependências deles (MIT, ISC, BSD-2-Clause e BSD-3-Clause). Lista completa e versões em `package-lock.json`; nenhuma tem
+licença copyleft.
+
+A voz local (`main/src/copilot/voice/sidecar/`) roda num ambiente Python que o próprio jogador instala com o `uv`; nada
+dele vai no instalador. Usa [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (MIT),
+[CTranslate2](https://github.com/OpenNMT/CTranslate2) (MIT) e NumPy (BSD-3-Clause), mais os modelos Whisper convertidos,
+baixados do Hugging Face pelo jogador. O extra `gpu` instala pacotes da NVIDIA (`nvidia-cublas-cu12`,
+`nvidia-cudnn-cu12`, `nvidia-cuda-nvrtc-cu12`) sob licença proprietária da NVIDIA, que o app não redistribui.
+
+O motor do copiloto usa a instalação do Path of Building Community (PoE2) do próprio jogador (licença acima); o app não
+embute nem baixa o PoB2.
 
 ---
 

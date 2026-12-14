@@ -333,6 +333,7 @@ function browserFallback(): ExiladoBridge {
       travel: async () => ({ ok: false, error: appOnly() }),
       logUnmatched: (list) => console.warn('trade: linhas sem id no site', list),
     },
+    cx: { get: async () => ({ ok: false, error: appOnly() }) },
     widgets: {
       sendState: () => {},
       onState: noop,

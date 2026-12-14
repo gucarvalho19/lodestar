@@ -1,0 +1,5577 @@
+# Ferramentas do copiloto: referência gerada
+
+> Gerado por `scripts/copilot-tools-doc.mjs` em 2026-12-14T07:05:04.829Z a partir do toolbox real
+> (`createCopilot`), com o PoB2 0.25.0 e dados de mercado ao vivo. Não edite à mão: rode o script de novo.
+
+Cada ferramenta responde pelo `toolbox.call(name, args)` com `{ ok: true, data, duration_ms }` ou
+`{ ok: false, code, error, details, duration_ms }`. Abaixo: argumentos (do `inputSchema`), a forma de `data`
+(as chaves até três níveis; listas mostram o primeiro elemento) e um exemplo real cortado. Os exemplos usam as
+builds de `scripts/fixtures/copilot/` (Deadeye ativa, Titan para as ferramentas de escrita).
+
+| Grupo | Ferramentas |
+|---|---|
+| build | `import_build`, `list_builds`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `get_engine_status` |
+| knowledge | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `get_game_version_info` |
+| market | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` |
+| plan | `optimize_supports`, `suggest_passives`, `rank_upgrade_candidates`, `diagnose_build`, `create_progression_plan`, `get_progression_plan`, `update_progression_plan`, `export_build_planner`, `save_build_planner_file` |
+
+## Grupo `build`
+
+### `import_build`
+
+Import a Path of Building 2 (PoE2) build and make it the active build.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `input` | string | sim | PoB2 code, PoB2 XML or build link. |
+| `name` | string | não | Optional display name. |
+| `activate` | boolean | não | Make it the active build (default true). |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  imported: {
+    id: string
+    name: string
+    class: string
+    ascendancy: string
+    level: number
+    source: {
+      kind: string
+      imported_at: string
+    }
+    current_revision: string
+    revision_count: number
+    created_at: string
+    updated_at: string
+  }
+  validated: boolean
+  summary: {
+    class: string
+    ascendancy: string
+    level: number
+    main_skill: string
+    primary_dps: {
+      field: string
+      value: number
+      confidence: string
+    }
+    life: number
+    energy_shield: number
+    mana: number
+    ehp: number
+    resists: {
+      fire: number
+      cold: number
+      lightning: number
+      chaos: number
+    }
+  }
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `import_build({"input":"<XML ou código do PoB2, ou link pobb.in/poe.ninja/maxroll/mobalytics>","activate":true})` em 1138 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "imported": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97 · Lightning Spear",
+  "class": "Ranger",
+  "ascendancy": "Deadeye",
+  "level": 97,
+  "source": {
+   "kind": "xml",
+   "imported_at": "2026-12-14T07:04:41.938Z"
+  },
+  "current_revision": "r1",
+  "revision_count": 1,
+  "created_at": "2026-12-14T07:04:41.938Z",
+  "updated_at": "2026-12-14T07:04:43.074Z"
+ },
+ "validated": true,
+ "summary": {
+  "class": "Ranger",
+  "ascendancy": "Deadeye",
+  "level": 97,
+  "main_skill": "Lightning Spear",
+  "primary_dps": {
+   "field": "CombinedDPS",
+   "value": 2529885.4,
+   "confidence": "high"
+  },
+  "life": 1677,
+  "energy_shield": 1918,
+  "mana": 726,
+  "ehp": 48037,
+  "resists": {
+   "fire": 75,
+   "cold": 75,
+   "lightning": 75,
+   "chaos": 35
+  }
+ },
+ "warnings": [],
+ "assumptions": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
+ },
+ "source": "PoB2 headless 0.25.0 (Path of Building Community PoE2, via Lodestar)",
+ "as_of": "2026-12-14T07:04:43.074Z"
+}
+```
+
+### `list_builds`
+
+List the builds saved in the copilot (id, name, class, ascendancy, level, revisions, which one is active).
+
+Sem argumentos.
+
+Forma de `data`:
+
+```text
+{
+  builds: [
+    {
+      id: string
+      name: string
+      class: string
+      ascendancy: string
+      level: number
+      source: { kind, imported_at }
+      current_revision: string
+      revision_count: number
+      created_at: string
+      updated_at: string
+      active: boolean
+    }
+  ]
+  active: string
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `list_builds({})` em 5 ms
+
+```json
+{
+ "builds": [
+  {
+   "id": "deadeye-lv-97-edeaec",
+   "name": "Deadeye Lv 97 · Lightning Spear",
+   "class": "Ranger",
+   "ascendancy": "Deadeye",
+   "level": 97,
+   "source": {
+    "kind": "xml",
+    "imported_at": "2026-12-14T07:04:41.938Z"
+   },
+   "current_revision": "r1",
+   "revision_count": 1,
+   "created_at": "2026-12-14T07:04:41.938Z",
+   "updated_at": "2026-12-14T07:04:43.074Z",
+   "active": true
+  },
+  {
+   "id": "titan-lv-90-b29171",
+   "name": "Titan Lv 90 · Tempest Flurry",
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "level": 90,
+   "source": {
+    "kind": "xml",
+    "imported_at": "2026-12-14T07:04:37.439Z"
+   },
+   "current_revision": "r1",
+   "revision_count": 1,
+   "created_at": "2026-12-14T07:04:37.439Z",
+   "updated_at": "2026-12-14T07:04:41.936Z",
+   "active": false
+  }
+ ],
+ "active": "deadeye-lv-97-edeaec",
+ "as_of": "2026-12-14T07:04:43.081Z",
+ "source": "copilot build store"
+}
+```
+
+### `load_build`
+
+Make a saved build the active one (optionally at a given revision) and load it in the PoB2 engine.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | sim | Build id or name (see list_builds). |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  summary: {
+    class: string
+    ascendancy: string
+    level: number
+    main_skill: string
+    primary_dps: {
+      field: string
+      value: number
+      confidence: string
+    }
+    life: number
+    energy_shield: number
+    mana: number
+    ehp: number
+    resists: {
+      fire: number
+      cold: number
+      lightning: number
+      chaos: number
+    }
+  }
+  timings: {
+    total_ms: number
+    host_ms: number
+    reloaded: boolean
+    cached: boolean
+  }
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `load_build({"build":"deadeye-lv-97-edeaec"})` em 2 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "summary": {
+  "class": "Ranger",
+  "ascendancy": "Deadeye",
+  "level": 97,
+  "main_skill": "Lightning Spear",
+  "primary_dps": {
+   "field": "CombinedDPS",
+   "value": 2529885.4,
+   "confidence": "high"
+  },
+  "life": 1677,
+  "energy_shield": 1918,
+  "mana": 726,
+  "ehp": 48037,
+  "resists": {
+   "fire": 75,
+   "cold": 75,
+   "lightning": 75,
+   "chaos": 35
+  }
+ },
+ "timings": {
+  "total_ms": 1123,
+  "host_ms": 1122,
+  "reloaded": true,
+  "cached": true
+ },
+ "warnings": [],
+ "assumptions": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
+ },
+ "source": "PoB2 headless 0.25.0 (Path of Building Community PoE2, via Lodestar)",
+ "as_of": "2026-12-14T07:04:43.074Z"
+}
+```
+
+### `export_build`
+
+Export a saved build (or one of its revisions) as a PoB2 import code and/or XML, ready to paste into Path of Building 2.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `format` | "code" \| "xml" \| "both" | não |  |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  code: string
+  bytes: number
+  sha256: string
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `export_build({"build":"titan-lv-90-b29171","format":"code"})` em 6 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90 · Tempest Flurry",
+  "revision": "r4"
+ },
+ "code": "eNrtfVlz20bW6HP4K1Csyn0xYve--Nr5itosOZIli7KVzIurATRIjECAxiKZmZr_fqsbIAlQBERJ3-hmpuYlkdHnnO4-e59e-O5_fsxi51ZneZQm74fwNRg6OvHTIEom74dfro5-EcP_-XXw7kIV0_Nwr4xi04J-Hfz0zv7DifWtjt8PJRg6fqzy_JOa6ffDa5VlUZoNHZX7Ogn21y1XUaGSoVOobKKLr8t-wTc4dPypypRf6OzU0ByVRXqWBvr9MFRxrofOTEXJOPVvdPEhS8v5-yEcOreRvquATs4uzi-vhr8Ofvrp3UWsFjobF6pw8kIV74ejW52piT5QMzXRQ-dWxaV-P6SSotcEYiIwF1AM3_Qi75VZXjyNwniudbBCkq8Fxhh1AV9k-jAMtV9Et3o_i4r9qUr8dZegC--xsGdlXETzONLZw_DH90hD0Al8lRYqPrgYr7kkKIavpWCUCkxgP15aPDyc66iY7sVaB0_oxeCeTJKo0E9AvkijPE1aiAC-llJKygTFQvb1ugVZAoxtr5BCSR9izBP63S_jOEomTcxOrl7qXGe3qojag-xWonTmRcmGEHab0ZlK1H6ar0XNeB_ohc58nRQtDPAAwlj7aRK0O6HitcCIkB362k6hs9PTKNS7Qz5qPjXCY0fztHkcjneFezThpw3oUk12ZOw4LeMdIYu1y0OCdYEd6B8rMIJIt9l8b0JC0qnKJ0mxS7-X-nsTsofggb5Njbk-POWrLPLKYofIYH3N4fHFeqCQSPZaSkEZlajToi-mizzyVXymfkSzcnYcFVfqRq9HhgiW3eo6mRZJlEy6kAXmnR0fRZnuwuOU0W7vFQdP6W9_qtK8c5YM9fi8KDlWSTDy_TJT_mKtWwB2d3egsptE5_mu7lsHu2MYN7EeOkZ9-Yv_1kCfJH4jA-ij-yXJ6vHs1INBudR-alItL9Y746y7qd3LLglK1dlEJ3WPa1FA-Jr2YZ1q7U8_qCi5VLsYk4knazF3M8zy1wA3-dtLdQt7e-i3MR7BKYPYwSn2ujeMPpJT43mURTsNqYLcMv9fMN0VZ5MDPaiHic4mi_E00vG6K8h3AV_ybF_Nd8C0OtBE30kX2v1tE9ROqI-U1mVzDdQL9dgx3aq8Gc-gRLLfamqMJrMI4D30A72xkmGdDuZMx1o_DuUiS_9ulm7xI_HGcx3HT0B5an8HOowNXmokHiWTBseB5K_hA3ib_XSG9lE2S8t1tkX71b-CbsqyW_rLhKNakV_qoPRbqVDnFFaL67049W92XTGvsCzbH4U6Kgrl3xykwUTvimI7eRRGe3zjcj7PdG4sY1cCJo-61HnUSKA5ehj4_FZnTQcH-vKtTfr0YeBN-uzBJHLnTjYwNnvCvRngRi8Q7gC9M69WwjxLb_VMJ4UtIJ2ljQj0mgDWU0HKdeLrSxVEZX6mi0yvs8HOqH1UxvFO634L2K5GdFtpeqez_akp9uWPgz5TPx4WxVGmkz8XO9Nvge_UwWESlJkxoJ372MTY1s1eGYa546czTxWnUV68Hw4drwzD6u8K0TlJwtIYsOsc60zFgZOGztW0TAKd2U-eiqN85joXmfajCtBEXNe5jpLAOTBDyIaOX2a5rugeJqHWXqxd52saFyrynTOV3dRDuopmOtZ5fqAK5QT1uvKryiKVFMiWWnOtMn9qS
+… (9054 caracteres cortados)
+```
+
+### `get_build_summary`
+
+Overview of a build: class, ascendancy, level, main skill, skill groups with their supports, items per slot, passive tree summary (keystones, notables, ascendancy nodes, points) and the item/tree/skill sets and loadouts it has.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `include_notables` | boolean | não |  |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  class: string
+  ascendancy: string
+  level: number
+  main_skill: string
+  skill_groups: [
+    {
+      index: number
+      label: null
+      main: boolean
+      enabled: boolean
+      granted_by: null
+      skills: […]
+      supports: […]
+    }
+  ]
+  items: {
+    Amulet: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Belt: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Body Armour: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Boots: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Charm 1: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Charm 2: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Charm 3: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Flask 1: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Flask 2: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Gloves: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Helmet: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Jewel 21984: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Jewel 32763: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Jewel 46882: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Jewel 60735: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Jewel 61834: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Ring 1: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Ring 2: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Weapon 1: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Weapon 1 Swap: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Weapon 2: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+    Weapon 2 Swap: {
+      name: string
+      base: string
+      rarity: string
+      type: string
+    }
+  }
+  empty_main_slots: []
+  tree: {
+    version: string
+    points_used: number
+    ascendancy_points_used: number
+    keystones: []
+    ascendancy_nodes: [
+      string
+    ]
+    notables: [
+      string
+    ]
+    notable_count: number
+    jewel_sockets_allocated: number
+  }
+  sets: {
+    item_sets: {
+      active_id: number
+      follow_loadout: boolean
+      item_sets: […]
+    }
+    tree_sets: {
+      active_index: number
+      tree_sets: […]
+    }
+    loadouts: {
+      active: string
+      loadouts: […]
+    }
+    skill_sets: [
+      { id, title, active, groups }
+    ]
+  }
+  notes_excerpt: null
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `get_build_summary({})` em 23 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97 · Lightning Spear",
+  "revision": "r1"
+ },
+ "class": "Ranger",
+ "ascendancy": "Deadeye",
+ "level": 97,
+ "main_skill": "Lightning Spear",
+ "skill_groups": [
+  {
+   "index": 1,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "skills": [
+    "Spear Throw"
+   ],
+   "supports": [
+    "Deliberation",
+    "Elemental Focus",
+    "Pinpoint Critical",
+    "Perpetual Charge"
+   ]
+  },
+  {
+   "index": 2,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "skills": [
+    "Called Shots",
+    "Sniper's Mark"
+   ],
+   "supports": [
+    "Charge Profusion II",
+    "Cooldown Recovery II",
+    "Eternal Mark",
+    "Efficiency II"
+   ]
+  },
+  {
+   "index": 3,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "skills": [
+    "Trinity"
+   ],
+   "supports": [
+    "Lightning Mastery",
+    "Uhtred's Omen"
+   ]
+  },
+  {
+   "index": 4,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "skills": [
+    "Spear Throw"
+   ],
+   "supports": []
+  },
+  {
+   "index": 5,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "skills": [
+    "Purity of Fire"
+   ],
+   "supports": [
+    "Precision II",
+    "Clarity II",
+    "Cannibalism II",
+    "Vitality II"
+   ]
+  },
+  {
+   "index": 6,
+   "label": null,
+   "main": true,
+   "enabled": true,
+   "granted_by": null,
+   "skills": [
+    "Eternal Rage"
+   ],
+   "supports": [
+    "Dialla's Desire"
+   ]
+  },
+  {
+   "index": 7,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "skills": [
+    "Lightning Spear"
+   ],
+   "supports": [
+    "Fork",
+    "Rakiata's Flow",
+    "Rigwald's Ferocity",
+    "Garukhan's Resolve
+… (7351 caracteres cortados)
+```
+
+### `calc_stats`
+
+Full PoB2 numbers for a build under the current simulation config: offense (primary DPS metric chosen like PoB's sidebar, hit/DoT/ailment/minion DPS, speed, crit), defense (life, ES, armour, evasion, EHP, resists, worst max hit), resources (mana/spirit reserved and unreserved, costs, regen), attributes and unmet requirements.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  main_skill: string
+  stats: {
+    character_level: number
+    offense: {
+      primary: { field, value, confidence, unresolved }
+      combined_dps: number
+      full_dps: number
+      total_hit_dps: number
+      total_dot_dps: number
+      full_dot_dps: number
+      average_damage: number
+      uses_per_second: number
+      hit_rate: null
+      crit_chance_pct: number
+      crit_multiplier: number
+      projectile_count: number
+      ailments: { ignite_dps, poison_dps, bleed_dps }
+      minion: null
+      totem_limit: null
+    }
+    defense: {
+      life: number
+      energy_shield: number
+      armour: number
+      evasion: number
+      block_chance_pct: number
+      ehp: number
+      resists: { fire, cold, lightning, chaos }
+      worst_max_hit: { type, value }
+    }
+    resources: {
+      life_unreserved: number
+      mana: number
+      mana_unreserved: number
+      spirit: number
+      spirit_unreserved: number
+      mana_cost_per_use: number
+      mana_cost_per_second: number
+      mana_regen_per_second: number
+      life_regen_per_second: number
+      es_regen_per_second: number
+      life_cost_per_use: number
+    }
+    movement_speed_pct: number
+    attributes: {
+      str: number
+      dex: number
+      int: number
+    }
+    requirements: {
+      str: number
+      dex: number
+      int: number
+      unmet: []
+    }
+  }
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `calc_stats({})` em 1 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "main_skill": "Lightning Spear",
+ "stats": {
+  "character_level": 97,
+  "offense": {
+   "primary": {
+    "field": "CombinedDPS",
+    "value": 2529885.4308968,
+    "confidence": "high",
+    "unresolved": false
+   },
+   "combined_dps": 2529885.4308968,
+   "full_dps": 0,
+   "total_hit_dps": 2463422.7118267,
+   "total_dot_dps": 0,
+   "full_dot_dps": 0,
+   "average_damage": 1219757.7301578,
+   "uses_per_second": 2.0196,
+   "hit_rate": null,
+   "crit_chance_pct": 71.291836,
+   "crit_multiplier": 9.51,
+   "projectile_count": 3,
+   "ailments": {
+    "ignite_dps": 66462.719070081,
+    "poison_dps": null,
+    "bleed_dps": null
+   },
+   "minion": null,
+   "totem_limit": null
+  },
+  "defense": {
+   "life": 1677,
+   "energy_shield": 1918,
+   "armour": 0,
+   "evasion": 31062,
+   "block_chance_pct": 0,
+   "ehp": 48036.955171412,
+   "resists": {
+    "fire": 75,
+    "cold": 75,
+    "lightning": 75,
+    "chaos": 35
+   },
+   "worst_max_hit": {
+    "type": "physical",
+    "value": 3734
+   }
+  },
+  "resources": {
+   "life_unreserved": 1677,
+   "mana": 726,
+   "mana_unreserved": 726,
+   "spirit": 287,
+   "spirit_unreserved": -91,
+   "mana_cost_per_use": 120,
+   "mana_cost_per_second": 242.352,
+   "mana_regen_per_second": 47.9,
+   "life_regen_per_second": 33.5,
+   "es_regen_per_second": 0,
+   "life_cost_per_use": 0
+  },
+  "movement_speed_pct": 67.8,
+  "attributes": {
+   "str": 109,
+   "dex": 179,
+   "int": 118
+  },
+  "requirements": {
+   "str": 103,
+   "dex": 157,
+   "int": 115,
+   "unmet": []
+  }
+ },
+ "warnings": [],
+ "assumptions": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+ 
+… (283 caracteres cortados)
+```
+
+### `get_defenses`
+
+Defensive picture of a build from PoB2: each resistance with its cap, overcap and missing points, maximum hit taken per damage type, EHP, life/ES/mana/spirit pools, armour/evasion/block and regeneration.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  defenses: {
+    resistances: {
+      fire: { value, cap, total_uncapped, overcap, missing_to_cap, at_cap }
+      cold: { value, cap, total_uncapped, overcap, missing_to_cap, at_cap }
+      lightning: { value, cap, total_uncapped, overcap, missing_to_cap, at_cap }
+      chaos: { value, cap, total_uncapped, overcap, missing_to_cap, at_cap }
+    }
+    elemental_below_cap: []
+    chaos_below_cap: {
+      value: number
+      cap: number
+      missing: number
+    }
+    max_hit: {
+      by_type: { physical, fire, cold, lightning, chaos }
+      worst: { type, value }
+    }
+    ehp: number
+    pools: {
+      life: number
+      life_unreserved: number
+      energy_shield: number
+      mana: number
+      mana_unreserved: number
+      spirit: number
+      spirit_unreserved: number
+    }
+    mitigation: {
+      armour: number
+      evasion: number
+      block_chance_pct: number
+    }
+    recovery: {
+      life_regen_per_second: number
+      mana_regen_per_second: number
+      es_regen_per_second: number
+    }
+  }
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `get_defenses({})` em 1 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "defenses": {
+  "resistances": {
+   "fire": {
+    "value": 75,
+    "cap": 75,
+    "total_uncapped": 100,
+    "overcap": 25,
+    "missing_to_cap": 0,
+    "at_cap": true
+   },
+   "cold": {
+    "value": 75,
+    "cap": 75,
+    "total_uncapped": 75,
+    "overcap": 0,
+    "missing_to_cap": 0,
+    "at_cap": true
+   },
+   "lightning": {
+    "value": 75,
+    "cap": 75,
+    "total_uncapped": 82,
+    "overcap": 7,
+    "missing_to_cap": 0,
+    "at_cap": true
+   },
+   "chaos": {
+    "value": 35,
+    "cap": 75,
+    "total_uncapped": 35,
+    "overcap": 0,
+    "missing_to_cap": 40,
+    "at_cap": false
+   }
+  },
+  "elemental_below_cap": [],
+  "chaos_below_cap": {
+   "value": 35,
+   "cap": 75,
+   "missing": 40
+  },
+  "max_hit": {
+   "by_type": {
+    "physical": 3734,
+    "fire": 14380,
+    "cold": 14380,
+    "lightning": 14380,
+    "chaos": 4055
+   },
+   "worst": {
+    "type": "physical",
+    "value": 3734
+   }
+  },
+  "ehp": 48036.955171412,
+  "pools": {
+   "life": 1677,
+   "life_unreserved": 1677,
+   "energy_shield": 1918,
+   "mana": 726,
+   "mana_unreserved": 726,
+   "spirit": 287,
+   "spirit_unreserved": -91
+  },
+  "mitigation": {
+   "armour": 0,
+   "evasion": 31062,
+   "block_chance_pct": 0
+  },
+  "recovery": {
+   "life_regen_per_second": 33.5,
+   "mana_regen_per_second": 47.9,
+   "es_regen_per_second": 0
+  }
+ },
+ "warnings": [],
+ "assumptions": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
+ },
+ "source": "PoB2 head
+… (100 caracteres cortados)
+```
+
+### `simulate_item`
+
+Simulate equipping an item copied from the game (Ctrl+C or Ctrl+Alt+C text, English client) on a build, without changing the saved build.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `item_text` | string | sim | Item text exactly as copied from the game. |
+| `slot` | string | não | Optional PoB slot name: 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt', 'Weapon 1', 'Weapon 2'... |
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  item: {
+    name: string
+    base: string
+    rarity: string
+    type: string
+    level_req: number
+    requirements: {
+      str: number
+      dex: number
+      int: number
+    }
+  }
+  compatible_slots: [
+    string
+  ]
+  recommended_slot: string
+  results: [
+    {
+      slot: string
+      replaces: { name, base, rarity, type }
+      verdict: string
+      verdict_label: string
+      score: number
+      primary: { field, before, after, abs, pct, confidence }
+      deltas: […]
+      resists: […]
+      warnings: […]
+    }
+  ]
+  saved_build_changed: boolean
+  timings: {
+    evaluate_ms: number
+  }
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `simulate_item({"item_text":"Item Class: Rings\nRarity: Rare\nStorm Coil\nSapphire Ring\n----…","slot":"Ring 1"})` em 580 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "item": {
+  "name": "Storm Coil",
+  "base": "Sapphire Ring",
+  "rarity": "RARE",
+  "type": "Ring",
+  "level_req": 60,
+  "requirements": {
+   "str": 0,
+   "dex": 0,
+   "int": 0
+  }
+ },
+ "compatible_slots": [
+  "Ring 1",
+  "Ring 2"
+ ],
+ "recommended_slot": "Ring 1",
+ "results": [
+  {
+   "slot": "Ring 1",
+   "replaces": {
+    "name": "Kalandra's Touch",
+    "base": "Ring",
+    "rarity": "UNIQUE",
+    "type": "Ring"
+   },
+   "verdict": "MEANINGFUL_DOWNGRADE",
+   "verdict_label": "Meaningful downgrade",
+   "score": 25.8,
+   "primary": {
+    "field": "CombinedDPS",
+    "before": 2529885.4,
+    "after": 2181178.8,
+    "abs": -348706.6,
+    "pct": -13.78,
+    "confidence": "high"
+   },
+   "deltas": [
+    {
+     "field": "CombinedDPS",
+     "label": "Combined DPS",
+     "before": 2529885.4308968,
+     "after": 2181178.8434111,
+     "abs": -348706.5875,
+     "pct": -13.78,
+     "direction": "worse"
+    },
+    {
+     "field": "TotalDPS",
+     "label": "Hit DPS",
+     "before": 2463422.7118267,
+     "after": 2124277.5220443,
+     "abs": -339145.1898,
+     "pct": -13.77,
+     "direction": "worse"
+    },
+    {
+     "field": "AverageDamage",
+     "label": "Average damage per use",
+     "before": 1219757.7301578,
+     "after": 1051830.818996,
+     "abs": -167926.9112,
+     "pct": -13.77,
+     "direction": "worse"
+    },
+    {
+     "field": "TotalEHP",
+     "label": "Effective HP",
+     "before": 48036.955171412,
+     "after": 50342.063993974,
+     "abs": 2305.1088,
+     "pct": 4.8,
+     "direction": "better"
+    },
+    {
+     "field": "Life",
+     "label": "Life",
+     "before": 1677,
+     "after": 1770,
+     "abs": 93,
+     "pct": 5.55,
+     "direction": "better"
+    },
+    {
+     "field":
+… (3841 caracteres cortados)
+```
+
+### `compare_builds`
+
+Compare two builds, or two revisions of one build, under the same simulation config.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `a` | object | sim |  |
+| `b` | object | sim |  |
+
+Forma de `data`:
+
+```text
+{
+  a: {
+    build: {
+      id: string
+      name: string
+      revision: string
+    }
+    summary: {
+      class: string
+      ascendancy: string
+      level: number
+      main_skill: string
+      primary_dps: { field, value, confidence }
+      life: number
+      energy_shield: number
+      mana: number
+      ehp: number
+      resists: { fire, cold, lightning, chaos }
+    }
+  }
+  b: {
+    build: {
+      id: string
+      name: string
+      revision: string
+    }
+    summary: {
+      class: string
+      ascendancy: string
+      level: number
+      main_skill: string
+      primary_dps: { field, value, confidence }
+      life: number
+      energy_shield: number
+      mana: number
+      ehp: number
+      resists: { fire, cold, lightning, chaos }
+    }
+  }
+  primary: {
+    field: string
+    before: number
+    after: number
+    abs: number
+    pct: number
+    confidence: string
+  }
+  deltas: [
+    {
+      field: string
+      label: string
+      before: number
+      after: number
+      abs: number
+      pct: number
+      direction: string
+    }
+  ]
+  same_conditions: {
+    context: string
+    boss: null
+    enemy_level: null
+    enemy_resists: null
+    pob_config: {}
+  }
+  warnings: [
+    string
+  ]
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `compare_builds({"a":{"build":"deadeye-lv-97-edeaec"},"b":{"build":"titan-lv-90-b29171"}})` em 3 ms
+
+```json
+{
+ "a": {
+  "build": {
+   "id": "deadeye-lv-97-edeaec",
+   "name": "Deadeye Lv 97",
+   "revision": "r1"
+  },
+  "summary": {
+   "class": "Ranger",
+   "ascendancy": "Deadeye",
+   "level": 97,
+   "main_skill": "Lightning Spear",
+   "primary_dps": {
+    "field": "CombinedDPS",
+    "value": 2529885.4,
+    "confidence": "high"
+   },
+   "life": 1677,
+   "energy_shield": 1918,
+   "mana": 726,
+   "ehp": 48037,
+   "resists": {
+    "fire": 75,
+    "cold": 75,
+    "lightning": 75,
+    "chaos": 35
+   }
+  }
+ },
+ "b": {
+  "build": {
+   "id": "titan-lv-90-b29171",
+   "name": "Titan Lv 90",
+   "revision": "r1"
+  },
+  "summary": {
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "level": 90,
+   "main_skill": "Tempest Flurry",
+   "primary_dps": {
+    "field": "CombinedDPS",
+    "value": 87104.1,
+    "confidence": "high"
+   },
+   "life": 2328,
+   "energy_shield": 18,
+   "mana": 410,
+   "ehp": 34524,
+   "resists": {
+    "fire": 72,
+    "cold": 75,
+    "lightning": 75,
+    "chaos": 13
+   }
+  }
+ },
+ "primary": {
+  "field": "CombinedDPS",
+  "before": 2529885.4,
+  "after": 87104.1,
+  "abs": -2442781.3,
+  "pct": -96.56,
+  "confidence": "high"
+ },
+ "deltas": [
+  {
+   "field": "CombinedDPS",
+   "label": "Combined DPS",
+   "before": 2529885.4308968,
+   "after": 87104.090098941,
+   "abs": -2442781.3408,
+   "pct": -96.56,
+   "direction": "worse"
+  },
+  {
+   "field": "TotalDPS",
+   "label": "Hit DPS",
+   "before": 2463422.7118267,
+   "after": 86759.302052547,
+   "abs": -2376663.4098,
+   "pct": -96.48,
+   "direction": "worse"
+  },
+  {
+   "field": "AverageDamage",
+   "label": "Average damage per use",
+   "before": 1219757.7301578,
+   "after": 7482.2430741734,
+   "abs": -1212275.4871,
+   "pct": -99.39,
+   "direction": "worse"
+  },
+  {
+   "field": "Speed",
+   "label": "Uses per second",
+   "before": 2.
+… (5480 caracteres cortados)
+```
+
+### `get_character_state`
+
+What the copilot knows about the player's character right now, block by block (build, gear, passives, skills, stats, simulation config), with the origin and time of each block and an explicit list of what is unknown.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `refresh_stats` | boolean | não | Compute stats with the engine (default true). |
+
+Forma de `data`:
+
+```text
+{
+  as_of: string
+  active_build: {
+    id: string
+    name: string
+    class: string
+    ascendancy: string
+    level: number
+    source: {
+      kind: string
+      imported_at: string
+    }
+    current_revision: string
+    revision_count: number
+    created_at: string
+    updated_at: string
+  }
+  blocks: [
+    {
+      block: string
+      source: string
+      updated_at: string
+      value: { id, name, class, ascendancy, level }
+    }
+  ]
+  unknown: [
+    string
+  ]
+  warnings: []
+  source: string
+}
+```
+
+Exemplo real: `get_character_state({})` em 2 ms
+
+```json
+{
+ "as_of": "2026-12-14T07:04:43.112Z",
+ "active_build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97 · Lightning Spear",
+  "class": "Ranger",
+  "ascendancy": "Deadeye",
+  "level": 97,
+  "source": {
+   "kind": "xml",
+   "imported_at": "2026-12-14T07:04:41.938Z"
+  },
+  "current_revision": "r1",
+  "revision_count": 1,
+  "created_at": "2026-12-14T07:04:41.938Z",
+  "updated_at": "2026-12-14T07:04:43.074Z"
+ },
+ "blocks": [
+  {
+   "block": "build",
+   "source": "imported from xml",
+   "updated_at": "2026-12-14T07:04:41.938Z",
+   "value": {
+    "id": "deadeye-lv-97-edeaec",
+    "name": "Deadeye Lv 97 · Lightning Spear",
+    "class": "Ranger",
+    "ascendancy": "Deadeye",
+    "level": 97
+   }
+  },
+  {
+   "block": "gear",
+   "source": "build revision r1 (import)",
+   "updated_at": "2026-12-14T07:04:41.938Z"
+  },
+  {
+   "block": "passives",
+   "source": "build revision r1",
+   "updated_at": "2026-12-14T07:04:41.938Z"
+  },
+  {
+   "block": "skills",
+   "source": "build revision r1",
+   "updated_at": "2026-12-14T07:04:41.938Z"
+  },
+  {
+   "block": "stats",
+   "source": "PoB2 headless 0.25.0 (Path of Building Community PoE2, via Lodestar)",
+   "updated_at": "2026-12-14T07:04:43.074Z",
+   "note": "Computed by PoB2 from the build revision, not read from the game.",
+   "value": {
+    "class": "Ranger",
+    "ascendancy": "Deadeye",
+    "level": 97,
+    "main_skill": "Lightning Spear",
+    "primary_dps": {
+     "field": "CombinedDPS",
+     "value": 2529885.4,
+     "confidence": "high"
+    },
+    "life": 1677,
+    "energy_shield": 1918,
+    "mana": 726,
+    "ehp": 48037,
+    "resists": {
+     "fire": 75,
+     "cold": 75,
+     "lightning": 75,
+     "chaos": 35
+    }
+   }
+  },
+  {
+   "block": "simulation_config",
+   "source": "copilot settings",
+   "updated_at": "2026-12-14T07:
+… (508 caracteres cortados)
+```
+
+### `get_simulation_config`
+
+Read the simulation config every engine number uses (enemy context MAP/BOSS/BUILD, boss tier, enemy level and resistances, raw PoB config inputs) and the effective enemy settings for the active build.
+
+Sem argumentos.
+
+Forma de `data`:
+
+```text
+{
+  simulation: {
+    context: string
+    boss: null
+    enemy_level: null
+    enemy_resists: null
+    pob_config: {}
+  }
+  effective: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  presets: {
+    MAP: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    BOSS: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+  }
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `get_simulation_config({})` em 2 ms
+
+```json
+{
+ "simulation": {
+  "context": "MAP",
+  "boss": null,
+  "enemy_level": null,
+  "enemy_resists": null,
+  "pob_config": {}
+ },
+ "effective": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
+ },
+ "presets": {
+  "MAP": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "BOSS": {
+   "enemyIsBoss": "Boss",
+   "enemyLevel": 84,
+   "enemyFireResist": 50,
+   "enemyColdResist": 50,
+   "enemyLightningResist": 50,
+   "enemyChaosResist": 30
+  }
+ },
+ "as_of": "2026-12-14T07:04:43.702Z",
+ "source": "copilot settings"
+}
+```
+
+### `set_simulation_config`
+
+Change the simulation config used by every engine number.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `context` | "MAP" \| "BOSS" \| "BUILD" | não |  |
+| `boss` | "None" \| "Boss" \| "Pinnacle" \| "Uber" \| null | não |  |
+| `enemy_level` | integer \| null | não |  |
+| `enemy_resists` | object \| null | não |  |
+| `pob_config` | object | não | Raw PoB config inputs, e.g. {"conditionEnemyShocked": true}. |
+| `reset` | boolean | não |  |
+
+Forma de `data`:
+
+```text
+{
+  simulation: {
+    context: string
+    boss: null
+    enemy_level: null
+    enemy_resists: null
+    pob_config: {}
+  }
+  note: string
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `set_simulation_config({"reset":true})` em 5 ms
+
+```json
+{
+ "simulation": {
+  "context": "MAP",
+  "boss": null,
+  "enemy_level": null,
+  "enemy_resists": null,
+  "pob_config": {}
+ },
+ "note": "Applies to every following engine call; cached numbers are recomputed.",
+ "as_of": "2026-12-14T07:04:43.708Z",
+ "source": "copilot settings"
+}
+```
+
+### `list_skills`
+
+Skill groups of a build (active skill set): index, label, whether it is the main skill, enabled, what grants it (item/passive), active skills and supports with level and quality.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  skill_set: {
+    id: number
+    title: string
+  }
+  main_skill: string
+  groups: [
+    {
+      index: number
+      label: null
+      main: boolean
+      enabled: boolean
+      granted_by: null
+      gems: […]
+    }
+  ]
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `list_skills({})` em 4 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "skill_set": {
+  "id": 1,
+  "title": ""
+ },
+ "main_skill": "Lightning Spear",
+ "groups": [
+  {
+   "index": 1,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "gems": [
+    {
+     "gem_index": 1,
+     "name": "Spear Throw",
+     "support": false,
+     "level": 20,
+     "quality": 0,
+     "enabled": true
+    },
+    {
+     "gem_index": 2,
+     "name": "Deliberation",
+     "support": true,
+     "level": 1,
+     "quality": 0,
+     "enabled": true
+    },
+    {
+     "gem_index": 3,
+     "name": "Elemental Focus",
+     "support": true,
+     "level": 1,
+     "quality": 0,
+     "enabled": true
+    },
+    {
+     "gem_index": 4,
+     "name": "Pinpoint Critical",
+     "support": true,
+     "level": 1,
+     "quality": 0,
+     "enabled": true
+    },
+    {
+     "gem_index": 5,
+     "name": "Perpetual Charge",
+     "support": true,
+     "level": 1,
+     "quality": 0,
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "index": 2,
+   "label": null,
+   "main": false,
+   "enabled": true,
+   "granted_by": null,
+   "gems": [
+    {
+     "gem_index": 1,
+     "name": "Called Shots",
+     "support": false,
+     "level": 20,
+     "quality": 0,
+     "enabled": true
+    },
+    {
+     "gem_index": 2,
+     "name": "Sniper's Mark",
+     "support": false,
+     "level": 19,
+     "quality": 20,
+     "enabled": true
+    },
+    {
+     "gem_index": 3,
+     "name": "Charge Profusion II",
+     "support": true,
+     "level": 1,
+     "quality": 0,
+     "enabled": true
+    },
+    {
+     "gem_index": 4,
+     "name": "Cooldown Recovery II",
+     "support": true,
+     "level": 1,
+     "quality": 0,
+     "enabled": true
+    },
+    {
+     "gem_index": 5,
+     "name": "Eternal Mark",
+     "support
+… (11002 caracteres cortados)
+```
+
+### `list_items`
+
+Items equipped on a build, per slot (name, base, rarity, type, implicit and explicit mods), plus the empty main slots.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `include_text` | boolean | não | Also return the full PoB item text. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  items: [
+    {
+      slot: string
+      name: string
+      base: string
+      rarity: string
+      type: string
+      mods: { implicit, explicit }
+    }
+  ]
+  empty_main_slots: []
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `list_items({})` em 1 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "items": [
+  {
+   "slot": "Amulet",
+   "name": "Dread Rosary",
+   "base": "Absent Amulet",
+   "rarity": "RARE",
+   "type": "Amulet",
+   "mods": {
+    "implicit": [
+     "Allocates Crystallised Immunities",
+     "-1 Prefix Modifier allowed",
+     "-1 Suffix Modifier allowed",
+     "Grants Skill: Level 20 Trinity"
+    ],
+    "explicit": [
+     "+47 to Spirit",
+     "+2 to Level of all Projectile Skills",
+     "+16% to Cold and Chaos Resistances",
+     "36% increased Global Armour, Evasion and Energy Shield"
+    ]
+   }
+  },
+  {
+   "slot": "Belt",
+   "name": "Headhunter",
+   "base": "Heavy Belt",
+   "rarity": "UNIQUE",
+   "type": "Belt",
+   "mods": {
+    "implicit": [
+     "24% increased Stun Threshold",
+     "Has 2 Charm Slots"
+    ],
+    "explicit": [
+     "+41 to maximum Life",
+     "+37 to Strength",
+     "+39 to Dexterity",
+     "When you kill a Rare monster, you gain its Modifiers for 60 seconds"
+    ]
+   }
+  },
+  {
+   "slot": "Body Armour",
+   "name": "Hyrri's Ire",
+   "base": "Armoured Vest",
+   "rarity": "UNIQUE",
+   "type": "Body Armour",
+   "mods": {
+    "implicit": [
+     "36% increased Armour, Evasion and Energy Shield",
+     "Bonded: +40 to maximum Life",
+     "Bonded: +40 to maximum Mana",
+     "31% increased Elemental Ailment Threshold"
+    ],
+    "explicit": [
+     "123% increased Evasion Rating",
+     "Gain 20% of Damage as Extra Cold Damage",
+     "+40 to Dexterity",
+     "25% increased Freeze Duration on Enemies",
+     "Evasion Rating is doubled if you have not been Hit Recently"
+    ]
+   }
+  },
+  {
+   "slot": "Boots",
+   "name": "Skull Span",
+   "base": "Quickslip Shoes",
+   "rarity": "RARE",
+   "type": "Boots",
+   "mods": {
+    "implicit": [
+     "Bonded: B
+… (8870 caracteres cortados)
+```
+
+### `validate_build`
+
+Check a build for problems PoB2 can see: unmet attribute requirements, elemental resistances below cap, negative chaos resistance, empty main gear slots, negative unreserved life/mana/spirit, mana cost above regeneration, and a main skill that deals no damage.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  valid: boolean
+  issues: [
+    {
+      severity: string
+      code: string
+      message: string
+      data: { field, value }
+    }
+  ]
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `validate_build({})` em 1 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "valid": false,
+ "issues": [
+  {
+   "severity": "error",
+   "code": "OVER_RESERVED",
+   "message": "unreserved spirit is -91",
+   "data": {
+    "field": "SpiritUnreserved",
+    "value": -91
+   }
+  },
+  {
+   "severity": "warning",
+   "code": "MANA_NOT_SUSTAINED",
+   "message": "mana cost 242.35/s above regen 47.9/s (leech/flasks not counted here)",
+   "data": {
+    "cost": 242.352,
+    "regen": 47.9
+   }
+  }
+ ],
+ "warnings": [],
+ "assumptions": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
+ },
+ "source": "PoB2 headless 0.25.0 (Path of Building Community PoE2, via Lodestar)",
+ "as_of": "2026-12-14T07:04:43.074Z"
+}
+```
+
+### `save_revision`
+
+Save a new revision of a build: a labeled checkpoint of the current revision, or new content (a PoB2 code or XML the player exported from Path of Building).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `label` | string | não |  |
+| `code` | string | não |  |
+| `xml` | string | não |  |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+  }
+  revision: {
+    id: string
+    n: number
+    created_at: string
+    label: string
+    reason: string
+    parent: string
+    sha256: string
+    bytes: number
+  }
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `save_revision({"build":"titan-lv-90-b29171","label":"antes das botas"})` em 3 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90 · Tempest Flurry"
+ },
+ "revision": {
+  "id": "r2",
+  "n": 2,
+  "created_at": "2026-12-14T07:04:44.437Z",
+  "label": "antes das botas",
+  "reason": "checkpoint",
+  "parent": "r1",
+  "sha256": "eed4b4bff0730f47f9d535d8c4829627dadcd6f96a8cfe3ae403d70f5ae3bd04",
+  "bytes": 35133
+ },
+ "as_of": "2026-12-14T07:04:44.437Z",
+ "source": "copilot build store"
+}
+```
+
+### `list_revisions`
+
+List the revisions of a build, newest first (id, time, label, reason: import/equip_item/restore/checkpoint/external).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+  }
+  current: string
+  revisions: [
+    {
+      id: string
+      n: number
+      created_at: string
+      label: string
+      reason: string
+      parent: string
+      sha256: string
+      bytes: number
+    }
+  ]
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `list_revisions({"build":"titan-lv-90-b29171"})` em 1 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90 · Tempest Flurry"
+ },
+ "current": "r3",
+ "revisions": [
+  {
+   "id": "r3",
+   "n": 3,
+   "created_at": "2026-12-14T07:04:45.056Z",
+   "label": "botas novas",
+   "reason": "equip_item",
+   "parent": "r2",
+   "sha256": "401310de46bbcb6c6794f75b69317340c13ec6a090318dff5c53b686e6a9675c",
+   "bytes": 35452
+  },
+  {
+   "id": "r2",
+   "n": 2,
+   "created_at": "2026-12-14T07:04:44.437Z",
+   "label": "antes das botas",
+   "reason": "checkpoint",
+   "parent": "r1",
+   "sha256": "eed4b4bff0730f47f9d535d8c4829627dadcd6f96a8cfe3ae403d70f5ae3bd04",
+   "bytes": 35133
+  },
+  {
+   "id": "r1",
+   "n": 1,
+   "created_at": "2026-12-14T07:04:37.440Z",
+   "label": "import",
+   "reason": "import",
+   "parent": null,
+   "sha256": "eed4b4bff0730f47f9d535d8c4829627dadcd6f96a8cfe3ae403d70f5ae3bd04",
+   "bytes": 35133
+  }
+ ],
+ "as_of": "2026-12-14T07:04:45.654Z",
+ "source": "copilot build store"
+}
+```
+
+### `restore_revision`
+
+Roll a build back to an earlier revision.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | sim | Revision to restore (see list_revisions). |
+| `label` | string | não |  |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+  }
+  revision: {
+    id: string
+    n: number
+    created_at: string
+    label: string
+    reason: string
+    parent: string
+    sha256: string
+    bytes: number
+  }
+  restored_from: string
+  unchanged: boolean
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `restore_revision({"build":"titan-lv-90-b29171","revision":"r1"})` em 3 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90 · Tempest Flurry"
+ },
+ "revision": {
+  "id": "r4",
+  "n": 4,
+  "created_at": "2026-12-14T07:04:45.655Z",
+  "label": "restore of r1",
+  "reason": "restore",
+  "parent": "r3",
+  "sha256": "eed4b4bff0730f47f9d535d8c4829627dadcd6f96a8cfe3ae403d70f5ae3bd04",
+  "bytes": 35133
+ },
+ "restored_from": "r1",
+ "unchanged": false,
+ "as_of": "2026-12-14T07:04:45.655Z",
+ "source": "copilot build store"
+}
+```
+
+### `simulate_passives`
+
+Simulate allocating and/or deallocating passive tree nodes on a build (nodes by id or exact name; allocation takes PoB's shortest path), without saving.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `allocate` | integer \| string[] | não | Node ids or exact node names to allocate. |
+| `deallocate` | integer \| string[] | não | Node ids or exact node names to remove (nodes that only connect through them go too). |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  allocated: []
+  deallocated: [
+    {
+      also_removed: []
+      id: number
+      name: string
+    }
+  ]
+  points_used_after: number
+  primary: {
+    field: string
+    before: number
+    after: number
+    abs: number
+    pct: number
+    confidence: string
+  }
+  deltas: [
+    {
+      field: string
+      label: string
+      before: number
+      after: number
+      abs: number
+      pct: number
+      direction: string
+    }
+  ]
+  saved_build_changed: boolean
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `simulate_passives({"build":"titan-lv-90-b29171","deallocate":["Last Stand"]})` em 450 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90",
+  "revision": "r1"
+ },
+ "allocated": [],
+ "deallocated": [
+  {
+   "also_removed": [],
+   "id": 2397,
+   "name": "Last Stand"
+  }
+ ],
+ "points_used_after": 136,
+ "primary": {
+  "field": "CombinedDPS",
+  "before": 87104.1,
+  "after": 83699.5,
+  "abs": -3404.6,
+  "pct": -3.91,
+  "confidence": "high"
+ },
+ "deltas": [
+  {
+   "field": "CombinedDPS",
+   "label": "Combined DPS",
+   "before": 87104.090098941,
+   "after": 83699.509164384,
+   "abs": -3404.5809,
+   "pct": -3.91,
+   "direction": "worse"
+  },
+  {
+   "field": "TotalDPS",
+   "label": "Hit DPS",
+   "before": 86759.302052547,
+   "after": 83368.172374342,
+   "abs": -3391.1297,
+   "pct": -3.91,
+   "direction": "worse"
+  },
+  {
+   "field": "AverageDamage",
+   "label": "Average damage per use",
+   "before": 7482.2430741734,
+   "after": 7189.7873265118,
+   "abs": -292.4557,
+   "pct": -3.91,
+   "direction": "worse"
+  }
+ ],
+ "saved_build_changed": false,
+ "warnings": [],
+ "assumptions": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
+ },
+ "source": "PoB2 headless 0.25.0 (Path of Building Community PoE2, via Lodestar)",
+ "as_of": "2026-12-14T07:04:41.936Z"
+}
+```
+
+### `simulate_gem_swap`
+
+Simulate replacing one gem in a skill group (or adding one when gem_index is omitted), without saving.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `group` | integer | sim | Skill group index from list_skills. |
+| `gem_index` | integer | não | Gem to replace (from list_skills). Omit to add a gem. |
+| `new_gem` | string | sim | Gem name, e.g. "Martial Tempo" or "Elemental Focus". |
+| `level` | integer | não |  |
+| `quality` | integer | não |  |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  group: number
+  replaced: {
+    level: number
+    name: string
+    quality: number
+  }
+  added: {
+    level: number
+    name: string
+    quality: number
+  }
+  primary: {
+    field: string
+    before: number
+    after: number
+    abs: number
+    pct: number
+    confidence: string
+  }
+  deltas: [
+    {
+      field: string
+      label: string
+      before: number
+      after: number
+      abs: number
+      pct: number
+      direction: string
+    }
+  ]
+  saved_build_changed: boolean
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `simulate_gem_swap({"build":"titan-lv-90-b29171","group":1,"gem_index":2,"new_gem":"Elemental Focus"})` em 275 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90",
+  "revision": "r1"
+ },
+ "group": 1,
+ "replaced": {
+  "level": 1,
+  "name": "Defy II",
+  "quality": 0
+ },
+ "added": {
+  "level": 1,
+  "name": "Elemental Focus",
+  "quality": 0
+ },
+ "primary": {
+  "field": "CombinedDPS",
+  "before": 87104.1,
+  "after": 91535.1,
+  "abs": 4431.1,
+  "pct": 5.09,
+  "confidence": "high"
+ },
+ "deltas": [
+  {
+   "field": "CombinedDPS",
+   "label": "Combined DPS",
+   "before": 87104.090098941,
+   "after": 91535.149532475,
+   "abs": 4431.0594,
+   "pct": 5.09,
+   "direction": "better"
+  },
+  {
+   "field": "TotalDPS",
+   "label": "Hit DPS",
+   "before": 86759.302052547,
+   "after": 91190.361486082,
+   "abs": 4431.0594,
+   "pct": 5.11,
+   "direction": "better"
+  },
+  {
+   "field": "AverageDamage",
+   "label": "Average damage per use",
+   "before": 7482.2430741734,
+   "after": 7864.38381267,
+   "abs": 382.1407,
+   "pct": 5.11,
+   "direction": "better"
+  }
+ ],
+ "saved_build_changed": false,
+ "warnings": [],
+ "assumptions": {
+  "context": "MAP",
+  "enemy": {
+   "enemyIsBoss": "None",
+   "enemyLevel": 82,
+   "enemyFireResist": 40,
+   "enemyColdResist": 40,
+   "enemyLightningResist": 40,
+   "enemyChaosResist": 20
+  },
+  "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
+ },
+ "source": "PoB2 headless 0.25.0 (Path of Building Community PoE2, via Lodestar)",
+ "as_of": "2026-12-14T07:04:41.936Z"
+}
+```
+
+### `equip_item`
+
+Equip an item (game text, English client) in a slot of a saved build and save the result as a new revision (the old one stays; restore_revision undoes it).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `item_text` | string | sim |  |
+| `slot` | string | não | PoB slot name; omit to use the first compatible slot. |
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `label` | string | não |  |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  equipped: {
+    slot: string
+    name: string
+    base: string
+    rarity: string
+  }
+  new_revision: {
+    id: string
+    n: number
+    created_at: string
+    label: string
+    reason: string
+    parent: string
+    sha256: string
+    bytes: number
+  }
+  previous_revision: string
+  primary: {
+    field: string
+    before: number
+    after: number
+    abs: number
+    pct: number
+    confidence: string
+  }
+  deltas: [
+    {
+      field: string
+      label: string
+      before: number
+      after: number
+      abs: number
+      pct: number
+      direction: string
+    }
+  ]
+  saved_build_changed: boolean
+  warnings: [
+    string
+  ]
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `equip_item({"build":"titan-lv-90-b29171","item_text":"Item Class: Boots\nRarity: Rare\nGale Stride\nQuickslip Shoes\n-…","label":"botas novas"})` em 1214 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90 · Tempest Flurry",
+  "revision": "r3"
+ },
+ "equipped": {
+  "slot": "Boots",
+  "name": "Gale Stride",
+  "base": "Quickslip Shoes",
+  "rarity": "RARE"
+ },
+ "new_revision": {
+  "id": "r3",
+  "n": 3,
+  "created_at": "2026-12-14T07:04:45.056Z",
+  "label": "botas novas",
+  "reason": "equip_item",
+  "parent": "r2",
+  "sha256": "401310de46bbcb6c6794f75b69317340c13ec6a090318dff5c53b686e6a9675c",
+  "bytes": 35452
+ },
+ "previous_revision": "r2",
+ "primary": {
+  "field": "CombinedDPS",
+  "before": 87104.1,
+  "after": 87104.1,
+  "abs": 0,
+  "pct": 0,
+  "confidence": "high"
+ },
+ "deltas": [
+  {
+   "field": "CombinedDPS",
+   "label": "Combined DPS",
+   "before": 87104.090098941,
+   "after": 87104.090098941,
+   "abs": 0,
+   "pct": 0,
+   "direction": "same"
+  },
+  {
+   "field": "TotalEHP",
+   "label": "Effective HP",
+   "before": 34523.959778722,
+   "after": 30997.651076159,
+   "abs": -3526.3087,
+   "pct": -10.21,
+   "direction": "worse"
+  },
+  {
+   "field": "Life",
+   "label": "Life",
+   "before": 2328,
+   "after": 2461,
+   "abs": 133,
+   "pct": 5.71,
+   "direction": "better"
+  },
+  {
+   "field": "LifeUnreserved",
+   "label": "Unreserved life",
+   "before": 2328,
+   "after": 2461,
+   "abs": 133,
+   "pct": 5.71,
+   "direction": "better"
+  },
+  {
+   "field": "EnergyShield",
+   "label": "Energy shield",
+   "before": 18,
+   "after": 100,
+   "abs": 82,
+   "pct": 455.56,
+   "direction": "better"
+  },
+  {
+   "field": "Evasion",
+   "label": "Evasion",
+   "before": 19312,
+   "after": 17317,
+   "abs": -1995,
+   "pct": -10.33,
+   "direction": "worse"
+  },
+  {
+   "field": "PhysicalMaximumHitTaken",
+   "label": "Max physical hit",
+   "before": 3596,
+   "after": 3909,
+   "abs": 313,
+   "pct": 8.7,
+   "direction": "better"
+  },
+  {
+  
+… (2124 caracteres cortados)
+```
+
+### `get_engine_status`
+
+State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state.
+
+Sem argumentos.
+
+Forma de `data`:
+
+```text
+{
+  data_dir: string
+  pob: {
+    path: string
+    source: string
+    version: string
+    layout: string
+  }
+  pob_error: null
+  active: {
+    build_id: string
+    set_at: string
+  }
+  simulation: {
+    context: string
+    boss: null
+    enemy_level: null
+    enemy_resists: null
+    pob_config: {}
+  }
+  build_count: number
+  worker: {
+    state: string
+    running: boolean
+    pid: number
+    pobPath: string
+    buildPath: string
+    lastError: string
+  }
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `get_engine_status({})` em 4 ms
+
+```json
+{
+ "data_dir": "<userData>/copilot",
+ "pob": {
+  "path": "<pasta do PoB2>",
+  "source": "env",
+  "version": "0.25.0",
+  "layout": "installed"
+ },
+ "pob_error": null,
+ "active": {
+  "build_id": "deadeye-lv-97-edeaec",
+  "set_at": "2026-12-14T07:04:43.082Z"
+ },
+ "simulation": {
+  "context": "MAP",
+  "boss": null,
+  "enemy_level": null,
+  "enemy_resists": null,
+  "pob_config": {}
+ },
+ "build_count": 2,
+ "worker": {
+  "state": "ready",
+  "running": true,
+  "pid": 12012,
+  "pobPath": "",
+  "buildPath": "",
+  "lastError": ""
+ },
+ "as_of": "2026-12-14T07:04:43.087Z",
+ "source": "copilot engine"
+}
+```
+
+## Grupo `knowledge`
+
+### `search_game_knowledge`
+
+Search Path of Exile 2 game data by name or terms (English or Portuguese): skill gems, support gems, passive nodes, item bases, uniques, item mods, runes/soul cores (socketable), currency names and the app guides (mechanics explained in pt-BR/en).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `query` | string | sim | Name or terms, e.g. "Ice Nova", "energy shield recharge", "orbe divino". |
+| `kinds` | "skill_gem" \| "support_gem" \| "passive" \| "item_base" \| "unique" \| "mod" \| "socketable" \| "currency" \| "guide"[] | não | Optional filter by kind. |
+| `limit` | integer | não | Results per page. |
+| `offset` | integer | não | Results to skip (paging). |
+
+Forma de `data`:
+
+```text
+{
+  query: string
+  total: number
+  offset: number
+  limit: number
+  results: [
+    {
+      id: string
+      kind: string
+      name: string
+      name_pt: string
+      tags: string
+      text: string
+      source: string
+    }
+  ]
+  pob_version: string
+  game_version: string
+  as_of: string
+}
+```
+
+Exemplo real: `search_game_knowledge({"query":"nova glacial","limit":3})` em 26 ms
+
+```json
+{
+ "query": "nova glacial",
+ "total": 31,
+ "offset": 0,
+ "limit": 3,
+ "results": [
+  {
+   "id": "Metadata/Items/Gems/SkillGemIceNova",
+   "kind": "skill_gem",
+   "name": "Ice Nova",
+   "name_pt": "Nova Glacial",
+   "tags": "AoE, Cold, Duration, Nova, Repeatable",
+   "text": "Conjure a wave of ice in all directions, Knocking Back enemies based on how close they are to you. Casting Ice Nova targeting near a Frostbolt Projectile will …",
+   "source": "Path of Building 2 0.25.0 (Data/Gems.lua, Data/Skills/act_int.lua)"
+  },
+  {
+   "id": "Metadata/Items/Gems/SkillGemEnervatingNova",
+   "kind": "skill_gem",
+   "name": "Enervating Nova",
+   "name_pt": "Nova Debilitante",
+   "tags": "AoE, Lightning, Duration, Nova, Repeatable",
+   "text": "Unleash a Nova of Lightning damage to Electrocute enemies. Enemies close to you take no damage while enemies at the edge of the ring take significantly more da…",
+   "source": "Path of Building 2 0.25.0 (Data/Gems.lua, Data/Skills/sup_int.lua)"
+  },
+  {
+   "id": "Metadata/Items/Gems/SkillGemFrostflameNova",
+   "kind": "skill_gem",
+   "name": "Frostflame Nova",
+   "name_pt": "Nova de Chamas Gélidas",
+   "tags": "AoE, Cold, Fire, Nova, Repeatable",
+   "text": "Unleash a wave of volatile ice that feeds on flames. While the wave doesn't deal damage, the ice latches onto Ignited enemies, refreshing the duration of their…",
+   "source": "Path of Building 2 0.25.0 (Data/Gems.lua, Data/Skills/other.lua)"
+  }
+ ],
+ "pob_version": "0.25.0",
+ "game_version": "1.0",
+ "as_of": "2026-12-14T07:04:46.225Z"
+}
+```
+
+### `get_skill_gem`
+
+Details of one skill or support gem by exact name, Portuguese name or id: gem type, tags, tier, description, level requirement, attribute requirements and cost at a level (default: level 1 and max level), and for active skills the compatible support gems (computed from PoB2 skill types, most related first).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `name` | string | sim | Gem name (English or Portuguese) or gem id. |
+| `level` | integer | não | Gem level to describe (optional). |
+| `supports_limit` | integer | não | How many compatible support names to include (0 = none). |
+
+Forma de `data`:
+
+```text
+{
+  id: string
+  kind: string
+  name: string
+  name_pt: string
+  gem_type: string
+  tags: string
+  tier: number
+  max_level: number
+  cast_time_s: number
+  description: string
+  at_level: {
+    level: number
+    level_requirement: number
+    attribute_requirements: {
+      str: number
+      dex: number
+      int: number
+    }
+    cost: {
+      Mana: number
+    }
+    crit_chance: number
+  }
+  source: string
+  pob_version: string
+  game_version: string
+  compatible_supports: {
+    total: number
+    names: [
+      string
+    ]
+    note: string
+  }
+}
+```
+
+Exemplo real: `get_skill_gem({"name":"Ice Nova","level":20,"supports_limit":5})` em 11 ms
+
+```json
+{
+ "id": "Metadata/Items/Gems/SkillGemIceNova",
+ "kind": "skill_gem",
+ "name": "Ice Nova",
+ "name_pt": "Nova Glacial",
+ "gem_type": "Spell",
+ "tags": "AoE, Cold, Duration, Nova, Repeatable",
+ "tier": 1,
+ "max_level": 20,
+ "cast_time_s": 1,
+ "description": "Conjure a wave of ice in all directions, Knocking Back enemies based on how close they are to you. Casting Ice Nova targeting near a Frostbolt Projectile will cause it to originate from the Frostbolt instead of you. Consumes a Cold Infusion if possible to leave a patch of Chilled Ground.",
+ "at_level": {
+  "level": 20,
+  "level_requirement": 90,
+  "attribute_requirements": {
+   "str": 0,
+   "dex": 0,
+   "int": 157
+  },
+  "cost": {
+   "Mana": 74
+  },
+  "crit_chance": 12
+ },
+ "source": "Path of Building 2 0.25.0 (Data/Gems.lua, Data/Skills/act_int.lua)",
+ "pob_version": "0.25.0",
+ "game_version": "1.0",
+ "compatible_supports": {
+  "total": 206,
+  "names": [
+   "Elemental Discharge",
+   "Static Shocks",
+   "Trickster's Shard",
+   "Arcane Surge",
+   "Cold Exposure"
+  ],
+  "note": "Computed from PoB2 skill types (same rule as PoB2); other limits (gem levels, lineage, item sources) may apply. Use list_support_gems with skill= to page."
+ }
+}
+```
+
+### `list_support_gems`
+
+List support gems, optionally only those that can support a given skill gem (skill=), with a tag (tag=, e.g.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `skill` | string | não | Active skill gem the supports must be compatible with (optional). |
+| `tag` | string | não | Gem tag filter (optional). |
+| `query` | string | não | Terms to match in name/description (optional). |
+| `limit` | integer | não | Results per page. |
+| `offset` | integer | não | Results to skip (paging). |
+
+Forma de `data`:
+
+```text
+{
+  skill: string
+  total: number
+  offset: number
+  limit: number
+  results: [
+    {
+      name: string
+      name_pt: string
+      tags: string
+      text: string
+    }
+  ]
+  source: string
+  pob_version: string
+  game_version: string
+}
+```
+
+Exemplo real: `list_support_gems({"skill":"Ice Nova","limit":3})` em 12 ms
+
+```json
+{
+ "skill": "Ice Nova",
+ "total": 206,
+ "offset": 0,
+ "limit": 3,
+ "results": [
+  {
+   "name": "Elemental Discharge",
+   "name_pt": "Descarga Elemental",
+   "tags": "Spell, AoE, Trigger, Lightning, Cold, Fire, Payoff",
+   "text": "Supports any Spell that Hits enemies, causing it to Consume Elemental Ailments on hit to trigger an Elemental Discharge. Cannot support the…"
+  },
+  {
+   "name": "Static Shocks",
+   "name_pt": "Choques Estáticos",
+   "tags": "Spell, AoE, Trigger, Sustained, Lightning, Duration",
+   "text": "Supports Skills which can Hit enemies. Shocking an enemy with Hits from Supported Skills Triggers Static Shocks, causing that enemy to beco…"
+  },
+  {
+   "name": "Trickster's Shard",
+   "name_pt": "Fragmento do Trapaceiro",
+   "tags": "Lineage, Spell, AoE, Trigger, Duration",
+   "text": "Supports non-instant Spells you cast yourself. Supported Spells will Trigger Fragment Self, creating a Fractured Mimic which will cast that…"
+  }
+ ],
+ "source": "Path of Building 2 0.25.0 (Data/Gems.lua, Data/Skills/sup_*.lua)",
+ "pob_version": "0.25.0",
+ "game_version": "1.0"
+}
+```
+
+### `get_passive_node`
+
+One passive tree node by node id (number) or exact name: type (keystone, notable, small, attribute, jewel_socket...), ascendancy, stats, and the anoint recipe when it has one.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `node` | string | sim | Node id (e.g. "56349") or name (e.g. "Chaos Inoculation"). |
+
+Forma de `data`:
+
+```text
+{
+  id: string
+  node_id: number
+  name: string
+  type: string
+  stats: [
+    string
+  ]
+  flavour: string
+  tree_version: string
+  source: string
+  pob_version: string
+  game_version: string
+}
+```
+
+Exemplo real: `get_passive_node({"node":"Chaos Inoculation"})` em 11 ms
+
+```json
+{
+ "id": "passive:56349",
+ "node_id": 56349,
+ "name": "Chaos Inoculation",
+ "type": "keystone",
+ "stats": [
+  "Maximum Life is 1\nImmune to Chaos Damage and Bleeding"
+ ],
+ "flavour": "Give up everything in pursuit of greatness - even life itself.",
+ "tree_version": "1_0",
+ "source": "Path of Building 2 0.25.0 (TreeData/1_0)",
+ "pob_version": "0.25.0",
+ "game_version": "1.0"
+}
+```
+
+### `search_passives`
+
+Search passive tree nodes by terms in name or stats, optionally by type and ascendancy.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `query` | string | sim | Terms, e.g. "energy shield recharge", "minion damage". |
+| `type` | "any" \| "keystone" \| "notable" \| "small" \| "attribute" \| "jewel_socket" \| "ascendancy_start" \| "class_start" | não | Node type filter (default any). |
+| `ascendancy` | string | não | Only nodes of this ascendancy (e.g. "Lich"). |
+| `limit` | integer | não | Results per page. |
+| `offset` | integer | não | Results to skip (paging). |
+
+Forma de `data`:
+
+```text
+{
+  query: string
+  total: number
+  offset: number
+  limit: number
+  results: [
+    {
+      node_id: number
+      name: string
+      type: string
+      stats: string
+    }
+  ]
+  source: string
+  pob_version: string
+  game_version: string
+}
+```
+
+Exemplo real: `search_passives({"query":"life","type":"notable","limit":3})` em 6 ms
+
+```json
+{
+ "query": "life",
+ "total": 174,
+ "offset": 0,
+ "limit": 3,
+ "results": [
+  {
+   "node_id": 7344,
+   "name": "Life from Death",
+   "type": "notable",
+   "stats": "Recover 3% of maximum Life on Kill"
+  },
+  {
+   "node_id": 31129,
+   "name": "Lifelong Friend",
+   "type": "notable",
+   "stats": "Minions Revive 35% faster if all your Minions are Companions"
+  },
+  {
+   "node_id": 35031,
+   "name": "Chakra of Life",
+   "type": "notable",
+   "stats": "3% increased maximum Life 10% increased Life Recovery rate"
+  }
+ ],
+ "source": "Path of Building 2 0.25.0 (TreeData/1_0)",
+ "pob_version": "0.25.0",
+ "game_version": "1.0"
+}
+```
+
+### `get_item_base`
+
+One item base by name (English or Portuguese) or id: item type, implicit, requirements and base armour/weapon/flask stats as PoB2 lists them.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `name` | string | sim | Base name, e.g. "Ruby Ring", "Anel de Rubi". |
+
+Forma de `data`:
+
+```text
+{
+  id: string
+  name: string
+  name_pt: string
+  type: string
+  implicit: string
+  requirements: {
+    level: number
+  }
+  tags: [
+    string
+  ]
+  source: string
+  pob_version: string
+  game_version: string
+}
+```
+
+Exemplo real: `get_item_base({"name":"Sapphire Ring"})` em 7 ms
+
+```json
+{
+ "id": "Metadata/Items/Rings/FourRing4",
+ "name": "Sapphire Ring",
+ "name_pt": "Anel de Safira",
+ "type": "Ring",
+ "implicit": "+(20-30)% to Cold Resistance",
+ "requirements": {
+  "level": 12
+ },
+ "tags": [
+  "genesis_tree_caster",
+  "genesis_tree_minion",
+  "ring"
+ ],
+ "source": "Path of Building 2 0.25.0 (Data/Bases/ring.lua)",
+ "pob_version": "0.25.0",
+ "game_version": "1.0"
+}
+```
+
+### `get_unique_item`
+
+One unique item by name (English or Portuguese): base, level requirement, implicit and explicit mods with their roll ranges (newest variant in PoB2).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `name` | string | sim | Unique name, e.g. "Kaom's Heart". |
+
+Forma de `data`:
+
+```text
+{
+  name: string
+  base: string
+  base_pt: string
+  variant: string
+  implicits: [
+    string
+  ]
+  explicits: [
+    string
+  ]
+  note: string
+  source: string
+  pob_version: string
+  game_version: string
+}
+```
+
+Exemplo real: `get_unique_item({"name":"Kaom's Heart"})` em 7 ms
+
+```json
+{
+ "name": "Kaom's Heart",
+ "base": "Conqueror Plate",
+ "base_pt": "Placas do Conquistador",
+ "variant": "Current",
+ "implicits": [
+  "(30-40)% increased Stun Threshold"
+ ],
+ "explicits": [
+  "+1500 to maximum Life",
+  "You have no Spirit"
+ ],
+ "note": "Mod ranges as PoB2 lists them (newest variant). Price: use the market tools.",
+ "source": "Path of Building 2 0.25.0 (Data/Uniques/body.lua)",
+ "pob_version": "0.25.0",
+ "game_version": "1.0"
+}
+```
+
+### `search_mods`
+
+Search item modifiers (affixes) by text, optionally by item tag they roll on (e.g.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `query` | string | sim | Mod text terms, e.g. "fire resistance", "maximum life". |
+| `item_tag` | string | não | Item tag the mod must roll on (optional). |
+| `type` | "Prefix" \| "Suffix" \| "Corrupted" | não | Affix type (optional). |
+| `source` | "item" \| "corrupted" \| "jewel" \| "flask" \| "charm" | não | Mod file (optional). |
+| `limit` | integer | não | Results per page. |
+| `offset` | integer | não | Results to skip (paging). |
+
+Forma de `data`:
+
+```text
+{
+  query: string
+  total: number
+  offset: number
+  limit: number
+  results: [
+    {
+      id: string
+      text: string
+      type: string
+      affix: string
+      level: number
+      group: string
+      rolls_on: […]
+      source: string
+    }
+  ]
+  pob_version: string
+  game_version: string
+}
+```
+
+Exemplo real: `search_mods({"query":"maximum life","item_tag":"body_armour","limit":3})` em 4 ms
+
+```json
+{
+ "query": "maximum life",
+ "total": 14,
+ "offset": 0,
+ "limit": 3,
+ "results": [
+  {
+   "id": "IncreasedLife9",
+   "text": "+(120-149) to maximum Life",
+   "type": "Prefix",
+   "affix": "Athlete's",
+   "level": 60,
+   "group": "IncreasedLife",
+   "rolls_on": [
+    "body_armour",
+    "shield",
+    "helmet",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet"
+   ],
+   "source": "Path of Building 2 0.25.0 (Data/ModItem.lua)"
+  },
+  {
+   "id": "CorruptionIncreasedLife1",
+   "text": "+(30-40) to maximum Life",
+   "type": "Corrupted",
+   "level": 1,
+   "group": "IncreasedLife",
+   "rolls_on": [
+    "body_armour",
+    "belt"
+   ],
+   "source": "Path of Building 2 0.25.0 (Data/ModCorrupted.lua)"
+  },
+  {
+   "id": "IncreasedLife10",
+   "text": "+(150-174) to maximum Life",
+   "type": "Prefix",
+   "affix": "Fecund",
+   "level": 65,
+   "group": "IncreasedLife",
+   "rolls_on": [
+    "body_armour",
+    "shield",
+    "helmet",
+    "belt"
+   ],
+   "source": "Path of Building 2 0.25.0 (Data/ModItem.lua)"
+  }
+ ],
+ "pob_version": "0.25.0",
+ "game_version": "1.0"
+}
+```
+
+### `get_game_version_info`
+
+Which game and Path of Building 2 versions the knowledge comes from, how old the data is, what sources are loaded and how many entries of each kind.
+
+Sem argumentos.
+
+Forma de `data`:
+
+```text
+{
+  pob_found: boolean
+  pob_version: string
+  pob_release_date: string
+  game_version: string
+  tree_version: string
+  tree_versions: [
+    string
+  ]
+  pob_data_files_modified: string
+  app_version: string
+  index_built_at: string
+  index_from_cache: boolean
+  counts: {
+    skill_gem: number
+    support_gem: number
+    item_base: number
+    unique: number
+    mod: number
+    socketable: number
+    currency: number
+    passive: number
+    guide: number
+  }
+  sources: [
+    string
+  ]
+  notes: [
+    string
+  ]
+  as_of: string
+  classes: [
+    string
+  ]
+}
+```
+
+Exemplo real: `get_game_version_info({})` em 642 ms
+
+```json
+{
+ "pob_found": true,
+ "pob_version": "0.25.0",
+ "pob_release_date": "2026-12-11",
+ "game_version": "1.0",
+ "tree_version": "1_0",
+ "tree_versions": [
+  "1_0",
+  "0_5",
+  "0_4",
+  "0_3",
+  "0_2",
+  "0_1"
+ ],
+ "pob_data_files_modified": "2026-12-11T15:31:06.000Z",
+ "app_version": "0.8.6",
+ "index_built_at": "2026-12-14T07:04:46.225Z",
+ "index_from_cache": false,
+ "counts": {
+  "skill_gem": 402,
+  "support_gem": 568,
+  "item_base": 1813,
+  "unique": 435,
+  "mod": 3183,
+  "socketable": 305,
+  "currency": 440,
+  "passive": 4987,
+  "guide": 130
+ },
+ "sources": [
+  "Path of Building 2 (player folder): Data/Gems.lua, Data/Skills, Data/Bases, Data/Uniques, Data/Mod*.lua, TreeData",
+  "App: renderer/public/data/names-pt.json and gem-names-pt.json (Portuguese names, from poe2db.tw)",
+  "App: content/guides (guides in pt-BR and en)"
+ ],
+ "notes": [
+  "game_version is the newest passive tree PoB2 ships (TreeData folder name); PoB2 may lag a game patch by days."
+ ],
+ "as_of": "2026-12-14T07:04:46.305Z",
+ "classes": [
+  "Witch (Infernalist, Blood Mage, Lich, Abyssal Lich)",
+  "Ranger (Deadeye, Pathfinder)",
+  "Duelist (Master at Arms, Knight)",
+  "Shadow (Assassin, Infiltrator)",
+  "Warrior (Titan, Warbringer, Smith of Kitava)",
+  "Sorceress (Stormweaver, Chronomancer, Disciple of Varashta)",
+  "Huntress (Amazon, Spirit Walker, Ritualist)",
+  "Mercenary (Tactician, Witchhunter, Gemling Legionnaire)",
+  "Monk (Martial Artist, Invoker, Acolyte of Chayula)",
+  "Druid (Oracle, Shaman)"
+ ]
+}
+```
+
+## Grupo `market`
+
+### `list_leagues`
+
+Leagues the market source knows, which one is the current trade league (suggested), and the market categories available per source.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `refresh` | boolean | não | Ask the source again even if the cached copy is recent (at most once every 5 min per category). |
+
+Forma de `data`:
+
+```text
+{
+  leagues: [
+    {
+      id: string
+      name: string
+      hardcore: boolean
+      indexed: boolean
+    }
+  ]
+  suggested: string
+  source: string
+  as_of: string
+  fetched_at: string
+  categories: [
+    {
+      provider: string
+      label: string
+      update_interval: string
+      categories: […]
+    }
+  ]
+}
+```
+
+Exemplo real: `list_leagues({})` em 95 ms
+
+```json
+{
+ "leagues": [
+  {
+   "id": "Conquerors of Wraeclast",
+   "name": "Conquerors of Wraeclast",
+   "hardcore": false,
+   "indexed": true
+  },
+  {
+   "id": "HC Conquerors of Wraeclast",
+   "name": "HC Conquerors of Wraeclast",
+   "hardcore": true,
+   "indexed": false
+  },
+  {
+   "id": "Standard",
+   "name": "Standard",
+   "hardcore": false,
+   "indexed": false
+  },
+  {
+   "id": "Hardcore",
+   "name": "Hardcore",
+   "hardcore": true,
+   "indexed": false
+  },
+  {
+   "id": "Early Access",
+   "name": "Early Access",
+   "hardcore": false,
+   "indexed": false
+  },
+  {
+   "id": "HC Early Access",
+   "name": "HC Early Access",
+   "hardcore": true,
+   "indexed": false
+  }
+ ],
+ "suggested": "Conquerors of Wraeclast",
+ "source": "poe.ninja",
+ "as_of": "2026-12-14T07:00:31.000Z",
+ "fetched_at": "2026-12-14T07:04:46.483Z",
+ "categories": [
+  {
+   "provider": "poe.ninja",
+   "label": "poe.ninja (community, economy API)",
+   "update_interval": "about hourly (poe.ninja docs)",
+   "categories": [
+    "Currency",
+    "Fragments",
+    "Abyss",
+    "UncutGems",
+    "LineageSupportGems",
+    "Essences",
+    "SoulCores",
+    "Idols",
+    "Runes",
+    "Ritual",
+    "Expedition",
+    "Delirium",
+    "Breach",
+    "Verisium",
+    "UniqueWeapons",
+    "UniqueArmours",
+    "UniqueAccessories",
+    "UniqueFlasks",
+    "UniqueCharms",
+    "UniqueJewels",
+    "UniqueSanctumRelics",
+    "UniqueTablets",
+    "PrecursorTablets"
+   ]
+  },
+  {
+   "provider": "ggg-currency-exchange",
+   "label": "GGG official Currency Exchange (hourly history)",
+   "update_interval": "hourly; the hour still open is not published",
+   "categories": [
+    "exchange"
+   ]
+  }
+ ]
+}
+```
+
+### `get_market_prices`
+
+Market prices (in Divine Orb, with Exalted equivalent) for currency-like items (currency, runes, essences, soul cores, fragments...) and uniques, from aggregate sources (poe.ninja; GGG official exchange when available).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `items` | object[] | não | Items to price. |
+| `category` | "Currency" \| "Fragments" \| "Abyss" \| "UncutGems" \| "LineageSupportGems" \| "Essences" \| "SoulCores" \| "Idols" \| "Runes" \| "Ritual" \| "Expedition" \| "Delirium" \| "Breach" \| "Verisium" \| "UniqueWeapons" \| "UniqueArmours" \| "UniqueAccessories" \| "UniqueFlasks" \| "UniqueCharms" \| "UniqueJewels" \| "UniqueSanctumRelics" \| "UniqueTablets" \| "PrecursorTablets" | não | List one category instead (sorted by price, paged). |
+| `query` | string | não | Filter the listed category by name (optional). |
+| `limit` | integer | não |  |
+| `offset` | integer | não |  |
+| `league` | string | não | League id (default: the current trade league). |
+| `refresh` | boolean | não | Ask the source again even if the cached copy is recent (at most once every 5 min per category). |
+
+Forma de `data`:
+
+```text
+{
+  league: string
+  unit: string
+  results: [
+    {
+      name: string
+      category: string
+      kind: string
+      price: number
+      unit: string
+      price_exalted: number
+      volume: number
+      change_7d_pct: number
+      source: string
+      as_of: string
+      fetched_at: string
+      age_minutes: number
+      confidence: string
+      other_sources: […]
+    }
+  ]
+  note: string
+}
+```
+
+Exemplo real: `get_market_prices({"items":[{"name":"Divine Orb"},{"name":"Kaom's Heart","rarity":"unique"},{"name":"Sapphire Ring","rarity":"rare"}]})` em 2564 ms
+
+```json
+{
+ "league": "Conquerors of Wraeclast",
+ "unit": "divine",
+ "results": [
+  {
+   "name": "Divine Orb",
+   "category": "Currency",
+   "kind": "currency",
+   "price": 1,
+   "unit": "divine",
+   "price_exalted": 121.4,
+   "volume": 27120,
+   "change_7d_pct": 18.8,
+   "source": "poe.ninja",
+   "as_of": "2026-12-14T06:35:01.000Z",
+   "fetched_at": "2026-12-14T07:04:47.170Z",
+   "age_minutes": 30,
+   "confidence": "high",
+   "other_sources": [
+    {
+     "name": "Divine Orb",
+     "category": "exchange",
+     "kind": "currency",
+     "price": 1,
+     "unit": "divine",
+     "price_exalted": 121.9,
+     "volume": 13050,
+     "source": "ggg-currency-exchange",
+     "as_of": "2026-12-14T06:00:00.000Z",
+     "fetched_at": "2026-12-14T07:04:47.991Z",
+     "age_minutes": 65,
+     "confidence": "high"
+    }
+   ]
+  },
+  {
+   "name": "Kaom's Heart",
+   "base": "Conqueror Plate",
+   "category": "UniqueArmours",
+   "kind": "unique",
+   "price": 0.4613,
+   "unit": "divine",
+   "price_exalted": 53.14,
+   "listings": 61,
+   "change_7d_pct": 51.8,
+   "source": "poe.ninja",
+   "as_of": "2026-12-14T07:04:49.000Z",
+   "fetched_at": "2026-12-14T07:04:49.043Z",
+   "age_minutes": 0,
+   "confidence": "high"
+  },
+  {
+   "name": "Sapphire Ring",
+   "rarity": "rare",
+   "price": null,
+   "confidence": "none",
+   "reason": "Aggregated prices exist only for currency-like items and uniques. A rare (or magic) item is priced by its own mods, so there is no reliable aggregate: no value is given. Use the app's price check (hotkey on the item) or the Upgrader, which search the trade site with the player's own login."
+  }
+ ],
+ "note": "Prices are aggregates of the market for currency-like items and uniques; never the price of one specific rare."
+}
+```
+
+### `convert_currency`
+
+Convert an amount between currencies (e.g.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `amount` | number | sim | Amount of `from`. |
+| `from` | string | sim | Currency to convert from. |
+| `to` | string | sim | Currency to convert to. |
+| `league` | string | não | League id (default: the current trade league). |
+| `refresh` | boolean | não | Ask the source again even if the cached copy is recent (at most once every 5 min per category). |
+
+Forma de `data`:
+
+```text
+{
+  league: string
+  amount: number
+  from: string
+  to: string
+  result: number
+  rate: number
+  via: string
+  source: string
+  as_of: string
+  confidence: string
+  note: string
+}
+```
+
+Exemplo real: `convert_currency({"amount":1,"from":"Divine Orb","to":"Exalted Orb"})` em 3 ms
+
+```json
+{
+ "league": "Conquerors of Wraeclast",
+ "amount": 1,
+ "from": "Divine Orb",
+ "to": "Exalted Orb",
+ "result": 121.448,
+ "rate": 121.448,
+ "via": "divine",
+ "source": "poe.ninja",
+ "as_of": "2026-12-14T06:35:01.000Z",
+ "confidence": "high",
+ "note": "Market rate from aggregated trades; a real trade in the exchange may differ (spread, stock)."
+}
+```
+
+### `get_price_history`
+
+Recent price history and trend (up/down/flat) of a currency-like item or unique: poe.ninja 7-day daily sparkline (derived from % change) and, when available, hourly prices of the GGG official exchange (24 h).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `name` | string | sim | Item name. |
+| `rarity` | "currency" \| "unique" \| "rare" \| "magic" \| "normal" | não |  |
+| `category` | "Currency" \| "Fragments" \| "Abyss" \| "UncutGems" \| "LineageSupportGems" \| "Essences" \| "SoulCores" \| "Idols" \| "Runes" \| "Ritual" \| "Expedition" \| "Delirium" \| "Breach" \| "Verisium" \| "UniqueWeapons" \| "UniqueArmours" \| "UniqueAccessories" \| "UniqueFlasks" \| "UniqueCharms" \| "UniqueJewels" \| "UniqueSanctumRelics" \| "UniqueTablets" \| "PrecursorTablets" | não |  |
+| `league` | string | não | League id (default: the current trade league). |
+
+Forma de `data`:
+
+```text
+{
+  name: string
+  league: string
+  trend: string
+  change_pct: number
+  series: [
+    {
+      source: string
+      resolution: string
+      unit: string
+      derived_from: string
+      points: […]
+      change_7d_pct: number
+      as_of: string
+    }
+  ]
+  note: string
+}
+```
+
+Exemplo real: `get_price_history({"name":"Divine Orb"})` em 12 ms
+
+```json
+{
+ "name": "Divine Orb",
+ "league": "Conquerors of Wraeclast",
+ "trend": "up",
+ "change_pct": 18.8,
+ "series": [
+  {
+   "source": "poe.ninja",
+   "resolution": "day (approximate)",
+   "unit": "divine",
+   "derived_from": "7-day sparkline of % change",
+   "points": [
+    {
+     "t_approx": "2026-12-08T06:35:01.000Z",
+     "price": null
+    },
+    {
+     "t_approx": "2026-12-09T06:35:01.000Z",
+     "price": null
+    },
+    {
+     "t_approx": "2026-12-10T06:35:01.000Z",
+     "price": null
+    },
+    {
+     "t_approx": "2026-12-11T06:35:01.000Z",
+     "price": null
+    },
+    {
+     "t_approx": "2026-12-12T06:35:01.000Z",
+     "price": 0.8418
+    },
+    {
+     "t_approx": "2026-12-13T06:35:01.000Z",
+     "price": 0.8537
+    },
+    {
+     "t_approx": "2026-12-14T06:35:01.000Z",
+     "price": 1
+    }
+   ],
+   "change_7d_pct": 18.8,
+   "as_of": "2026-12-14T06:35:01.000Z"
+  },
+  {
+   "source": "ggg-currency-exchange",
+   "resolution": "hour",
+   "unit": "divine",
+   "points": [
+    {
+     "t": "2026-12-13T06:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T07:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T08:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T09:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T10:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T11:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T12:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T13:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T14:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T15:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T16:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-13T17:00:00.000Z",
+     "price": 1
+    },
+    {
+     
+… (912 caracteres cortados)
+```
+
+### `estimate_budget_options`
+
+Given a budget and candidate purchases, return which fit, cheapest first, the share of the budget each takes and a greedy cheapest-first set that fits together.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `budget` | object | sim |  |
+| `candidates` | object[] | sim |  |
+| `league` | string | não | League id (default: the current trade league). |
+
+Forma de `data`:
+
+```text
+{
+  league: string
+  budget: {
+    amount: number
+    currency: string
+  }
+  fits: [
+    {
+      name: string
+      cost: number
+      currency: string
+      cost_divine: number
+      share_of_budget: number
+      source: string
+      confidence: string
+      gain: number
+      gain_label: string
+      gain_per_cost: number
+    }
+  ]
+  over_budget: []
+  unpriced: [
+    {
+      name: string
+      confidence: string
+      reason: string
+    }
+  ]
+  cheapest_first_together: {
+    items: [
+      string
+    ]
+    left: number
+    note: string
+  }
+  best_gain_per_cost: [
+    string
+  ]
+  as_of: string
+  note: string
+}
+```
+
+Exemplo real: `estimate_budget_options({"budget":{"amount":2,"currency":"Divine Orb"},"candidates":[{"name":"Kaom's Heart","rarity":"unique","gain":12,"gain_label":"EHP % (simulate_item)"},{"name":"Sapphire Ring","rarity":"rare"}]})` em 2 ms
+
+```json
+{
+ "league": "Conquerors of Wraeclast",
+ "budget": {
+  "amount": 2,
+  "currency": "Divine Orb"
+ },
+ "fits": [
+  {
+   "name": "Kaom's Heart",
+   "cost": 0.4613,
+   "currency": "Divine Orb",
+   "cost_divine": 0.4613,
+   "share_of_budget": 0.231,
+   "source": "poe.ninja",
+   "confidence": "high",
+   "gain": 12,
+   "gain_label": "EHP % (simulate_item)",
+   "gain_per_cost": 26.01
+  }
+ ],
+ "over_budget": [],
+ "unpriced": [
+  {
+   "name": "Sapphire Ring",
+   "confidence": "none",
+   "reason": "Aggregated prices exist only for currency-like items and uniques. A rare (or magic) item is priced by its own mods, so there is no reliable aggregate: no value is given. Use the app's price check (hotkey on the item) or the Upgrader, which search the trade site with the player's own login."
+  }
+ ],
+ "cheapest_first_together": {
+  "items": [
+   "Kaom's Heart"
+  ],
+  "left": 1.539,
+  "note": "Greedy cheapest-first: a quick view of what fits together, not the best combination."
+ },
+ "best_gain_per_cost": [
+  "Kaom's Heart"
+ ],
+ "as_of": "2026-12-14T07:04:49.000Z",
+ "note": "Economic side only: gains are whatever the caller passed (from the build engine), never estimated here."
+}
+```
+
+## Grupo `plan`
+
+### `optimize_supports`
+
+Find better support gems for one skill group of a build, simulated by PoB2 without changing the saved build.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `group` | integer | não | Socket group index (see list_skills). Default: the main skill group. |
+| `objective` | "damage" \| "defense" \| "balanced" | não | What to rank by (default damage). |
+| `max_candidates` | integer | não | Most single supports to simulate (default 300: usually all compatible ones). |
+| `max_supports` | integer | não | Support sockets the skill gem has (default 5). With fewer supports than this, candidates are added; otherwise they replace the weakest. |
+| `combos` | boolean | não | Also try pairs among the 5 best singles (default true). |
+| `top` | integer | não | Rows in the ranking (default 10; one per support family). |
+| `time_limit_s` | number | não | Search time budget in seconds (default 20, max 90). |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  group: {
+    active_skill: string
+    index: number
+    is_main: boolean
+    label: string
+    support_count: number
+  }
+  objective: string
+  damage_metric: {
+    field: string
+    before: number
+    confidence: string
+  }
+  mode: string
+  mode_note: string
+  current_supports: [
+    {
+      gem_index: number
+      name: string
+      level: number
+      quality: number
+      family: string
+      adds_damage_pct: number
+      adds_defense_pct: number
+    }
+  ]
+  ranking: [
+    {
+      rank: number
+      name: string
+      mode: string
+      replaces: string
+      gem_level: number
+      family: string
+      score_pct: number
+      damage: { field, before, after, abs, pct }
+      defense: { field, before, after, abs, pct }
+      side_effects: […]
+      warnings: […]
+      lineage: boolean
+      other_tiers_evaluated: number
+      catalog: { name_pt, tier, tags }
+    }
+  ]
+  combos: [
+    {
+      name: string
+      names: […]
+      mode: string
+      replaces: […]
+      score_pct: number
+      damage: { field, before, after, abs, pct }
+      defense: { field, before, after, abs, pct }
+      side_effects: […]
+      warnings: []
+    }
+  ]
+  search: {
+    method: string
+    candidates_evaluated: number
+    candidates_considered: number
+    truncated: boolean
+    time_ms: number
+    time_limit_ms: number
+    same_simulation_config: boolean
+    singles_evaluated: number
+    pairs_evaluated: number
+    max_candidates: number
+    max_supports: number
+    skipped_same_family: number
+    gem_levels: string
+    catalog: string
+    note: string
+  }
+  warnings: [
+    string
+  ]
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `optimize_supports({"build":"titan-lv-90-b29171","top":5})` em 2090 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90 · Tempest Flurry",
+  "revision": "r4"
+ },
+ "group": {
+  "active_skill": "Tempest Flurry",
+  "index": 1,
+  "is_main": true,
+  "label": "",
+  "support_count": 5
+ },
+ "objective": "damage",
+ "damage_metric": {
+  "field": "CombinedDPS",
+  "before": 87104.1,
+  "confidence": "high"
+ },
+ "mode": "replace",
+ "mode_note": "Each candidate replaces the support that adds the least today.",
+ "current_supports": [
+  {
+   "gem_index": 4,
+   "name": "Rigwald's Ferocity",
+   "level": 1,
+   "quality": 0,
+   "family": "Rigwald's Ferocity",
+   "adds_damage_pct": -8.93,
+   "adds_defense_pct": 0
+  },
+  {
+   "gem_index": 6,
+   "name": "Rage III",
+   "level": 1,
+   "quality": 0,
+   "family": "Rage",
+   "adds_damage_pct": 3.8,
+   "adds_defense_pct": 0
+  },
+  {
+   "gem_index": 5,
+   "name": "Rapid Attacks II",
+   "level": 1,
+   "quality": 0,
+   "family": "Rapid Attacks",
+   "adds_damage_pct": 6.5,
+   "adds_defense_pct": 0
+  },
+  {
+   "gem_index": 2,
+   "name": "Defy II",
+   "level": 1,
+   "quality": 0,
+   "family": "Defy",
+   "adds_damage_pct": 13.08,
+   "adds_defense_pct": 0
+  },
+  {
+   "gem_index": 3,
+   "name": "Heightened Accuracy II",
+   "level": 1,
+   "quality": 0,
+   "family": "Heightened Accuracy",
+   "adds_damage_pct": 16.83,
+   "adds_defense_pct": 0
+  }
+ ],
+ "ranking": [
+  {
+   "rank": 1,
+   "name": "Rakiata's Flow",
+   "mode": "replace",
+   "replaces": "Rigwald's Ferocity",
+   "gem_level": 1,
+   "family": "Rakiata's Flow",
+   "score_pct": 121.55,
+   "damage": {
+    "field": "CombinedDPS",
+    "before": 87104.1,
+    "after": 192978.1,
+    "abs": 105874,
+    "pct": 121.55
+   },
+   "defense": {
+    "field": "Life+EnergyShield",
+    "before": 2346,
+    "after": 2346,
+    "abs": 0,
+    "pct": 0
+   },
+   "side_effects": [
+  
+… (7973 caracteres cortados)
+```
+
+### `suggest_passives`
+
+Suggest where to spend the next N passive points for an objective (damage, defense or balanced), simulated by PoB2 without changing the saved build.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `points` | integer | sim | Passive points to spend. |
+| `objective` | "damage" \| "defense" \| "balanced" | não | What to maximize (default damage). |
+| `attribute` | "str" \| "dex" \| "int" | não | Attribute for the attribute nodes on the paths (default: PoB default, Strength). |
+| `exclude` | integer[] | não | Node ids never to target. |
+| `max_candidates` | integer | não | Most targets measured per step (default 250, nearest first). |
+| `small_reach` | integer | não | Small passives count as targets only up to this many points away (default 2). |
+| `alternatives` | integer | não | First-step alternatives to list (default 8; each one is measured with the full calculation). |
+| `verify_top` | integer | não | Best estimated candidates per step that are allocated for real and measured with the full calculation before choosing (default 6). |
+| `include_keystones` | boolean | não | Also target keystones (default false: they usually trade a large drawback for their gain). |
+| `max_tradeoff_pct` | number | não | Largest drop in damage, EHP or max hit (percent) a suggestion may cause (default 5); worse candidates go to strong_tradeoffs. 100 turns the filter off. |
+| `time_limit_s` | number | não | Search time budget in seconds (default 20, max 90). |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  objective: string
+  points: number
+  damage_metric: {
+    field: string
+    before: number
+    confidence: string
+  }
+  steps: [
+    {
+      step: number
+      target: { id, name, type }
+      path: […]
+      cost: number
+      points_spent: number
+      damage: { field, before, after, abs, pct }
+      defense: { field, before, after, abs, pct }
+      max_hit: { type, before, after, pct }
+      score_pct: number
+      score_per_point_pct: number
+      predicted_score_pct: number
+      side_effects: []
+    }
+  ]
+  total: {
+    points_spent: number
+    damage: {
+      field: string
+      before: number
+      after: number
+      abs: number
+      pct: number
+    }
+    defense: {
+      field: string
+      before: number
+      after: number
+      abs: number
+      pct: number
+    }
+    max_hit: {
+      type: string
+      before: number
+      after: number
+      pct: number
+    }
+    side_effects: []
+  }
+  alternatives_first_step: [
+    {
+      rank: number
+      target: { id, name, type }
+      path: […]
+      cost: number
+      score_pct: number
+      score_per_point_pct: number
+      damage_pct: number
+      defense_pct: number
+      max_hit_pct: number
+      max_hit_type: string
+      predicted_score_pct: number
+    }
+  ]
+  strong_tradeoffs: []
+  tradeoff_limit_pct: number
+  include_keystones: boolean
+  path_attribute_choice: string
+  not_covered: [
+    string
+  ]
+  search: {
+    method: string
+    candidates_evaluated: number
+    candidates_considered: number
+    truncated: boolean
+    stop_reason: string
+    time_ms: number
+    time_limit_ms: number
+    same_simulation_config: boolean
+    max_candidates_per_step: number
+    candidates_capped: boolean
+    full_measurements: number
+    measured_per_step: number
+    estimates_not_confirmed: number
+    numbers: string
+    tradeoff_rule: string
+    small_reach: number
+    greedy_note: string
+    note: string
+  }
+  warnings: [
+    string
+  ]
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `suggest_passives({"points":3})` em 9619 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "objective": "damage",
+ "points": 3,
+ "damage_metric": {
+  "field": "CombinedDPS",
+  "before": 2529885.4,
+  "confidence": "high"
+ },
+ "steps": [
+  {
+   "step": 1,
+   "target": {
+    "id": 21495,
+    "name": "Elemental Attack Damage",
+    "type": "Normal"
+   },
+   "path": [
+    {
+     "id": 21495,
+     "name": "Elemental Attack Damage",
+     "type": "Normal"
+    }
+   ],
+   "cost": 1,
+   "points_spent": 1,
+   "damage": {
+    "field": "CombinedDPS",
+    "before": 2529885.4,
+    "after": 2602144.7,
+    "abs": 72259.3,
+    "pct": 2.86
+   },
+   "defense": {
+    "field": "TotalEHP",
+    "before": 48037,
+    "after": 48037,
+    "abs": 0,
+    "pct": 0
+   },
+   "max_hit": {
+    "type": "physical",
+    "before": 3734,
+    "after": 3734,
+    "pct": 0
+   },
+   "score_pct": 2.86,
+   "score_per_point_pct": 2.86,
+   "predicted_score_pct": 2.86,
+   "side_effects": []
+  },
+  {
+   "step": 2,
+   "target": {
+    "id": 44932,
+    "name": "Shock Effect",
+    "type": "Normal"
+   },
+   "path": [
+    {
+     "id": 44932,
+     "name": "Shock Effect",
+     "type": "Normal"
+    }
+   ],
+   "cost": 1,
+   "points_spent": 2,
+   "damage": {
+    "field": "CombinedDPS",
+    "before": 2602144.7,
+    "after": 2667198.3,
+    "abs": 65053.6,
+    "pct": 2.5
+   },
+   "defense": {
+    "field": "TotalEHP",
+    "before": 48037,
+    "after": 48037,
+    "abs": 0,
+    "pct": 0
+   },
+   "max_hit": {
+    "type": "physical",
+    "before": 3734,
+    "after": 3734,
+    "pct": 0
+   },
+   "score_pct": 2.5,
+   "score_per_point_pct": 2.5,
+   "predicted_score_pct": 2.5,
+   "side_effects": []
+  },
+  {
+   "step": 3,
+   "target": {
+    "id": 50701,
+    "name": "Shock Effect",
+    "type": "Normal"
+   },
+   "path": [
+    {
+     "id": 507
+… (7393 caracteres cortados)
+```
+
+### `rank_upgrade_candidates`
+
+Rank a list of items (text copied from the game, English client) as upgrades for a build: each item is simulated by PoB2 in every compatible slot with the same simulation config, without changing the saved build.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `items` | object[] | sim |  |
+| `budget` | object | não |  |
+| `currency` | string | não | Currency to compare prices in (default: the budget currency, else the first price). |
+| `league` | string | não | League for price conversion (default: the market service default). |
+| `objective` | "damage" \| "defense" \| "balanced" | não | What to rank by (default balanced: mean of damage and defense change). |
+| `time_limit_s` | number | não | Search time budget in seconds (default 90, max 200). |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  objective: string
+  damage_metric: {
+    field: string
+    before: number
+    confidence: string
+  }
+  currency: {
+    target: string
+    budget: {
+      amount: number
+      currency: string
+    }
+    budget_in_target: number
+  }
+  ranking: [
+    {
+      rank: number
+      index: number
+      label: string
+      item: { name, base, rarity }
+      best_slot: string
+      replaces: { name, base }
+      verdict: string
+      score_pct: number
+      damage: { field, before, after, abs, pct }
+      defense: { field, before, after, abs, pct }
+      side_effects: […]
+      warnings: […]
+      price: { amount, currency, in_target, conversion }
+      gain_per_unit: number
+      within_budget: boolean
+    }
+  ]
+  verdict_note: string
+  best_gain_per_currency: []
+  pareto_front: {
+    axes: [
+      string
+    ]
+    items: [
+      { index, label, damage_pct, defense_pct, cost }
+    ]
+    note: string
+  }
+  failed: []
+  search: {
+    method: string
+    candidates_evaluated: number
+    candidates_considered: number
+    truncated: boolean
+    time_ms: number
+    time_limit_ms: number
+    same_simulation_config: boolean
+    max_items: number
+    prices: string
+    note: string
+  }
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `rank_upgrade_candidates({"items":[{"text":"Item Class: Rings\nRarity: Rare\nStorm Coil\nSapphire Ring\n----…","price":{"amount":1,"currency":"Divine Orb"},"label":"anel"},{"text":"Item Class: Helmets\nRarity: Rare\nDoom Crown\nAncestral Tiara\n…","price":{"amount":40,"currency":"Exalted Orb"},"label":"capacete"},{"text":"Item Class: Gloves\nRarity: Rare\nGhoul Grip\nVaal Gloves\n-----…","price":{"amount":15,"currency":"Exalted Orb"},"label":"luvas"},{"text":"Item Class: Amulets\nRarity: Rare\nRune Charm\nLapis Amulet\n---…","price":{"amount":2,"currency":"Divine Orb"},"label":"amuleto"}],"budget":{"amount":2,"currency":"Divine Orb"}})` em 2428 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "objective": "balanced",
+ "damage_metric": {
+  "field": "CombinedDPS",
+  "before": 2529885.4,
+  "confidence": "high"
+ },
+ "currency": {
+  "target": "Divine Orb",
+  "budget": {
+   "amount": 2,
+   "currency": "Divine Orb"
+  },
+  "budget_in_target": 2
+ },
+ "ranking": [
+  {
+   "rank": 1,
+   "index": 2,
+   "label": "capacete",
+   "item": {
+    "name": "Doom Crown",
+    "base": "Ancestral Tiara",
+    "rarity": "RARE"
+   },
+   "best_slot": "Helmet",
+   "replaces": {
+    "name": "Skull Visage",
+    "base": "Ancestral Tiara"
+   },
+   "verdict": "MEANINGFUL_DOWNGRADE",
+   "score_pct": -1.19,
+   "damage": {
+    "field": "CombinedDPS",
+    "before": 2529885.4,
+    "after": 2529885.4,
+    "abs": 0,
+    "pct": 0
+   },
+   "defense": {
+    "field": "TotalEHP",
+    "before": 48037,
+    "after": 46890,
+    "abs": -1147,
+    "pct": -2.39
+   },
+   "side_effects": [
+    {
+     "field": "Life",
+     "before": 1677,
+     "after": 1751,
+     "abs": 74,
+     "pct": 4.41
+    },
+    {
+     "field": "EnergyShield",
+     "before": 1918,
+     "after": 1900,
+     "abs": -18,
+     "pct": -0.94
+    },
+    {
+     "field": "TotalEHP",
+     "before": 48037,
+     "after": 46889.8,
+     "abs": -1147.1,
+     "pct": -2.39
+    },
+    {
+     "field": "ManaUnreserved",
+     "before": 726,
+     "after": 687,
+     "abs": -39,
+     "pct": -5.37
+    },
+    {
+     "field": "SpiritUnreserved",
+     "before": -91,
+     "after": -120,
+     "abs": -29,
+     "pct": -31.87
+    }
+   ],
+   "warnings": [
+    "SPIRIT_OVER_RESERVED: unreserved spirit -120"
+   ],
+   "price": {
+    "amount": 40,
+    "currency": "Exalted Orb",
+    "in_target": 0.3294,
+    "conversion": {
+     "rate": 0.008234,
+     "source": "poe.ninja",
+     "as_of": 
+… (6254 caracteres cortados)
+```
+
+### `diagnose_build`
+
+Diagnose a build: prioritized problems with the PoB2 number behind each one (unmet attributes, over-reservation, mana cost above pool, resistances below cap and by how much, weak maximum hit per damage type, small life/ES pool or little mitigation for the level, mana sustain, empty slots).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  summary: {
+    critical: number
+    high: number
+    medium: number
+    low: number
+  }
+  problems: [
+    {
+      priority: number
+      severity: string
+      code: string
+      title: string
+      evidence: { field, value }
+      basis: string
+      suggestion: string
+    }
+  ]
+  numbers: {
+    level: number
+    damage: {
+      field: string
+      value: number
+      confidence: string
+    }
+    life: number
+    energy_shield: number
+    total_ehp: number
+    max_hit: {
+      physical: number
+      fire: number
+      cold: number
+      lightning: number
+      chaos: number
+    }
+    resists: {
+      fire: { value, cap, missing }
+      cold: { value, cap, missing }
+      lightning: { value, cap, missing }
+      chaos: { value, cap, missing }
+    }
+  }
+  checks: [
+    string
+  ]
+  not_checked: [
+    string
+  ]
+  heuristics: {
+    pool_rules: [
+      { level, min }
+    ]
+    low_mitigation_ratio: number
+    weak_damage_type_ratio: number
+    note: string
+  }
+  warnings: []
+  assumptions: {
+    context: string
+    enemy: {
+      enemyIsBoss: string
+      enemyLevel: number
+      enemyFireResist: number
+      enemyColdResist: number
+      enemyLightningResist: number
+      enemyChaosResist: number
+    }
+    note: string
+  }
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `diagnose_build({})` em 2 ms
+
+```json
+{
+ "build": {
+  "id": "deadeye-lv-97-edeaec",
+  "name": "Deadeye Lv 97",
+  "revision": "r1"
+ },
+ "summary": {
+  "critical": 1,
+  "high": 0,
+  "medium": 4,
+  "low": 0
+ },
+ "problems": [
+  {
+   "priority": 1,
+   "severity": "critical",
+   "code": "OVER_RESERVED",
+   "title": "More spirit reserved than available",
+   "evidence": {
+    "field": "SpiritUnreserved",
+    "value": -91
+   },
+   "basis": "engine",
+   "suggestion": "Free 91 spirit: fewer persistent buffs/auras or more spirit."
+  },
+  {
+   "priority": 2,
+   "severity": "medium",
+   "code": "MANA_NOT_SUSTAINED",
+   "title": "Mana spent per second above regeneration + leech",
+   "evidence": {
+    "cost_per_second": 242.4,
+    "regen_per_second": 47.9,
+    "leech_per_second": 0
+   },
+   "basis": "engine",
+   "suggestion": "More mana regeneration or leech, or a cheaper setup (flasks are not counted)."
+  },
+  {
+   "priority": 3,
+   "severity": "medium",
+   "code": "WEAK_DAMAGE_TYPE",
+   "title": "Low maximum hit against physical damage",
+   "evidence": {
+    "type": "physical",
+    "max_hit": 3734,
+    "median_all_types": 14380,
+    "by_type": {
+     "physical": 3734,
+     "fire": 14380,
+     "cold": 14380,
+     "lightning": 14380,
+     "chaos": 4055
+    }
+   },
+   "basis": "heuristic",
+   "suggestion": "Raise armour, evasion or physical damage reduction."
+  },
+  {
+   "priority": 4,
+   "severity": "medium",
+   "code": "WEAK_DAMAGE_TYPE",
+   "title": "Low maximum hit against chaos damage",
+   "evidence": {
+    "type": "chaos",
+    "max_hit": 4055,
+    "median_all_types": 14380,
+    "by_type": {
+     "physical": 3734,
+     "fire": 14380,
+     "cold": 14380,
+     "lightning": 14380,
+     "chaos": 4055
+    }
+   },
+   "basis": "heuristic",
+   "suggestion": "Raise chaos resistance (and its maximum) or other mitigation against
+… (2379 caracteres cortados)
+```
+
+### `create_progression_plan`
+
+Create a leveling plan from a finished (target) build and save it: checkpoints by character level (campaign, early maps, endgame) with the passives to take in order, the gems and supports usable at that level and their attribute needs, and gear priorities.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `objective` | "damage" \| "defense" \| "balanced" | não | What to take first when ordering notables (default balanced). |
+| `checkpoint_levels` | integer[] | não | Character levels that close a checkpoint (default 12, 24, 36, 48, 60, 70, 80, 90; the target level is always last). |
+| `bonus_points` | integer | não | Quest passive points by the end of the campaign (default: inferred from the target tree: points beyond level - 1). |
+| `title` | string | não |  |
+| `time_limit_s` | number | não | Search time budget in seconds (default 30, max 120). |
+
+Forma de `data`:
+
+```text
+{
+  plan: {
+    id: string
+    version: number
+    title: string
+    build: {
+      id: string
+      name: string
+      revision: string
+    }
+    created_at: string
+    updated_at: string
+    revision: number
+    as_of: string
+    objective: string
+    target: {
+      level: number
+      class: string
+      ascendancy: string
+      damage: { field, value }
+      life: number
+      energy_shield: number
+      total_ehp: number
+      resists: { fire, cold, lightning, chaos }
+      attributes: { str, dex, int }
+      equipment: […]
+    }
+    assumptions: {
+      bonus_points: number
+      bonus_points_inferred: number
+      points_rule: string
+      checkpoint_levels: […]
+      phases: […]
+      simulation: { context, enemy, note }
+    }
+    checkpoints: [
+      { index, phase, level_from, level_to, passive_points, passives, attribute_nodes_so_far, gems, … }
+    ]
+    ascendancy_order: [
+      { id, name, type }
+    ]
+    unreachable_nodes: []
+    key_nodes_worth: [
+      { id, name, type, damage_lost_pct, defense_lost_pct }
+    ]
+    target_diagnosis: [
+      { priority, severity, code, title, evidence, basis, suggestion }
+    ]
+    provenance: {
+      engine: […]
+      heuristic: […]
+      not_covered: […]
+    }
+    source: string
+    engine_time_ms: number
+    notes: string
+    history: []
+  }
+  saved: {
+    id: string
+    file: string
+  }
+  warnings: []
+}
+```
+
+Exemplo real: `create_progression_plan({"build":"titan-lv-90-b29171"})` em 1210 ms
+
+```json
+{
+ "plan": {
+  "id": "plan-titan-lv-90-b29171-1",
+  "version": 1,
+  "title": "Titan Lv 90 · Tempest Flurry - leveling plan",
+  "build": {
+   "id": "titan-lv-90-b29171",
+   "name": "Titan Lv 90 · Tempest Flurry",
+   "revision": "r4"
+  },
+  "created_at": "2026-12-14T07:05:04.413Z",
+  "updated_at": "2026-12-14T07:05:04.413Z",
+  "revision": 1,
+  "as_of": "2026-12-14T07:04:59.158Z",
+  "objective": "balanced",
+  "target": {
+   "level": 90,
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "damage": {
+    "field": "CombinedDPS",
+    "value": 87104.1
+   },
+   "life": 2328,
+   "energy_shield": 18,
+   "total_ehp": 34524,
+   "resists": {
+    "fire": 72,
+    "cold": 75,
+    "lightning": 75,
+    "chaos": 13
+   },
+   "attributes": {
+    "str": 286,
+    "dex": 424,
+    "int": 286
+   },
+   "equipment": [
+    {
+     "slot": "Amulet",
+     "name": "Astramentis",
+     "base": "Stellar Amulet",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Belt",
+     "name": "Headhunter",
+     "base": "Heavy Belt",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Body Armour",
+     "name": "Sol Curtain",
+     "base": "Slipstrike Vest",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Boots",
+     "name": "Sorrow Pace",
+     "base": "Dragonscale Boots",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Gloves",
+     "name": "Hand of Wisdom and Action",
+     "base": "Spiral Wraps",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Helmet",
+     "name": "Constricting Command",
+     "base": "Viper Cap",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Ring 1",
+     "name": "Victory Grip",
+     "base": "Topaz Ring",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Ring 2",
+     "name": "Brood Knot",
+     "base": "Breach Ring",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Weapon 1",
+     "name": 
+… (76550 caracteres cortados)
+```
+
+### `get_progression_plan`
+
+Read a saved progression plan (by id, or the latest one of a build; default the active build), or list all plans with list: true.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `plan` | string | não | Plan id (see get_progression_plan with list: true). |
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `list` | boolean | não | List all saved plans (brief). |
+
+Forma de `data`:
+
+```text
+{
+  plans: [
+    {
+      id: string
+      title: string
+      build: { id, name, revision }
+      objective: string
+      revision: number
+      checkpoints: number
+      created_at: string
+      updated_at: string
+    }
+  ]
+  as_of: string
+  source: string
+}
+```
+
+Exemplo real: `get_progression_plan({"list":true})` em 6 ms
+
+```json
+{
+ "plans": [
+  {
+   "id": "plan-titan-lv-90-b29171-1",
+   "title": "Titan Lv 90 · Tempest Flurry - leveling plan",
+   "build": {
+    "id": "titan-lv-90-b29171",
+    "name": "Titan Lv 90 · Tempest Flurry",
+    "revision": "r4"
+   },
+   "objective": "balanced",
+   "revision": 1,
+   "checkpoints": 8,
+   "created_at": "2026-12-14T07:05:04.413Z",
+   "updated_at": "2026-12-14T07:05:04.413Z"
+  }
+ ],
+ "as_of": "2026-12-14T07:05:04.421Z",
+ "source": "copilot plan store"
+}
+```
+
+### `update_progression_plan`
+
+Adjust a saved progression plan: title, notes, the player's current level (returns the current checkpoint), checkpoint done/notes.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `plan` | string | sim | Plan id (see get_progression_plan with list: true). |
+| `title` | string | não |  |
+| `notes` | string | não |  |
+| `current_level` | integer | não |  |
+| `checkpoints` | object[] | não |  |
+| `checkpoint_levels` | integer[] | não |  |
+| `bonus_points` | integer | não |  |
+| `objective` | "damage" \| "defense" \| "balanced" | não |  |
+| `time_limit_s` | number | não | Search time budget in seconds (default 30, max 120). |
+
+Forma de `data`:
+
+```text
+{
+  plan: {
+    id: string
+    version: number
+    title: string
+    build: {
+      id: string
+      name: string
+      revision: string
+    }
+    created_at: string
+    updated_at: string
+    revision: number
+    as_of: string
+    objective: string
+    target: {
+      level: number
+      class: string
+      ascendancy: string
+      damage: { field, value }
+      life: number
+      energy_shield: number
+      total_ehp: number
+      resists: { fire, cold, lightning, chaos }
+      attributes: { str, dex, int }
+      equipment: […]
+    }
+    assumptions: {
+      bonus_points: number
+      bonus_points_inferred: number
+      points_rule: string
+      checkpoint_levels: […]
+      phases: […]
+      simulation: { context, enemy, note }
+    }
+    checkpoints: [
+      { index, phase, level_from, level_to, passive_points, passives, attribute_nodes_so_far, gems, … }
+    ]
+    ascendancy_order: [
+      { id, name, type }
+    ]
+    unreachable_nodes: []
+    key_nodes_worth: [
+      { id, name, type, damage_lost_pct, defense_lost_pct }
+    ]
+    target_diagnosis: [
+      { priority, severity, code, title, evidence, basis, suggestion }
+    ]
+    provenance: {
+      engine: […]
+      heuristic: […]
+      not_covered: […]
+    }
+    source: string
+    engine_time_ms: number
+    notes: string
+    history: [
+      { at, revision, changes }
+    ]
+    current_level: number
+  }
+  changes: [
+    string
+  ]
+  current_checkpoint: {
+    index: number
+    phase: string
+    level_from: number
+    level_to: number
+    passive_points: number
+    passives: {
+      new: […]
+      count: number
+      weapon_set_count: number
+      notables_and_keystones: […]
+    }
+    attribute_nodes_so_far: {
+      str: number
+      dex: number
+      int: number
+      unknown: number
+    }
+    gems: {
+      groups: […]
+      newly_usable: []
+    }
+    attribute_needs_from_gems: {
+      str: number
+      dex: number
+      int: number
+    }
+    gear_priorities: [
+      { text, basis }
+    ]
+    provenance: {
+      passives: string
+      gems: string
+      attribute_needs_from_gems: string
+      gear_priorities: string
+    }
+    done: boolean
+    notes: string
+  }
+  warnings: []
+  source: string
+}
+```
+
+Exemplo real: `update_progression_plan({"plan":"plan-titan-lv-90-b29171-1","current_level":30,"checkpoints":[{"index":1,"done":true}]})` em 3 ms
+
+```json
+{
+ "plan": {
+  "id": "plan-titan-lv-90-b29171-1",
+  "version": 1,
+  "title": "Titan Lv 90 · Tempest Flurry - leveling plan",
+  "build": {
+   "id": "titan-lv-90-b29171",
+   "name": "Titan Lv 90 · Tempest Flurry",
+   "revision": "r4"
+  },
+  "created_at": "2026-12-14T07:05:04.413Z",
+  "updated_at": "2026-12-14T07:05:04.423Z",
+  "revision": 2,
+  "as_of": "2026-12-14T07:04:59.158Z",
+  "objective": "balanced",
+  "target": {
+   "level": 90,
+   "class": "Warrior",
+   "ascendancy": "Titan",
+   "damage": {
+    "field": "CombinedDPS",
+    "value": 87104.1
+   },
+   "life": 2328,
+   "energy_shield": 18,
+   "total_ehp": 34524,
+   "resists": {
+    "fire": 72,
+    "cold": 75,
+    "lightning": 75,
+    "chaos": 13
+   },
+   "attributes": {
+    "str": 286,
+    "dex": 424,
+    "int": 286
+   },
+   "equipment": [
+    {
+     "slot": "Amulet",
+     "name": "Astramentis",
+     "base": "Stellar Amulet",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Belt",
+     "name": "Headhunter",
+     "base": "Heavy Belt",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Body Armour",
+     "name": "Sol Curtain",
+     "base": "Slipstrike Vest",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Boots",
+     "name": "Sorrow Pace",
+     "base": "Dragonscale Boots",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Gloves",
+     "name": "Hand of Wisdom and Action",
+     "base": "Spiral Wraps",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Helmet",
+     "name": "Constricting Command",
+     "base": "Viper Cap",
+     "rarity": "UNIQUE"
+    },
+    {
+     "slot": "Ring 1",
+     "name": "Victory Grip",
+     "base": "Topaz Ring",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Ring 2",
+     "name": "Brood Knot",
+     "base": "Breach Ring",
+     "rarity": "RARE"
+    },
+    {
+     "slot": "Weapon 1",
+     "name": 
+… (83948 caracteres cortados)
+```
+
+### `export_build_planner`
+
+Export a build to the Path of Exile 2 in-game Build Planner format (.build JSON, format version 1, experimental), produced by PoB2's own exporter.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `revision` | string | não | Revision id (r1, r2...). Omit for the current revision. |
+| `name` | string | não | Build name shown in the game (default: the copilot build name). |
+| `author` | string | não |  |
+| `description` | string | não |  |
+| `tree_set` | integer | não | Passive tree set index (default active; listed in sets). |
+| `skill_set` | integer | não | Skill set id (default active). |
+| `item_set` | integer | não | Item set id (default active). |
+| `use_generated_item_text` | boolean | não | Describe equipped items in the slot hints when they have no note (default true, as PoB2). |
+| `plan` | string | não | Progression plan whose levels go into passive level_interval. |
+| `convert_tree` | string | não | Convert the passive tree first, only for this file (PoB2's own conversion; passives missing in the new tree are dropped): 'latest' or a version like '0_5' (see tree.available). Trees 0_1-0_3 have no passive ids in PoB2. |
+
+Forma de `data`:
+
+```text
+{
+  build: {
+    id: string
+    name: string
+    revision: string
+  }
+  file_name: string
+  suggested_path: string
+  default_dir: string
+  game_folder_exists: boolean
+  file_exists: boolean
+  summary: {
+    name: string
+    ascendancy: string
+    passives: number
+    passives_with_level_interval: number
+    skills: number
+    supports: number
+    inventory_slots: number
+  }
+  selection: {
+    item_set: number
+    skill_set: number
+    tree_set: number
+  }
+  tree: {
+    version: string
+    latest: string
+    available: [
+      string
+    ]
+    main_passives_in_tree: number
+    passives_in_file: number
+    passive_ids_equal_names: number
+    converted: {
+      from: string
+      passives_after: number
+      passives_before: number
+      to: string
+    }
+  }
+  sets: {
+    item_sets: [
+      { active, id, title }
+    ]
+    skill_sets: [
+      { active, id, title }
+    ]
+    trees: [
+      { active, id, title, tree_version }
+    ]
+  }
+  content: string
+  exporter: string
+  format: {
+    name: string
+    version: string
+    doc: string
+  }
+  limitations: [
+    string
+  ]
+  next_step: string
+  warnings: [
+    string
+  ]
+  source: string
+  as_of: string
+}
+```
+
+Exemplo real: `export_build_planner({"build":"titan-lv-90-b29171","plan":"plan-titan-lv-90-b29171-1","convert_tree":"0_5","author":"Lodestar"})` em 201 ms
+
+```json
+{
+ "build": {
+  "id": "titan-lv-90-b29171",
+  "name": "Titan Lv 90 · Tempest Flurry",
+  "revision": "r4"
+ },
+ "file_name": "Titan Lv 90 · Tempest Flurry [0.5].build",
+ "suggested_path": "<home>\\Documents\\My Games\\Path of Exile 2\\BuildPlanner\\Titan Lv 90 · Tempest Flurry [0.5].build",
+ "default_dir": "<home>\\Documents\\My Games\\Path of Exile 2\\BuildPlanner",
+ "game_folder_exists": false,
+ "file_exists": false,
+ "summary": {
+  "name": "Titan Lv 90 · Tempest Flurry",
+  "ascendancy": "Warrior1",
+  "passives": 142,
+  "passives_with_level_interval": 132,
+  "skills": 8,
+  "supports": 29,
+  "inventory_slots": 14
+ },
+ "selection": {
+  "item_set": 1,
+  "skill_set": 1,
+  "tree_set": 1
+ },
+ "tree": {
+  "version": "0_5",
+  "latest": "1_0",
+  "available": [
+   "0_1",
+   "0_2",
+   "0_3",
+   "0_4",
+   "0_5",
+   "1_0"
+  ],
+  "main_passives_in_tree": 132,
+  "passives_in_file": 142,
+  "passive_ids_equal_names": 0,
+  "converted": {
+   "from": "0_3",
+   "passives_after": 132,
+   "passives_before": 137,
+   "to": "0_5"
+  }
+ },
+ "sets": {
+  "item_sets": [
+   {
+    "active": true,
+    "id": 1,
+    "title": "Default"
+   }
+  ],
+  "skill_sets": [
+   {
+    "active": true,
+    "id": 1,
+    "title": "Default"
+   }
+  ],
+  "trees": [
+   {
+    "active": true,
+    "id": 1,
+    "title": "Default",
+    "tree_version": "0_3"
+   }
+  ]
+ },
+ "content": "{\n  \"ascendancy\": \"Warrior1\",\n  \"author\": \"Lodestar\",\n  \"inventory_slots\": [\n    {\n      \"additional_text\": \"<rgb(175, 96, 37)>{<b>{Constricting Command\\nViper Cap}}\\n\\n<rgb(184, 218, 241)>{+13% to Chaos Resistance}\\n<rgb(136, 136, 255)>{+114 to maximum Life}\\n<rgb(136, 136, 255)>{+10 to all Attributes}\\n<rgb(136, 136, 255)>{11.5 Life Regeneration per second}\\n<rgb(136, 136, 255)>{Require 5 fewer enemies to b
+… (29276 caracteres cortados)
+```
+
+### `save_build_planner_file`
+
+Write a .build file (content from export_build_planner) into the Path of Exile 2 BuildPlanner folder (Documents/My Games/Path of Exile 2/BuildPlanner, or directory), where the game picks it up.
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `content` | string | sim | The .build JSON (export_build_planner content). |
+| `file_name` | string | não | File name (default: the build name + .build). |
+| `directory` | string | não | Absolute folder (default: the game BuildPlanner folder). |
+| `confirm` | boolean | sim | Must be true: the player agreed to write this file. |
+| `overwrite` | boolean | não | Replace an existing file with the same name (default false; ask the player first). |
+
+Forma de `data`:
+
+```text
+{
+  path: string
+  bytes: number
+  overwritten: boolean
+  summary: {
+    name: string
+    ascendancy: string
+    passives: number
+    passives_with_level_interval: number
+    skills: number
+    supports: number
+    inventory_slots: number
+  }
+  note: string
+  format: {
+    name: string
+    version: string
+    doc: string
+  }
+  as_of: string
+}
+```
+
+Exemplo real: `save_build_planner_file({"content":"{\n  \"ascendancy\": \"Warrior1\",\n  \"author\": \"Lodestar\",\n  \"inv…","file_name":"Titan.build","directory":"<userData>\\BuildPlanner","confirm":true})` em 1 ms
+
+```json
+{
+ "path": "<userData>\\BuildPlanner\\Titan.build",
+ "bytes": 25622,
+ "overwritten": false,
+ "summary": {
+  "name": "Titan Lv 90 · Tempest Flurry",
+  "ascendancy": "Warrior1",
+  "passives": 142,
+  "passives_with_level_interval": 132,
+  "skills": 8,
+  "supports": 29,
+  "inventory_slots": 14
+ },
+ "note": "The game watches the BuildPlanner folder and loads new .build files (official format page).",
+ "format": {
+  "name": "Build",
+  "version": "1 (experimental)",
+  "doc": "https://www.pathofexile.com/developer/docs/game"
+ },
+ "as_of": "2026-12-14T07:05:04.626Z"
+}
+```

@@ -1,0 +1,199 @@
+import { Component, signal, inject, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { bridge } from '../background/bridge';
+import { PageHeadComponent } from '../ui/page-head.component';
+import { TPipe, I18n } from '../i18n/i18n';
+import { ChatComponent } from './chat.component';
+import {
+  displayNumber,
+  percentageField,
+  warningText,
+  comparison,
+  tool,
+  type Block,
+} from './adapter';
+import type { Status, Args } from '../../../../ipc/copilot';
+@Component({
+  imports: [FormsModule, RouterLink, PageHeadComponent, TPipe, ChatComponent],
+  templateUrl: './studio.component.html',
+  styleUrls: ['./common.scss', './studio.component.scss'],
+})
+export class StudioComponent {
+  api = bridge.copilot!;
+  focusImport() {
+    this.navigate('build');
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLDetailsElement>('#copilot-import');
+      if (panel) {
+        panel.open = true;
+        panel.querySelector('textarea')?.focus();
+      }
+    });
+  }
+  i = inject(I18n);
+  chat = viewChild(ChatComponent);
+  tabs = ['build', 'item', 'revisions', 'plan', 'market'].map((id) => ({ id, label: 'cp.' + id }));
+  status = signal<Status | null>(null);
+  busy = signal(false);
+  error = signal('');
+  tab = 'build';
+  builds?: Block;
+  build?: Block;
+  result?: Block;
+  revisions?: Block;
+  active = '';
+  input = '';
+  item = '';
+  simulated = '';
+  a = '';
+  b = '';
+  budget = 30;
+  candidates = '';
+  objectives = ['balanced', 'damage', 'defense'];
+  objective = 'balanced';
+  actions = [
+    'diagnose_build',
+    'create_progression_plan',
+    'get_progression_plan',
+    'suggest_passives',
+    'optimize_supports',
+    'export_build_planner',
+  ];
+  rank() {
+    const items = this.candidates
+      .trim()
+      .split(/\r?\n\s*\r?\n/)
+      .map((text) => ({ text }));
+    this.query('rank_upgrade_candidates', { items });
+  }
+  restoring = false;
+  exported = '';
+  constructor() {
+    this.run(async () => {
+      if (!this.api) throw Error('engine');
+      const s = await this.api.status();
+      this.status.set(s);
+      if (!s.error && (s.config.pobPath || s.mock)) await this.refresh();
+    });
+  }
+  run(fn: () => Promise<void>) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.exported = '';
+    void fn()
+      .catch((e) => this.error.set(e.message || 'failed'))
+      .finally(() => this.busy.set(false));
+  }
+  call(name: string, args: Args = {}) {
+    return tool(this.api, name, { buildId: this.active, ...args }, this.status()?.mock, this.i);
+  }
+  selectSlot(slot: string) {
+    if (this.result?.rawComparison) this.result = comparison(this.result.rawComparison, slot);
+  }
+  refreshAfterChat() {
+    this.run(() => this.refresh(true));
+  }
+  async refresh(keepChat = false) {
+    this.result = this.revisions = undefined;
+    if (!keepChat) this.build = undefined;
+    this.restoring = false;
+    this.builds = await this.call('list_builds');
+    this.active = this.builds.active;
+    if (this.active) {
+      this.build = await this.call('get_build_summary');
+      if (this.tab === 'revisions') await this.loadRevisions();
+    }
+  }
+  async loadRevisions() {
+    this.revisions = await this.call('list_revisions');
+    this.a = this.revisions.rows[0]?.id || '';
+    this.b = this.revisions.rows.at(-1)?.id || '';
+    this.result = undefined;
+    this.restoring = false;
+  }
+  navigate(tab: string) {
+    if (this.busy()) return;
+    this.tab = tab;
+    this.result = undefined;
+    this.exported = '';
+    this.error.set('');
+    this.restoring = false;
+    if (this.build && tab === 'revisions') this.run(() => this.loadRevisions());
+    if (this.build && tab === 'plan' && !this.status()?.mock) this.query('diagnose_build');
+  }
+  change(name: string, args: Args) {
+    this.run(async () => {
+      await this.call(name, args);
+      this.input = '';
+      await this.refresh();
+    });
+  }
+  file(files: FileList | null) {
+    this.run(async () => {
+      const f = files?.[0];
+      if (!f) return;
+      if (f.size > 1500000) throw Error('INVALID');
+      this.input = await f.text();
+    });
+  }
+  last() {
+    this.run(async () => {
+      const raw = await this.api.lastItem();
+      if (!raw) throw Error('noItem');
+      this.item = raw;
+      this.result = undefined;
+    });
+  }
+  query(name: string, args: Args = {}) {
+    this.run(async () => {
+      this.result = undefined;
+      if (
+        !this.status()?.tools.includes(
+          name === 'get_market_prices' && !this.status()?.mock ? 'convert_currency' : name,
+        )
+      )
+        throw Error('UNAVAILABLE');
+      this.simulated = this.item;
+      this.result = await this.call(name, args);
+      if (name === 'export_build_planner' && this.result.code)
+        this.exported = await bridge.files.saveExport(
+          'Planner-' + Date.now() + '.json',
+          this.result.code,
+        );
+    });
+  }
+  export() {
+    this.run(async () => {
+      const r = await this.call('export_build', { id: this.b });
+      if (!r.code) throw Error('UNAVAILABLE');
+      this.exported = await bridge.files.saveExport(
+        'PoB2-' + Date.now() + '.json',
+        JSON.stringify(
+          { source: r.source, as_of: r.at, code: r.code, revision: r.revision },
+          null,
+          2,
+        ),
+      );
+    });
+  }
+  stamp(block: Block) {
+    return (
+      block.source + ' · ' + (block.at ? new Date(block.at).toLocaleString(this.i.locale()) : '—')
+    );
+  }
+  label(key: string) {
+    return warningText(this.i, key);
+  }
+  metric(n: number, key = '', signed = false) {
+    return displayNumber(n, this.i.locale(), signed, percentageField(key));
+  }
+  changeValue(n: number, key: string) {
+    const value = this.metric(n, key, true);
+    return percentageField(key) ? value.replace('%', ' ' + this.i.t('cp.pp')) : value;
+  }
+  pct(n: number) {
+    return displayNumber(n, this.i.locale(), true, true);
+  }
+}

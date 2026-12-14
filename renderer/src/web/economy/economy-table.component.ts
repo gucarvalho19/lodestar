@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DataService } from '../background/data.service';
 import { I18n, TPipe } from '../i18n/i18n';
+import { EconomyCxState } from './economy-cx.state';
 import { EconomyState, Row, SortKey } from './economy.state';
 
 @Component({
@@ -15,6 +16,7 @@ export class EconomyTableComponent {
   private game = inject(DataService);
   private i18n = inject(I18n);
   protected readonly state = inject(EconomyState);
+  protected readonly cx = inject(EconomyCxState);
 
   protected readonly rows = computed(() => {
     const q = this.state.filter().trim().toLowerCase();
@@ -32,6 +34,8 @@ export class EconomyTableComponent {
     const dir = this.state.sortDesc() ? -1 : 1;
     return [...list].sort((a, b) => {
       if (key === 'name') return this.state.nm(a.name).localeCompare(this.state.nm(b.name), this.i18n.locale()) * dir;
+      // Official exchange: by the value in Divine; items it has no price for go to the end.
+      if (key === 'cx') return ((this.cx.item(a.name)?.div ?? -1) - (this.cx.item(b.name)?.div ?? -1)) * dir;
       const x = (key === 'div' ? a.div : key === 'ex' ? (a.ex ?? 0) : (a.change ?? -Infinity)) as number;
       const y = (key === 'div' ? b.div : key === 'ex' ? (b.ex ?? 0) : (b.change ?? -Infinity)) as number;
       return (x - y) * dir;
@@ -51,6 +55,13 @@ export class EconomyTableComponent {
   protected pick(r: Row): void {
     if (r.noPrice) return;
     this.state.selected.set({ kind: r.kind, id: r.id });
+  }
+
+  /** Tooltip of the official exchange cell: both prices, volume and the hour used. */
+  protected cxTip(r: Row): string {
+    const c = this.cx.item(r.name);
+    if (!c) return this.i18n.t('eco.cx.title');
+    return this.i18n.t('eco.cx.tip', { div: this.state.fmt(c.div), ex: c.ex === null ? '—' : this.state.fmt(c.ex), v: this.cx.int(c.volume), t: this.cx.until(c.at) });
   }
 
   protected spark(r: Row): string {

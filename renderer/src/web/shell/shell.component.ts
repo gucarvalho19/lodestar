@@ -56,6 +56,7 @@ export class ShellComponent {
     { path: '/campanha', icon: 'map', label: 'nav.campaign' },
     { path: '/regex', icon: 'search', label: 'nav.regex' },
     { path: '/filtro', icon: 'layers', label: 'nav.lootfilter' },
+    { path: '/copilot', icon: 'spark', label: 'nav.copilot' },
     { path: '/minha-build', icon: 'route', label: 'nav.myBuild' },
     { path: '/upgrader', icon: 'swords', label: 'nav.upgrader' },
     { path: '/economia', icon: 'coins', label: 'nav.economy' },

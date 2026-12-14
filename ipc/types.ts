@@ -738,7 +738,38 @@ export interface ExiladoPriceApi {
   >;
 }
 
+import type { CopilotVoiceBridge } from '../renderer/src/web/copilot/voice/voice-bridge';
 export interface ExiladoBridge {
+  copilotVoice?: {
+    status: CopilotVoiceBridge['status'];
+    getConfig: CopilotVoiceBridge['getConfig'];
+    setConfig: CopilotVoiceBridge['setConfig'];
+    pickPython: CopilotVoiceBridge['pickPython'];
+    transcribe: CopilotVoiceBridge['transcribe'];
+    synthesize: CopilotVoiceBridge['synthesize'];
+    warmup: CopilotVoiceBridge['warmup'];
+    keys: CopilotVoiceBridge['keys'];
+    setKey: CopilotVoiceBridge['setKey'];
+    subscribe: CopilotVoiceBridge['subscribe'];
+    unsubscribe: CopilotVoiceBridge['unsubscribe'];
+    recordingEnded: CopilotVoiceBridge['recordingEnded'];
+    onEvent: CopilotVoiceBridge['onEvent'];
+  };
+  copilot?: {
+    status: import('./copilot').CopilotApi['status'];
+    providers: import('./copilot').CopilotApi['providers'];
+    save: import('./copilot').CopilotApi['save'];
+    test: import('./copilot').CopilotApi['test'];
+    lastItem: import('./copilot').CopilotApi['lastItem'];
+    call: import('./copilot').CopilotApi['call'];
+    list: import('./copilot').CopilotApi['list'];
+    get: import('./copilot').CopilotApi['get'];
+    delete: import('./copilot').CopilotApi['delete'];
+    send: import('./copilot').CopilotApi['send'];
+    confirm: import('./copilot').CopilotApi['confirm'];
+    cancel: import('./copilot').CopilotApi['cancel'];
+    listen: import('./copilot').CopilotApi['listen'];
+  };
   isElectron: boolean;
   config: {
     get(): Promise<Partial<AppConfig> | null>;
@@ -837,6 +868,7 @@ export interface ExiladoBridge {
   lootfilter: ExiladoLootfilterApi;
   pobTrader: ExiladoPobTraderApi;
   price: ExiladoPriceApi;
+  cx: ExiladoCxApi;
   widgets: {
     sendState(s: WidgetSnapshot): void;
     onState(cb: (s: WidgetSnapshot) => void): Unsub;
@@ -1043,6 +1075,53 @@ export interface ExiladoRunesApi {
   // False when Windows refused.
   focus(): Promise<boolean>;
   blur(): void;
+}
+
+// --- Economy: official Currency Exchange of GGG (public hourly history; main/src/economy, docs/decisoes.md D12) ---
+/** One item on the official exchange, from the newest hour in which it was traded. */
+export interface CxItem {
+  /** English name (base item of the game files); the tab matches it with the poe.ninja name. */
+  name: string;
+  /** Price in Divine Orb: volume-weighted average of the hour (all the Divine-value paid / units traded). */
+  div: number;
+  /** Price in Exalted Orb (null when that hour had no Divine/Exalted market in this league). */
+  ex: number | null;
+  /** Units traded in that hour, in the markets against Divine, Exalted or Chaos. */
+  volume: number;
+  /** Value traded in that hour, in Divine. */
+  value: number;
+  /** Lowest and highest stock seen in the hour (sum of those markets). */
+  stock: [number, number];
+  /** Lowest and highest ratio of the hour in the market with the most value: units of `ref` (English name) per unit. */
+  range: { ref: string; lo: number; hi: number } | null;
+  /** Start (unix s) of the hour of `div`: older than `CxLeague.hour` when the item had no trades in the newest hour. */
+  at: number;
+  /** Price in Divine on each hour of `CxLeague.hours` (null = no trades that hour). */
+  series: (number | null)[];
+}
+
+export interface CxLeague {
+  league: string;
+  /** Start (unix s) of the newest hour available; the data covers [hour, hour + 3600). */
+  hour: number;
+  /** Hours of the series (unix s, oldest first). */
+  hours: number[];
+  /** Value of one Exalted Orb in Divine on each hour (null = no market that hour). */
+  exValue: (number | null)[];
+  /** The league has trades in these hours (false = the official exchange has no data for it). */
+  found: boolean;
+  /** Leagues with data in the newest hour. */
+  leagues: string[];
+  /** By English name in lowercase. */
+  items: Record<string, CxItem>;
+}
+
+export interface ExiladoCxApi {
+  /**
+   * Official exchange data of one league. Downloads only the closed hours not cached yet (at most one request per hour);
+   * `force` (refresh button) retries a failed hour sooner. Never polled.
+   */
+  get(league: string, force?: boolean): Promise<PriceReply<CxLeague>>;
 }
 
 // --- slot: live --- (live search: Ferramentas › Busca ao vivo, the price check button and the card #/live-card)

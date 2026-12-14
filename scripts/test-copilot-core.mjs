@@ -1,0 +1,623 @@
+// Copilot core, without PoB2: registry, stores, XML/metric helpers, the engine over a fake PoB worker, the build tools
+// and the MCP server over an in-memory transport. The real engine is covered by test-copilot-engine.mjs.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+const { CopilotError, CODES, isCopilotError, toCopilotError } = require('../main/src/copilot/errors.cjs');
+const { createToolbox, validateSchema } = require('../main/src/copilot/tools/registry.cjs');
+const { createJsonStore } = require('../main/src/copilot/store/json-store.cjs');
+const { createBuildStore, slugify } = require('../main/src/copilot/store/build-store.cjs');
+const xml = require('../main/src/copilot/engine/xml.cjs');
+const metrics = require('../main/src/copilot/engine/metrics.cjs');
+const { createEngine } = require('../main/src/copilot/engine/engine.cjs');
+const { createCopilot, resolveDataDir } = require('../main/src/copilot/index.cjs');
+const { createMcpServer } = require('../main/src/copilot/mcp/server.cjs');
+const { configSignature, BRIDGE_ALLOW } = require('../main/src/copilot/engine/host-handlers.cjs');
+
+let passed = 0;
+let failed = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    passed++;
+  } catch (err) {
+    failed++;
+    console.error(`FALHOU: ${name}\n  ${err?.stack || err}`);
+  }
+}
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-copilot-core-'));
+const FIX = path.join(ROOT, 'scripts', 'fixtures', 'copilot');
+const fixture = (name) => fs.readFileSync(path.join(FIX, name), 'utf8');
+const TITAN = fixture('builds/warrior-titan.xml');
+const DEADEYE = fixture('builds/ranger-deadeye.xml');
+const RING = fixture('items/anel-vida-resist.txt');
+
+// ---- fake PoB folder (validatePobPath only checks that the files exist) -------------------------------------------
+const FAKE_POB = path.join(TMP, 'pob');
+for (const rel of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) {
+  fs.mkdirSync(path.dirname(path.join(FAKE_POB, rel)), { recursive: true });
+  fs.writeFileSync(path.join(FAKE_POB, rel), '');
+}
+
+// ---- fake worker: canned PoB answers, records every request --------------------------------------------------------
+const BASE_RAW = {
+  CharacterLevel: 90, CombinedDPS: 1000, TotalDPS: 900, TotalDot: 100, FullDPS: 0, Life: 2000, LifeUnreserved: 2000, EnergyShield: 100, Mana: 500, ManaUnreserved: 400,
+  Spirit: 100, SpiritUnreserved: 10, TotalEHP: 20000, Armour: 1000, Evasion: 5000, FireResist: 75, FireResistMax: 75, MissingFireResist: 0, ColdResist: 70, ColdResistMax: 75, MissingColdResist: 5,
+  LightningResist: 75, LightningResistMax: 75, MissingLightningResist: 0, ChaosResist: 10, ChaosResistMax: 75, MissingChaosResist: 65, Str: 100, Dex: 150, Int: 80, ReqStr: 90, ReqDex: 150, ReqInt: 80,
+  PhysicalMaximumHitTaken: 4000, FireMaximumHitTaken: 9000, ColdMaximumHitTaken: 8000, LightningMaximumHitTaken: 9000, ChaosMaximumHitTaken: 3000, ManaPerSecondCost: 10, ManaRegenRecovery: 20, MovementSpeedMod: 1.3,
+};
+function fakeWorker({ raw = BASE_RAW, fail } = {}) {
+  const calls = [];
+  const info = { class: 'Warrior', ascendancy: 'Titan', level: 90, main_socket_group: 1, main_skill: '', main_skill_identity: { display_label: 'Tempest Flurry', gems: ['Tempest Flurry'] }, primary_metric: 'CombinedDPS' };
+  const equipment = [
+    { slot: 'Ring 1', equipped: true, item_id: 3, name: 'Old Loop, Ruby Ring', base_name: 'Ruby Ring', rarity: 'RARE', type: 'Ring', raw: 'Rarity: RARE\nOld Loop\nRuby Ring\n+20 to maximum Life' },
+    { slot: 'Ring 2', equipped: false },
+    { slot: 'Boots', equipped: true, item_id: 4, name: 'Quickslip Shoes', base_name: 'Quickslip Shoes', rarity: 'NORMAL', type: 'Boots', raw: 'Rarity: NORMAL\nQuickslip Shoes' },
+  ];
+  let pendingBase = null;
+  return {
+    calls,
+    getStatus: () => ({ state: 'fake', running: true }),
+    async shutdown() {},
+    async request(method, params) {
+      calls.push({ method, params });
+      if (fail) return fail(method, params);
+      const session = params.session || {};
+      if (method === 'copilot_session') {
+        const isPending = /pending-/.test(session.build_path || '');
+        const eq = isPending && pendingBase ? equipment.map((e) => (e.slot === 'Ring 2' ? { slot: 'Ring 2', equipped: true, base_name: pendingBase, name: pendingBase } : e)) : equipment;
+        return { ok: true, data: { build: info, metrics: { ...raw }, equipment: eq, slots: eq.map((e) => e.slot), presets: { item_sets: {}, tree_sets: {}, loadouts: {} }, tree: params.with_tree ? { tree_version: '0_5', keystones: [{ name: 'Resolute Technique' }], notables: [{ name: 'Thrill of Battle' }], ascendancy_nodes: [], jewel_sockets: [], points_used: 100 } : undefined, host_ms: 1 } };
+      }
+      if (method === 'copilot_bridge') {
+        if (params.method === 'parse_item') {
+          if (/Rarity: Rare\s*$/m.test(params.params.item_raw) && !/Ring/.test(params.params.item_raw)) return { ok: false, code: 'ITEM_PARSE_FAILED', error: 'cannot parse' };
+          return { ok: true, data: { result: { compatible_slots: ['Ring 1', 'Ring 2'], item: { name: 'Storm Coil, Sapphire Ring', base_name: 'Sapphire Ring', rarity: 'RARE', type: 'Ring', req_str: 0, req_dex: 0, req_int: 0 } } } };
+        }
+        if (params.method === 'evaluate_item_slots') {
+          const slots = params.params.slots.map((slot) => ({
+            slot,
+            slot_item: equipment.find((e) => e.slot === slot),
+            candidate: { metrics: { ...raw, Life: raw.Life + (slot === 'Ring 1' ? 70 : 90), LifeUnreserved: raw.LifeUnreserved + 70, CombinedDPS: raw.CombinedDPS - (slot === 'Ring 1' ? 0 : 5), ColdResist: 60, MissingColdResist: 15 } },
+          }));
+          return { ok: true, data: { result: { baseline: { metrics: { ...raw } }, slots } } };
+        }
+        return { ok: true, data: { result: {} } };
+      }
+      if (method === 'copilot_lua') {
+        if (params.method === 'normalize_item') {
+          pendingBase = 'Sapphire Ring';
+          return { ok: true, data: { result: { raw: 'Rarity: RARE\nStorm Coil\nSapphire Ring\n+89 to maximum Life', name: 'Storm Coil', base_name: 'Sapphire Ring', rarity: 'RARE' } } };
+        }
+        if (params.method === 'find_nodes') {
+          return { ok: true, data: { result: { results: params.params.queries.map((q) => (q === 'Nope' ? { query: q, matches: [] } : { query: q, matches: [{ id: 101, name: String(q), allocated: q === 'Thrill of Battle' }] })) } } };
+        }
+        if (params.method === 'passives_eval') {
+          return { ok: true, data: { result: { allocated: params.params.allocate.map((id) => ({ id, name: 'X', cost: 2 })), deallocated: [], points_used: 102, before: { ...raw }, after: { ...raw, CombinedDPS: raw.CombinedDPS * 1.1, TotalDPS: raw.TotalDPS * 1.1 } } } };
+        }
+        if (params.method === 'gem_swap_eval') {
+          if (params.params.new_gem === 'Nope') return { ok: false, code: 'GEM_NOT_FOUND', error: "Unrecognised gem name 'Nope'" };
+          return { ok: true, data: { result: { before: { ...raw }, after: { ...raw, CombinedDPS: raw.CombinedDPS * 1.05, TotalDPS: raw.TotalDPS * 1.05 }, replaced: { name: 'Defy II', level: 1, quality: 0 }, added: { name: params.params.new_gem, level: 1, quality: 0 } } } };
+        }
+      }
+      return { ok: false, code: 'UNKNOWN', error: `fake worker: ${method}` };
+    },
+  };
+}
+
+function newEngine(opts = {}) {
+  const dir = fs.mkdtempSync(path.join(TMP, 'eng-'));
+  const worker = opts.worker || fakeWorker();
+  const engine = createEngine({ dataDir: dir, pobPath: opts.pobPath ?? FAKE_POB, worker, env: {}, discover: false, ...opts.engine });
+  return { engine, worker, dir };
+}
+
+// =====================================================================================================================
+await test('CopilotError: toJSON, duck typing and conversion', () => {
+  const e = new CopilotError(CODES.NOT_FOUND, 'x', { a: 1 });
+  assert.deepEqual(e.toJSON(), { name: 'CopilotError', code: 'NOT_FOUND', message: 'x', details: { a: 1 } });
+  assert.ok(isCopilotError(e));
+  assert.equal(toCopilotError(Object.assign(new Error('boom'), { name: 'PobError', code: 'CALC_FAILED' })).code, CODES.ENGINE_ERROR);
+  assert.equal(toCopilotError(Object.assign(new Error('stop'), { name: 'AbortError' })).code, CODES.CANCELLED);
+  assert.equal(toCopilotError(new Error('plain')).code, CODES.INTERNAL);
+});
+
+await test('validateSchema: types, enums, required, additionalProperties, defaults, anyOf', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      name: { type: 'string', minLength: 2, pattern: '^[a-z]+$' },
+      n: { type: 'integer', minimum: 1, maximum: 5, default: 3 },
+      mode: { type: 'string', enum: ['a', 'b'] },
+      list: { type: 'array', items: { type: ['integer', 'string'] }, maxItems: 2 },
+      maybe: { type: ['number', 'null'] },
+      either: { anyOf: [{ type: 'string' }, { type: 'boolean' }] },
+    },
+    required: ['name'],
+    additionalProperties: false,
+  };
+  const check = (v) => {
+    const r = validateSchema(schema, v);
+    return { valid: r.errors.length === 0, value: r.value, text: r.errors.map((e) => `${e.path} ${e.message}`).join('; ') };
+  };
+  const ok = check({ name: 'abc', list: [1, 'x'], maybe: null, either: true });
+  assert.ok(ok.valid, ok.text);
+  assert.equal(ok.value.n, 3, 'default filled');
+  const cases = [
+    [{}, /required/],
+    [{ name: 'a' }, /minLength|at least/i],
+    [{ name: 'ABC' }, /must match/],
+    [{ name: 'abc', n: 2.5 }, /integer/],
+    [{ name: 'abc', n: 9 }, /maximum|<=/],
+    [{ name: 'abc', mode: 'c' }, /enum|one of/i],
+    [{ name: 'abc', list: [1, 2, 3] }, /maxItems|at most/i],
+    [{ name: 'abc', extra: 1 }, /not an allowed property/],
+    [{ name: 'abc', either: 3 }, /anyOf|match/i],
+  ];
+  for (const [value, re] of cases) {
+    const r = check(value);
+    assert.equal(r.valid, false, JSON.stringify(value));
+    assert.match(r.text, re, JSON.stringify(value));
+  }
+});
+
+await test('toolbox: list, call, unknown tool, invalid args, thrown errors, never throws', async () => {
+  const logs = [];
+  const tb = createToolbox({
+    groups: [
+      () => [
+        { name: 'echo', description: 'Echo.', inputSchema: { type: 'object', properties: { x: { type: 'integer' } }, required: ['x'], additionalProperties: false }, handler: async (a) => ({ x: a.x }) },
+        { name: 'boom', description: 'Throws.', inputSchema: { type: 'object', properties: {} }, handler: async () => { throw new Error('kaput'); } },
+        { name: 'denied', description: 'CopilotError.', inputSchema: { type: 'object', properties: {} }, handler: async () => { throw new CopilotError(CODES.NOT_FOUND, 'nope', { k: 1 }); } },
+        { name: 'bigint', description: 'Not JSON.', inputSchema: { type: 'object', properties: {} }, handler: async () => ({ v: 10n }) },
+      ],
+      'no_such_group',
+    ],
+    log: (msg, meta) => logs.push([msg, meta]),
+  });
+  assert.deepEqual(tb.list().map((t) => t.name), ['echo', 'boom', 'denied', 'bigint']);
+  const ok = await tb.call('echo', { x: 2 });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.data, { x: 2 });
+  assert.equal(typeof ok.duration_ms, 'number');
+  assert.equal((await tb.call('nope', {})).code, CODES.UNKNOWN_TOOL);
+  const bad = await tb.call('echo', { x: 'a' });
+  assert.equal(bad.code, CODES.INVALID_ARGS);
+  assert.equal((await tb.call('boom', {})).code, CODES.INTERNAL);
+  const denied = await tb.call('denied', {});
+  assert.equal(denied.code, CODES.NOT_FOUND);
+  assert.deepEqual(denied.details, { k: 1 });
+  assert.equal((await tb.call('bigint', {})).code, CODES.INTERNAL);
+  assert.equal((await tb.call('echo', null)).code, CODES.INVALID_ARGS);
+  const groups = tb.groups();
+  assert.equal(groups.find((g) => g.name === 'no_such_group').status, 'missing', 'optional group without file is reported, not fatal');
+  assert.ok(logs.some(([msg]) => /tool/.test(msg)), 'calls are logged');
+});
+
+await test('toolbox: timeout and cancellation', async () => {
+  const tb = createToolbox({
+    groups: [() => [{ name: 'slow', description: 'Slow.', timeoutMs: 50, inputSchema: { type: 'object', properties: {} }, handler: (_a, ctx) => new Promise((resolve) => { const t = setTimeout(() => resolve({ late: true }), 2000); ctx.signal.addEventListener('abort', () => clearTimeout(t)); }) }]],
+  });
+  const t0 = Date.now();
+  const res = await tb.call('slow', {});
+  assert.equal(res.code, CODES.TIMEOUT);
+  assert.ok(Date.now() - t0 < 1500);
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(), 20);
+  const cancelled = await tb.call('slow', {}, { timeoutMs: 5000, signal: ac.signal });
+  assert.equal(cancelled.code, CODES.CANCELLED);
+});
+
+await test('toolbox: broken group and bad tool definitions do not break the others', async () => {
+  const tb = createToolbox({
+    groups: [
+      { name: 'broken', createTools: () => { throw new Error('bad group'); } },
+      () => [{ name: 'Bad Name', description: 'x', inputSchema: { type: 'object' }, handler: () => 1 }, { name: 'fine', description: 'Fine.', inputSchema: { type: 'object', properties: {} }, handler: () => ({ ok: 1 }) }],
+    ],
+  });
+  assert.equal(tb.groups().find((g) => g.name === 'broken').status, 'failed');
+  assert.deepEqual(tb.list().map((t) => t.name), ['fine']);
+  assert.equal((await tb.call('fine', {})).ok, true);
+});
+
+await test('json store: atomic writes, list, no path traversal', () => {
+  const store = createJsonStore({ dir: path.join(TMP, 'store') });
+  store.writeJson('a/b.json', { x: 1 });
+  assert.deepEqual(store.readJson('a/b.json'), { x: 1 });
+  assert.equal(store.readJson('missing.json', 'fb'), 'fb');
+  assert.ok(store.list('a').includes('b.json'));
+  assert.throws(() => store.resolve('../escape.json'));
+  assert.throws(() => store.writeText('../../x.txt', 'no'));
+});
+
+await test('build store: create, revisions, refs, rename, remove', () => {
+  let t = 0;
+  const builds = createBuildStore({ store: createJsonStore({ dir: path.join(TMP, 'bstore') }), now: () => new Date(Date.UTC(2026, 11, 14, 0, 0, t++)) });
+  const a = builds.create({ xml: TITAN, name: 'Titan Lv 90', info: { class: 'Warrior', ascendancy: 'Titan', level: 90 } });
+  const b = builds.create({ xml: DEADEYE, name: 'Deadeye Lv 97', info: { class: 'Ranger', ascendancy: 'Deadeye', level: 97 } });
+  assert.match(a.id, /^titan-lv-90-[0-9a-f]{6}$/);
+  assert.equal(a.current_revision, 'r1');
+  assert.equal(builds.readXml(a.id).xml, TITAN);
+  const r2 = builds.addRevision(a.id, TITAN.replace('level="90"', 'level="91"'), { label: 'lvl', reason: 'external' });
+  assert.equal(r2.revision.id, 'r2');
+  assert.equal(r2.revision.parent, 'r1');
+  assert.equal(builds.get(a.id).current_revision, 'r2');
+  assert.match(builds.readXml(a.id, 'r1').xml, /level="90"/, 'old revision untouched');
+  assert.equal(builds.resolveRef('Titan Lv 90').id, a.id);
+  assert.equal(builds.resolveRef('dead').id, b.id);
+  assert.throws(() => builds.resolveRef('zzz'), (e) => e.code === CODES.NOT_FOUND);
+  builds.create({ xml: TITAN, name: 'Titan Lv 90 copy' });
+  assert.throws(() => builds.resolveRef('titan'), (e) => e.code === CODES.CONFLICT);
+  assert.equal(builds.rename(b.id, 'Arqueira').name, 'Arqueira');
+  builds.remove(b.id);
+  assert.throws(() => builds.get(b.id), (e) => e.code === CODES.NOT_FOUND);
+  assert.equal(slugify('Ação & Cia!'), 'acao-cia');
+});
+
+await test('xml: PoB code round trip, invalid codes, saved stats, config, setSlotItem', () => {
+  const code = xml.encodePobCode(TITAN);
+  assert.match(code, /^[A-Za-z0-9_-]+=*$/);
+  assert.equal(xml.decodePobCode(code), TITAN);
+  assert.throws(() => xml.decodePobCode('not a code!'), (e) => e.code === CODES.IMPORT_FAILED);
+  assert.throws(() => xml.decodePobCode('AAAA'), (e) => e.code === CODES.IMPORT_FAILED);
+  const stats = xml.parsePlayerStats(TITAN);
+  assert.equal(stats.Life, 2328);
+  const cfg = xml.parseConfigInputs('<Config activeConfigSet="2"><ConfigSet id="1"><Input name="enemyIsBoss" string="Boss"/></ConfigSet><ConfigSet id="2"><Input name="enemyIsBoss" string="None"/><Input name="enemyLevel" number="80"/><Input name="conditionStationary" boolean="true"/></ConfigSet></Config>');
+  assert.deepEqual(cfg, { enemyIsBoss: 'None', enemyLevel: 80, conditionStationary: true });
+
+  const item = 'Rarity: RARE\nCost $1 & <More>\nSapphire Ring\n+10 to maximum Life';
+  const out = xml.setSlotItem(TITAN, 'Ring 1', item);
+  assert.ok(out.itemId > 0);
+  assert.match(out.xml, new RegExp(`<Item id="${out.itemId}">\\nRarity: RARE\\nCost \\$1 &amp; &lt;More&gt;`));
+  assert.match(out.xml, new RegExp(`<Slot[^>]*name="Ring 1"[^>]*itemId="${out.itemId}"`));
+  // Everything outside <Items> stays byte-identical.
+  const outside = (s) => s.replace(/<Items\b[\s\S]*<\/Items>/, '');
+  assert.equal(outside(out.xml), outside(TITAN));
+  const added = xml.setSlotItem(TITAN, 'Ring 9', item);
+  assert.match(added.xml, new RegExp(`<Slot name="Ring 9" itemId="${added.itemId}"/>`));
+  assert.throws(() => xml.setSlotItem('<PathOfBuilding2/>', 'Ring 1', item), (e) => e.code === CODES.ENGINE_ERROR);
+});
+
+await test('metrics: resistances, max hits, attributes, deltas, calcStats', () => {
+  const res = metrics.resistances(BASE_RAW);
+  assert.deepEqual(res.cold, { value: 70, cap: 75, total_uncapped: null, overcap: null, missing_to_cap: 5, at_cap: false });
+  assert.equal(res.fire.at_cap, true);
+  assert.deepEqual(metrics.maxHits(BASE_RAW).worst, { type: 'chaos', value: 3000 });
+  assert.deepEqual(metrics.attributes({ ...BASE_RAW, ReqStr: 120 }).requirements.unmet, [{ attribute: 'str', have: 100, need: 120, missing: 20 }]);
+  const d = metrics.deltas(BASE_RAW, { ...BASE_RAW, CombinedDPS: 1100, Life: 1900 }, { primaryField: 'CombinedDPS' });
+  const dps = d.find((x) => x.field === 'CombinedDPS');
+  assert.deepEqual([dps.abs, dps.pct, dps.direction], [100, 10, 'better']);
+  assert.equal(d.find((x) => x.field === 'Life').direction, 'worse');
+  assert.ok(!d.some((x) => x.field === 'Mana'), 'unchanged fields are left out');
+  const s = metrics.calcStats(BASE_RAW, { primary_metric: 'CombinedDPS' });
+  assert.equal(s.defense.life, 2000);
+  assert.equal(s.movement_speed_pct, 30);
+});
+
+await test('host handlers: config signature is order-independent, allowlist excludes mutating bridge calls', () => {
+  assert.equal(configSignature({ set: { a: 1, b: 2 }, unset: ['y', 'x'] }), configSignature({ set: { b: 2, a: 1 }, unset: ['x', 'y'] }));
+  assert.notEqual(configSignature({ set: { a: 1 } }), configSignature({ set: { a: 2 } }));
+  assert.ok(BRIDGE_ALLOW.has('evaluate_item_slots'));
+  for (const m of ['load_build', 'unload_build', 'set_context', 'apply_item_set']) assert.ok(!BRIDGE_ALLOW.has(m), m);
+});
+
+await test('engine: PoB2 not configured gives a clear error; build is still saved', async () => {
+  const { engine } = newEngine({ pobPath: '' });
+  await assert.rejects(() => engine.snapshot(), (e) => e.code === CODES.NO_BUILD_LOADED);
+  assert.throws(() => engine.resolvePobPath(), (e) => e.code === CODES.POB_NOT_CONFIGURED && /LODESTAR_POB_PATH/.test(e.message));
+  const res = await engine.importBuild({ input: TITAN });
+  assert.equal(res.snapshot, null);
+  assert.match(res.warnings[0], /not configured/);
+  assert.equal(engine.listBuilds().length, 1);
+  const st = await engine.status();
+  assert.equal(st.pob_error.code, CODES.POB_NOT_CONFIGURED);
+  await assert.rejects(() => engine.setPobPath(path.join(TMP, 'nowhere')), (e) => e.code === CODES.INVALID_ARGS);
+  const set = await engine.setPobPath(FAKE_POB);
+  assert.equal(path.resolve(set.path), path.resolve(FAKE_POB));
+  assert.equal(engine.resolvePobPath().source, 'config');
+});
+
+await test('engine: PoB path order argument > config > env', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'order-'));
+  const env = { LODESTAR_POB_PATH: FAKE_POB };
+  const e1 = createEngine({ dataDir: dir, pobPath: '', worker: fakeWorker(), env, discover: false });
+  assert.equal(e1.resolvePobPath().source, 'env');
+  const e2 = createEngine({ dataDir: dir, pobPath: () => FAKE_POB, worker: fakeWorker(), env, discover: false });
+  assert.equal(e2.resolvePobPath().source, 'argument');
+  const e3 = createEngine({ dataDir: dir, pobPath: '', worker: fakeWorker(), env: {}, discover: () => FAKE_POB });
+  assert.equal(e3.resolvePobPath().source, 'discovery');
+});
+
+await test('engine: import (XML and code), naming, active build, cache, serialization', async () => {
+  const { engine, worker } = newEngine();
+  const a = await engine.importBuild({ input: TITAN });
+  assert.equal(a.build.name, 'Titan Lv 90 · Tempest Flurry');
+  assert.equal(engine.activeBuild().id, a.build.id);
+  const b = await engine.importBuild({ input: xml.encodePobCode(DEADEYE), name: 'Minha Deadeye', activate: false });
+  assert.equal(b.build.name, 'Minha Deadeye');
+  assert.equal(engine.activeBuild().id, a.build.id, 'activate:false keeps the active build');
+  await assert.rejects(() => engine.importBuild({ input: '<PathOfBuilding2><Build>' }), (e) => e.code === CODES.IMPORT_FAILED);
+  await assert.rejects(() => engine.importBuild({ input: 'hello world, not a build' }), (e) => e.code === CODES.IMPORT_FAILED);
+  const before = worker.calls.length;
+  const s1 = await engine.snapshot();
+  const s2 = await engine.snapshot();
+  assert.equal(s1.build.id, a.build.id);
+  assert.equal(s2.timings.cached, true);
+  assert.equal(worker.calls.length, before, 'import already computed the active build: cached');
+  // Calls are serialized: the worker never sees two requests at once.
+  let inflight = 0;
+  let maxInflight = 0;
+  const slowWorker = fakeWorker();
+  const orig = slowWorker.request;
+  slowWorker.request = async (m, p) => {
+    inflight++;
+    maxInflight = Math.max(maxInflight, inflight);
+    await new Promise((r) => setTimeout(r, 5));
+    try {
+      return await orig(m, p);
+    } finally {
+      inflight--;
+    }
+  };
+  const { engine: e2 } = newEngine({ worker: slowWorker });
+  await e2.importBuild({ input: TITAN });
+  await Promise.all([e2.snapshot(undefined, { fresh: true }), e2.snapshot(undefined, { fresh: true }), e2.bridge('get_metrics', {}), e2.snapshot(undefined, { fresh: true })]);
+  assert.equal(maxInflight, 1);
+});
+
+await test('engine: no active build with several saved builds asks to choose', async () => {
+  const { engine } = newEngine();
+  await engine.importBuild({ input: TITAN, activate: false });
+  await engine.importBuild({ input: DEADEYE, activate: false });
+  await assert.rejects(() => engine.snapshot(), (e) => e.code === CODES.NO_BUILD_LOADED && e.details.builds.length === 2);
+});
+
+await test('engine: simulation contexts become session overrides (MAP, BOSS, BUILD, raw config)', async () => {
+  const { engine, worker } = newEngine();
+  const custom = TITAN.replace(/<Config\b[\s\S]*?<\/Config>/, '<Config activeConfigSet="1"><ConfigSet id="1" title="Default"><Input name="enemyIsBoss" string="Uber"/><Input name="enemyLevel" number="83"/></ConfigSet></Config>');
+  assert.notEqual(custom, TITAN, 'fixture has a Config section');
+  await engine.importBuild({ input: custom });
+  const lastSession = () => worker.calls.filter((c) => c.method === 'copilot_session').at(-1).params.session;
+  assert.deepEqual(lastSession().config, { set: {}, unset: [] });
+  assert.equal(lastSession().context, 'MAP');
+  await engine.setSimulationConfig({ context: 'BUILD' });
+  await engine.snapshot();
+  const s = lastSession();
+  assert.equal(s.config.set.enemyIsBoss, 'Uber');
+  assert.equal(s.config.set.enemyLevel, 83);
+  assert.deepEqual(s.config.unset.sort(), ['enemyChaosResist', 'enemyColdResist', 'enemyFireResist', 'enemyLightningResist']);
+  await engine.setSimulationConfig({ context: 'BOSS', boss: 'Pinnacle', enemy_resists: { fire: 60 }, pob_config: { conditionStationary: true } });
+  const snap = await engine.snapshot();
+  const b = lastSession();
+  assert.equal(b.context, 'BOSS');
+  assert.deepEqual(b.config.set, { enemyIsBoss: 'Pinnacle', enemyFireResist: 60, conditionStationary: true });
+  assert.equal(snap.assumptions.enemy.enemyIsBoss, 'Pinnacle');
+  assert.equal(snap.assumptions.enemy.enemyLevel, 84);
+  await engine.setSimulationConfig({ pob_config: { conditionStationary: null } });
+  await engine.snapshot();
+  assert.ok(lastSession().config.unset.includes('conditionStationary'));
+  await assert.rejects(() => engine.setSimulationConfig({ context: 'RAID' }), (e) => e.code === CODES.INVALID_ARGS);
+  const reset = await engine.setSimulationConfig({ reset: true });
+  assert.deepEqual(reset, { context: 'MAP', boss: null, enemy_level: null, enemy_resists: null, pob_config: {} });
+});
+
+await test('engine: revisions (checkpoint, external, restore) and export', async () => {
+  const { engine } = newEngine();
+  const { build } = await engine.importBuild({ input: TITAN });
+  const cp = await engine.saveRevision(build.id, { label: 'antes do boss' });
+  assert.equal(cp.revision.id, 'r2');
+  assert.equal(cp.revision.reason, 'checkpoint');
+  const ext = await engine.saveRevision(build.id, { code: xml.encodePobCode(TITAN.replace('level="90"', 'level="92"')) });
+  assert.equal(ext.revision.reason, 'external');
+  assert.equal(engine.getBuild(build.id).level, 92);
+  const restored = await engine.restoreRevision(build.id, 'r1');
+  assert.equal(restored.revision.id, 'r4');
+  assert.equal(restored.revision.sha256, engine.listRevisions(build.id).revisions.find((r) => r.id === 'r1').sha256);
+  assert.equal((await engine.restoreRevision(build.id, 'r4')).unchanged, true);
+  const exp = engine.exportBuild(build.id, { revision: 'r3' });
+  assert.match(xml.decodePobCode(exp.code), /level="92"/);
+  await assert.rejects(() => engine.restoreRevision(build.id, 'r99'), (e) => e.code === CODES.NOT_FOUND);
+});
+
+await test('engine: equip_item writes a verified revision; failure keeps the build untouched', async () => {
+  const { engine } = newEngine();
+  const { build } = await engine.importBuild({ input: TITAN });
+  const out = await engine.equipItem({ itemText: RING, slot: 'Ring 2' });
+  assert.equal(out.revision.id, 'r2');
+  assert.equal(out.revision.reason, 'equip_item');
+  assert.match(engine.exportBuild(build.id).xml, /Storm Coil\nSapphire Ring/);
+  assert.ok(!fs.readdirSync(engine.store.resolve(`builds/${build.id}`)).some((f) => f.startsWith('pending-')), 'pending file removed');
+  await assert.rejects(() => engine.equipItem({ itemText: RING, slot: 'Helmet' }), (e) => e.code === CODES.INVALID_ARGS);
+  assert.equal(engine.getBuild(build.id).current_revision, 'r2');
+});
+
+await test('engine: engine errors map to copilot codes', async () => {
+  const fail = (code, error) => () => ({ ok: false, code, error });
+  for (const [engineCode, expected] of [['POB_BOOT_FAILED', CODES.POB_NOT_CONFIGURED], ['BUILD_PARSE_FAILED', CODES.IMPORT_FAILED], ['WORKER_UNHEALTHY', CODES.TIMEOUT]]) {
+    const { engine } = newEngine({ worker: fakeWorker({ fail: fail(engineCode, 'Timeout after 1 ms') }) });
+    const res = await engine.importBuild({ input: TITAN }).catch((e) => e);
+    if (expected === CODES.POB_NOT_CONFIGURED) {
+      assert.equal(res.snapshot, null, engineCode);
+    } else {
+      assert.equal(res.code, CODES.IMPORT_FAILED, engineCode);
+      assert.equal(engine.listBuilds().length, 0, 'failed import leaves nothing behind');
+    }
+  }
+});
+
+// ---- tools over the fake engine ------------------------------------------------------------------------------------
+const dataDir = fs.mkdtempSync(path.join(TMP, 'copilot-'));
+const copilot = createCopilot({ dataDir, pobPath: FAKE_POB, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+const call = (name, args = {}) => copilot.toolbox.call(name, args);
+
+await test('createCopilot: data dir, services, build tools registered, no electron', () => {
+  assert.throws(() => resolveDataDir('', {}), (e) => e.code === CODES.INVALID_ARGS);
+  assert.equal(copilot.services.engine, copilot.engine);
+  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 22);
+  // Knowledge and market are registered by default (services and tools); nothing is fetched or indexed until a call.
+  assert.ok(copilot.services.knowledge && copilot.services.market, 'knowledge and market services');
+  const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
+  assert.equal(groups.knowledge.status, 'loaded');
+  assert.equal(groups.market.status, 'loaded');
+  // The plan group (optimization, diagnosis, progression, game planner) reads knowledge and market from the same services.
+  assert.equal(groups.plan.status, 'loaded');
+  assert.equal(copilot.toolbox.list({ group: 'plan' }).length, groups.plan.tools);
+  assert.ok(copilot.toolbox.list({ group: 'plan' }).some((t) => t.name === 'optimize_supports'));
+  assert.equal(copilot.toolbox.services, copilot.services, 'every handler gets these services (ctx.services)');
+  // The total is the sum of the groups, whatever each front adds.
+  const loaded = copilot.toolbox.groups().filter((g) => g.status === 'loaded');
+  assert.equal(copilot.toolbox.list().length, loaded.reduce((n, g) => n + g.tools, 0));
+  const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/index.cjs'), 'utf8') + fs.readFileSync(path.join(ROOT, 'main/src/copilot/engine/engine.cjs'), 'utf8');
+  const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
+  assert.ok(!/require\(['"]electron['"]\)/.test(code));
+});
+
+await test('createCopilot: the official exchange joins the market (instance or lazy getter)', async () => {
+  const hour = 1765000800;
+  const cxData = { league: 'L', found: true, hour, hours: [hour], leagues: ['L'], items: { 'divine orb': { name: 'Divine Orb', div: 1, ex: 120, volume: 900, value: 900, at: hour, series: [1] } } };
+  let made = 0;
+  const lazy = () => {
+    made++;
+    return { get: async () => cxData };
+  };
+  for (const cx of [{ get: async () => cxData }, lazy]) {
+    const dir = fs.mkdtempSync(path.join(TMP, 'copilot-cx-'));
+    const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, cx, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+    assert.ok(c.services.market.categories().some((p) => p.provider === 'ggg-currency-exchange'));
+    await c.shutdown();
+  }
+  assert.equal(made, 0, 'the getter is not called until a market tool asks');
+});
+
+await test('tools: import_build, list_builds, calc_stats, get_defenses (with source, as_of, warnings)', async () => {
+  const imp = await call('import_build', { input: TITAN });
+  assert.ok(imp.ok, JSON.stringify(imp));
+  assert.equal(imp.data.summary.main_skill, 'Tempest Flurry');
+  assert.equal(imp.data.summary.primary_dps.value, BASE_RAW[imp.data.summary.primary_dps.field]);
+  assert.match(imp.data.source, /PoB2 headless/);
+  const list = await call('list_builds');
+  assert.equal(list.data.builds.length, 1);
+  const stats = await call('calc_stats');
+  assert.ok(stats.ok);
+  assert.equal(stats.data.stats.defense.life, 2000);
+  assert.ok(stats.data.as_of && stats.data.assumptions.context === 'MAP');
+  assert.ok(stats.data.warnings.some((w) => /RESIST_BELOW_CAP: cold/.test(w)));
+  const def = await call('get_defenses');
+  assert.equal(def.data.defenses.elemental_below_cap[0].element, 'cold');
+});
+
+await test('tools: simulate_item returns deltas, verdict and warnings without changing the build', async () => {
+  const res = await call('simulate_item', { item_text: RING });
+  assert.ok(res.ok, JSON.stringify(res));
+  const d = res.data;
+  assert.equal(d.saved_build_changed, false);
+  assert.deepEqual(d.compatible_slots, ['Ring 1', 'Ring 2']);
+  assert.equal(d.item.name, 'Storm Coil');
+  const r1 = d.results.find((r) => r.slot === 'Ring 1');
+  assert.equal(r1.replaces.name, 'Old Loop');
+  assert.ok(r1.deltas.some((x) => x.field === 'Life' && x.abs === 70));
+  assert.ok(typeof r1.verdict === 'string' && r1.verdict_label);
+  assert.ok(r1.warnings.some((w) => /cold/.test(w)), 'cold resist drop is flagged');
+  assert.equal(d.results.find((r) => r.slot === 'Ring 2').replaces, null, 'empty slot');
+  assert.ok(d.recommended_slot);
+  const one = await call('simulate_item', { item_text: RING, slot: 'Helmet' });
+  assert.ok(one.data.warnings.some((w) => /SLOT_INCOMPATIBLE/.test(w)));
+  const pt = await call('simulate_item', { item_text: 'Classe do Item: Anéis\nRaridade: Raro\nAnel de Safira\n+10 de Vida máxima' });
+  assert.equal(pt.code, CODES.ITEM_PARSE_FAILED);
+  assert.equal(pt.details.reason, 'UNSUPPORTED_GAME_LANGUAGE');
+  assert.equal(copilot.engine.getBuild().current_revision, 'r1');
+});
+
+await test('tools: summary, skills, items, validate, character state, compare', async () => {
+  const sum = await call('get_build_summary', {});
+  assert.ok(sum.ok, JSON.stringify(sum));
+  assert.equal(sum.data.ascendancy, 'Titan');
+  assert.deepEqual(sum.data.tree.keystones, ['Resolute Technique']);
+  assert.ok(sum.data.skill_groups.length > 0);
+  const skills = await call('list_skills', {});
+  assert.ok(skills.data.groups[0].gems[0].name);
+  const items = await call('list_items', { include_text: true });
+  assert.equal(items.data.items.find((i) => i.slot === 'Ring 1').mods.explicit[0], '+20 to maximum Life');
+  const val = await call('validate_build', {});
+  assert.ok(val.data.issues.some((i) => i.code === 'RESIST_BELOW_CAP'));
+  assert.ok(val.data.issues.some((i) => i.code === 'EMPTY_SLOT' && i.data.slot === 'Helmet'));
+  const st = await call('get_character_state', {});
+  assert.ok(st.data.unknown.some((u) => /does not read the game/.test(u)));
+  assert.ok(st.data.blocks.every((b) => b.source && b.updated_at));
+  await call('save_revision', { label: 'cp' });
+  const cmp = await call('compare_builds', { a: { revision: 'r1' }, b: { revision: 'r2' } });
+  assert.ok(cmp.ok, JSON.stringify(cmp));
+  assert.equal(cmp.data.primary.abs, 0);
+  const same = await call('compare_builds', { a: { revision: 'r2' }, b: {} });
+  assert.equal(same.code, CODES.INVALID_ARGS);
+});
+
+await test('tools: passives and gem swap (simulated), equip_item and revisions', async () => {
+  const p = await call('simulate_passives', { allocate: ['Iron Will', 'Nope'], deallocate: ['Thrill of Battle'] });
+  assert.ok(p.ok, JSON.stringify(p));
+  assert.equal(p.data.primary.pct, 10);
+  assert.ok(p.data.warnings.some((w) => /Nope/.test(w)));
+  assert.equal((await call('simulate_passives', {})).code, CODES.INVALID_ARGS);
+  const g = await call('simulate_gem_swap', { group: 1, gem_index: 2, new_gem: 'Elemental Focus' });
+  assert.equal(g.data.replaced.name, 'Defy II');
+  assert.equal(g.data.primary.pct, 5);
+  assert.equal((await call('simulate_gem_swap', { group: 1, new_gem: 'Nope' })).code, CODES.NOT_FOUND);
+  const eq = await call('equip_item', { item_text: RING, slot: 'Ring 2', label: 'anel novo' });
+  assert.ok(eq.ok, JSON.stringify(eq));
+  assert.equal(eq.data.saved_build_changed, true);
+  assert.equal(eq.data.equipped.name, 'Storm Coil');
+  const revs = await call('list_revisions', {});
+  assert.deepEqual(revs.data.revisions.map((r) => r.id), ['r3', 'r2', 'r1']);
+  const back = await call('restore_revision', { revision: 'r1' });
+  assert.equal(back.data.revision.id, 'r4');
+  const exp = await call('export_build', { format: 'both' });
+  assert.ok(exp.data.code && exp.data.xml);
+});
+
+await test('tools: simulation config and engine status', async () => {
+  const set = await call('set_simulation_config', { context: 'BOSS', enemy_level: 85 });
+  assert.equal(set.data.simulation.enemy_level, 85);
+  const get = await call('get_simulation_config', {});
+  assert.equal(get.data.effective.enemy.enemyLevel, 85);
+  assert.equal((await call('set_simulation_config', { boss: 'Raid' })).code, CODES.INVALID_ARGS);
+  const st = await call('get_engine_status', {});
+  assert.equal(st.data.build_count, 1);
+  assert.equal(st.data.pob.source, 'argument');
+});
+
+await test('MCP: lists and calls tools over an in-memory transport', async () => {
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
+  const server = createMcpServer(copilot.toolbox);
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverT);
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(clientT);
+  const { tools } = await client.listTools();
+  assert.equal(tools.length, copilot.toolbox.list().length);
+  assert.ok(tools.every((t) => t.inputSchema?.type === 'object' && t.description));
+  const ok = await client.callTool({ name: 'calc_stats', arguments: {} });
+  assert.ok(!ok.isError);
+  assert.equal(JSON.parse(ok.content[0].text).stats.defense.life, 2000);
+  const bad = await client.callTool({ name: 'simulate_item', arguments: {} });
+  assert.equal(bad.isError, true);
+  assert.equal(JSON.parse(bad.content[0].text).code, CODES.INVALID_ARGS);
+  const unknown = await client.callTool({ name: 'nope', arguments: {} });
+  assert.equal(JSON.parse(unknown.content[0].text).code, CODES.UNKNOWN_TOOL);
+  await client.close();
+  await server.close();
+});
+
+await copilot.shutdown();
+fs.rmSync(TMP, { recursive: true, force: true });
+
+if (failed) {
+  console.error(`\n${failed} teste(s) falharam, ${passed} OK`);
+  process.exit(1);
+}
+console.log(`${passed} testes OK`);

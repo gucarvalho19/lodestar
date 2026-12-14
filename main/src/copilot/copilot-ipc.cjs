@@ -1,0 +1,366 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const providers = ['claude-code', 'anthropic', 'openai-compatible'];
+const check = (condition) => {
+  if (!condition) throw Error('Invalid copilot request');
+};
+const string = (s, n = 256) => typeof s === 'string' && s.length <= n;
+const identifier = (id) => string(id, 100) && /^[a-zA-Z0-9_-]+$/.test(id);
+const record = (x) => x && Object.getPrototypeOf(x) === Object.prototype;
+let lastItem = '';
+exports.rememberItem = (text) => {
+  if (string(text, 64000)) lastItem = text;
+};
+
+exports.registerCopilot = ({
+  ipcMain,
+  safeStorage,
+  shared,
+  dataDir,
+  host,
+  startupError,
+  mock = process.env.LODESTAR_COPILOT_MOCK === '1',
+}) => {
+  const file = path.join(dataDir, mock ? 'mock-settings.json' : 'settings.json');
+  let config = {
+    enabled: false,
+    provider: '',
+    url: '',
+    language: 'pt-BR',
+    model: '',
+    pobPath: process.env.LODESTAR_POB_PATH || shared.config?.pob?.pobPath || '',
+  };
+  let keys = {},
+    error = '',
+    core,
+    agent,
+    starting;
+  const runs = new Map(),
+    confirmations = new Map();
+  try {
+    if (mock && fs.existsSync(file)) {
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      check(
+        record(saved.config) &&
+          record(saved.keys) &&
+          typeof saved.config.enabled === 'boolean' &&
+          ['', ...providers].includes(saved.config.provider),
+      );
+      config = saved.config;
+      keys = saved.keys;
+    }
+  } catch {
+    error = 'SETTINGS';
+  }
+  const getSecret = async (name) =>
+    name === config.provider && keys[name]
+      ? (await safeStorage.decryptStringAsync(Buffer.from(keys[name], 'base64'))).result
+      : undefined;
+  async function start() {
+    try {
+      if (!mock) {
+        if (!host || startupError) throw Error(startupError || 'UNAVAILABLE');
+        core = host;
+        agent = host.agent;
+        return;
+      }
+      const backend = require('./mock/index.cjs');
+      const agents = backend;
+      core = await backend.createCopilot({
+        dataDir,
+        pobPath: config.pobPath,
+        log: () => {},
+        extraServices: {},
+      });
+      agent = await agents.createAgent({
+        toolbox: core.toolbox,
+        dataDir,
+        getConfig: () => config,
+        getSecret,
+        log: () => {},
+      });
+    } catch (e) {
+      error = String(e.message).split('\n')[0];
+    }
+  }
+  const section = {
+    'claude-code': 'claudeCode',
+    anthropic: 'anthropic',
+    'openai-compatible': 'openaiCompatible',
+  };
+  const status = async (probe = false) => {
+    let models, available;
+    if (host) {
+      const c = host.config.get(),
+        state = await host.status({ probeProviders: probe });
+      models = Object.fromEntries(providers.map((id) => [id, c[section[id]].model]));
+      config = {
+        enabled: state.enabled,
+        provider: c.provider || '',
+        model: models[c.provider] || '',
+        url: c.openaiCompatible.baseUrl,
+        language: c.language || 'pt-BR',
+        pobPath: c.pobPath || state.engine?.pob?.path || config.pobPath,
+      };
+      keys = Object.fromEntries(
+        providers.filter((id) => host.secrets.has(id + '.apiKey')).map((id) => [id, true]),
+      );
+      available = state.providers;
+    }
+    return {
+      models,
+      providers: available,
+      config,
+      keys: Object.keys(keys),
+      mock,
+      error,
+      tools: core?.toolbox.list().map((t) => t.name) || [],
+    };
+  };
+  const handlers = {};
+  function handle(name, fn, overlay = false) {
+    handlers[name] = async (e, ...args) => {
+      check(
+        e.sender &&
+          e.senderFrame === e.sender.mainFrame &&
+          (e.sender === shared.mainWin?.webContents ||
+            (overlay && e.sender === shared.itemWin?.webContents)),
+      );
+      await (starting ??= start());
+      return fn(e.sender, ...args);
+    };
+  }
+  handle(
+    'status',
+    (sender, probe) => status(sender === shared.mainWin?.webContents && probe === true),
+    true,
+  );
+  handle('providers', async () => ((await agent?.providers()) ?? providers).map((p) => p.id || p));
+  handle('lastItem', () => lastItem);
+  handle('save', async (_, c, key) => {
+    check(
+      record(c) &&
+        typeof c.enabled === 'boolean' &&
+        ['pt-BR', 'en'].includes(c.language) &&
+        ['', ...providers].includes(c.provider) &&
+        string(c.model) &&
+        string(c.url, 2048) &&
+        string(c.pobPath, 1024),
+    );
+    check(!runs.size && (!c.enabled || c.provider));
+    if (c.url) {
+      const url = new URL(c.url);
+      check(
+        !url.username &&
+          !url.password &&
+          !url.search &&
+          !url.hash &&
+          (url.protocol === 'https:' ||
+            (url.protocol === 'http:' &&
+              ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))),
+      );
+    }
+    if (host) {
+      const provider = c.provider || null;
+      check(!c.enabled || provider !== 'openai-compatible' || c.url);
+      if (key !== undefined)
+        check(
+          ['anthropic', 'openai-compatible'].includes(provider) &&
+            (key === null || (string(key, 8192) && key.trim())),
+        );
+      const old = host.config.get();
+      if (provider === 'openai-compatible' && old.openaiCompatible.baseUrl !== c.url)
+        host.secrets.remove('openai-compatible.apiKey');
+      host.config.set({
+        provider,
+        enabled: c.enabled,
+        language: c.language,
+        pobPath: c.pobPath,
+        ...(provider
+          ? {
+              [section[provider]]: {
+                model: c.model,
+                ...(provider === 'openai-compatible' ? { baseUrl: c.url } : {}),
+              },
+            }
+          : {}),
+      });
+      if (key !== undefined) host.secrets.set(provider + '.apiKey', key || '');
+      return status(true);
+    }
+    const previous = config;
+    const next = { ...keys };
+    if (c.url !== config.url) delete next['openai-compatible'];
+    if (key === null) delete next[c.provider];
+    else if (key !== undefined) {
+      check(
+        ['anthropic', 'openai-compatible'].includes(c.provider) &&
+          string(key, 8192) &&
+          key.trim() &&
+          (await safeStorage.isAsyncEncryptionAvailable()),
+      );
+      next[c.provider] = (await safeStorage.encryptStringAsync(key)).toString('base64');
+    }
+    check(
+      !c.enabled ||
+        c.provider === 'claude-code' ||
+        (next[c.provider] && (c.provider !== 'openai-compatible' || c.url)),
+    );
+    check(config === previous && !runs.size);
+    const clean = {
+      enabled: c.enabled,
+      provider: c.provider,
+      model: c.model,
+      url: c.url,
+      language: c.language,
+      pobPath: c.pobPath,
+    };
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ config: clean, keys: next }));
+    fs.renameSync(file + '.tmp', file);
+    const restart = config.pobPath !== clean.pobPath || error;
+    config = clean;
+    keys = next;
+    if (restart) {
+      starting = (async () => {
+        await core?.shutdown();
+        core = agent = undefined;
+        error = '';
+        await start();
+      })();
+      await starting;
+    }
+    return status();
+  });
+  handle('test', async () => {
+    check(agent && config.enabled);
+    try {
+      const r = await agent.testProvider(config.provider);
+      return { ok: r?.ok === true, error: r?.error };
+    } catch {
+      return { ok: false };
+    }
+  });
+  handle(
+    'call',
+    async (sender, name, args) => {
+      check(record(args) && string(name) && JSON.stringify(args).length <= 2000000);
+      if (sender === shared.itemWin?.webContents)
+        check(
+          (host ? host.isActive() : config.enabled) &&
+            name === 'simulate_item' &&
+            (mock ? args.item : args.item_text) === lastItem &&
+            Object.keys(args).length === 1,
+        );
+      check(name !== 'save_build_planner_file');
+      if (!core || error || !core.toolbox.list().some((t) => t.name === name))
+        return { ok: false, code: 'UNAVAILABLE', error: error || 'UNAVAILABLE' };
+      return core.toolbox.call(name, args);
+    },
+    true,
+  );
+  handle('list', () => agent?.listConversations() ?? []);
+  for (const method of ['get', 'delete'])
+    handle(method, (_, id) => {
+      check(identifier(id) && !runs.has(id));
+      if (mock || method === 'delete') return agent[method + 'Conversation'](id);
+      return history(agent.getConversation(id));
+    });
+  handle('confirm', (sender, id, yes) => {
+    check(identifier(id) && typeof yes === 'boolean' && confirmations.get(id)?.sender === sender);
+    confirmations.delete(id);
+    return agent.confirm(id, yes);
+  });
+  handle(
+    'cancel',
+    (sender, id) => {
+      check(identifier(id) && runs.get(id) === sender);
+      return agent.cancel(id);
+    },
+    true,
+  );
+  handle(
+    'send',
+    async (sender, conversationId, text, context) => {
+      check(
+        agent &&
+          (host ? host.isActive() : config.enabled) &&
+          !error &&
+          identifier(conversationId) &&
+          !runs.has(conversationId) &&
+          string(text, 16000) &&
+          text.trim() &&
+          record(context) &&
+          JSON.stringify(context).length <= 100000,
+      );
+      const overlay = sender === shared.itemWin?.webContents;
+      check(!overlay || (context.mode === 'overlay' && context.item === lastItem));
+      runs.set(conversationId, sender);
+      const cancel = () => agent.cancel(conversationId);
+      sender.once('destroyed', cancel);
+      try {
+        for await (const event of agent.send({ conversationId, text, context })) {
+          if (sender.isDestroyed()) break;
+          if (event.type === 'confirm_request') {
+            if (overlay) {
+              await agent.confirm(event.id, false);
+              continue;
+            }
+            confirmations.set(event.id, { conversationId, sender });
+          }
+          const payload =
+            event.type === 'done' && !mock ? { ...event, message: event.message.text } : event;
+          const webContents = sender;
+          webContents.send('copilot:event', { conversationId, event: payload });
+        }
+      } finally {
+        sender.removeListener('destroyed', cancel);
+        runs.delete(conversationId);
+        for (const [id, entry] of confirmations)
+          if (entry.conversationId === conversationId) confirmations.delete(id);
+      }
+    },
+    true,
+  );
+  ipcMain.handle('copilot:status', handlers.status);
+  ipcMain.handle('copilot:providers', handlers.providers);
+  ipcMain.handle('copilot:save', handlers.save);
+  ipcMain.handle('copilot:test', handlers.test);
+  ipcMain.handle('copilot:lastItem', handlers.lastItem);
+  ipcMain.handle('copilot:call', handlers.call);
+  ipcMain.handle('copilot:list', handlers.list);
+  ipcMain.handle('copilot:get', handlers.get);
+  ipcMain.handle('copilot:delete', handlers.delete);
+  ipcMain.handle('copilot:send', handlers.send);
+  ipcMain.handle('copilot:confirm', handlers.confirm);
+  ipcMain.handle('copilot:cancel', handlers.cancel);
+  return () => {
+    for (const id of runs.keys()) agent.cancel(id);
+    return core?.shutdown();
+  };
+};
+
+async function history(conversation) {
+  const rows = [];
+  for (const m of (await conversation)?.messages || []) {
+    if (m.role === 'user') rows.push({ text: m.text, at: m.createdAt, events: [] });
+    else if (m.role === 'assistant' && rows.length) {
+      const events = rows.at(-1).events;
+      for (const p of m.parts || [])
+        if (p.type === 'tool_call') {
+          events.push({ type: 'tool_call', name: p.name, id: p.id, args: p.args });
+          events.push({
+            type: 'tool_result',
+            name: p.name,
+            id: p.id,
+            summary: p.summary,
+            durationMs: p.durationMs,
+            ok: p.ok,
+          });
+        }
+      events.push({ type: 'done', message: m.text || m.error?.message || '' });
+    }
+  }
+  return rows;
+}

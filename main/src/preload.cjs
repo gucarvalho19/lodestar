@@ -11,6 +11,36 @@ function on(channel) {
 
 contextBridge.exposeInMainWorld('exilado', {
   isElectron: true,
+  copilotVoice: {
+    status: (opts) => ipcRenderer.invoke('copilot-voice:status', opts),
+    getConfig: () => ipcRenderer.invoke('copilot-voice:get-config'),
+    setConfig: (patch) => ipcRenderer.invoke('copilot-voice:set-config', patch),
+    pickPython: (req) => ipcRenderer.invoke('copilot-voice:pick-python', req),
+    transcribe: (req) => ipcRenderer.invoke('copilot-voice:transcribe', req),
+    synthesize: (req) => ipcRenderer.invoke('copilot-voice:synthesize', req),
+    warmup: () => ipcRenderer.invoke('copilot-voice:warmup'),
+    keys: () => ipcRenderer.invoke('copilot-voice:keys'),
+    setKey: (req) => ipcRenderer.invoke('copilot-voice:set-key', req),
+    subscribe: () => ipcRenderer.invoke('copilot-voice:subscribe'),
+    unsubscribe: () => ipcRenderer.invoke('copilot-voice:unsubscribe'),
+    recordingEnded: () => ipcRenderer.send('copilot-voice:recording-ended'),
+    onEvent: on('copilot-voice:event'),
+  },
+  copilot: {
+    status: (probe) => ipcRenderer.invoke('copilot:status', probe),
+    providers: (...args) => ipcRenderer.invoke('copilot:providers', ...args),
+    save: (...args) => ipcRenderer.invoke('copilot:save', ...args),
+    test: (...args) => ipcRenderer.invoke('copilot:test', ...args),
+    lastItem: (...args) => ipcRenderer.invoke('copilot:lastItem', ...args),
+    call: (...args) => ipcRenderer.invoke('copilot:call', ...args),
+    list: (...args) => ipcRenderer.invoke('copilot:list', ...args),
+    get: (...args) => ipcRenderer.invoke('copilot:get', ...args),
+    delete: (...args) => ipcRenderer.invoke('copilot:delete', ...args),
+    send: (...args) => ipcRenderer.invoke('copilot:send', ...args),
+    confirm: (...args) => ipcRenderer.invoke('copilot:confirm', ...args),
+    cancel: (...args) => ipcRenderer.invoke('copilot:cancel', ...args),
+    listen: on('copilot:event'),
+  },
   config: {
     get: () => ipcRenderer.invoke('config:get'),
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),
@@ -259,6 +289,8 @@ contextBridge.exposeInMainWorld('exilado', {
     travel: (token) => ipcRenderer.invoke('price:travel', token),
     logUnmatched: (list) => ipcRenderer.send('price:log-unmatched', list),
   },
+  // Official Currency Exchange of GGG (Economy tab): only on demand, the main process caches each closed hour.
+  cx: { get: (league, force) => ipcRenderer.invoke('cx:get', league, force) },
   widgets: {
     sendState: (s) => ipcRenderer.send('widgets:state', s),
     onState: on('widgets:state'),

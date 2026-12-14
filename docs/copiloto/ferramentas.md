@@ -1,0 +1,324 @@
+# Copiloto: núcleo, ferramentas de build e de plano
+
+Estado em 2026-12-14 (branch `gucarvalho19/copilot-core`). O núcleo transforma o PoB2 headless herdado do Guia
+(`main/src/pob/`) em ferramentas que um agente de IA chama. Os números de dano e defesa vêm sempre do motor do PoB2, nunca
+do modelo. Medições e paridade estão em [`poc-relatorio.md`](poc-relatorio.md). Catálogo de jogo e preços (grupos
+`knowledge` e `market`) estão em [`dados.md`](dados.md); as ferramentas de plano (otimização, diagnóstico, plano de
+progressão e exportação para o planner do jogo) estão em [Ferramentas de plano](#ferramentas-de-plano-grupo-plan).
+
+## Peças
+
+| Arquivo | O que faz |
+|---|---|
+| `main/src/copilot/index.cjs` | `createCopilot({ dataDir, pobPath, log, extraServices, groups, engineOptions, knowledge, market, fetchImpl, league, cx })` devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Registra os serviços `engine`, `store`, `knowledge` e `market` (os dois últimos desligáveis com `false`); `cx` é a bolsa oficial (instância ou getter), que entra no mercado como segunda fonte. Node puro (sem `require('electron')`); `defaultDataDir()` para CLI e MCP. O app não chama isto direto: usa `app-host.cjs` ([`integracao-ui.md`](integracao-ui.md)). |
+| `main/src/copilot/errors.cjs` | `CopilotError(code, message, details)` e os códigos (`INVALID_ARGS`, `UNKNOWN_TOOL`, `UNAVAILABLE`, `NOT_FOUND`, `TIMEOUT`, `CANCELLED`, `POB_NOT_CONFIGURED`, `ENGINE_ERROR`, `NO_BUILD_LOADED`, `IMPORT_FAILED`, `ITEM_PARSE_FAILED`, `CONFLICT`, `INTERNAL`; mais os da voz e dos provedores: `DISABLED`, `INVALID_INPUT`, `AUTH`, `RATE_LIMITED`, `ABORTED`, `PROVIDER_ERROR`). É o único `CopilotError`: conhecimento, mercado, agente e voz usam este. |
+| `main/src/copilot/tools/registry.cjs` | `createToolbox({ groups, services, log })`: `list()`, `call(name, args, { timeoutMs, signal })`. Valida o JSON Schema de entrada, aplica timeout, nunca lança (devolve `{ ok, data, duration_ms }` ou `{ ok: false, code, error, details, duration_ms }`) e registra a duração. Grupos opcionais `knowledge`, `market`, `plan` são carregados de `tools/<nome>-tools.cjs` se existirem. |
+| `main/src/copilot/tools/build-tools.cjs` | As 22 ferramentas de build (tabela abaixo). |
+| `main/src/copilot/tools/plan-tools.cjs` | As 9 ferramentas de plano (grupo `plan`): esquemas e ligação com `optimize/` e `planner/`. |
+| `main/src/copilot/optimize/*.cjs` | Buscas limitadas e diagnóstico: `supports.cjs`, `passives.cjs`, `upgrades.cjs`, `diagnose.cjs`, `common.cjs` (objetivos, variações, avisos comparativos, relatório da busca). |
+| `main/src/copilot/planner/*.cjs` | Plano de progressão (`progression.cjs`, `plan-store.cjs`) e exportação/gravação do arquivo `.build` do planner do jogo (`build-planner.cjs`). |
+| `main/src/copilot/engine/engine.cjs` | `createEngine(...)`: builds e revisões no data dir, build ativa, fila (uma chamada por vez), caminho do PoB2, contextos de simulação, cache de snapshots. |
+| `main/src/copilot/engine/host-handlers.cjs` | Métodos `copilot_*` que rodam dentro do processo do PoB (sessão com overrides de configuração, lista de métodos do `bridge.lua` permitidos, chamadas a `copilot_bridge.lua`). `LUA_MUTATING` lista as operações que mexem na build carregada: depois delas o host descarrega a build, e a próxima chamada a recarrega do XML salvo. |
+| `main/src/pob/lua/copilot_bridge.lua` | Operações Lua novas: aplicar configuração, resumo da árvore, achar nós, simular passivas, normalizar item, trocar gema, stats do próprio PoB (paridade), memória Lua; e, para o grupo `plan`, `support_search`, `passive_search`, `plan_data`, `export_build_planner` e `export_build_planner_convert`. O `bridge.lua` herdado não foi tocado. |
+| `main/src/pob/pob-host-process.cjs` | Único arquivo herdado alterado: 7 linhas marcadas ("Lodestar copilot hook") que juntam os métodos `copilot_*` aos HANDLERS. Manter em merges do upstream. |
+| `main/src/copilot/engine/xml.cjs`, `metrics.cjs` | XML do PoB (código de exportação, `PlayerStat`, Configuration, gravar item num slot) e leitura das métricas cruas do PoB. |
+| `main/src/copilot/store/*.cjs` | Arquivos JSON com escrita atômica e o armazenamento de builds. |
+| `main/src/copilot/mcp/server.cjs` | `createMcpServer(toolbox)` (sem transporte) e servidor stdio (`npm run copilot:mcp`). |
+| `scripts/copilot.mjs` | CLI (`npm run copilot -- <comando>`). |
+
+## Dados no disco
+
+Tudo em `<dataDir>/copilot/` (no app, `dataDir` é o `userData`; CLI e MCP usam `LODESTAR_COPILOT_DATA`, depois
+`GDE_USER_DATA`, depois `%APPDATA%/<name do package.json>`):
+
+```
+copilot/
+  config.json                 caminho do PoB2 salvo, build ativa, configuração de simulação
+  builds/<id>/meta.json       nome, classe, ascendência, nível, origem, lista de revisões (sha256, data, motivo, rótulo)
+  builds/<id>/r1.xml, r2.xml  uma cópia do XML por revisão; revisões nunca são sobrescritas
+  plans/plan-<build>-<n>.json planos de progressão (create/update_progression_plan), com histórico das mudanças
+  planner-backups/            cópia de um .build do jogo antes de save_build_planner_file sobrescrevê-lo
+  pob-worker/                 pasta de trabalho do processo do PoB2
+```
+
+Nada sai da máquina: não há telemetria. A única rede é baixar uma build quando o usuário passa um link (pobb.in,
+poe.ninja/pob, poe2db, pastebin, rentry), uma vez, pelo `import-net.cjs` herdado (User-Agent do Lodestar).
+
+## Caminho do PoB2
+
+Ordem: argumento (`pobPath`, string ou função que devolve a configuração atual do app), `config.json` do copiloto
+(`set-pob`/`setPobPath`), `LODESTAR_POB_PATH`, descoberta automática (`pob-discovery.cjs`). Sem nenhum válido, as
+ferramentas que precisam do motor devolvem `POB_NOT_CONFIGURED` com as tentativas; `import_build` ainda salva a build e avisa
+que ela não foi validada.
+
+## Contextos de simulação
+
+| Contexto | Inimigo |
+|---|---|
+| `MAP` (padrão) | preset do `bridge.lua`: não é chefe, nível 82, resistências 40/40/40/20 |
+| `BOSS` | preset do `bridge.lua`: chefe padrão, nível 84, resistências 50/50/50/30 |
+| `BUILD` | a aba Configuration da própria build; chaves ausentes voltam ao padrão do PoB (que trata o inimigo como chefe Pinnacle) |
+
+Por cima do contexto: `boss` (None/Boss/Pinnacle/Uber), `enemy_level`, `enemy_resists` e `pob_config` (entradas cruas da aba
+Configuration pelo nome da variável do PoB; `null` remove). Todo resultado traz `assumptions` com o inimigo efetivo.
+Só `BUILD` reproduz os números que o PoB2 mostra ao abrir o arquivo (ver relatório).
+
+## Convenções dos resultados
+
+- Toda resposta com números traz `source` (versão do PoB2), `as_of` (ISO 8601), `assumptions` e `warnings`.
+- `warnings` são textos `CÓDIGO: detalhe` (ex.: `RESIST_BELOW_CAP`, `RES_CAP_LOST`, `ATTRIBUTE_REQUIREMENT_UNMET`,
+  `SLOT_INCOMPATIBLE`, `DIFFERENT_MAIN_SKILL`, `NODE_UNRESOLVED`).
+- Deltas: `{ field, label, before, after, abs, pct, direction }`, só campos que mudaram; `primary` é a métrica de DPS que o
+  PoB usa na barra lateral (escolhida pelo `pob-verdict.cjs` herdado: `CombinedDPS`, `FullDPS`, `Minion.CombinedDPS`...).
+- Referência de build: id, nome exato ou prefixo único (`CONFLICT` se ambíguo). Sem build, a ferramenta usa a ativa.
+
+## Ferramentas (grupo `build`)
+
+| Ferramenta | Entrada principal | Saída / efeito |
+|---|---|---|
+| `import_build` | `input` (código, XML ou link), `name?`, `activate?` | salva como r1, valida no PoB2, ativa; resumo com DPS, vida, ES, EHP |
+| `list_builds` | — | builds salvas, qual está ativa |
+| `load_build` | `build`, `revision?` | torna ativa e carrega no PoB2 |
+| `export_build` | `build?`, `revision?`, `format` (code/xml/both) | código de importação do PoB2 e/ou XML |
+| `get_build_summary` | `build?`, `revision?`, `include_notables?` | classe, nível, skill principal, grupos de gemas, itens por slot, árvore (keystones, notáveis, ascendência, pontos), sets e loadouts |
+| `calc_stats` | `build?`, `revision?` | ataque, defesa, recursos, atributos, requisitos não cumpridos |
+| `get_defenses` | `build?`, `revision?` | resistências com teto/overcap/falta, golpe máximo por tipo, EHP, reservas, mitigação, regeneração |
+| `simulate_item` | `item_text` (Ctrl+C do jogo, em inglês), `slot?`, `build?`, `revision?` | por slot compatível: item substituído, antes/depois, deltas, veredito, avisos; `recommended_slot`. Não altera a build. |
+| `compare_builds` | `a`, `b` (`{ build?, revision? }`) | resumos e deltas de b menos a, mesma configuração |
+| `get_character_state` | `refresh_stats?` | blocos (build, equipamento, passivas, gemas, stats, configuração) com origem e data, e a lista do que é desconhecido |
+| `get_simulation_config` | — | configuração atual e inimigo efetivo |
+| `set_simulation_config` | `context?`, `boss?`, `enemy_level?`, `enemy_resists?`, `pob_config?`, `reset?` | nova configuração (vale para as chamadas seguintes) |
+| `list_skills` | `build?`, `revision?` | grupos com índice, gemas com índice, nível e qualidade |
+| `list_items` | `build?`, `revision?`, `include_text?` | itens equipados com mods implícitos e explícitos |
+| `validate_build` | `build?`, `revision?` | problemas com severidade: atributos, resistências, slots vazios, reserva negativa, mana não sustentada, skill sem dano |
+| `save_revision` | `build?`, `label?`, `code?`/`xml?` | nova revisão (checkpoint ou conteúdo exportado do PoB) |
+| `list_revisions` | `build?` | revisões, mais nova primeiro |
+| `restore_revision` | `build?`, `revision`, `label?` | nova revisão com o conteúdo da antiga (o histórico fica) |
+| `simulate_passives` | `build?`, `allocate?`, `deallocate?` (id ou nome exato) | caminho mais curto do PoB, pontos, deltas. Não altera a build. |
+| `simulate_gem_swap` | `build?`, `group`, `gem_index?`, `new_gem`, `level?`, `quality?` | troca (ou acrescenta) uma gema e devolve os deltas. Não altera a build. |
+| `equip_item` | `item_text`, `slot?`, `build?`, `label?` | grava o item como nova revisão, depois de o PoB2 carregá-la com o item no lugar; deltas contra a revisão anterior |
+| `get_engine_status` | — | caminho e versão do PoB2 (ou o motivo de não estar configurado), build ativa, configuração, processo |
+
+### Opcionais
+
+- Feitas: `simulate_passives`, `simulate_gem_swap`, `equip_item`.
+- `optimize_supports` saiu na segunda rodada, no grupo `plan`, e não por cima de `simulate_gem_swap`: a busca roda dentro do
+  PoB2 com a calculadora rápida do próprio PoB (a mesma do ordenador de gemas da aba Skills), ~6 ms por candidata em vez
+  de ~0,4 s, e a compatibilidade vem do PoB (`canGrantedEffectSupportActiveSkill`), não de tags.
+
+### Limites conhecidos
+
+- Itens só em inglês (o parser do PoB2 só lê o cliente em inglês); texto em outra língua devolve `ITEM_PARSE_FAILED` com
+  `reason: UNSUPPORTED_GAME_LANGUAGE`.
+- `equip_item` não grava joias em sockets da árvore. `simulate_passives` não escolhe atributo de nós de atributo nem
+  pontos de weapon set; usa a árvore ativa.
+- As ferramentas usam o item set, tree set e loadout ativos da build; trocar de set não está exposto.
+- Links de poe.ninja (personagem), maxroll e mobalytics precisam do importador do app (`engineOptions.importer`); na CLI e
+  no MCP devolvem `UNAVAILABLE` (cole o código do PoB).
+
+## Ferramentas de plano (grupo `plan`)
+
+Arquivo `main/src/copilot/tools/plan-tools.cjs`; o registro carrega o grupo se o arquivo existir. As ferramentas recebem
+`knowledge` (catálogo de gemas) e `market` (preços) por `ctx.services` e funcionam sem eles: sem catálogo, o ranking de
+suportes sai sem nome em português e sem tier; sem mercado, preços em moedas diferentes não são convertidos (aviso
+`MARKET_UNAVAILABLE`). Nenhuma delas altera a build salva; só `save_build_planner_file` grava algo fora do data dir.
+
+| Ferramenta | Entrada principal | Saída / efeito |
+|---|---|---|
+| `optimize_supports` | `build?`, `group?` (padrão: grupo da skill principal), `objective` (damage/defense/balanced), `max_candidates` (300), `max_supports` (5), `combos`, `top` (10), `time_limit_s` (20, máx. 90) | ranking de suportes compatíveis, um por família (a melhor tier; as outras contam em `other_tiers_evaluated`), com variação de dano e EHP, efeitos colaterais (mana, espírito, requisitos), avisos; contribuição de cada suporte atual; melhores pares entre os 5 primeiros; `search` |
+| `suggest_passives` | `points` (1–40), `objective` (damage), `include_keystones` (false), `max_tradeoff_pct` (5; 100 desliga), `attribute?` (str/dex/int dos nós de atributo no caminho), `exclude?`, `max_candidates` (250), `small_reach` (2), `alternatives` (8), `verify_top` (6), `time_limit_s` (20) | passos gulosos (alvo, nós realmente alocados, pontos, ganho medido com o cálculo completo e o efeito em dano, EHP e golpe máximo; a estimativa rápida vem só como referência), total, alternativas do primeiro passo (também medidas), `strong_tradeoffs` (candidatos com ganho que derrubam dano, EHP ou golpe máximo além do limite, com o motivo), `not_covered`, `search` |
+| `rank_upgrade_candidates` | `items` (1–20: `text`, `price?{amount,currency}`, `label?`, `slot?`), `budget?`, `currency?`, `league?`, `objective` (balanced), `time_limit_s` (90) | cada item simulado em todo slot compatível (fica o melhor), ranking pelo objetivo (NOT_VIABLE por último), preço convertido, ganho por unidade de moeda, dentro do orçamento, fronteira de Pareto (dano, defesa, custo; só itens viáveis que melhoram dano ou defesa em pelo menos 0,5%, porque manter o equipamento atual é um ponto de custo zero), itens que falharam |
+| `diagnose_build` | `build?`, `revision?` | problemas priorizados (severidade, depois tamanho), cada um com o número do PoB2, a base (`engine` ou `heuristic`) e uma sugestão curta; `not_checked` |
+| `create_progression_plan` | `build?` (a build alvo), `objective`, `checkpoint_levels?` (12, 24, 36, 48, 60, 70, 80, 90 + nível alvo), `bonus_points?` (padrão: inferido da árvore), `title?`, `time_limit_s` (30) | plano salvo em `copilot/plans/`: checkpoints por nível com passivas novas em ordem, gemas e nível delas, atributos pedidos pelas gemas, prioridades de equipamento, origem de cada parte; ordem da ascendência; quanto vale cada notável/keystone |
+| `get_progression_plan` | `plan?`, `build?`, `list?` | um plano (padrão: o mais novo da build ativa) ou a lista |
+| `update_progression_plan` | `plan`, `title?`, `notes?`, `current_level?`, `checkpoints?[{index, done?, notes?}]`, `checkpoint_levels?`/`bonus_points?`/`objective?` | revisão nova do plano; mudar níveis, pontos bônus ou objetivo recalcula pelo motor na mesma revisão da build e mantém `done`/notas dos checkpoints que terminam no mesmo nível |
+| `export_build_planner` | `build?`, `name?`, `author?`, `description?`, `tree_set?`, `skill_set?`, `item_set?`, `plan?`, `convert_tree?` (`latest` ou `0_5`...) | conteúdo `.build` gerado pelo exportador do próprio PoB2, nome de arquivo e caminho sugeridos, resumo, versão da árvore, avisos. Não grava nada. |
+| `save_build_planner_file` | `content`, `file_name?`, `directory?`, `confirm` (obrigatório `true`), `overwrite?` | grava o arquivo na pasta BuildPlanner (escrita atômica); sem `confirm: true` recusa; arquivo existente sem `overwrite: true` dá `CONFLICT`; ao sobrescrever guarda cópia em `copilot/planner-backups/` |
+
+### Como as buscas são limitadas
+
+Toda resposta de busca traz `search` com: método, candidatos avaliados e considerados, se cortou (`truncated`), motivo de
+parada, tempo usado e limite, `same_simulation_config: true` e a nota "best among the candidates evaluated ... not a global
+optimum". Todas usam a configuração de simulação atual (`get_simulation_config`) e a mesma calculadora para base e
+candidatos.
+
+- `optimize_supports`: o PoB2 lista os suportes que servem para a skill ativa do grupo (descarta os que vêm de item ou da
+  árvore e os já presentes). Com menos suportes que `max_supports`, cada candidato é acrescentado; com o grupo cheio,
+  substitui o suporte atual que menos contribui (medido desligando cada um). Pula candidatos da mesma família de um suporte
+  que fica no grupo (`skipped_same_family`). Cada candidata entra no nível que a regra de nível padrão de gema da build dá
+  (`ProcessGemLevel` do PoB2, normalmente o máximo natural) e com a qualidade padrão da aba Skills.
+  Avisos por candidato só para o que ele piora em relação à build atual (ex.: `SPIRIT_OVER_RESERVED` só se a reserva piora);
+  `LINEAGE_SUPPORT` (suporte de linhagem, raro) e `ALSO_USED_IN` (gema já usada em outro grupo).
+- `suggest_passives`: busca gulosa em duas fases por passo. (1) Estimativa rápida (calculadora do PoB com `addNodes`)
+  para até `max_candidates` alvos (notáveis e keystones alcançáveis, e passivas pequenas a até `small_reach` pontos), com
+  os nós que uma alocação real adicionaria: só o próprio nó quando um efeito de "salto" deixa alocá-lo sem conexão (joia
+  From Nothing e parecidas: `node.intuitiveLeapLikesAffecting`), senão o caminho efetivo do PoB
+  (`GetEffectiveAllocationPath`). (2) Os `verify_top` melhores pela estimativa (no primeiro passo, também as
+  `alternatives`) são alocados de verdade, medidos com o cálculo completo do PoB2 e desfeitos com o undo da árvore do
+  próprio PoB (`CreateUndoState`/`RestoreUndoState`); o passo fica com o melhor ganho medido por ponto realmente gasto.
+  A estimativa só poda: todo número devolvido é medição completa, e `search.estimates_not_confirmed` conta as
+  estimativas que a medição não confirmou. Para quando os pontos acabam, nada mais ajuda, nada cabe ou o tempo acaba.
+  Keystones só entram como alvo com `include_keystones: true`. Todo candidato medido traz a variação de dano, de EHP e do
+  pior golpe máximo entre os tipos de dano (`max_hit`); quem derruba qualquer um dos três em mais de
+  `max_tradeoff_pct` (padrão 5%) nunca vira passo nem alternativa: vai para `strong_tradeoffs` com o motivo (se teve
+  ganho no objetivo) e não ocupa a vaga de medição, então até `verify_top` candidatos a mais são medidos no lugar. Na
+  Deadeye de teste, com objetivo dano e keystones liberadas, Chaos Inoculation (+8,3% de DPS) fica fora da sugestão por
+  derrubar o EHP em 32,9% e o golpe máximo de fogo em 46,6%; com o limite em 100% ela volta a ser o primeiro passo.
+  Um candidato que a estimativa põe abaixo dos `verify_top` primeiros não é medido. Fora da busca: escolha de atributo
+  nó a nó, passivas de weapon set, joias, ascendência e efeitos de keystone que o PoB2 não transforma em número
+  (`not_covered`).
+  Por que (rodada 3, observado na Deadeye): o nó 23253 fica no raio de uma From Nothing; o PoB aloca só ele, mas o
+  `node.path` lista 23253 + 15625. A estimativa somava os dois nós (+5,94% de EHP previstos contra +0,84% reais) e o passo
+  cobrava 2 pontos por 1 nó. `simulate_passives` tinha o mesmo erro na contagem de pontos e também foi corrigido.
+- `optimize_supports` e `rank_upgrade_candidates` não têm esse problema: a gema candidata entra na lista real de gemas
+  do grupo (a calculadora rápida só reaproveita passivas e requisitos de itens, que não mudam), e o item é equipado de
+  verdade com recálculo completo (transação herdada do Guia). Conferido na rodada 3: 80 de 80 linhas de suportes (5
+  builds, objetivos dano e defesa, 8 melhores) iguais ao recálculo completo.
+- `rank_upgrade_candidates`: usa a mesma simulação do `simulate_item`. `verdict` é o julgamento do price check para a troca
+  (dano, resistências e requisitos com os pesos dele); `score_pct` e o ranking seguem o objetivo da ferramenta (balanced =
+  média da variação de dano e de EHP). Quando discordam, a linha traz `VERDICT_DIFFERS` (ex.: anel que troca 19% de dano
+  por 31% de EHP é downgrade no veredito e +6% balanced).
+
+### Diagnóstico (`diagnose_build`)
+
+Lê um snapshot do PoB2 (3–4 ms) e aplica regras. Base `engine` (o PoB2 calcula o número e o limite): atributo abaixo do
+requisito (crítico), reserva acima do disponível (crítico), custo de mana acima do total (crítico), skill principal sem
+dano, resistência abaixo do teto (alta se faltam ≥ 30, média se ≥ 10, baixa abaixo disso), resistência ao caos negativa,
+regeneração + leech abaixo do gasto de mana por segundo, slot principal vazio (arma 1 e corpo: alta; mão secundária só sem
+arma de duas mãos). Base `heuristic` (regra de bolso, não do jogo): golpe máximo de um tipo abaixo de 0,6 × a mediana dos
+tipos, vida+ES abaixo de 4000 no nível 85+, 3000 no 70+, 1800 no 50+, e EHP menor que 1,25 × vida+ES (pouca mitigação).
+
+### Plano de progressão
+
+Observado (o motor calcula): a ordem das passivas é a da árvore alvo, andando a partir do início da classe e pegando a
+cada vez o notável/keystone com maior valor por ponto de caminho (valor = perda de dano ou EHP ao tirá-lo da build pronta);
+nós de atributo guardam a escolha da build (`attribute_choice`); gemas com o nível que o personagem alcança em cada
+checkpoint e o requisito de atributo correspondente (`calcLib.getGemStatRequirement`, mesma regra do PoB2).
+
+Inferido (regra do Lodestar, marcado em `provenance.heuristic`): pontos por nível = nível − 1 + pontos de missão, com os
+pontos de missão crescendo linearmente até o fim da campanha (nível 65); quando não informados, os pontos de missão são o
+que a árvore alvo usa além de nível − 1. Fases: campanha até 64, mapas iniciais até 84, endgame depois. Prioridades de
+equipamento vêm do diagnóstico da build alvo e dos itens dela.
+
+Desconhecido / fora do plano (`provenance.not_covered`): quando cada gema de suporte fica disponível no jogo, pontos de
+ascendência por fase, itens de campanha, custo de respec, pontos de weapon set (aparecem na ordem, mas não gastam pontos
+do orçamento principal).
+
+### Exportação para o planner do jogo
+
+Formato (observado em https://www.pathofexile.com/developer/docs/game, "Build Planner", versão 1 marcada como
+experimental): arquivo JSON `.build` com `name`, `author?`, `description?`, `ascendancy?`, `passives` (id do
+`PassiveSkills`, como `lightning14`, com `level_interval`, `weapon_set` e `additional_text` opcionais), `skills` (id do
+`BaseItemTypes`, `support_skills`) e `inventory_slots`. O jogo observa a pasta `Documents/My Games/Path of Exile 2/
+BuildPlanner`. Gemas meta não são suportadas.
+
+Exportador (observado no PoB2 0.25.0, `Modules/BuildExportPoE2.lua`, PR #2432): `M.Export(build, metadata, selection)` gera
+o JSON de um loadout (um tree set, um skill set, um item set); nível e qualidade das gemas vão em `additional_text`
+("Level N, Q% Quality"); nome do arquivo `nome [versão da árvore].build`. O Lodestar chama esse módulo pelo motor
+(`export_build_planner` em `copilot_bridge.lua`) e só acrescenta `level_interval` às passivas quando recebe um plano
+(nível em que o checkpoint começa até 100).
+
+Versão da árvore: o exportador escreve `node.stringId` como id do jogo. No PoB2 0.25.0:
+
+| Árvore no PoB2 | Ids no arquivo | Fixtures |
+|---|---|---|
+| 0_1, 0_2, 0_3 | nenhum (os nós não têm `stringId`; o arquivo sai sem passivas, aviso `TREE_WITHOUT_GAME_IDS`) | Titan, Minions |
+| 0_4, 0_5 | ids do jogo (`lightning14`, `being_surrounded7`) | Stormweaver, Deadeye, Witchhunter |
+| 1_0 (`latest`) | o nome do nó (`Attack Speed`), não o id: aviso `PASSIVE_IDS_ARE_NAMES` | — |
+
+O caso 1_0 é a issue [PathOfBuilding-PoE2#2728](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues/2728)
+(observado: os 5422 nós de `TreeData/1_0/tree.lua` têm `stringId` igual ao nome). Inferido: o jogo não reconhece esses ids.
+Por isso `convert_tree` aceita uma versão: `convert_tree: "0_5"` converte uma árvore antiga com o `ConvertToVersion` do
+próprio PoB2 (nós que não existem mais saem; o aviso `TREE_CONVERTED` diz quantos ficaram, ex.: Titan 137 → 132) e só
+dentro da exportação: o host descarrega a build depois e a build salva não muda (o teste real confere).
+Desconhecido: se o jogo aceita um arquivo com ids da árvore 0_5 depois de uma mudança de árvore no jogo; não há cliente do
+jogo nesta máquina para testar a importação.
+
+Gravação: `save_build_planner_file` só grava com `confirm: true` (o agente pergunta ao jogador antes), nunca sobrescreve
+sem `overwrite: true` (devolve `CONFLICT` com o caminho) e guarda cópia do arquivo antigo. Pasta padrão: a de documentos
+do usuário (também as variantes do OneDrive) onde já existe `My Games/Path of Exile 2`; cria só a subpasta `BuildPlanner`
+dentro dela e recusa (`UNAVAILABLE`) se a pasta do jogo não existe. `LODESTAR_BUILDPLANNER_DIR` troca a pasta (testes).
+Inferido: gravar ali não é "mexer em arquivos do jogo" (regra 2 do CLAUDE.md), porque é a pasta de importação que a GGG
+documenta e o arquivo é do jogador; a decisão formal fica para `docs/decisoes.md`.
+
+### Tempos medidos (PoB2 0.25.0, esta máquina, 2026-12-14)
+
+Faixas de 2–3 rodadas (amostras e teste real); a máquina tinha outros trabalhos rodando.
+
+| Ferramenta | Titan | Stormweaver | Minions |
+|---|---|---|---|
+| `diagnose_build` | 4 ms | 3 ms | 4 ms |
+| `optimize_supports` (padrões) | 1,8–2,5 s (258 candidatos) | 1,8 s (183) | 2,0 s (217) |
+| `suggest_passives` 6 pontos, dano (com a medição completa da rodada 3) | ~8,9 s | ~9,5 s | — |
+| `rank_upgrade_candidates` 5 itens | 1,5–2,9 s | 2,2 s | 1,6 s |
+| `create_progression_plan` | 0,4–0,9 s | 0,4 s | 0,2 s |
+| `export_build_planner` sem / com conversão | 9 ms / 0,14–1,1 s | 11–13 ms / 0,4 s | 8 ms / 0,3 s |
+
+## CLI
+
+```
+npm run copilot -- tools
+npm run copilot -- import --file scripts/fixtures/copilot/builds/ranger-deadeye.xml --pob <pasta do PoB2>
+npm run copilot -- stats [--build deadeye] [--json]
+npm run copilot -- simulate-item --file scripts/fixtures/copilot/items/anel-vida-resist.txt [--slot "Ring 1"]
+npm run copilot -- compare deadeye titan@r1
+npm run copilot -- call set_simulation_config --json '{"context":"BUILD"}'
+npm run copilot -- set-pob <pasta do PoB2>
+```
+
+Opções globais: `--data-dir`, `--pob`, `--json`, `--verbose` (logs no stderr), `--timeout`. Código de saída: 0 ok, 1 a
+ferramenta falhou, 2 uso errado. Também há `builds`, `status`, `load`, `defenses`, `summary`, `skills`, `items`,
+`validate`, `revisions`, `export` e `mcp`.
+
+## Servidor MCP
+
+`npm run copilot:mcp` (ou `node main/src/copilot/mcp/server.cjs [--data-dir <dir>] [--pob <pasta do PoB2>] [--verbose]`)
+sobe um servidor MCP por stdio com as mesmas ferramentas. stdout é só protocolo; logs vão para o stderr.
+
+Claude Code (`.mcp.json` no projeto, ou `claude mcp add lodestar -- node <repo>/main/src/copilot/mcp/server.cjs --pob <pasta do PoB2>`):
+
+```json
+{
+  "mcpServers": {
+    "lodestar": {
+      "command": "node",
+      "args": ["<repo>/main/src/copilot/mcp/server.cjs", "--pob", "<pasta do PoB2>"]
+    }
+  }
+}
+```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.lodestar]
+command = "node"
+args = ["<repo>/main/src/copilot/mcp/server.cjs", "--pob", "<pasta do PoB2>"]
+```
+
+No app empacotado o `runAsNode` está desligado (fuse do Electron), então o servidor stdio acima é para desenvolvimento ou
+para quem tem o repositório. Para expor o MCP a partir do app, o integrador usa `createMcpServer(toolbox)` com outro
+transporte.
+
+## Integração no app (para o integrador)
+
+```js
+const { createCopilot } = require('./copilot/index.cjs');
+const copilot = createCopilot({
+  dataDir: app.getPath('userData'),
+  pobPath: () => config.get().pob?.pobPath || '',   // segue a configuração atual do app
+  log: (msg, meta) => logger.info(msg, meta),
+  engineOptions: { importer: (input) => importPobCode(input) },  // links que só o app sabe ler
+});
+// copilot.toolbox.list() / copilot.toolbox.call(name, args); no before-quit: await copilot.shutdown()
+```
+
+Para as ferramentas de plano terem catálogo e preços, passe os serviços da frente de dados em `extraServices`
+(`createCopilot({ ..., extraServices: { knowledge, market } })`); sem eles o grupo `plan` funciona degradado, como descrito
+acima. A CLI e o servidor MCP ainda não fazem isso.
+
+O engine sobe um processo do PoB2 só para ele (~1 GB de memória em uso contínuo, ver relatório). `engineOptions.worker`
+aceita outro objeto com a interface do `PobWorker` (os métodos `copilot_*` já estão no host herdado), o que permitiria um
+processo só. Não testado e com um porém conhecido: a sessão do copiloto carrega a build sem item set/tree set/loadout e
+zera o preset que o upgrader escolheu no host (`state.itemSet`, `state.treeSet`, `state.loadout`). Compartilhar exige
+guardar e restaurar esse estado, e as chamadas passariam a dividir a mesma fila.

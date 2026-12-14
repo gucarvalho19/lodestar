@@ -1,0 +1,125 @@
+'use strict';
+/**
+ * Single entry point of the copilot, used by the app, the CLI (scripts/copilot.mjs) and the MCP server.
+ *
+ *   const { engine, toolbox, services, shutdown } = createCopilot({ dataDir, pobPath, log, fetchImpl, league, cx });
+ *
+ * dataDir is the app's data folder (app.getPath('userData') in the app; --data-dir or LODESTAR_COPILOT_DATA in scripts);
+ * the copilot keeps its files in <dataDir>/copilot. Services: engine (PoB2), store, knowledge (PoB2 data files, guides)
+ * and market (poe.ninja, plus GGG's official exchange when cx is given). Nothing starts until a tool needs it: the PoB2
+ * engine process is spawned on the first engine call, the knowledge index is built on the first knowledge call and the
+ * market fetches only when a market tool asks. Pure Node.js (no require('electron') here or below, except the PoB worker, which
+ * uses utilityProcess only when it runs inside Electron).
+ */
+const path = require('node:path');
+const { CopilotError, CODES } = require('./errors.cjs');
+const { createToolbox, DEFAULT_GROUPS } = require('./tools/registry.cjs');
+const { createJsonStore } = require('./store/json-store.cjs');
+const { createEngine } = require('./engine/engine.cjs');
+
+function resolveDataDir(dataDir, env = process.env) {
+  const dir = String(dataDir || env.LODESTAR_COPILOT_DATA || '').trim();
+  if (!dir) {
+    throw new CopilotError(CODES.INVALID_ARGS, 'createCopilot needs dataDir (or LODESTAR_COPILOT_DATA).');
+  }
+  return path.resolve(dir);
+}
+
+/**
+ * Data folder for scripts (CLI, MCP server) when none is given: LODESTAR_COPILOT_DATA, then GDE_USER_DATA (the app's
+ * dev override), then the app's own userData (%APPDATA%/<package name>), so the CLI sees the same builds as the app.
+ */
+function defaultDataDir(env = process.env) {
+  if (env.LODESTAR_COPILOT_DATA) return path.resolve(env.LODESTAR_COPILOT_DATA);
+  if (env.GDE_USER_DATA) return path.resolve(env.GDE_USER_DATA);
+  let name = 'lodestar';
+  try {
+    name = require('../../../package.json').name || name;
+  } catch {
+    /* keep default */
+  }
+  const base = env.APPDATA || (process.platform === 'darwin' ? path.join(env.HOME || '', 'Library', 'Application Support') : env.XDG_CONFIG_HOME || path.join(env.HOME || '', '.config'));
+  return path.join(base, name);
+}
+
+/**
+ * Wraps the Currency Exchange client (an instance, or a function returning it, so the app can pass its lazy singleton)
+ * in a market provider. Returns null when there is nothing to wrap.
+ */
+function cxProviderFrom(cx) {
+  if (!cx) return null;
+  const { createCxProvider } = require('./market/providers/currency-exchange.cjs');
+  const get = typeof cx === 'function' ? (league, force) => cx().get(league, force) : (league, force) => cx.get(league, force);
+  return createCxProvider({ cx: { get } });
+}
+
+/**
+ * @param {object} opts
+ * @param {string} [opts.dataDir] app data folder; the copilot uses <dataDir>/copilot
+ * @param {string|Function} [opts.pobPath] PoB2 folder (or a function returning the current setting); overrides saved
+ *   config, LODESTAR_POB_PATH and discovery
+ * @param {Function} [opts.log] (message, meta) => void; never receives secrets
+ * @param {object} [opts.extraServices] merged into services; can override engine/store/knowledge/market (tests)
+ * @param {Array} [opts.groups] toolbox groups, default ['build', 'knowledge', 'market', 'plan'] (missing files skipped)
+ * @param {object} [opts.engineOptions] extra options for createEngine (worker, env, timeouts, importer)
+ * @param {boolean} [opts.knowledge] build the knowledge service (default true)
+ * @param {boolean} [opts.market] build the market service (default true)
+ * @param {Function} [opts.fetchImpl] network for the market (Electron net.fetch in the app; Node fetch by default)
+ * @param {string|Function} [opts.league] market league when a call names none (default: the current trade league)
+ * @param {object|Function} [opts.cx] the app's CurrencyExchange (or a getter): adds GGG's official exchange to the market
+ */
+function createCopilot({
+  dataDir,
+  pobPath,
+  log = () => {},
+  extraServices = {},
+  groups = DEFAULT_GROUPS,
+  engineOptions = {},
+  knowledge: withKnowledge = true,
+  market: withMarket = true,
+  fetchImpl,
+  league,
+  cx,
+} = {}) {
+  const logFn = typeof log === 'function' ? log : () => {};
+  const root = resolveDataDir(dataDir, engineOptions.env);
+  const store = extraServices.store || createJsonStore({ dir: path.join(root, 'copilot'), log: logFn });
+  const engine = extraServices.engine || createEngine({ dataDir: root, pobPath, log: logFn, store, ...engineOptions });
+  const services = { ...extraServices, engine, store };
+
+  if (services.knowledge === undefined && withKnowledge) {
+    const { createKnowledge } = require('./knowledge/knowledge.cjs');
+    // The knowledge index reads the same PoB2 folder the engine uses (argument, saved config, env, discovery).
+    const enginePob = () => {
+      try {
+        return engine.resolvePobPath?.().path || '';
+      } catch {
+        return '';
+      }
+    };
+    services.knowledge = createKnowledge({ pobPath: enginePob, dataDir: root, log: logFn });
+  }
+  if (services.market === undefined && withMarket) {
+    const { createMarket } = require('./market/market.cjs');
+    services.market = createMarket({ dataDir: root, fetchImpl, log: logFn, league });
+  }
+  const cxProvider = services.market ? cxProviderFrom(cx) : null;
+  if (cxProvider) services.market.addProvider(cxProvider);
+
+  const toolbox = createToolbox({ groups, services, log: logFn });
+
+  let closed = false;
+  async function shutdown() {
+    if (closed) return;
+    closed = true;
+    try {
+      await engine.shutdown?.();
+    } catch (err) {
+      logFn('copilot shutdown: engine', { error: String(err?.message || err) });
+    }
+  }
+
+  return { engine, toolbox, services, store, dataDir: root, shutdown };
+}
+
+module.exports = { createCopilot, resolveDataDir, defaultDataDir };

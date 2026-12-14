@@ -23,6 +23,7 @@ const hotkeys = require('./shortcuts/hotkeys.cjs');
 const pobIpc = require('./pob/pob-ipc.cjs');
 const lootfilterIpc = require('./lootfilter/lootfilter-ipc.cjs');
 const tradeIpc = require('./trade/trade-ipc.cjs');
+const cxIpc = require('./economy/cx-ipc.cjs');
 const tradeAuth = require('./trade/trade-auth.cjs');
 const compareWindow = require('./windowing/compare-window.cjs');
 const hudWindow = require('./windowing/hud-window.cjs');
@@ -71,6 +72,7 @@ if (app.isPackaged) {
   delete process.env.GDE_SNAPSHOT_DIR;
   delete process.env.GDE_FAKE_ELEVATED;
   delete process.env.GDE_FAKE_VERSION;
+  delete process.env.LODESTAR_COPILOT_MOCK; // simulated copilot backend, for UI development only
 }
 
 // Development/tests: separate data folder (does not touch the real settings).
@@ -98,6 +100,7 @@ app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
+let stopCopilot;
 function registerIpc() {
   appIpc.registerAppIpc();
   logSession.registerLogIpc();
@@ -108,6 +111,41 @@ function registerIpc() {
   priceWindow.registerPriceIpc();
   priceTipWindow.registerPriceTipIpc();
   tradeIpc.registerTradeIpc();
+  cxIpc.registerCxIpc();
+  const { ipcMain, safeStorage, net } = require('electron');
+  const mock = process.env.LODESTAR_COPILOT_MOCK === '1';
+  let host, startupError;
+  if (!mock) {
+    try {
+      host = require('./copilot/app-host.cjs').createCopilotHost({
+        userDataDir: app.getPath('userData'), safeStorage, log: dlog,
+        getAppConfig: () => shared.config, currencyExchange: cxIpc.currencyExchange,
+        fetchImpl: (url, init) => net.fetch(url, init),
+      });
+      shared.copilotVoice = host.voice;
+      require('./copilot/voice/index.cjs').registerVoiceIpc(ipcMain, host.voice, {
+        isTrusted: (wc) => wc === shared.mainWin?.webContents,
+        // The sidecar's python.exe is picked here, in the main process; the voice service checks it is Python 3.
+        pickPython: async () => {
+          const { dialog } = require('electron');
+          const r = await dialog.showOpenDialog(shared.mainWin, {
+            title: 'Python',
+            properties: ['openFile', 'dontAddToRecent'],
+            filters: [{ name: 'Python', extensions: ['exe'] }],
+          });
+          return r.canceled ? null : r.filePaths[0] || null;
+        },
+      });
+      host.voice.ready.then(() => hotkeys.registerHotkeys());
+      host.voice.onEvent((e) => { if (e.type === 'config') hotkeys.registerHotkeys(); });
+    } catch (err) {
+      startupError = String(err.message).split('\n')[0];
+    }
+  }
+  stopCopilot = require('./copilot/copilot-ipc.cjs').registerCopilot({
+    ipcMain, safeStorage, shared, host, startupError, mock,
+    dataDir: path.join(app.getPath('userData'), 'copilot'),
+  });
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
   layoutWindow.registerLayoutIpc();
@@ -154,6 +192,7 @@ app.on('web-contents-created', (_e, wc) => {
 
 app.on('before-quit', () => {
   shared.quitting = true;
+  void stopCopilot?.();
   void pobIpc.shutdownPobWorker();
 });
 

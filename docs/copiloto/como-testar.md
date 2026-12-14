@@ -1,0 +1,177 @@
+# Copiloto: como testar (passo a passo para o dono)
+
+Estado em 2026-12-14, branch `feat/copilot-mvp`, versão 0.8.6. O que está aqui foi feito no app empacotado
+(`npm run dist`, executável portátil) nesta máquina; a seção "O que foi conferido" separa o observado do que ficou de
+fora.
+
+## Antes de começar
+
+- **Windows 11 x64.**
+- **Path of Building 2 (PoB2)**, instalado ou portátil. Testado com o 0.25.0 portátil
+  (`F:\IA\Trabalhos\pob2-portable\v0.25.0`). O copiloto usa o PoB2 para todos os números; sem ele a aba Copiloto pede
+  a pasta e não faz nada.
+- **Um provedor de IA**, para o chat (o resto da aba funciona sem):
+  - **Claude Code (CLI)**: o `claude` instalado e logado na sua conta (`claude --version` no PowerShell). Não precisa de
+    chave: usa a sua sessão. É o caminho testado.
+  - **Anthropic**: uma chave da API (guardada cifrada pelo Windows, nunca em texto puro).
+  - **OpenAI compatível**: URL `…/v1`, modelo e chave.
+- **Voz (opcional)**: placa NVIDIA para a transcrição rápida (sem ela, CPU com um modelo menor) e o `uv` para instalar
+  o runtime uma vez (passo 7).
+
+Perguntas, itens e dados da build vão ao provedor escolhido. Nada vai a serviço de IA enquanto o copiloto estiver
+desligado (o padrão).
+
+## 1. Abrir o app
+
+Gerar o executável (Node 24.21.0 sozinho no PATH, ver `CLAUDE.md` › Ambiente):
+
+```powershell
+npm ci; npm run dist
+```
+
+Saem em `release\`: `Lodestar-0.8.6-portatil.exe` (abre direto, sem instalar) e `Lodestar-0.8.6-instalador.exe`.
+
+Para testar sem mexer nas configurações de uso normal, abra com uma pasta de dados descartável:
+
+```powershell
+$env:GDE_USER_DATA = 'F:\Temp\lodestar-teste'   # qualquer pasta vazia
+& '.\release\Lodestar-0.8.6-portatil.exe'
+```
+
+Sem `GDE_USER_DATA`, o app usa `%APPDATA%\lodestar` (o copiloto fica em `%APPDATA%\lodestar\copilot`).
+
+## 2. Configurar o PoB2 e o provedor
+
+1. Aba **Copiloto** (menu de cima). Sem configuração, ela mostra os **Primeiros passos** (escolher o PoB2, escolher e
+   ativar o provedor, importar build), marcando cada um quando fica pronto. **Configurações** (canto direito) abre a
+   tela do copiloto; também dá para ir pela engrenagem › **Copiloto**.
+2. **Pasta do PoB2**: cole o caminho ou use **Procurar**. Depois clique em **Validar**. Esperado: "Pasta válida
+   0.25.0".
+3. **Provedor de IA**: escolha **Claude Code · CLI**. Logo abaixo deve aparecer "claude-code · Disponível". Se
+   aparecer um código no lugar (ex.: CLI não encontrada), confira o `claude` no PATH.
+4. **Modelo**: `haiku` (mais barato e rápido) ou `sonnet`.
+5. Marque **Ativar copiloto e permitir envio ao provedor**.
+6. **Salvar e testar provedor**. Esperado: "Provedor respondeu".
+
+Para desligar: desmarque **Ativar copiloto** e salve. A build e as simulações continuam funcionando; só o chat para.
+
+## 3. Importar uma build
+
+1. Aba **Copiloto** › **Build** › **Importar build**.
+2. Escolha um arquivo `.xml` do PoB2 no botão de arquivo (ou cole um código ou link do PoB2 na caixa de texto) e
+   clique em **Importar build**.
+3. Build de teste: `scripts\fixtures\copilot\builds\ranger-deadeye.xml`. Leva de 5 a 7 s na primeira vez (o PoB2 sobe).
+   Esperado:
+
+   | Métrica | Valor |
+   |---|---|
+   | DPS | 2.529.885 |
+   | EHP | 48.037 |
+   | Vida | 1.677 |
+   | Escudo | 1.918 |
+   | Resistências | 75 / 75 / 75 / caos 35 |
+
+   Avisos de espírito −91 e de mana. Também aparecem as habilidades e suportes e o equipamento.
+4. **Por código do PoB2**: o mesmo resultado sai colando na caixa o código que o PoB2 exporta (ou o que a ferramenta
+   `export_build` gera da fixture: `node scripts/copilot.mjs --data-dir <pasta> call export_build --json
+   '{"format":"code"}'` depois de importar o XML).
+5. **Por link**: cole um link do pobb.in. O app baixa a build do site com o User-Agent dele. O importador também aceita
+   poe.ninja, Maxroll, Mobalytics, poe2db, pastebin e rentry, mas só o pobb.in foi conferido no app. Exemplo público
+   usado no teste: `https://pobb.in/Gb9irfbJJydT` (Deadeye nível 95, Ice Shot): vida 1.482, ES 2.186 e resistências
+   75/75/75/24 iguais às do site; DPS 160.401 e EHP 25.992 diferem do que o site mostra porque o Lodestar calcula com
+   o preset de mapa dele por cima da configuração da build.
+
+## 4. Conversar
+
+O chat fica à direita da aba Copiloto.
+
+1. Escreva "o que devo melhorar primeiro nesta build?" e clique em **Enviar**.
+2. Esperado: aparecem as ferramentas chamadas ("Diagnóstico", "Calcular métricas", com **Ver detalhes**) e a
+   resposta, formatada (listas, negrito, tabelas), cita os números do PoB2. Neste exemplo: espírito −91, mana 242/s contra 48/s, caos 35% (faltam 40),
+   vida 1.677 + ES 1.918.
+3. Ações que gravam (salvar ou restaurar revisão, equipar item, mudar plano, gravar `.build` no jogo) param e pedem
+   **confirmação** antes.
+4. Links na resposta só abrem (no navegador do sistema) se forem `https:`; `http:` e outros aparecem como texto.
+5. As conversas ficam em **Histórico de conversas**. **+ Nova** começa outra. Acima da caixa de texto aparecem
+   perguntas prontas conforme a tela (ex.: "Vale trocar?" depois de simular um item).
+
+## 5. Simular um item
+
+1. Aba **Simular item**: cole o texto do item, como o jogo copia com Ctrl+C (cliente em inglês), ou use **Usar último
+   item** (o último item que o app leu no jogo).
+2. Clique em **Simular item**. Aparece o veredito e uma tabela antes/depois/Δ por slot, com a variação absoluta e a
+   percentual (botões **Anel 1** / **Anel 2** quando o item cabe em mais de um).
+3. Item de teste: `scripts\fixtures\copilot\items\anel-vida-resist.txt`, com a Deadeye ativa:
+
+   | Slot | DPS | EHP | Aviso |
+   |---|---|---|---|
+   | Anel 1 | 2.529.885 → 2.181.179 (−348.707, −13,8%) | 48.037 → 50.342 (+4,8%) | frio cai de 75% para 66% |
+   | Anel 2 | 2.529.885 → 1.832.485 (−27,6%) | 48.037 → 50.718 | frio e raio abaixo do teto |
+
+   A tela arredonda a porcentagem para uma casa (o motor dá −13,78% e −27,57%).
+4. **Explique esta simulação** manda o resultado ao chat.
+
+## 6. Outras abas
+
+- **Revisões**: salvar uma revisão, comparar duas, exportar e restaurar (restaurar pede confirmação).
+- **Progressão**: **Diagnóstico** (problemas por gravidade com o número do PoB2), **Criar plano** e **Último plano**
+  (plano por nível), **Próximos 3 pontos**, **Simular suportes** e **Exportar Planner (JSON)** (não grava nada na pasta
+  do jogo).
+  - **Próximos 3 pontos** usa o **Objetivo** escolhido ao lado (Equilibrado por padrão, Dano ou Defesa). Cada linha
+    mostra a passiva e, lado a lado, a variação de DPS, de EHP e do golpe máximo, medidas no PoB2. Keystones ficam de
+    fora, e uma passiva que derruba DPS, EHP ou golpe máximo em mais de 5% nunca é sugerida: aparece à parte, em "Com
+    contrapartida forte", com os números da queda.
+  - Na Deadeye: Equilibrado sugere Evasion and Energy Shield (EHP +3,6%) e Evasion (EHP +5,9%); Dano sugere
+    Elemental Attack Damage (+2,9%) e Shock Effect duas vezes (+2,5%, +2,4%). Antes desta correção, Dano sugeria
+    Chaos Inoculation (DPS +8,3%, EHP −32,9%). Pelo chat ou pela CLI, com `include_keystones: true`, ela aparece só
+    em `strong_tradeoffs` (EHP −32,9%, golpe máximo de fogo −46,6%).
+- **Mercado**: cotação de moedas (poe.ninja e bolsa oficial, com origem e horário) e ranking de itens colados por
+  ganho e preço. Item raro não tem preço automático.
+
+## 7. Voz (opcional)
+
+1. Configurações › Copiloto › **Voz do copiloto** › **Ativar voz**.
+2. **Transcrição local** (o áudio não sai do computador). Na primeira vez, a seção mostra "O Whisper local não está
+   instalado" e os dois comandos para o PowerShell: um que aponta `UV_PROJECT_ENVIRONMENT` para a pasta de dados e um
+   `uv sync --project "<pasta do app>\resources\app.asar.unpacked\main\src\copilot\voice\sidecar" --extra gpu`.
+   - Rode os comandos com o app aberto. No portátil, a pasta do app é temporária e muda a cada abertura; o runtime
+     instalado fica na pasta de dados e continua valendo.
+   - O modelo (1,6 GB, uma vez) baixa com `uvx --from huggingface_hub hf download
+     mobiuslabsgmbh/faster-whisper-large-v3-turbo` (detalhes em `voz.md`).
+3. **Verificar** e depois **Carregar agora**. Esperado: "Carregado na GPU em ~3,7 s".
+   - Se o Python do Whisper estiver em outro lugar, use **Escolher Python…**: o diálogo de arquivo é do próprio app, que
+     só aceita um `python.exe` que responda como Python 3. **Busca automática** volta a procurar nos lugares padrão. A
+     janela não consegue gravar esse caminho por conta própria.
+4. Atalho de falar: **F9** por padrão (toque para ligar e desligar, ou segure). Também há o botão de microfone no chat.
+   A resposta pode ser lida com as vozes do Windows (**Ler respostas automaticamente**).
+
+## 8. No jogo (overlay)
+
+Com o PoE2 em primeiro plano, copie um item (Ctrl+C sobre o item, ou a tecla de item do app). A janela de item do app
+mostra, além da informação de sempre, a avaliação do copiloto no slot sugerido pelo motor e um botão para pedir a
+explicação. O item fica disponível em **Usar último item**. Nada é enviado ao jogo.
+
+## O que foi conferido no app empacotado (2026-12-14)
+
+Observado com o `Lodestar-0.8.6-portatil.exe` final da rodada 5 (132.103.339 bytes, sha256
+`d18b250f72088278ba41ec605d211b3b48716c4697f86ee752c7d749e5d9ccfa`), aberto com `GDE_USER_DATA` numa pasta
+descartável e dirigido pela porta de depuração do Chromium (`--remote-debugging-port`, só para o teste).
+
+- Configurações: claude-code "Disponível", "Pasta válida 0.25.0", "Provedor respondeu".
+- Importar a Deadeye pelo **código do PoB2** (gerado por `export_build` a partir da fixture) mostra DPS 2.529.885 e EHP
+  48.037, como pelo XML. `import_build` levou 4,5 s (o PoB2 subindo).
+- Importar pelo **link** `https://pobb.in/Gb9irfbJJydT` funcionou em 1,2 s (números no passo 3).
+- Chat (claude-code, haiku): `diagnose_build` e `calc_stats`, turno de 9,5 s, resposta com os números do PoB2.
+- Simular o anel: Anel 1 com DPS −348.707 (−13,8%) e EHP +4,8%, com o aviso do frio.
+- Progressão › Próximos 3 pontos: o seletor abre em Equilibrado; sem Chaos Inoculation em Equilibrado (6,4 s) nem em
+  Dano (9,9 s).
+- Ponte: `copilotVoice.setConfig` com um caminho de Python responde `FORBIDDEN` e não grava nada;
+  `openExternal` com `http:` ou `file:` devolve `false`.
+- Ao fechar (`Browser.close`), não sobra processo (app, PoB2). Desta vez a pasta temporária do portátil ficou com o
+  `Lodestar.exe` extraído (239 MB) e foi apagada à mão; na rodada 4 ela tinha sumido sozinha.
+- Da rodada 4 (executável anterior, mesmo motor): voz carregada na GPU em 3,5 s e frase em pt-BR transcrita em 308 ms;
+  aberto com `LODESTAR_COPILOT_MOCK=1`, o empacotado fica no host real.
+
+Não conferido: instalador (só o portátil), o diálogo **Escolher Python…** clicado à mão (a recusa do caminho vindo da
+janela e a checagem do Python têm teste, e a recusa foi vista no empacotado), microfone físico e a tecla F9, overlay
+com o jogo aberto, contas Anthropic e OpenAI, gravação do `.build` na pasta do jogo e o app em inglês.

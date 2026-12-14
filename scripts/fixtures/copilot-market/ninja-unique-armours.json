@@ -1,0 +1,307 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 115.2,
+   "chaos": 21.68
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": 232,
+   "itemId": "Temporalis Silk Robe",
+   "detailsId": "temporalis-silk-robe",
+   "name": "Temporalis",
+   "baseType": "Silk Robe",
+   "levelRequired": 64,
+   "category": "Body Armour",
+   "primaryValue": 450,
+   "listingCount": 8,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": 0,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     0
+    ]
+   },
+   "explicitModifiers": [
+    {
+     "text": "+(103-145) to maximum [EnergyShield|Energy Shield]",
+     "optional": false,
+     "statIds": [
+      "local_energy_shield"
+     ]
+    },
+    {
+     "text": "+(11-19)% to all [ElementalDamage|Elemental] [Resistances]",
+     "optional": false,
+     "statIds": [
+      "base_resist_all_elements_%"
+     ]
+    },
+    {
+     "text": "(8-30)% of Damage taken [Recoup|Recouped] as Life",
+     "optional": false,
+     "statIds": [
+      "damage_taken_goes_to_life_over_4_seconds_%"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 104,
+   "itemId": "Kaom's Heart Conqueror Plate",
+   "detailsId": "kaoms-heart-conqueror-plate",
+   "name": "Kaom's Heart",
+   "baseType": "Conqueror Plate",
+   "levelRequired": 68,
+   "category": "Body Armour",
+   "primaryValue": 0.4613,
+   "listingCount": 61,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": 51.77,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     0,
+     51.77
+    ]
+   },
+   "explicitModifiers": [
+    {
+     "text": "+1500 to maximum Life",
+     "optional": false,
+     "statIds": [
+      "base_maximum_life"
+     ]
+    },
+    {
+     "text": "You have no [Spirit]",
+     "optional": false,
+     "statIds": [
+      "spirit_does_not_exist"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 75,
+   "itemId": "Shackles of the Wretched Aged Cuffs",
+   "detailsId": "shackles-of-the-wretched-aged-cuffs",
+   "name": "Shackles of the Wretched",
+   "baseType": "Aged Cuffs",
+   "levelRequired": 16,
+   "category": "Gloves",
+   "primaryValue": 0.01033,
+   "listingCount": 1239,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": 14.02,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     0,
+     14.02
+    ]
+   },
+   "explicitModifiers": [
+    {
+     "text": "(30-50)% increased [Armour|Armour] and [EnergyShield|Energy Shield]",
+     "optional": false,
+     "statIds": [
+      "local_armour_and_energy_shield_+%"
+     ]
+    },
+    {
+     "text": "You cannot be [Chill|Chilled] for 6 seconds after being [Chill|Chilled]",
+     "optional": false,
+     "statIds": [
+      "chill_prevention_ms_when_chilled"
+     ]
+    },
+    {
+     "text": "You cannot be [Frozen] for 6 seconds after being [Frozen]",
+     "optional": false,
+     "statIds": [
+      "freeze_prevention_ms_when_frozen"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 78,
+   "itemId": "Redflare Conduit Anchorite Garb",
+   "detailsId": "redflare-conduit-anchorite-garb",
+   "name": "Redflare Conduit",
+   "baseType": "Anchorite Garb",
+   "levelRequired": 33,
+   "category": "Body Armour",
+   "primaryValue": 0.01033,
+   "listingCount": 2795,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -83.01,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     0,
+     -83.01
+    ]
+   },
+   "explicitModifiers": [
+    {
+     "text": "(80-100)% increased [Evasion] and [EnergyShield|Energy Shield]",
+     "optional": false,
+     "statIds": [
+      "local_evasion_and_energy_shield_+%"
+     ]
+    },
+    {
+     "text": "+(50-70) to maximum Mana",
+     "optional": false,
+     "statIds": [
+      "base_maximum_mana"
+     ]
+    },
+    {
+     "text": "+(20-30)% to [Resistances|Lightning Resistance]",
+     "optional": false,
+     "statIds": [
+      "base_lightning_damage_resistance_%"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 84,
+   "itemId": "Window to Paradise Barricade Tower Shield",
+   "detailsId": "window-to-paradise-barricade-tower-shield",
+   "name": "Window to Paradise",
+   "baseType": "Barricade Tower Shield",
+   "levelRequired": 16,
+   "category": "[TowerShield|Tower Shield]",
+   "primaryValue": 0.01033,
+   "listingCount": 1766,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": -64.88,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     0,
+     -64.88
+    ]
+   },
+   "explicitModifiers": [
+    {
+     "text": "(60-115)% increased [Armour|Armour]",
+     "optional": false,
+     "statIds": [
+      "local_physical_damage_reduction_rating_+%"
+     ]
+    },
+    {
+     "text": "+(61-100) to maximum Mana",
+     "optional": false,
+     "statIds": [
+      "base_maximum_mana"
+     ]
+    },
+    {
+     "text": "+(10-15)% to all [ElementalDamage|Elemental] [Resistances]",
+     "optional": false,
+     "statIds": [
+      "base_resist_all_elements_%"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 90,
+   "itemId": "Necromantle Bone Raiment",
+   "detailsId": "necromantle-bone-raiment",
+   "name": "Necromantle",
+   "baseType": "Bone Raiment",
+   "levelRequired": 16,
+   "category": "Body Armour",
+   "primaryValue": 0.01033,
+   "listingCount": 3594,
+   "corrupted": false,
+   "sparkLine": {
+    "totalChange": 14.02,
+    "data": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     0,
+     14.02
+    ]
+   },
+   "explicitModifiers": [
+    {
+     "text": "+(40-60) to maximum Life",
+     "optional": false,
+     "statIds": [
+      "base_maximum_life"
+     ]
+    },
+    {
+     "text": "+(30-50) to maximum Mana",
+     "optional": false,
+     "statIds": [
+      "base_maximum_mana"
+     ]
+    },
+    {
+     "text": "[Minion|Minions] gain (20-30)% of their maximum Life as Extra maximum [EnergyShield|Energy Shield]",
+     "optional": false,
+     "statIds": [
+      "minion_maximum_life_%_to_gain_as_maximum_energy_shield"
+     ]
+    }
+   ]
+  }
+ ]
+}

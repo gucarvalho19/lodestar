@@ -295,6 +295,13 @@ const HANDLERS = {
   },
 };
 
+// Lodestar copilot hook (keep on upstream merges): copilot_* methods from main/src/copilot/engine/host-handlers.cjs.
+try {
+  Object.assign(HANDLERS, require('../copilot/engine/host-handlers.cjs').createHostHandlers());
+} catch (err) {
+  if (err?.code !== 'MODULE_NOT_FOUND') process.stderr.write(`[copilot] host handlers not loaded: ${err?.message || err}\n`);
+}
+
 /** Optional: a failure here never fails the evaluation. */
 function attachPobLines(host, result, itemRaw) {
   if (!itemRaw || !Array.isArray(result?.slots)) return;
