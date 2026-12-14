@@ -6,6 +6,8 @@ Guia para agentes trabalhando neste repositório.
 **Lodestar**: app desktop de apoio a **Path of Exile 2** (Windows), em português (pt-BR primeiro, en depois): overlays,
 price check, economia, crafting, builds/PoB, loot filter, campanha, regex. Inspirado no PoE2 MultiTool (código fechado),
 usado apenas como especificação funcional.
+Rumo desde 2026-12-14: **copiloto de IA para PoE2** (build, simulação e assistência; `docs/decisoes.md` D11 e a seção
+"Copiloto" abaixo).
 
 Status: **fork do Guia do Exilado v0.8.0** (MIT, Electron 45 + Angular 22). Mantemos o login no site de trade e o price check
 do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuição decididos em D8.
@@ -75,6 +77,27 @@ terminal enquanto o jogador joga. Nada vai para o jogo (`docs/decisoes.md` D9). 
 - O CLI lê porta e token de `<userData>/rec-control.json` (`%APPDATA%\<name do package.json>`, ou `GDE_USER_DATA`, ou o
   caminho em `LODESTAR_REC_FILE`). Os overlays seguem as condições de sempre (só abrem com o PoE2 na frente); gemas e janela
   de preço só abrem pela tecla do jogador, e `main hide` não devolve o foco ao jogo.
+
+## Copiloto
+Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interface é uma frente separada. Documentação em
+`docs/copiloto/` (a UI liga pelo `integracao-ui.md`).
+- `app-host.cjs`: `createCopilotHost`, o único ponto que o app chama (configuração, chaves via `safeStorage`, agente, voz,
+  `status()`). Começa desligado: nada vai a serviço de IA até o jogador escolher um provedor.
+- `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
+  `knowledge/`, `market/`, `tools/` (36 ferramentas), `agent/` (provedores `claude-code`, `anthropic`,
+  `openai-compatible`), `voice/` (sidecar Python opcional), `mcp/`. Os números vêm do motor e das fontes, nunca do modelo.
+- Rodar (o Node 24.11 basta para scripts; o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
+  (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
+  scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp` (só pelo repositório).
+- Sem `--data-dir`/`LODESTAR_COPILOT_DATA`, a CLI e o chat usam `%APPDATA%\lodestar\copilot`, a mesma pasta do app:
+  em testes, aponte para uma pasta própria.
+- Testes: `npm run test:copilot-core`, `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
+  `test:cx`. Com rede ou modelo: `test:copilot-market-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
+  logado e PoB2; pula com aviso sem eles). `node scripts/copilot-tools-doc.mjs` regenera
+  `docs/copiloto/ferramentas-referencia.md`.
+- Variáveis: `LODESTAR_POB_PATH`, `LODESTAR_COPILOT_DATA`, `LODESTAR_CLAUDE_PATH` (caminho do `claude.exe` no chat e nos testes),
+  `LODESTAR_E2E_MODEL` (padrão `haiku`), `LODESTAR_LIVE_MODEL`, `LODESTAR_VOICE_PYTHON` (Python do sidecar; nesta máquina
+  `F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe`), `LODESTAR_VOICE_MODEL` (demo de voz), `LODESTAR_CHAT_DEBUG`.
 
 ## Convenções de documentação
 - Português; afirmações técnicas com fonte (arquivo ou URL).
