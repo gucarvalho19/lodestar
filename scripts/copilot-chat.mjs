@@ -14,7 +14,8 @@
 // --data-dir <dir> (or LODESTAR_COPILOT_DATA), --pob <PoB2 folder> (or
 // LODESTAR_POB_PATH), --build <file.xml|code|link|build id> (imported or loaded
 // before the chat), --conversation <id>, --overlay, --lang <code>, --once <text>,
-// --once-file <file>, --yes / --no (answer confirmations without asking),
+// --once-file <file>, --yes / --no (answer confirmations without asking), --tool-log <file> (JSON lines: each tool
+// call with its full result, to check the answer's numbers),
 // --providers, --test <provider>, --list, --help.
 // The real tools are the app's toolbox (createCopilot: PoB2 engine, knowledge,
 // market with poe.ninja and GGG's official exchange).
@@ -38,7 +39,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (!a.startsWith('--')) continue;
   const key = a.slice(2);
-  const takesValue = ['provider', 'model', 'base-url', 'data-dir', 'conversation', 'lang', 'once', 'once-file', 'test', 'pob', 'build'].includes(key);
+  const takesValue = ['provider', 'model', 'base-url', 'data-dir', 'conversation', 'lang', 'once', 'once-file', 'test', 'pob', 'build', 'tool-log'].includes(key);
   opts[key] = takesValue ? argv[++i] : true;
 }
 if (opts.help) {
@@ -205,6 +206,7 @@ async function turn(text) {
     atLineStart = true;
   };
   let ok = true;
+  const toolArgs = new Map();
   try {
     for await (const ev of it) {
       switch (ev.type) {
@@ -216,9 +218,12 @@ async function turn(text) {
           break;
         case 'tool_call':
           line(cyan(`  → ${ev.name} ${JSON.stringify(ev.args)}`));
+          toolArgs.set(ev.id, ev.args);
           break;
         case 'tool_result':
           line((ev.ok ? green : red)(`  ${ev.ok ? '✓' : '✗'} ${ev.name} (${ev.durationMs} ms): ${ev.summary}`));
+          // --tool-log: every call with its full result, to check the numbers of the answer against the tools.
+          if (opts['tool-log']) fs.appendFileSync(opts['tool-log'], `${JSON.stringify({ name: ev.name, args: toolArgs.get(ev.id) ?? null, ok: ev.ok, code: ev.code, data: ev.data })}\n`);
           break;
         case 'confirm_request': {
           line(yellow(`  ? O copiloto quer: ${ev.summary}`));
