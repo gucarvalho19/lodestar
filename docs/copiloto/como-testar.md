@@ -42,8 +42,9 @@ Sem `GDE_USER_DATA`, o app usa `%APPDATA%\lodestar` (o copiloto fica em `%APPDAT
 
 ## 2. Configurar o PoB2 e o provedor
 
-1. Aba **Copiloto** (menu de cima) › **Configurações** (canto direito). Também dá para ir pela engrenagem ›
-   **Copiloto**.
+1. Aba **Copiloto** (menu de cima). Sem configuração, ela mostra os **Primeiros passos** (escolher o PoB2, escolher e
+   ativar o provedor, importar build), marcando cada um quando fica pronto. **Configurações** (canto direito) abre a
+   tela do copiloto; também dá para ir pela engrenagem › **Copiloto**.
 2. **Pasta do PoB2**: cole o caminho ou use **Procurar**. Depois clique em **Validar**. Esperado: "Pasta válida
    0.25.0".
 3. **Provedor de IA**: escolha **Claude Code · CLI**. Logo abaixo deve aparecer "claude-code · Disponível". Se
@@ -59,7 +60,7 @@ Para desligar: desmarque **Ativar copiloto** e salve. A build e as simulações 
 1. Aba **Copiloto** › **Build** › **Importar build**.
 2. Escolha um arquivo `.xml` do PoB2 no botão de arquivo (ou cole um código ou link do PoB2 na caixa de texto) e
    clique em **Importar build**.
-3. Build de teste: `scripts\fixtures\copilot\builds\ranger-deadeye.xml`. Leva uns 7 s na primeira vez (o PoB2 sobe).
+3. Build de teste: `scripts\fixtures\copilot\builds\ranger-deadeye.xml`. Leva de 5 a 7 s na primeira vez (o PoB2 sobe).
    Esperado:
 
    | Métrica | Valor |
@@ -77,27 +78,28 @@ Para desligar: desmarque **Ativar copiloto** e salve. A build e as simulações 
 O chat fica à direita da aba Copiloto.
 
 1. Escreva "o que devo melhorar primeiro nesta build?" e clique em **Enviar**.
-2. Esperado: aparecem as ferramentas chamadas (ex.: `diagnose_build`, `calc_stats`), cada uma com a fonte e a hora,
-   e a resposta cita os números do PoB2. Neste exemplo: espírito −91, mana 242/s contra 48/s, caos 35% (faltam 40),
+2. Esperado: aparecem as ferramentas chamadas ("Diagnóstico", "Calcular métricas", com **Ver detalhes**) e a
+   resposta, formatada (listas, negrito, tabelas), cita os números do PoB2. Neste exemplo: espírito −91, mana 242/s contra 48/s, caos 35% (faltam 40),
    vida 1.677 + ES 1.918.
 3. Ações que gravam (salvar ou restaurar revisão, equipar item, mudar plano, gravar `.build` no jogo) param e pedem
    **confirmação** antes.
-4. As conversas ficam em **Histórico de conversas**. **+ Nova** começa outra.
+4. As conversas ficam em **Histórico de conversas**. **+ Nova** começa outra. Acima da caixa de texto aparecem
+   perguntas prontas conforme a tela (ex.: "Vale trocar?" depois de simular um item).
 
 ## 5. Simular um item
 
 1. Aba **Simular item**: cole o texto do item, como o jogo copia com Ctrl+C (cliente em inglês), ou use **Usar último
    item** (o último item que o app leu no jogo).
-2. Clique em **Simular item**. Aparece o veredito e uma tabela antes/depois/Δ por slot (botões **Ring 1** / **Ring 2**
-   quando cabe em mais de um).
+2. Clique em **Simular item**. Aparece o veredito e uma tabela antes/depois/Δ por slot, com a variação absoluta e a
+   percentual (botões **Anel 1** / **Anel 2** quando o item cabe em mais de um).
 3. Item de teste: `scripts\fixtures\copilot\items\anel-vida-resist.txt`, com a Deadeye ativa:
 
    | Slot | DPS | EHP | Aviso |
    |---|---|---|---|
-   | Ring 1 | 2.529.885 → 2.181.179 (−13,78%) | 48.037 → 50.342 | perde o cap de frio |
-   | Ring 2 | 2.529.885 → 1.832.485 (−27,57%) | 48.037 → 50.718 | perde o cap de frio e de raio |
+   | Anel 1 | 2.529.885 → 2.181.179 (−348.707, −13,8%) | 48.037 → 50.342 (+4,8%) | frio cai de 75% para 66% |
+   | Anel 2 | 2.529.885 → 1.832.485 (−27,6%) | 48.037 → 50.718 | frio e raio abaixo do teto |
 
-   A tela mostra o Δ absoluto, não a porcentagem.
+   A tela arredonda a porcentagem para uma casa (o motor dá −13,78% e −27,57%).
 4. **Explique esta simulação** manda o resultado ao chat.
 
 ## 6. Outras abas
@@ -105,7 +107,7 @@ O chat fica à direita da aba Copiloto.
 - **Revisões**: salvar uma revisão, comparar duas, exportar e restaurar (restaurar pede confirmação).
 - **Progressão**: **Diagnóstico** (problemas por gravidade com o número do PoB2), **Criar plano** e **Último plano**
   (plano por nível), **Próximos 3 pontos** (passivas medidas no PoB2; a tela usa o objetivo dano, e na Deadeye o
-  primeiro passo sugerido é Chaos Inoculation: +8,31% de DPS e −32,89% de EHP), **Simular suportes** e **Exportar
+  primeiro passo sugerido é Chaos Inoculation: DPS combinado +8,3% e EHP −32,9%), **Simular suportes** e **Exportar
   Planner (JSON)** (não grava nada na pasta do jogo).
 - **Mercado**: cotação de moedas (poe.ninja e bolsa oficial, com origem e horário) e ranking de itens colados por
   ganho e preço. Item raro não tem preço automático.
@@ -132,20 +134,22 @@ explicação. O item fica disponível em **Usar último item**. Nada é enviado 
 
 ## O que foi conferido no app empacotado (2026-12-14)
 
-Observado com o `Lodestar-0.8.6-portatil.exe` aberto com `GDE_USER_DATA` numa pasta descartável e dirigido pela porta
-de depuração do Chromium (`--remote-debugging-port`, só para o teste):
+Observado com o `Lodestar-0.8.6-portatil.exe` final (com o polimento da UI), aberto com `GDE_USER_DATA` numa pasta
+descartável e dirigido pela porta de depuração do Chromium (`--remote-debugging-port`, só para o teste). Um
+executável anterior, sem o polimento, deu os mesmos números.
 
-- A aba Copiloto abre. Nas configurações, o claude-code aparece "Disponível", a pasta do PoB2 valida ("Pasta válida
-  0.25.0") e o teste do provedor responde. O `status()` lista as 45 ferramentas.
-- Importar a Deadeye pelo botão de arquivo leva 7,1 s e mostra DPS 2.529.885 e EHP 48.037. O motor do PoB2
+- A aba Copiloto abre nos Primeiros passos. Nas configurações, o claude-code aparece "Disponível", a pasta do PoB2
+  valida ("Pasta válida 0.25.0") e o teste do provedor responde. O `status()` lista as 45 ferramentas. Aberto com
+  `LODESTAR_COPILOT_MOCK=1`, o empacotado continua no host real (`mock: false`).
+- Importar a Deadeye pelo botão de arquivo leva 5,0 s e mostra DPS 2.529.885 e EHP 48.037. O motor do PoB2
   (utilityProcess, koffi, `copilot_bridge.lua` desempacotado) funciona empacotado.
 - Chat (claude-code, haiku): `diagnose_build` e `calc_stats` pela ponte MCP ("mcp connected", 45 ferramentas),
-  resposta em 6,5 s com os números certos.
-- Simular o anel dá Ring 1 −13,78% e Ring 2 −27,57%.
-- Progressão › Próximos 3 pontos responde (`suggest_passives`, 9,0 s).
-- Voz: o sidecar sobe de `app.asar.unpacked` com o runtime desta máquina, o modelo carrega na GPU em 3,7 s, e uma frase
-  em pt-BR gerada pelas vozes do Windows é transcrita igual em 515 ms.
-- Ao fechar, não sobra processo (app, PoB2, sidecar) e a pasta temporária do portátil some.
+  turno de 7,7 s, resposta em Markdown com os números certos.
+- Simular o anel: Anel 1 com DPS −348.707 (−13,8%) e EHP +4,8%, com o aviso do frio. O Anel 2 também é mostrado.
+- Progressão › Próximos 3 pontos responde (`suggest_passives`, 9,3 s).
+- Voz: o sidecar sobe de `app.asar.unpacked` com o runtime desta máquina, o modelo carrega na GPU em 3,5 s, e uma
+  frase em pt-BR gerada pelas vozes do Windows é transcrita igual em 308 ms.
+- Ao fechar (`Browser.close`), não sobra processo (app, PoB2, sidecar) e a pasta temporária do portátil some.
 
 Não conferido: instalador (só o portátil), microfone físico e a tecla F9, overlay com o jogo aberto, importação por
 código ou link, contas Anthropic e OpenAI, gravação do `.build` na pasta do jogo e o app em inglês.

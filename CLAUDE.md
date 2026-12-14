@@ -103,7 +103,7 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   no PATH). Para testar sem mexer nos dados reais, abra com `GDE_USER_DATA=<pasta descartável>`. O modo de gravação não
   existe no empacotado: para dirigir a janela num teste, abra com `--remote-debugging-port=<porta>` e use o CDP
   (`Runtime.evaluate`, `DOM.setFileInputFiles`, `Page.captureScreenshot`); feche com `Browser.close`.
-  `LODESTAR_COPILOT_MOCK=1` liga o backend simulado da UI (só para desenvolver a interface).
+  `LODESTAR_COPILOT_MOCK=1` liga o backend simulado da UI (só fora do empacotado, para desenvolver a interface).
 - Variáveis: `LODESTAR_POB_PATH`, `LODESTAR_COPILOT_DATA`, `LODESTAR_CLAUDE_PATH` (caminho do `claude.exe` no chat e nos testes),
   `LODESTAR_E2E_MODEL` (padrão `haiku`), `LODESTAR_LIVE_MODEL`, `LODESTAR_VOICE_PYTHON` (Python do sidecar; nesta máquina
   `F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe`), `LODESTAR_VOICE_MODEL` (demo de voz), `LODESTAR_CHAT_DEBUG`.
