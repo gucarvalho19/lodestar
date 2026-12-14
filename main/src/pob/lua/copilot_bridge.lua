@@ -1124,6 +1124,20 @@ function M.export_build_planner(params)
 		end
 		return n
 	end
+	-- The build's own sets, listed before a conversion adds its temporary tree set.
+	local sets = { trees = {}, skill_sets = {}, item_sets = {} }
+	for index, s in ipairs(treeTab.specList) do
+		sets.trees[#sets.trees + 1] = { id = index, title = s.title or "Default", tree_version = s.treeVersion, active = index == treeTab.activeSpec }
+	end
+	for _, id in ipairs(skillsTab.skillSetOrderList or {}) do
+		local s = skillsTab.skillSets[id]
+		if s then sets.skill_sets[#sets.skill_sets + 1] = { id = id, title = s.title or "Default", active = id == skillsTab.activeSkillSetId } end
+	end
+	for _, id in ipairs(itemsTab.itemSetOrderList or {}) do
+		local s = itemsTab.itemSets[id]
+		if s then sets.item_sets[#sets.item_sets + 1] = { id = id, title = s.title or "Default", active = id == itemsTab.activeItemSetId } end
+	end
+	local source_tree_set = tonumber(params.tree_set) or treeTab.activeSpec
 	-- Only the current tree has the passive string ids the game reads. PoB2's own conversion (as its "Convert" button)
 	-- makes a converted copy of the tree set; passives that no longer exist are dropped. Mutating: the host unloads the
 	-- build afterwards (export_build_planner_convert).
@@ -1170,18 +1184,6 @@ function M.export_build_planner(params)
 	end
 	local name = (metadata.name and metadata.name ~= "") and metadata.name or ((build.buildName and build.buildName ~= "") and build.buildName or "Unnamed")
 	local suggested = exporter.BuildPath(name, spec.treeVersion, "dir/")
-	local sets = { trees = {}, skill_sets = {}, item_sets = {} }
-	for index, s in ipairs(treeTab.specList) do
-		sets.trees[#sets.trees + 1] = { id = index, title = s.title or "Default", tree_version = s.treeVersion, active = index == treeTab.activeSpec }
-	end
-	for _, id in ipairs(skillsTab.skillSetOrderList or {}) do
-		local s = skillsTab.skillSets[id]
-		if s then sets.skill_sets[#sets.skill_sets + 1] = { id = id, title = s.title or "Default", active = id == skillsTab.activeSkillSetId } end
-	end
-	for _, id in ipairs(itemsTab.itemSetOrderList or {}) do
-		local s = itemsTab.itemSets[id]
-		if s then sets.item_sets[#sets.item_sets + 1] = { id = id, title = s.title or "Default", active = id == itemsTab.activeItemSetId } end
-	end
 	-- Ids as the file will carry them. PoB2 0.25.0's 1_0 tree data has the display name as stringId (PoB2 issue
 	-- #2728), counted here so the tool can warn.
 	local passive_ids, without_sid, name_ids = {}, 0, 0
@@ -1206,7 +1208,7 @@ function M.export_build_planner(params)
 		tree_versions = treeVersionList,
 		passive_ids = passive_ids,
 		converted = converted,
-		selection = { tree_set = selection.specIndex, skill_set = selection.skillSetId, item_set = selection.itemSetId },
+		selection = { tree_set = source_tree_set, skill_set = selection.skillSetId, item_set = selection.itemSetId },
 		sets = sets,
 		pob_default_dir = exporter.DefaultDir(),
 	}

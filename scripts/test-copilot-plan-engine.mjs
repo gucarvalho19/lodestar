@@ -194,6 +194,8 @@ try {
     assert.ok(conv.tree.passives_in_file > 100);
     assert.ok(passiveIds(conv.content).every((id) => !/\s/.test(id)));
     assert.ok(conv.summary.passives_with_level_interval > 0, 'levels from the plan');
+    assert.deepEqual(conv.sets, raw.sets, 'the temporary converted tree set is not listed as one of the build\'s sets');
+    assert.equal(conv.selection.tree_set, raw.selection.tree_set);
     assert.deepEqual(await stats(ids.titan), before, 'the conversion lived only inside the export');
   });
 
