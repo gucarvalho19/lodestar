@@ -84,15 +84,16 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
 - `app-host.cjs`: `createCopilotHost`, o único ponto que o app chama (configuração, chaves via `safeStorage`, agente, voz,
   `status()`). Começa desligado: nada vai a serviço de IA até o jogador escolher um provedor.
 - `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
-  `knowledge/`, `market/`, `tools/` (36 ferramentas), `agent/` (provedores `claude-code`, `anthropic`,
+  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `tools/` (45 ferramentas), `agent/` (provedores
+  `claude-code`, `anthropic`,
   `openai-compatible`), `voice/` (sidecar Python opcional), `mcp/`. Os números vêm do motor e das fontes, nunca do modelo.
 - Rodar (o Node 24.11 basta para scripts; o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
-  scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp` (só pelo repositório).
+  scripts/fixtures/copilot/builds/ranger-deadeye.xml` (`--tool-log <arquivo>` grava as chamadas de ferramenta), MCP stdio `npm run copilot:mcp` (só pelo repositório).
 - Sem `--data-dir`/`LODESTAR_COPILOT_DATA`, a CLI e o chat usam `%APPDATA%\lodestar\copilot`, a mesma pasta do app:
   em testes, aponte para uma pasta própria.
 - Testes: `npm run test:copilot-core`, `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
-  `test:cx`. Com rede ou modelo: `test:copilot-market-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
+  `-plan`, `-plan-engine` (com PoB2), `test:cx`. Com rede ou modelo: `test:copilot-market-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
   logado e PoB2; pula com aviso sem eles). `node scripts/copilot-tools-doc.mjs` regenera
   `docs/copiloto/ferramentas-referencia.md`.
 - Variáveis: `LODESTAR_POB_PATH`, `LODESTAR_COPILOT_DATA`, `LODESTAR_CLAUDE_PATH` (caminho do `claude.exe` no chat e nos testes),
