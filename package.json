@@ -67,6 +67,7 @@
     "test:compare-text": "node --no-warnings scripts/test-compare-text.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
     "test:copilot-core": "node --no-warnings scripts/test-copilot-core.mjs",
+    "test:copilot-upgrader": "node --no-warnings scripts/test-copilot-upgrader.mjs",
     "test:copilot-engine": "node --no-warnings scripts/test-copilot-engine.mjs",
     "test:copilot-plan": "node --no-warnings scripts/test-copilot-plan.mjs",
     "test:copilot-plan-engine": "node --no-warnings scripts/test-copilot-plan-engine.mjs",

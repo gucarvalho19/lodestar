@@ -234,6 +234,8 @@ function singleErrorIterator(conversationId, code, message) {
  * @param {object|Function} [o.currencyExchange] the app's CurrencyExchange or its getter (economy/cx-ipc.cjs
  *   currencyExchange): the market then uses GGG's official exchange with the Economy tab's cache
  * @param {Function} [o.importer] the app's build importer for links only the app reads (engine option)
+ * @param {object} [o.buildSource] the app's build register (upgrader-source.cjs): the copilot then lists and activates
+ *   the Upgrader's builds instead of keeping its own; without it the engine uses its own register
  * @param {object} [o.env] environment (default process.env)
  * @param {object} [o.copilotOptions] extra createCopilot options (tests: extraServices, engineOptions, groups)
  * @param {Array} [o.agentProviders] extra agent providers (tests: a scripted provider)
@@ -247,6 +249,7 @@ function createCopilotHost({
   fetchImpl,
   currencyExchange,
   importer,
+  buildSource,
   env = process.env,
   copilotOptions = {},
   agentProviders = [],
@@ -334,7 +337,7 @@ function createCopilotHost({
     fetchImpl,
     cx: currencyExchange,
     ...copilotOptions,
-    engineOptions: { env, ...(importer ? { importer } : {}), ...(copilotOptions.engineOptions || {}) },
+    engineOptions: { env, ...(importer ? { importer } : {}), ...(buildSource ? { buildSource } : {}), ...(copilotOptions.engineOptions || {}) },
   });
 
   // ---- agent ------------------------------------------------------------------------------------------------------
@@ -422,7 +425,7 @@ function createCopilotHost({
     let engine = null;
     try {
       const e = await copilot.engine.status();
-      engine = { pob: e.pob, pob_error: e.pob_error, active: e.active, build_count: e.build_count, worker: e.worker, simulation: e.simulation };
+      engine = { pob: e.pob, pob_error: e.pob_error, active: e.active, build_source: e.build_source, build_count: e.build_count, worker: e.worker, simulation: e.simulation };
     } catch (err) {
       engine = { error: String(err?.message || err) };
     }

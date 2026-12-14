@@ -280,7 +280,13 @@ async function createProgressionPlan(ctx, args = {}) {
 
 function getProgressionPlan(ctx, args = {}) {
   const store = createPlanStore(C.storeOf(ctx));
-  if (args.list) return { plans: store.list().map(store.brief), as_of: new Date().toISOString(), source: 'copilot plan store' };
+  if (args.list) {
+    // Plans of a build that is no longer listed (deleted in the app's builds) stay on disk, out of the list.
+    const engine = ctx?.services?.engine;
+    const all = store.list();
+    const plans = typeof engine?.hasBuild === 'function' ? all.filter((p) => engine.hasBuild(p.build?.id)) : all;
+    return { plans: plans.map(store.brief), ...(plans.length < all.length ? { orphan_plans: all.length - plans.length } : {}), as_of: new Date().toISOString(), source: 'copilot plan store' };
+  }
   if (args.plan) return { plan: store.get(args.plan), source: 'copilot plan store' };
   // No ref: the active build (or the only one), as everywhere else.
   const buildId = C.engineOf(ctx).getBuild(args.build)?.id;

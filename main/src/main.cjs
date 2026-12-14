@@ -117,10 +117,26 @@ function registerIpc() {
   let host, startupError;
   if (!mock) {
     try {
+      // The copilot has no build list of its own in the app: it uses the Upgrader's (docs/decisoes.md D13).
+      const buildSource = require('./copilot/upgrader-source.cjs').createUpgraderBuildSource({
+        getConfig: () => shared.config,
+        setConfig: (next) => {
+          shared.config = next;
+          shared.configStore.write(next);
+          overlays.broadcastConfig();
+        },
+        isReady: () => !!shared.configStore,
+        buildsDir: path.join(app.getPath('userData'), 'pob-builds'),
+        importCode: (input, profileId) => shared.pobWorker.importCode(input, profileId),
+        activeProfileId: () => require('./follow/follow-store.cjs').loadBuild(String(shared.config?.follow?.activeId || ''))?.pob?.profileId || '',
+        followProfile: (profileId) => followIpc.followProfile(profileId),
+        log: dlog,
+      });
       host = require('./copilot/app-host.cjs').createCopilotHost({
         userDataDir: app.getPath('userData'), safeStorage, log: dlog,
         getAppConfig: () => shared.config, currencyExchange: cxIpc.currencyExchange,
         fetchImpl: (url, init) => net.fetch(url, init),
+        buildSource,
       });
       shared.copilotVoice = host.voice;
       require('./copilot/voice/index.cjs').registerVoiceIpc(ipcMain, host.voice, {
