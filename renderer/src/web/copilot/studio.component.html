@@ -227,9 +227,23 @@
                 <h2>{{ 'cp.plan' | t }}</h2>
                 <div class="row">
                   @for (action of actions; track action) {
+                    @if (action === 'suggest_passives') {
+                      <label class="objective"
+                        >{{ 'cp.objective' | t }}
+                        <select
+                          [disabled]="busy()"
+                          [(ngModel)]="objective"
+                          (ngModelChange)="result = undefined"
+                        >
+                          @for (o of objectives; track o) {
+                            <option [value]="o">{{ 'cp.objective.' + o | t }}</option>
+                          }
+                        </select></label
+                      >
+                    }
                     <button
                       [disabled]="busy()"
-                      (click)="query(action, action === 'suggest_passives' ? { points: 3 } : {})"
+                      (click)="query(action, action === 'suggest_passives' ? { points: 3, objective } : {})"
                     >
                       {{ label(action) }}
                     </button>

@@ -742,15 +742,17 @@ local function allocation_nodes(spec, node)
 	return out
 end
 
--- Reachable passive targets within max_cost points: notables and keystones up to max_cost, small nodes up to small_reach.
-local function passive_candidates(spec, max_cost, small_reach, exclude)
+-- Reachable passive targets within max_cost points: notables (and keystones, with include_keystones) up to max_cost,
+-- small nodes up to small_reach.
+local function passive_candidates(spec, max_cost, small_reach, exclude, include_keystones)
 	local granted = build.calcsTab.mainEnv and build.calcsTab.mainEnv.grantedPassives or {}
 	local out = {}
 	for id, node in pairs(spec.nodes) do
 		local t = node.type or "Normal"
 		if not node.alloc and not node.ascendancyName and not NON_TARGET_TYPES[t] and not node.isJewelSocket
 			and not node.containJewelSocket and not node.isAttribute and not node.isMultipleChoiceOption
-			and not node.unlockConstraint and (node.modKey or "") ~= "" and not granted[id] and not exclude[id] then
+			and not node.unlockConstraint and (node.modKey or "") ~= "" and not granted[id] and not exclude[id]
+			and (include_keystones or t ~= "Keystone") then
 			local path = allocation_nodes(spec, node)
 			local cost = path and #path or 0
 			if cost > 0 and cost <= max_cost and (t ~= "Normal" or cost <= small_reach) then
@@ -789,12 +791,44 @@ local function node_brief(node)
 	return { id = node.id, sid = node.stringId, name = node.dn or node.name or "", type = node.type or "Normal", attribute = node.isAttribute and true or nil }
 end
 
+local MAX_HIT_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+
+local function finite(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- Worst relative change of the maximum hit taken among the damage types (types with finite, positive values only).
+-- Returns the change and the type.
+local function max_hit_change(base, raw)
+	local worst, worst_type = nil, nil
+	for _, t in ipairs(MAX_HIT_TYPES) do
+		local b, a = metric_value(base, t .. "MaximumHitTaken"), metric_value(raw, t .. "MaximumHitTaken")
+		if finite(b) and finite(a) and b > 0 then
+			local c = (a - b) / b
+			if not worst or c < worst then worst, worst_type = c, t end
+		end
+	end
+	return worst, worst_type
+end
+
+-- Drops beyond `limit` (a fraction) in damage, defense (EHP) or the worst maximum hit: a candidate's strong trade-offs.
+local function strong_drops(d, e, h, h_type, limit)
+	local out = {}
+	if finite(d) and d < -limit then out[#out + 1] = { metric = "damage", change = d } end
+	if finite(e) and e < -limit then out[#out + 1] = { metric = "defense", change = e } end
+	if finite(h) and h < -limit then out[#out + 1] = { metric = "max_hit", change = h, type = h_type } end
+	return out
+end
+
 -- Greedy passive search. Each step predicts the gain of the nodes a real allocation would add for every candidate
 -- target (calculator with addNodes, as PoB's node power), then allocates the best predicted ones for real and measures
 -- them with PoB's full calculation (measure_allocation); the step takes the best measured gain per point actually
 -- spent. The prediction only prunes: every number returned is a full measurement. The next step starts from the new
--- tree. params: points, objective, metric, max_candidates, small_reach, attribute, exclude, time_limit_ms, fields,
--- alternatives, verify_top.
+-- tree. A measured candidate that drops damage, defense (EHP) or the worst maximum hit by more than max_tradeoff (a
+-- fraction) is set aside (strong_tradeoffs): it is never picked and does not take a measurement slot, so up to
+-- verify_top extra candidates are measured in its place. Keystones are targets only with include_keystones.
+-- params: points, objective, metric, max_candidates, small_reach, attribute, exclude, time_limit_ms, fields,
+-- alternatives, verify_top, include_keystones, max_tradeoff.
 function M.passive_search(params)
 	local t0 = os.clock()
 	local limit_ms = tonumber(params.time_limit_ms) or 20000
@@ -815,9 +849,12 @@ function M.passive_search(params)
 
 	local verify_top = math.max(1, tonumber(params.verify_top) or 6)
 	local alternatives = math.max(0, tonumber(params.alternatives) or 8)
+	local include_keystones = params.include_keystones == true
+	local max_tradeoff = math.max(0, tonumber(params.max_tradeoff) or 0.05)
 	local before = bridge_call("get_metrics", {}).raw
 	local remaining = points
 	local steps, first_scan = {}, nil
+	local strong, strong_seen = {}, {}
 	local evaluated, considered, verified, unconfirmed, stop_reason = 0, 0, 0, 0, nil
 	local capped, timed_out = false, false
 	while remaining > 0 do
@@ -825,7 +862,7 @@ function M.passive_search(params)
 			timed_out = true
 			break
 		end
-		local cands = passive_candidates(spec, remaining, small_reach, exclude)
+		local cands = passive_candidates(spec, remaining, small_reach, exclude, include_keystones)
 		if #cands == 0 then
 			stop_reason = "NO_REACHABLE_TARGET"
 			break
@@ -860,8 +897,10 @@ function M.passive_search(params)
 		-- Full measurement of the best predicted candidates (more on the first step, for the alternatives list).
 		local current = bridge_call("get_metrics", {}).raw
 		local to_verify = first_scan and verify_top or math.max(verify_top, alternatives)
-		local measured = {}
-		for i = 1, math.min(to_verify, #scored) do
+		local measured, set_aside = {}, {}
+		local i, cap = 0, math.min(#scored, to_verify + verify_top)
+		while i < cap and #measured < to_verify do
+			i = i + 1
 			local s = scored[i]
 			if i > 1 and elapsed_ms(t0) > limit_ms then
 				timed_out = true
@@ -872,24 +911,39 @@ function M.passive_search(params)
 			local cost = #added
 			if cost > 0 and cost <= remaining then
 				local score, d, e = objective_score(objective, metric, current, raw)
-				measured[#measured + 1] = { c = s.c, added = added, cost = cost, score = score, per_point = score / cost, damage_change = d, defense_change = e, raw = raw, predicted = s.predicted }
+				local h, h_type = max_hit_change(current, raw)
+				local m = { c = s.c, added = added, cost = cost, score = score, per_point = score / cost, damage_change = d, defense_change = e, max_hit_change = h, max_hit_type = h_type, drops = strong_drops(d, e, h, h_type, max_tradeoff), raw = raw, predicted = s.predicted }
+				if m.predicted > 0 and m.score <= 0 then unconfirmed = unconfirmed + 1 end
+				if #m.drops > 0 then
+					set_aside[#set_aside + 1] = m
+				else
+					measured[#measured + 1] = m
+				end
 			end
 		end
-		table.sort(measured, function(a, b)
+		local by_gain = function(a, b)
 			if a.per_point ~= b.per_point then return a.per_point > b.per_point end
 			return a.cost < b.cost
-		end)
-		for _, m in ipairs(measured) do
-			if m.predicted > 0 and m.score <= 0 then unconfirmed = unconfirmed + 1 end
+		end
+		table.sort(measured, by_gain)
+		table.sort(set_aside, by_gain)
+		local function row(m)
+			local path = {}
+			for _, n in ipairs(m.added) do path[#path + 1] = node_brief(n) end
+			return { target = node_brief(m.c.node), path = path, cost = m.cost, score = m.score, per_point = m.per_point, predicted_score = m.predicted, damage_change = m.damage_change, defense_change = m.defense_change, max_hit_change = m.max_hit_change, max_hit_type = m.max_hit_type, drops = m.drops, after = pick(m.raw, fields) }
+		end
+		-- Set-aside candidates with a positive gain would have competed for this step: list them once, with the step.
+		for _, m in ipairs(set_aside) do
+			if m.score > 0 and not strong_seen[m.c.node.id] then
+				strong_seen[m.c.node.id] = true
+				local r = row(m)
+				r.step = #steps + 1
+				strong[#strong + 1] = r
+			end
 		end
 		if not first_scan then
 			first_scan = {}
-			for i = 1, math.min(alternatives, #measured) do
-				local m = measured[i]
-				local path = {}
-				for _, n in ipairs(m.added) do path[#path + 1] = node_brief(n) end
-				first_scan[i] = { target = node_brief(m.c.node), path = path, cost = m.cost, score = m.score, per_point = m.per_point, predicted_score = m.predicted, damage_change = m.damage_change, defense_change = m.defense_change, after = pick(m.raw, fields) }
-			end
+			for k = 1, math.min(alternatives, #measured) do first_scan[k] = row(measured[k]) end
 		end
 		local best = measured[1]
 		if not best or best.score <= 0 then
@@ -917,6 +971,8 @@ function M.passive_search(params)
 			cost = #added,
 			predicted_score = best.predicted,
 			measured_score = best.score,
+			max_hit_change = best.max_hit_change,
+			max_hit_type = best.max_hit_type,
 			after = pick(after, fields),
 			points_left = remaining,
 		}
@@ -935,6 +991,9 @@ function M.passive_search(params)
 		after = pick(after, fields),
 		steps = steps,
 		first_scan = first_scan or {},
+		strong_tradeoffs = strong,
+		include_keystones = include_keystones,
+		max_tradeoff = max_tradeoff,
 		evaluated = evaluated,
 		verified = verified,
 		unconfirmed = unconfirmed,

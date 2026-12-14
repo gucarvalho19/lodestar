@@ -178,6 +178,42 @@ try {
     assert.deepEqual(await stats(build), before);
   });
 
+  // Regression (round 5): with objective damage the Deadeye's first suggestion was Chaos Inoculation (+8.3% DPS,
+  // -32.9% EHP). Keystones are now off by default, and a candidate that drops damage, EHP or max hit by more than
+  // max_tradeoff_pct (5) is never a step: it goes to strong_tradeoffs with the reason.
+  await test('suggest_passives on the Deadeye: no Chaos Inoculation by default; strong trade-offs set aside', async () => {
+    const build = ids.deadeye;
+    const isCI = (n) => /chaos inoculation/i.test(n?.name || '');
+    const withinLimit = (s, label) => {
+      for (const [k, v] of [['damage', s.damage.pct], ['defense', s.defense.pct], ['max hit', s.max_hit.pct]]) {
+        if (v !== null) assert.ok(v >= -5 - 1e-9, `${label} step ${s.step}: ${k} ${v}% is past the 5% limit`);
+      }
+    };
+    for (const args of [{}, { objective: 'balanced' }]) {
+      const label = args.objective || 'default';
+      const d = ok(await call('suggest_passives', { build, points: 3, ...args }));
+      assert.equal(d.include_keystones, false);
+      assert.ok(d.steps.length > 0, label);
+      assert.ok(!isCI(d.steps[0].target), `${label}: Chaos Inoculation is not the first suggestion`);
+      for (const s of d.steps) {
+        assert.notEqual(s.target.type, 'Keystone', `${label}: no keystone target by default`);
+        withinLimit(s, label);
+      }
+      assert.ok(!d.alternatives_first_step.some((a) => a.target.type === 'Keystone'), `${label}: no keystone alternative`);
+    }
+    const k = ok(await call('suggest_passives', { build, points: 3, include_keystones: true }));
+    assert.ok(!k.steps.some((s) => isCI(s.target)), 'with keystones on, Chaos Inoculation is still never a step');
+    const ci = k.strong_tradeoffs.find((t) => isCI(t.target));
+    assert.ok(ci, `Chaos Inoculation listed as a strong trade-off: ${JSON.stringify(k.strong_tradeoffs.map((t) => t.target.name))}`);
+    assert.ok(ci.damage_pct > 0 && ci.defense_pct < -5, `CI: damage ${ci.damage_pct}%, EHP ${ci.defense_pct}%`);
+    assert.ok(ci.drops.some((x) => x.metric === 'defense'), ci.reason);
+    assert.match(ci.reason, /EHP -\d/);
+    assert.ok(k.warnings.some((w) => w.startsWith('STRONG_TRADEOFFS:')));
+    for (const s of k.steps) withinLimit(s, 'keystones on');
+    const off = ok(await call('suggest_passives', { build, points: 1, include_keystones: true, max_tradeoff_pct: 100 }));
+    assert.ok(isCI(off.steps[0]?.target), `with the filter off (100%) the damage pick is Chaos Inoculation again: ${off.steps[0]?.target?.name}`);
+  });
+
   // optimize_supports and rank_upgrade_candidates measure with the real gem list / the real item swap and PoB's full
   // recalculation path (checked in round 3: 80 of 80 support rows equal a full recalc on the 5 fixtures); the top
   // support row must match simulate_gem_swap, a separate full calculation.

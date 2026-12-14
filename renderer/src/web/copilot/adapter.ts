@@ -87,6 +87,9 @@ export function warningText(i: Translator, value: string): string {
     case 'POINTS_LEFT':
       if (a && b) return i.t('cp.POINTS_LEFT', { left: a, total: b });
       break;
+    case 'STRONG_TRADEOFFS':
+      if (a && b) return i.t('cp.STRONG_TRADEOFFS', { n: a, limit: b });
+      break;
     case 'FULL_GROUP': {
       const name = detail.match(/weakest one \((.+)\)/)?.[1];
       if (name) return i.t('cp.FULL_GROUP', { name });
@@ -319,6 +322,65 @@ export function comparison(d: Args, selected?: string) {
     ],
   });
 }
+/**
+ * suggest_passives as lines: the objective, then each step and each candidate set aside for a strong trade-off with its
+ * measured effect on damage, EHP and max hit side by side, so a drop shows next to the gain.
+ */
+export function passiveSteps(d: Args, i?: Translator) {
+  const locale = i?.locale() || 'en';
+  const signed = (n: number) => displayNumber(n, locale, true, true);
+  const field = (f: unknown) => (i ? engineText(i, str(f)) : str(f));
+  const hit = (type: unknown, pct: number) => {
+    const t = pct !== 0 ? str(type) : '';
+    if (!t) return i ? i.t('cp.maxHit') : 'Max hit';
+    return i ? i.t('cp.maxHitOf', { type: engineText(i, t).toLocaleLowerCase(locale) }) : `Max hit (${t})`;
+  };
+  const effects = (damage: unknown, defense: unknown, maxHit: unknown, maxHitType: unknown) =>
+    [
+      [field(obj(d['damage_metric'])['field']), damage],
+      [field(obj(obj(d['total'])['defense'])['field'] || 'TotalEHP'), defense],
+      [hit(maxHitType, Number(maxHit)), maxHit],
+    ]
+      .filter(([, n]) => typeof n === 'number' && Number.isFinite(n))
+      .map(([label, n]) => label + ' ' + signed(n as number));
+  const objective = str(d['objective']);
+  const steps = list(d['steps']).map((e) =>
+    [
+      obj(e['target'])['name'],
+      ...effects(
+        obj(e['damage'])['pct'],
+        obj(e['defense'])['pct'],
+        obj(e['max_hit'])['pct'],
+        obj(e['max_hit'])['type'],
+      ),
+    ]
+      .filter((x) => typeof x === 'string' && x)
+      .join(' · '),
+  );
+  const strong = list(d['strong_tradeoffs']).map((e) =>
+    [
+      obj(e['target'])['name'],
+      ...effects(e['damage_pct'], e['defense_pct'], e['max_hit_pct'], e['max_hit_type']),
+    ]
+      .filter((x) => typeof x === 'string' && x)
+      .join(' · '),
+  );
+  const limit = Number(d['tradeoff_limit_pct'] ?? 5);
+  return {
+    ...d,
+    verdict: 'suggest_passives',
+    lines: [
+      ...(objective && i
+        ? [i.t('cp.objectiveUsed', { objective: i.t('cp.objective.' + objective) })]
+        : []),
+      ...steps,
+      ...(strong.length
+        ? [i ? i.t('cp.strongTradeoffs', { limit }) : `Strong trade-off (> ${limit}%):`, ...strong]
+        : []),
+    ],
+    warnings: ['limited', ...strings(d['warnings'])],
+  };
+}
 export async function tool(
   api: CopilotApi,
   name: string,
@@ -394,11 +456,12 @@ export async function tool(
       code: d['content'],
       lines: [d['file_name'], ...strings(d['limitations'])],
     });
-  if (['optimize_supports', 'suggest_passives', 'rank_upgrade_candidates'].includes(name)) {
-    const entries = list(d['ranking'] || d['steps']);
+  if (name === 'suggest_passives') return adapt(passiveSteps(d, i));
+  if (['optimize_supports', 'rank_upgrade_candidates'].includes(name)) {
+    const entries = list(d['ranking']);
     const lines = entries.map((e) =>
       [
-        e['name'] || obj(e['target'])['name'] || obj(e['item'])['name'] || e['label'],
+        e['name'] || obj(e['item'])['name'] || e['label'],
         e['best_slot'],
         e['replaces'],
         ...['damage', 'defense']

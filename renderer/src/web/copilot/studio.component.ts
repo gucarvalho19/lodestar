@@ -50,6 +50,8 @@ export class StudioComponent {
   b = '';
   budget = 30;
   candidates = '';
+  objectives = ['balanced', 'damage', 'defense'];
+  objective = 'balanced';
   actions = [
     'diagnose_build',
     'create_progression_plan',

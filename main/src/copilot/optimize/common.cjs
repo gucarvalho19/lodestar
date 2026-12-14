@@ -68,6 +68,25 @@ function defenseChange(before, after) {
   return { field: b.field, before: round(b.value, 0), after: round(a.value, 0), abs: round(a.value - b.value, 0), pct: b.value ? round(((a.value - b.value) / Math.abs(b.value)) * 100, 2) : null };
 }
 
+const MAX_HIT_TYPES = ['Physical', 'Fire', 'Cold', 'Lightning', 'Chaos'];
+
+/**
+ * Worst relative change of the maximum hit taken among the damage types, the same rule as the Lua passive search
+ * (types with finite, positive values before and after only).
+ */
+function maxHitChange(before, after) {
+  let worst = null;
+  for (const t of MAX_HIT_TYPES) {
+    const b = num(before, `${t}MaximumHitTaken`);
+    const a = num(after, `${t}MaximumHitTaken`);
+    if (b === null || a === null || !(b > 0)) continue;
+    const p = ((a - b) / b) * 100;
+    if (!worst || p < worst.p) worst = { type: t.toLowerCase(), b, a, p };
+  }
+  if (!worst) return { type: null, before: null, after: null, pct: null };
+  return { type: worst.type, before: round(worst.b, 0), after: round(worst.a, 0), pct: round(worst.p, 2) };
+}
+
 /** Objective score in percent, the same rule as the Lua searches (damage, defense or their mean). */
 function objectiveScore(objective, damagePct, defensePct) {
   if (objective === 'defense') return defensePct ?? 0;
@@ -166,6 +185,7 @@ module.exports = {
   defenseValue,
   change,
   defenseChange,
+  maxHitChange,
   objectiveScore,
   sideEffects,
   requirementWarnings,

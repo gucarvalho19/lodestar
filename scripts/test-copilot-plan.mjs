@@ -92,10 +92,13 @@ const LUA = {
     metric: p.metric,
     attribute_index: 1,
     before: { ...BASE },
-    after: scaled(15, { TotalEHP: 21000 }),
+    after: scaled(15, { TotalEHP: 21000, PhysicalMaximumHitTaken: 3900 }),
     steps: [
       { target: { id: 1, name: 'Big Notable', type: 'Notable' }, path: [{ id: 2, name: 'Small', type: 'Normal' }, { id: 1, name: 'Big Notable', type: 'Notable' }], cost: 2, predicted_score: 0.1, after: scaled(10) },
-      { target: { id: 3, name: 'Tiny', type: 'Normal' }, path: [{ id: 3, name: 'Tiny', type: 'Normal' }], cost: 1, predicted_score: 0.045, after: scaled(15, { TotalEHP: 21000 }) },
+      { target: { id: 3, name: 'Tiny', type: 'Normal' }, path: [{ id: 3, name: 'Tiny', type: 'Normal' }], cost: 1, predicted_score: 0.045, after: scaled(15, { TotalEHP: 21000, PhysicalMaximumHitTaken: 3900 }) },
+    ],
+    strong_tradeoffs: [
+      { step: 1, target: { id: 50, name: 'Glass Notable', type: 'Notable' }, path: [], cost: 1, score: 0.08, per_point: 0.08, damage_change: 0.08, defense_change: -0.329, max_hit_change: -0.5, max_hit_type: 'Physical', drops: [{ metric: 'defense', change: -0.329 }, { metric: 'max_hit', change: -0.5, type: 'Physical' }] },
     ],
     first_scan: [
       { target: { id: 1, name: 'Big Notable', type: 'Notable' }, path: [], cost: 2, score: 0.1, per_point: 0.05, damage_change: 0.1, defense_change: null },
@@ -323,11 +326,42 @@ await test('suggest_passives: measured gains per step, alternatives, points left
   assert.equal(d.total.damage.pct, 15);
   assert.equal(d.alternatives_first_step[1].target.name, 'Far Keystone');
   assert.equal(d.alternatives_first_step[0].defense_pct, null);
+  assert.equal(sent.include_keystones, false, 'keystones are left out by default');
+  assert.equal(sent.max_tradeoff, 0.05, 'default trade-off limit: 5%');
+  assert.equal(d.include_keystones, false);
+  assert.equal(d.tradeoff_limit_pct, 5);
+  assert.ok(d.not_covered.some((n) => /^Keystones are not targets/.test(n)));
+  assert.equal(d.steps[1].max_hit.type, 'physical', 'every step shows the worst max hit change');
+  assert.equal(d.steps[1].max_hit.pct, -2.5);
+  assert.equal(d.total.max_hit.pct, -2.5);
+  assert.equal(d.strong_tradeoffs.length, 1);
+  const glass = d.strong_tradeoffs[0];
+  assert.equal(glass.target.name, 'Glass Notable');
+  assert.equal(glass.damage_pct, 8);
+  assert.deepEqual(glass.drops, [{ metric: 'defense', pct: -32.9 }, { metric: 'max_hit', pct: -50, type: 'physical' }]);
+  assert.equal(glass.reason, 'drops EHP -32.9%, max physical hit -50% (limit 5%)');
+  assert.ok(d.warnings.some((w) => w.startsWith('STRONG_TRADEOFFS: 1 candidate')));
+  assert.ok(!d.steps.some((st) => st.target.name === 'Glass Notable'), 'a strong trade-off is never a step');
   assert.ok(d.warnings.some((w) => w.startsWith('POINTS_LEFT: 2 of 5')));
   assert.ok(d.not_covered.length >= 5);
   assert.equal(d.path_attribute_choice, 'dex (requested)');
   assert.equal(d.search.stop_reason, 'NO_POSITIVE_GAIN');
   assert.equal(d.search.candidates_capped, true);
+  await c.shutdown();
+});
+
+await test('suggest_passives: include_keystones and max_tradeoff_pct reach the engine; the limit is clamped', async () => {
+  const { c, worker } = await newCopilot();
+  let r = await c.toolbox.call('suggest_passives', { points: 2, include_keystones: true, max_tradeoff_pct: 12, objective: 'balanced' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  let sent = luaCalls(worker, 'passive_search').at(-1).params.params;
+  assert.equal(sent.include_keystones, true);
+  assert.equal(sent.max_tradeoff, 0.12);
+  assert.equal(sent.objective, 'balanced');
+  assert.ok(r.data.not_covered.some((n) => /^Keystone drawbacks/.test(n)));
+  assert.match(r.data.strong_tradeoffs[0].reason, /limit 12%/);
+  r = await c.toolbox.call('suggest_passives', { points: 2, max_tradeoff_pct: 150 });
+  assert.equal(r.code, CODES.INVALID_ARGS, 'the schema caps the limit at 100');
   await c.shutdown();
 });
 

@@ -50,7 +50,7 @@ function createTools() {
     {
       name: 'suggest_passives',
       description:
-        "Suggest where to spend the next N passive points for an objective (damage, defense or balanced), simulated by PoB2 without changing the saved build. Greedy search: each step measures the whole path to every reachable notable/keystone (and nearby small passives) and takes the best gain per point. Returns the steps with measured gains, the best first-step alternatives, and what the search does not cover (attribute node choices, weapon-set passives, jewels, ascendancy). The answer must say it is a limited greedy search, not a global optimum.",
+        "Suggest where to spend the next N passive points for an objective (damage, defense or balanced), simulated by PoB2 without changing the saved build. Greedy search: each step measures the whole path to every reachable notable (and nearby small passives; keystones only with include_keystones) and takes the best gain per point. Every candidate shows its effect on damage, EHP and max hit, not only the objective. A candidate that drops damage, EHP or max hit by more than max_tradeoff_pct (default 5) is never picked: it is listed in strong_tradeoffs with the reason. Returns the steps with measured gains, the best first-step alternatives, the strong trade-offs, and what the search does not cover (attribute node choices, weapon-set passives, jewels, ascendancy). Present strong trade-offs apart from the suggestion, with their drawback. The answer must say it is a limited greedy search, not a global optimum.",
       inputSchema: obj(
         {
           build: BUILD,
@@ -63,6 +63,8 @@ function createTools() {
           small_reach: { type: 'integer', minimum: 0, maximum: 5, description: 'Small passives count as targets only up to this many points away (default 2).' },
           alternatives: { type: 'integer', minimum: 1, maximum: 15, description: 'First-step alternatives to list (default 8; each one is measured with the full calculation).' },
           verify_top: { type: 'integer', minimum: 1, maximum: 20, description: 'Best estimated candidates per step that are allocated for real and measured with the full calculation before choosing (default 6).' },
+          include_keystones: { type: 'boolean', description: 'Also target keystones (default false: they usually trade a large drawback for their gain).' },
+          max_tradeoff_pct: { type: 'number', minimum: 0, maximum: 100, description: 'Largest drop in damage, EHP or max hit (percent) a suggestion may cause (default 5); worse candidates go to strong_tradeoffs. 100 turns the filter off.' },
           time_limit_s: TIME_LIMIT(20, 90),
         },
         ['points'],

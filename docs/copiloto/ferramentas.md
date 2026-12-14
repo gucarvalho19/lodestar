@@ -126,7 +126,7 @@ suportes sai sem nome em português e sem tier; sem mercado, preços em moedas d
 | Ferramenta | Entrada principal | Saída / efeito |
 |---|---|---|
 | `optimize_supports` | `build?`, `group?` (padrão: grupo da skill principal), `objective` (damage/defense/balanced), `max_candidates` (300), `max_supports` (5), `combos`, `top` (10), `time_limit_s` (20, máx. 90) | ranking de suportes compatíveis, um por família (a melhor tier; as outras contam em `other_tiers_evaluated`), com variação de dano e EHP, efeitos colaterais (mana, espírito, requisitos), avisos; contribuição de cada suporte atual; melhores pares entre os 5 primeiros; `search` |
-| `suggest_passives` | `points` (1–40), `objective`, `attribute?` (str/dex/int dos nós de atributo no caminho), `exclude?`, `max_candidates` (250), `small_reach` (2), `alternatives` (8), `verify_top` (6), `time_limit_s` (20) | passos gulosos (alvo, nós realmente alocados, pontos, ganho medido com o cálculo completo; a estimativa rápida vem só como referência), total, alternativas do primeiro passo (também medidas), `not_covered`, `search` |
+| `suggest_passives` | `points` (1–40), `objective` (damage), `include_keystones` (false), `max_tradeoff_pct` (5; 100 desliga), `attribute?` (str/dex/int dos nós de atributo no caminho), `exclude?`, `max_candidates` (250), `small_reach` (2), `alternatives` (8), `verify_top` (6), `time_limit_s` (20) | passos gulosos (alvo, nós realmente alocados, pontos, ganho medido com o cálculo completo e o efeito em dano, EHP e golpe máximo; a estimativa rápida vem só como referência), total, alternativas do primeiro passo (também medidas), `strong_tradeoffs` (candidatos com ganho que derrubam dano, EHP ou golpe máximo além do limite, com o motivo), `not_covered`, `search` |
 | `rank_upgrade_candidates` | `items` (1–20: `text`, `price?{amount,currency}`, `label?`, `slot?`), `budget?`, `currency?`, `league?`, `objective` (balanced), `time_limit_s` (90) | cada item simulado em todo slot compatível (fica o melhor), ranking pelo objetivo (NOT_VIABLE por último), preço convertido, ganho por unidade de moeda, dentro do orçamento, fronteira de Pareto (dano, defesa, custo; só itens viáveis que melhoram dano ou defesa em pelo menos 0,5%, porque manter o equipamento atual é um ponto de custo zero), itens que falharam |
 | `diagnose_build` | `build?`, `revision?` | problemas priorizados (severidade, depois tamanho), cada um com o número do PoB2, a base (`engine` ou `heuristic`) e uma sugestão curta; `not_checked` |
 | `create_progression_plan` | `build?` (a build alvo), `objective`, `checkpoint_levels?` (12, 24, 36, 48, 60, 70, 80, 90 + nível alvo), `bonus_points?` (padrão: inferido da árvore), `title?`, `time_limit_s` (30) | plano salvo em `copilot/plans/`: checkpoints por nível com passivas novas em ordem, gemas e nível delas, atributos pedidos pelas gemas, prioridades de equipamento, origem de cada parte; ordem da ascendência; quanto vale cada notável/keystone |
@@ -158,6 +158,12 @@ candidatos.
   próprio PoB (`CreateUndoState`/`RestoreUndoState`); o passo fica com o melhor ganho medido por ponto realmente gasto.
   A estimativa só poda: todo número devolvido é medição completa, e `search.estimates_not_confirmed` conta as
   estimativas que a medição não confirmou. Para quando os pontos acabam, nada mais ajuda, nada cabe ou o tempo acaba.
+  Keystones só entram como alvo com `include_keystones: true`. Todo candidato medido traz a variação de dano, de EHP e do
+  pior golpe máximo entre os tipos de dano (`max_hit`); quem derruba qualquer um dos três em mais de
+  `max_tradeoff_pct` (padrão 5%) nunca vira passo nem alternativa: vai para `strong_tradeoffs` com o motivo (se teve
+  ganho no objetivo) e não ocupa a vaga de medição, então até `verify_top` candidatos a mais são medidos no lugar. Na
+  Deadeye de teste, com objetivo dano e keystones liberadas, Chaos Inoculation (+8,3% de DPS) fica fora da sugestão por
+  derrubar o EHP em 32,9% e o golpe máximo de fogo em 46,6%; com o limite em 100% ela volta a ser o primeiro passo.
   Um candidato que a estimativa põe abaixo dos `verify_top` primeiros não é medido. Fora da busca: escolha de atributo
   nó a nó, passivas de weapon set, joias, ascendência e efeitos de keystone que o PoB2 não transforma em número
   (`not_covered`).

@@ -72,3 +72,8 @@ td:not(:first-child) {
 .steps a {
   text-decoration: none;
 }
+.objective {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
