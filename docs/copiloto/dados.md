@@ -162,18 +162,18 @@ Falta ou é limitado:
 - **Traduções**: só nomes (gemas, bases, únicos, itens). Stats, mods e passivas só em inglês.
 - **Mods de único (`ModItemExclusive.lua`), essências, presságios, `ModScalability`**: não indexados.
 - **Nós da árvore**: sem posição/conexões (a árvore em si é da tela de árvore do app).
-- **Bolsa oficial**: depende da integração da PR #4.
+- **Bolsa oficial**: integrada; entra como segunda fonte (`other_sources`) quando o app passa a instância de `economy/cx-ipc.cjs` (ou `createCurrencyExchange()` fora do Electron).
 - **Histórico do poe.ninja**: só a sparkline de 7 dias do overview (pontos diários derivados da variação %); o endpoint de
   detalhes não foi usado (não verifiquei se está na superfície pública).
 - **Versão do jogo**: inferida do nome da árvore mais nova do PoB2; o PoB2 pode atrasar dias em relação a um patch.
 
-## Pendências para a integração (arquivos que não são desta frente)
+## Integração (feita em 2026-12-14, branch `feat/copilot-mvp`)
 
-- `package.json` → `scripts`: `test:copilot-knowledge`, `test:copilot-market`, `test:copilot-market-live`.
-- `main/src/main.cjs` (ou o registro do copiloto): criar os serviços e injetar no toolbox, por exemplo
-  `createKnowledge({ pobPath: () => <pasta do PoB2 das configurações>, dataDir: app.getPath('userData'), log })` e
-  `createMarket({ dataDir: app.getPath('userData'), fetchImpl: (u, i) => net.fetch(u, i), log, league: () => <liga das configurações> })`.
-  Com a PR #4: `market.addProvider(createCxProvider({ cx }))` com a instância de `cx-ipc.cjs`.
-- `package.json` → `build.files`: incluir `content/guides/**/*.json` se os guias devem entrar no conhecimento do app
-  empacotado (hoje só no dev).
-- `docs/decisoes.md` e `docs/README.md`: registrar esta camada (fontes, poe.ninja direto da máquina, sem trade).
+- Scripts `test:copilot-knowledge`, `test:copilot-market` e `test:copilot-market-live` no `package.json`.
+- `createCopilot` registra conhecimento e mercado por padrão: o conhecimento lê a pasta do PoB2 que o motor resolve, e
+  o mercado recebe `fetchImpl`, `league` e a bolsa oficial (`cx`, instância ou getter) como provedor extra. No app, o
+  `createCopilotHost` (`main/src/copilot/app-host.cjs`) passa `net.fetch`, a liga das configurações (`price.league`) e o
+  `currencyExchange` de `economy/cx-ipc.cjs` (ver `integracao-ui.md`).
+- Registrado em `docs/decisoes.md` (D11) e `docs/README.md`.
+- **Pendente:** `content/guides/**/*.json` em `build.files` do `package.json`, para os guias entrarem no conhecimento do
+  app empacotado (hoje só no dev). Arquivo da frente de UI.
