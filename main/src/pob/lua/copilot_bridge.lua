@@ -232,11 +232,16 @@ function M.passives_eval(params)
 			if not path or #path == 0 then
 				skipped[#skipped + 1] = { id = id, reason = "UNREACHABLE" }
 			else
-				local path_ids = {}
-				for _, n in ipairs(path) do
-					if not n.alloc then path_ids[#path_ids + 1] = n.id end
-				end
+				-- The nodes the allocation really adds: node.path overstates it when an intuitive leap effect (From
+				-- Nothing and the like) lets the node be allocated unconnected.
+				local had = {}
+				for nid in pairs(spec.allocNodes) do had[nid] = true end
 				spec:AllocNode(node)
+				local path_ids = {}
+				for nid, n in pairs(spec.allocNodes) do
+					if not had[nid] and not n.ascendancyName then path_ids[#path_ids + 1] = nid end
+				end
+				table.sort(path_ids)
 				allocated[#allocated + 1] = { id = id, name = node.dn or node.name or "", path = path_ids, cost = #path_ids }
 			end
 		end
@@ -716,9 +721,22 @@ local function attribute_index(spec, wanted)
 	return nil
 end
 
-local function unallocated_path(node)
+-- Nodes a real allocation of `node` adds, picked as PoB's PassiveSpec:AllocNode picks them: only the node itself when
+-- an "intuitive leap" effect (From Nothing and the like) lets it be allocated without a connection, else the effective
+-- path (GetEffectiveAllocationPath, which handles weapon-set branches). node.path alone overstates both cases.
+local function allocation_nodes(spec, node)
+	if not node.path or #node.path == 0 then return nil end
+	if #(node.intuitiveLeapLikesAffecting or {}) > 0 then
+		return { node }
+	end
+	local path = node.path
+	if spec.GetEffectiveAllocationPath then
+		local ok, effective = pcall(spec.GetEffectiveAllocationPath, spec, node)
+		if not ok or not effective then return nil end
+		path = effective
+	end
 	local out = {}
-	for _, n in ipairs(node.path or {}) do
+	for _, n in ipairs(path) do
 		if not n.alloc then out[#out + 1] = n end
 	end
 	return out
@@ -732,10 +750,9 @@ local function passive_candidates(spec, max_cost, small_reach, exclude)
 		local t = node.type or "Normal"
 		if not node.alloc and not node.ascendancyName and not NON_TARGET_TYPES[t] and not node.isJewelSocket
 			and not node.containJewelSocket and not node.isAttribute and not node.isMultipleChoiceOption
-			and not node.unlockConstraint and (node.modKey or "") ~= "" and not granted[id] and not exclude[id]
-			and node.path and #node.path > 0 then
-			local path = unallocated_path(node)
-			local cost = #path
+			and not node.unlockConstraint and (node.modKey or "") ~= "" and not granted[id] and not exclude[id] then
+			local path = allocation_nodes(spec, node)
+			local cost = path and #path or 0
 			if cost > 0 and cost <= max_cost and (t ~= "Normal" or cost <= small_reach) then
 				out[#out + 1] = { node = node, path = path, cost = cost, rank = (t == "Keystone" or t == "Notable") and 0 or 1 }
 			end
@@ -749,13 +766,35 @@ local function passive_candidates(spec, max_cost, small_reach, exclude)
 	return out
 end
 
+-- Allocates `node` for real, runs PoB's full calculation and puts the tree back with PoB's own undo state (the tree
+-- tab's undo). Returns the full metrics and the nodes the allocation actually added (main tree, in id order).
+local function measure_allocation(spec, node)
+	local state = spec:CreateUndoState()
+	local had = {}
+	for id in pairs(spec.allocNodes) do had[id] = true end
+	spec:AllocNode(node)
+	spec:BuildAllDependsAndPaths()
+	recalc()
+	local raw = bridge_call("get_metrics", {}).raw
+	local added = {}
+	for id, n in pairs(spec.allocNodes) do
+		if not had[id] and not n.ascendancyName and n.type ~= "ClassStart" and n.type ~= "AscendClassStart" then added[#added + 1] = n end
+	end
+	table.sort(added, function(a, b) return a.id < b.id end)
+	spec:RestoreUndoState(state)
+	return raw, added
+end
+
 local function node_brief(node)
 	return { id = node.id, sid = node.stringId, name = node.dn or node.name or "", type = node.type or "Normal", attribute = node.isAttribute and true or nil }
 end
 
--- Greedy passive search: each step measures the whole path to every candidate target (calculator with addNodes, as
--- PoB's path power) and allocates the best gain per point for real; the next step starts from the new tree.
--- params: points, objective, metric, max_candidates, small_reach, attribute, exclude, time_limit_ms, fields, alternatives.
+-- Greedy passive search. Each step predicts the gain of the nodes a real allocation would add for every candidate
+-- target (calculator with addNodes, as PoB's node power), then allocates the best predicted ones for real and measures
+-- them with PoB's full calculation (measure_allocation); the step takes the best measured gain per point actually
+-- spent. The prediction only prunes: every number returned is a full measurement. The next step starts from the new
+-- tree. params: points, objective, metric, max_candidates, small_reach, attribute, exclude, time_limit_ms, fields,
+-- alternatives, verify_top.
 function M.passive_search(params)
 	local t0 = os.clock()
 	local limit_ms = tonumber(params.time_limit_ms) or 20000
@@ -774,10 +813,12 @@ function M.passive_search(params)
 	if attr then spec.attributeIndex = attr end
 	spec.allocMode = 0
 
+	local verify_top = math.max(1, tonumber(params.verify_top) or 6)
+	local alternatives = math.max(0, tonumber(params.alternatives) or 8)
 	local before = bridge_call("get_metrics", {}).raw
 	local remaining = points
 	local steps, first_scan = {}, nil
-	local evaluated, considered, stop_reason = 0, 0, nil
+	local evaluated, considered, verified, unconfirmed, stop_reason = 0, 0, 0, 0, nil
 	local capped, timed_out = false, false
 	while remaining > 0 do
 		if elapsed_ms(t0) > limit_ms then
@@ -807,43 +848,75 @@ function M.passive_search(params)
 			local ok, out = pcall(calcFunc, { addNodes = set }, use_full, nil, skip_ehp)
 			evaluated = evaluated + 1
 			if ok and out then
-				local raw = metrics_of(out)
-				local score, d, e = objective_score(objective, metric, base, raw)
-				scored[#scored + 1] = { c = c, score = score, per_point = score / c.cost, damage_change = d, defense_change = e, raw = raw }
+				local score = objective_score(objective, metric, base, metrics_of(out))
+				scored[#scored + 1] = { c = c, predicted = score, predicted_per_point = score / c.cost }
 			end
 		end
 		table.sort(scored, function(a, b)
-			if a.per_point ~= b.per_point then return a.per_point > b.per_point end
+			if a.predicted_per_point ~= b.predicted_per_point then return a.predicted_per_point > b.predicted_per_point end
 			return a.c.cost < b.c.cost
 		end)
-		if not first_scan then
-			first_scan = {}
-			for i = 1, math.min(tonumber(params.alternatives) or 8, #scored) do
-				local s = scored[i]
-				local path = {}
-				for _, n in ipairs(s.c.path) do path[#path + 1] = node_brief(n) end
-				first_scan[i] = { target = node_brief(s.c.node), path = path, cost = s.c.cost, score = s.score, per_point = s.per_point, damage_change = s.damage_change, defense_change = s.defense_change, after = pick(s.raw, fields) }
+
+		-- Full measurement of the best predicted candidates (more on the first step, for the alternatives list).
+		local current = bridge_call("get_metrics", {}).raw
+		local to_verify = first_scan and verify_top or math.max(verify_top, alternatives)
+		local measured = {}
+		for i = 1, math.min(to_verify, #scored) do
+			local s = scored[i]
+			if i > 1 and elapsed_ms(t0) > limit_ms then
+				timed_out = true
+				break
+			end
+			local raw, added = measure_allocation(spec, s.c.node)
+			verified = verified + 1
+			local cost = #added
+			if cost > 0 and cost <= remaining then
+				local score, d, e = objective_score(objective, metric, current, raw)
+				measured[#measured + 1] = { c = s.c, added = added, cost = cost, score = score, per_point = score / cost, damage_change = d, defense_change = e, raw = raw, predicted = s.predicted }
 			end
 		end
-		local best = scored[1]
+		table.sort(measured, function(a, b)
+			if a.per_point ~= b.per_point then return a.per_point > b.per_point end
+			return a.cost < b.cost
+		end)
+		for _, m in ipairs(measured) do
+			if m.predicted > 0 and m.score <= 0 then unconfirmed = unconfirmed + 1 end
+		end
+		if not first_scan then
+			first_scan = {}
+			for i = 1, math.min(alternatives, #measured) do
+				local m = measured[i]
+				local path = {}
+				for _, n in ipairs(m.added) do path[#path + 1] = node_brief(n) end
+				first_scan[i] = { target = node_brief(m.c.node), path = path, cost = m.cost, score = m.score, per_point = m.per_point, predicted_score = m.predicted, damage_change = m.damage_change, defense_change = m.defense_change, after = pick(m.raw, fields) }
+			end
+		end
+		local best = measured[1]
 		if not best or best.score <= 0 then
+			recalc()
 			stop_reason = "NO_POSITIVE_GAIN"
 			break
 		end
-		local path = {}
-		for _, n in ipairs(best.c.path) do path[#path + 1] = node_brief(n) end
+		local had = {}
+		for id in pairs(spec.allocNodes) do had[id] = true end
 		spec:AllocNode(best.c.node)
 		spec:BuildAllDependsAndPaths()
 		recalc()
 		local after = bridge_call("get_metrics", {}).raw
-		remaining = remaining - best.c.cost
+		local added = {}
+		for id, n in pairs(spec.allocNodes) do
+			if not had[id] and not n.ascendancyName and n.type ~= "ClassStart" and n.type ~= "AscendClassStart" then added[#added + 1] = n end
+		end
+		table.sort(added, function(a, b) return a.id < b.id end)
+		local path = {}
+		for _, n in ipairs(added) do path[#path + 1] = node_brief(n) end
+		remaining = remaining - #added
 		steps[#steps + 1] = {
 			target = node_brief(best.c.node),
 			path = path,
-			cost = best.c.cost,
-			predicted_score = best.score,
-			predicted_damage_change = best.damage_change,
-			predicted_defense_change = best.defense_change,
+			cost = #added,
+			predicted_score = best.predicted,
+			measured_score = best.score,
 			after = pick(after, fields),
 			points_left = remaining,
 		}
@@ -863,6 +936,9 @@ function M.passive_search(params)
 		steps = steps,
 		first_scan = first_scan or {},
 		evaluated = evaluated,
+		verified = verified,
+		unconfirmed = unconfirmed,
+		verify_top = verify_top,
 		considered = considered,
 		candidates_capped = capped,
 		truncated = capped or timed_out,
