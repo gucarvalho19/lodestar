@@ -223,14 +223,16 @@ documenta e o arquivo é do jogador; a decisão formal fica para `docs/decisoes.
 
 ### Tempos medidos (PoB2 0.25.0, esta máquina, 2026-12-14)
 
+Faixas de 2–3 rodadas (amostras e teste real); a máquina tinha outros trabalhos rodando.
+
 | Ferramenta | Titan | Stormweaver | Minions |
 |---|---|---|---|
 | `diagnose_build` | 4 ms | 3 ms | 4 ms |
 | `optimize_supports` (padrões) | 1,8–2,5 s (258 candidatos) | 1,8 s (183) | 2,0 s (217) |
-| `suggest_passives` 6 pontos, dano | 6–7 s | 5,4 s | 3,3 s |
-| `rank_upgrade_candidates` 5 itens | 1,5–2 s | 2,2 s | 1,6 s |
+| `suggest_passives` 6 pontos, dano | 6–7,5 s | 5,3–5,4 s | 3,3 s |
+| `rank_upgrade_candidates` 5 itens | 1,5–2,9 s | 2,2 s | 1,6 s |
 | `create_progression_plan` | 0,4–0,9 s | 0,4 s | 0,2 s |
-| `export_build_planner` sem / com conversão | 9 ms / 0,14–0,4 s | 11 ms / 0,4 s | 8 ms / 0,3 s |
+| `export_build_planner` sem / com conversão | 9 ms / 0,14–1,1 s | 11–13 ms / 0,4 s | 8 ms / 0,3 s |
 
 ## CLI
 
