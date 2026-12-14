@@ -84,6 +84,7 @@
   "private": true,
   "packageManager": "npm@11.20.0",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@fontsource/source-sans-3": "^5.3.1",
     "koffi": "^3.3.8"
   },
