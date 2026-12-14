@@ -199,6 +199,15 @@ export class CopilotVoiceSettingsComponent {
     }
   }
 
+  protected async pickPython(clear = false): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.svc.pickPython(clear);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   protected async check(): Promise<void> {
     this.busy.set(true);
     try {

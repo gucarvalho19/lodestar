@@ -6,7 +6,10 @@
 // Renderer -> main (invoke):
 //   copilot-voice:status        { probe?: boolean }                 -> status object (voice.status)
 //   copilot-voice:get-config    -                                   -> voice settings
-//   copilot-voice:set-config    patch                               -> voice settings after the patch
+//   copilot-voice:set-config    patch                               -> voice settings after the patch (FORBIDDEN if it
+//                                                                      changes stt.local.python: see pick-python)
+//   copilot-voice:pick-python   { clear?: boolean }                 -> { canceled, config }: the main process opens a
+//                                                                      file dialog and accepts only a Python 3 interpreter
 //   copilot-voice:transcribe    { audio: Uint8Array(WAV), language? } -> { text, language, durationMs, provider, elapsedMs, device?, noSpeech }
 //   copilot-voice:synthesize    { text, provider?, rate? }          -> { audio: Uint8Array, mime, provider, elapsedMs }
 //   copilot-voice:warmup        -                                   -> { provider, loaded, device?, loadMs? }
@@ -21,13 +24,14 @@
 // Push-to-talk events go only to the most recent subscriber (the window that last mounted a voice button), so two
 // windows never record at once; the other events go to every subscriber.
 
-const { isCopilotError } = require('../errors.cjs');
+const { isCopilotError, CopilotError } = require('../errors.cjs');
 
 // Channel names are written as literals at each ipcMain call too: scripts/check-ipc.mjs reads them from the source.
 const CH = Object.freeze({
   status: 'copilot-voice:status',
   getConfig: 'copilot-voice:get-config',
   setConfig: 'copilot-voice:set-config',
+  pickPython: 'copilot-voice:pick-python',
   transcribe: 'copilot-voice:transcribe',
   synthesize: 'copilot-voice:synthesize',
   warmup: 'copilot-voice:warmup',
@@ -51,7 +55,8 @@ async function envelope(fn) {
 /**
  * @param {Electron.IpcMain} ipcMain
  * @param {ReturnType<import('./voice.cjs').createVoice>} voice
- * @param {{ isTrusted?: (sender: Electron.WebContents) => boolean }} [opts]  reject calls from other web contents
+ * @param {{ isTrusted?: (sender: Electron.WebContents) => boolean, pickPython?: () => Promise<string|null> }} [opts]
+ *   isTrusted rejects calls from other web contents; pickPython opens the main process's file dialog (null = canceled)
  * @returns {{ dispose(): void, subscribers(): number }}
  */
 function registerVoiceIpc(ipcMain, voice, opts = {}) {
@@ -65,7 +70,30 @@ function registerVoiceIpc(ipcMain, voice, opts = {}) {
 
   ipcMain.handle('copilot-voice:status', guard((arg) => voice.status({ probe: !!(arg && arg.probe) })));
   ipcMain.handle('copilot-voice:get-config', guard(() => voice.getConfig()));
-  ipcMain.handle('copilot-voice:set-config', guard((patch) => voice.setConfig(patch && typeof patch === 'object' ? patch : {})));
+  // A path the main process will run never comes from the renderer: stt.local.python changes only through
+  // copilot-voice:pick-python. Sending back the current value (a whole settings object) is fine.
+  ipcMain.handle('copilot-voice:set-config',
+    guard(async (patch) => {
+      const p = patch && typeof patch === 'object' ? patch : {};
+      const local = p.stt && typeof p.stt === 'object' ? p.stt.local : null;
+      if (local && typeof local === 'object' && Object.hasOwn(local, 'python')) {
+        const current = (await voice.getConfig()).stt.local.python;
+        if (local.python !== current) {
+          throw new CopilotError('FORBIDDEN', 'The Python path is chosen with the file dialog (copilot-voice:pick-python), not sent by the window.', { reason: 'PATH_FROM_RENDERER' });
+        }
+      }
+      return voice.setConfig(p);
+    }),
+  );
+  ipcMain.handle('copilot-voice:pick-python',
+    guard(async (arg) => {
+      if (arg && arg.clear === true) return { canceled: false, config: await voice.setPython('') };
+      if (!opts.pickPython) throw new CopilotError('UNAVAILABLE', 'No file dialog in this process.', { reason: 'NO_DIALOG' });
+      const file = await opts.pickPython();
+      if (!file) return { canceled: true, config: await voice.getConfig() };
+      return { canceled: false, config: await voice.setPython(file) };
+    }),
+  );
   ipcMain.handle('copilot-voice:transcribe',
     guard((arg) => voice.transcribe(arg && arg.audio, { language: typeof arg?.language === 'string' ? arg.language : undefined })),
   );
@@ -109,7 +137,7 @@ function registerVoiceIpc(ipcMain, voice, opts = {}) {
     subscribers: () => subs.size,
     dispose() {
       off();
-      for (const ch of [CH.status, CH.getConfig, CH.setConfig, CH.transcribe, CH.synthesize, CH.warmup, CH.keys, CH.setKey, CH.subscribe, CH.unsubscribe]) ipcMain.removeHandler(ch);
+      for (const ch of [CH.status, CH.getConfig, CH.setConfig, CH.pickPython, CH.transcribe, CH.synthesize, CH.warmup, CH.keys, CH.setKey, CH.subscribe, CH.unsubscribe]) ipcMain.removeHandler(ch);
       ipcMain.removeListener(CH.recordingEnded, onEnded);
       subs.clear();
     },

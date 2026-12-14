@@ -37,6 +37,8 @@ const PT: Record<string, string> = {
   'set.local.warmup': 'Carregar agora',
   'set.local.check': 'Verificar',
   'set.local.runtime': 'Python do Whisper',
+  'set.local.pick': 'Escolher Python…',
+  'set.local.auto': 'Busca automática',
   'set.local.model': 'Modelo',
   'set.local.install': 'Para instalar o runtime local (uma vez), rode no PowerShell:',
   'set.local.download': 'Para baixar o modelo (uma vez), rode:',
@@ -105,6 +107,10 @@ const PT: Record<string, string> = {
   'err.SPEAK_FAILED': 'Não foi possível falar a resposta.',
   'err.UNAVAILABLE': 'Voz indisponível nesta versão do app.',
   'err.generic': 'Erro na voz: {msg}',
+  'err.NOT_A_FILE': 'O caminho escolhido não é um arquivo.',
+  'err.NOT_PYTHON_NAME': 'Escolha o python.exe do ambiente do Whisper.',
+  'err.NOT_PYTHON': 'O arquivo escolhido não respondeu como Python 3.',
+  'err.PATH_FROM_RENDERER': 'O Python só pode ser escolhido pelo botão "Escolher Python…".',
 };
 
 const EN: Record<string, string> = {
@@ -141,6 +147,8 @@ const EN: Record<string, string> = {
   'set.local.warmup': 'Load now',
   'set.local.check': 'Check',
   'set.local.runtime': 'Whisper Python',
+  'set.local.pick': 'Choose Python…',
+  'set.local.auto': 'Automatic search',
   'set.local.model': 'Model',
   'set.local.install': 'To install the local runtime (once), run in PowerShell:',
   'set.local.download': 'To download the model (once), run:',
@@ -209,6 +217,10 @@ const EN: Record<string, string> = {
   'err.SPEAK_FAILED': 'Could not speak the answer.',
   'err.UNAVAILABLE': 'Voice not available in this version of the app.',
   'err.generic': 'Voice error: {msg}',
+  'err.NOT_A_FILE': 'The chosen path is not a file.',
+  'err.NOT_PYTHON_NAME': "Choose the Whisper environment's python.exe.",
+  'err.NOT_PYTHON': 'The chosen file did not answer as Python 3.',
+  'err.PATH_FROM_RENDERER': 'Python can only be chosen with the "Choose Python…" button.',
 };
 
 @Injectable({ providedIn: 'root' })

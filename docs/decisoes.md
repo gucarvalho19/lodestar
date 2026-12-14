@@ -205,6 +205,12 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   tela nem log por conta própria; o item chega pela tecla do jogador; o mercado respeita os limites) e as regras de
   privacidade (sem telemetria, conversas só no disco do jogador, o app funciona sem login e sem IA). D4 também: não há
   servidor nosso.
+- **Fronteira da janela (2026-12-14):** a janela não escolhe programa que o processo principal vá rodar nem link fora do
+  `https:`. `shell:openExternal` só abre `https:` sem credenciais (`main/src/app/external-url.cjs`; link `http:` numa
+  resposta do modelo fica como texto). O `python.exe` da voz só muda pelo diálogo de arquivo do processo principal e só
+  é aceito se responder como Python 3 (`copilot-voice:pick-python`); `copilot-voice:set-config` recusa mudar esse campo.
+  O caminho do CLI `claude` não passa pela ponte (só o modelo), e a pasta do PoB2 que a janela envia passa por
+  `validatePobPath` (Launch.lua, Modules, `lua51.dll`, manifesto do PoE2) antes de o motor carregar qualquer coisa.
 - **Merge na `main`** depende do dono do repositório. A integração do backend está na branch `feat/copilot-mvp`
   (2026-12-14); a interface é uma frente separada.
 

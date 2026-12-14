@@ -14,7 +14,7 @@ const { createVoice } = require('../main/src/copilot/voice/voice.cjs');
 const { normalizeVoiceConfig, SECRETS } = require('../main/src/copilot/voice/config.cjs');
 const { parseWav, encodeWav, levels, isSilent } = require('../main/src/copilot/voice/wav.cjs');
 const { resolveModel, downloadHint } = require('../main/src/copilot/voice/models.cjs');
-const { createLocalProvider, pythonCandidates } = require('../main/src/copilot/voice/local-provider.cjs');
+const { createLocalProvider, pythonCandidates, checkPython } = require('../main/src/copilot/voice/local-provider.cjs');
 const { createPushToTalk, registerPushToTalk, mainKeyOf } = require('../main/src/copilot/voice/push-to-talk.cjs');
 const { registerVoiceIpc, VOICE_CHANNELS } = require('../main/src/copilot/voice/voice-ipc.cjs');
 const { speechText, plainForSpeech } = await import('../renderer/src/web/copilot/voice/speech-text.ts');
@@ -631,6 +631,76 @@ test('IPC: untrusted senders are refused', async () => {
   registerVoiceIpc(ipc, voice, { isTrusted: (wc) => wc.trusted === true });
   const r = await ipc.handlers.get(VOICE_CHANNELS.getConfig)({ sender: fakeSender() });
   assert.equal(r.code, 'FORBIDDEN');
+});
+
+// Round 5: the renderer cannot choose an executable the main process will run. stt.local.python changes only through
+// copilot-voice:pick-python, whose path comes from the main process's file dialog and must be a Python 3 interpreter.
+test('IPC: a python path sent by the renderer is refused; only the dialog path is accepted, after the check', async () => {
+  const ipc = fakeIpc();
+  let stored = { enabled: true, stt: { local: { python: '' } } };
+  const voice = createVoice({ getConfig: () => stored, setConfig: (next) => (stored = next), localProvider: fakeLocal() });
+  let picked = null;
+  registerVoiceIpc(ipc, voice, { pickPython: async () => picked });
+  const call = (ch, arg) => ipc.handlers.get(ch)({ sender: fakeSender() }, arg);
+  const evil = path.join(tmpRoot, 'evil.exe');
+  fs.writeFileSync(evil, 'MZ');
+  const refused = await call(VOICE_CHANNELS.setConfig, { stt: { local: { python: evil } } });
+  assert.deepEqual([refused.ok, refused.code, refused.details?.reason], [false, 'FORBIDDEN', 'PATH_FROM_RENDERER']);
+  assert.equal((await voice.getConfig()).stt.local.python, '', 'nothing was saved');
+  // Other settings still save, and echoing the current python back (a whole settings object) is not a change.
+  const echo = await call(VOICE_CHANNELS.setConfig, { language: 'en', stt: { local: { python: '' } } });
+  assert.equal(echo.ok, true, JSON.stringify(echo));
+  assert.equal(echo.data.language, 'en');
+  // The dialog path still goes through the check: a file that is not python.exe is refused.
+  picked = evil;
+  const notPython = await call(VOICE_CHANNELS.pickPython, {});
+  assert.deepEqual([notPython.ok, notPython.code, notPython.details?.reason], [false, 'INVALID_INPUT', 'NOT_PYTHON_NAME']);
+  const fakePy = path.join(tmpRoot, 'python.exe');
+  fs.writeFileSync(fakePy, 'not an interpreter');
+  picked = fakePy;
+  const fake = await call(VOICE_CHANNELS.pickPython, {});
+  assert.deepEqual([fake.ok, fake.code], [false, 'INVALID_INPUT'], 'a file named python.exe that does not run as Python 3 is refused');
+  picked = null;
+  const canceled = await call(VOICE_CHANNELS.pickPython, {});
+  assert.deepEqual([canceled.ok, canceled.data.canceled, canceled.data.config.stt.local.python], [true, true, '']);
+  assert.equal((await voice.getConfig()).stt.local.python, '');
+  // A real interpreter from the dialog is accepted (when this machine has the voice runtime).
+  const real = process.env.LODESTAR_VOICE_PYTHON;
+  if (real && fs.existsSync(real)) {
+    picked = real;
+    const ok = await call(VOICE_CHANNELS.pickPython, {});
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    assert.equal(ok.data.config.stt.local.python, path.resolve(real));
+    const echoed = await call(VOICE_CHANNELS.setConfig, { stt: { local: { python: path.resolve(real), device: 'cpu' } } });
+    assert.equal(echoed.ok, true, 'sending back the python the dialog chose is not a change');
+    const cleared = await call(VOICE_CHANNELS.pickPython, { clear: true });
+    assert.equal(cleared.data.config.stt.local.python, '', 'clear goes back to the automatic search');
+  } else {
+    console.log('  (sem LODESTAR_VOICE_PYTHON: aceitação de um Python real não conferida)');
+  }
+  const noDialog = fakeIpc();
+  registerVoiceIpc(noDialog, voice);
+  const r = await noDialog.handlers.get(VOICE_CHANNELS.pickPython)({ sender: fakeSender() }, {});
+  assert.deepEqual([r.ok, r.code], [false, 'UNAVAILABLE']);
+});
+
+test('checkPython: relative paths, folders and missing files are refused before anything runs', async () => {
+  let ran = 0;
+  const execFile = (...a) => {
+    ran++;
+    a.at(-1)(null, 'Python 3.12.1\n', '');
+  };
+  for (const bad of ['python.exe', tmpRoot, path.join(tmpRoot, 'missing', 'python.exe'), '', null]) {
+    await rejectsWith(checkPython(bad, { execFile }), 'INVALID_INPUT', 'NOT_A_FILE');
+  }
+  assert.equal(ran, 0);
+  const py = path.join(tmpRoot, 'python3.12.exe');
+  fs.writeFileSync(py, '');
+  if (process.platform === 'win32') {
+    assert.deepEqual(await checkPython(py, { execFile }), { path: py, version: '3.12.1' });
+    const two = (...a) => a.at(-1)(null, '', 'Python 2.7.18\n');
+    await rejectsWith(checkPython(py, { execFile: two }), 'INVALID_INPUT', 'NOT_PYTHON');
+  }
 });
 
 // ---------- text for speech ----------

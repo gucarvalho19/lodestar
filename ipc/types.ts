@@ -744,6 +744,7 @@ export interface ExiladoBridge {
     status: CopilotVoiceBridge['status'];
     getConfig: CopilotVoiceBridge['getConfig'];
     setConfig: CopilotVoiceBridge['setConfig'];
+    pickPython: CopilotVoiceBridge['pickPython'];
     transcribe: CopilotVoiceBridge['transcribe'];
     synthesize: CopilotVoiceBridge['synthesize'];
     warmup: CopilotVoiceBridge['warmup'];

@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('exilado', {
     status: (opts) => ipcRenderer.invoke('copilot-voice:status', opts),
     getConfig: () => ipcRenderer.invoke('copilot-voice:get-config'),
     setConfig: (patch) => ipcRenderer.invoke('copilot-voice:set-config', patch),
+    pickPython: (req) => ipcRenderer.invoke('copilot-voice:pick-python', req),
     transcribe: (req) => ipcRenderer.invoke('copilot-voice:transcribe', req),
     synthesize: (req) => ipcRenderer.invoke('copilot-voice:synthesize', req),
     warmup: () => ipcRenderer.invoke('copilot-voice:warmup'),

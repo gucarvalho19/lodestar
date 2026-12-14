@@ -40,6 +40,10 @@
           }
         </div>
         <div class="set-ctrl">
+          <button class="btn small" [disabled]="busy()" (click)="pickPython()">{{ vt.t('set.local.pick') }}</button>
+          @if (c.stt.local.python) {
+            <button class="btn small" [disabled]="busy()" (click)="pickPython(true)">{{ vt.t('set.local.auto') }}</button>
+          }
           <button class="btn small" [disabled]="busy()" (click)="check()">{{ vt.t('set.local.check') }}</button>
           <button class="btn small" [disabled]="busy() || !local()?.ready || !c.enabled" (click)="warmup()">{{ vt.t('set.local.warmup') }}</button>
         </div>

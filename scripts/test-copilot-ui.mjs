@@ -15,8 +15,10 @@ import {
   warningText,
   issueText,
   displayNumber,
+  passiveSteps,
 } from '../renderer/src/web/copilot/adapter.ts';
 import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
+import { safeExternalUrl } from '../main/src/app/external-url.cjs';
 
 import { markdown, inline, externalUrl } from '../renderer/src/web/copilot/markdown.ts';
 assert.deepEqual(
@@ -28,15 +30,22 @@ assert.deepEqual(
 assert.equal(inline('**123**')[0].kind, 'bold');
 assert.equal(inline('[site](https://example.org)')[0].kind, 'link');
 assert.equal(inline('<script>alert(1)</script>')[0].kind, 'text');
-for (const unsafe of [
+const unsafeLinks = [
   'javascript:alert',
   'data:text/html,evil',
   'file:///test',
   'https://user@host',
   '//example.org',
-])
-  assert.equal(externalUrl(unsafe), '');
-console.log('OK markdown: blocks, emphasis, safe external links, inert HTML');
+  'http://example.org',
+  'HTTP://example.org/x',
+];
+for (const unsafe of unsafeLinks) {
+  assert.equal(externalUrl(unsafe), '', unsafe);
+  assert.equal(safeExternalUrl(unsafe), '', 'main process refuses ' + unsafe);
+}
+assert.deepEqual(inline('[site](http://example.org)'), [{ kind: 'text', text: '[site](http://example.org)' }], 'http: link stays as text');
+assert.equal(safeExternalUrl('https://example.org/a?b=1'), 'https://example.org/a?b=1');
+console.log('OK markdown: blocks, emphasis, https-only external links (renderer and main), inert HTML');
 const language = (dict, locale) => ({
   locale: () => locale,
   t: (key, params = {}) => (dict[key] || key).replace(/\{(\w+)\}/g, (_, k) => params[k]),
@@ -130,6 +139,35 @@ const result = {
 assert.equal(comparison(result).changes[0].delta, 3);
 assert.equal(comparison(result, 'Ring 1').changes[0].delta, -42);
 console.log('OK PoB2: overview, warnings, overcap, primary metric, slot selection');
+const passives = {
+  objective: 'balanced',
+  tradeoff_limit_pct: 5,
+  damage_metric: { field: 'CombinedDPS' },
+  total: { defense: { field: 'TotalEHP' } },
+  steps: [
+    {
+      target: { name: 'Evasion and Energy Shield' },
+      damage: { field: 'CombinedDPS', pct: 0 },
+      defense: { field: 'TotalEHP', pct: 3.59 },
+      max_hit: { type: 'chaos', pct: 1.73 },
+    },
+  ],
+  strong_tradeoffs: [
+    { target: { name: 'Chaos Inoculation' }, damage_pct: 8.31, defense_pct: -32.89, max_hit_pct: -46.62, max_hit_type: 'fire' },
+  ],
+  warnings: ['STRONG_TRADEOFFS: 1 candidate(s) with a measured gain were set aside because they drop damage, EHP or max hit by more than 5%; see strong_tradeoffs.'],
+};
+const ptLines = passiveSteps(passives, pt).lines;
+assert.deepEqual(ptLines, [
+  'Objetivo: Equilibrado',
+  'Evasion and Energy Shield · DPS combinado 0,0% · EHP +3,6% · Golpe máximo (caos) +1,7%',
+  'Com contrapartida forte, fora da sugestão (queda acima de 5%):',
+  'Chaos Inoculation · DPS combinado +8,3% · EHP -32,9% · Golpe máximo (fogo) -46,6%',
+]);
+assert.match(passiveSteps(passives, en).lines[3], /Chaos Inoculation · .* · EHP -32\.9% · Max hit \(fire\) -46\.6%/);
+assert.match(warningText(pt, passives.warnings[0]), /^1 candidato\(s\) com ganho .* mais de 5%\.$/);
+assert.equal(adapt(passiveSteps(passives, pt)).warnings[0], 'limited');
+console.log('OK passives: objective, effects next to the gain, strong trade-offs apart');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-ui-'));
 const handlers = new Map();
 const ipcMain = { handle: (name, fn) => handlers.set(name, fn) };
@@ -240,7 +278,25 @@ try {
   assert(saved.keys.includes('anthropic'));
   assert(!JSON.stringify(saved).includes('fake-key'));
   assert(!(await invoke('save', saved.config, null)).keys.includes('anthropic'));
-  console.log('OK real host: settings, providers, tools, secret storage and overlay restrictions');
+  // Executable paths: the renderer cannot set the claude CLI path (copilot:save passes only the model on), and a
+  // PoB2 folder it sends is validated (Launch.lua, Modules, lua51.dll, manifest) before the engine loads anything.
+  const evilDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-not-pob-'));
+  fs.writeFileSync(path.join(evilDir, 'lua51.dll'), 'MZ');
+  await invoke('save', {
+    ...saved.config,
+    provider: 'claude-code',
+    model: 'haiku',
+    pobPath: evilDir,
+    claudeCode: { path: path.join(evilDir, 'claude.exe') },
+    path: path.join(evilDir, 'claude.exe'),
+  });
+  assert.equal(host.config.get().claudeCode.path, '', 'the claude CLI path is not taken from the renderer');
+  const engineState = (await host.status()).engine;
+  assert.notEqual(engineState?.pob?.path, evilDir, 'a folder without PoB2 is never used by the engine');
+  const { validatePobPath } = await import('../main/src/pob/pob-discovery.cjs');
+  assert.equal(validatePobPath(evilDir).valid, false);
+  fs.rmSync(evilDir, { recursive: true, force: true });
+  console.log('OK real host: settings, providers, tools, secret storage, overlay restrictions, executable paths');
 } finally {
   await shutdown();
   fs.rmSync(userDataDir, { recursive: true, force: true });

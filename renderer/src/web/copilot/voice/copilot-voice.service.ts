@@ -95,6 +95,17 @@ export class CopilotVoiceService {
     return true;
   }
 
+  /** The main process opens the file dialog and checks the interpreter; clear goes back to the automatic search. */
+  async pickPython(clear = false): Promise<boolean> {
+    if (!this.bridge) return false;
+    const r = await this.bridge.pickPython(clear ? { clear: true } : {});
+    if (!this.check(r)) return false;
+    if (r.data.canceled) return false;
+    this.config.set(r.data.config);
+    await this.refresh(true);
+    return true;
+  }
+
   async setKey(which: keyof VoiceKeys, value: string | null): Promise<boolean> {
     if (!this.bridge) return false;
     const r = await this.bridge.setKey({ which, value });

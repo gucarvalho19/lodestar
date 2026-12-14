@@ -231,8 +231,10 @@ Regras que valem para a UI:
     gravidade (`severity` critical/high/medium/low, `code`, `title`, `evidence` com os números do PoB2, `basis`
     `engine` ou `heuristic`, `suggestion`) e `numbers` (vida, ES, EHP, maior golpe por tipo, resistências).
     Rápido (milissegundos com o motor já de pé).
-  - `suggest_passives({ points, objective?, attribute?, exclude?, verify_top? })`: `steps[]` (caminho na árvore ponto a
-    ponto, com o ganho de cada passo), `total`, `side_effects` e `alternatives_first_step`. Ganhos, custos e
+  - `suggest_passives({ points, objective?, include_keystones?, max_tradeoff_pct?, attribute?, exclude?, verify_top? })`:
+    `steps[]` (caminho na árvore ponto a ponto, com o ganho de cada passo e o efeito em dano, EHP e `max_hit`),
+    `total`, `side_effects`, `alternatives_first_step` e `strong_tradeoffs` (fora da sugestão, com `drops` e
+    `reason`). A aba Progressão chama com `points: 3` e o objetivo do seletor (padrão `balanced`). Ganhos, custos e
     alternativas são medidos com o cálculo completo do PoB2 (os `verify_top` melhores de cada passo, padrão 6, são
     alocados de verdade e desfeitos); `predicted_score_pct` é só a estimativa que podou a busca. Leva de 6 a 13 s.
   - `optimize_supports({ build?, group?, objective?, top? })`: `current_supports`, `ranking[]` (um suporte por família,
@@ -350,6 +352,7 @@ da frente de voz, ajustado ao host):
     status: (opts) => ipcRenderer.invoke('copilot-voice:status', opts),
     getConfig: () => ipcRenderer.invoke('copilot-voice:get-config'),
     setConfig: (patch) => ipcRenderer.invoke('copilot-voice:set-config', patch),
+    pickPython: (req) => ipcRenderer.invoke('copilot-voice:pick-python', req),
     transcribe: (req) => ipcRenderer.invoke('copilot-voice:transcribe', req),
     synthesize: (req) => ipcRenderer.invoke('copilot-voice:synthesize', req),
     warmup: () => ipcRenderer.invoke('copilot-voice:warmup'),
@@ -371,6 +374,7 @@ da frente de voz, ajustado ao host):
     status: CopilotVoiceBridge['status'];
     getConfig: CopilotVoiceBridge['getConfig'];
     setConfig: CopilotVoiceBridge['setConfig'];
+    pickPython: CopilotVoiceBridge['pickPython'];
     transcribe: CopilotVoiceBridge['transcribe'];
     synthesize: CopilotVoiceBridge['synthesize'];
     warmup: CopilotVoiceBridge['warmup'];
@@ -412,7 +416,11 @@ da frente de voz, ajustado ao host):
 
 8. Runtime local: o STT local usa um sidecar Python instalado pelo usuário (não vai no instalador). Nesta máquina:
    defina `LODESTAR_VOICE_PYTHON=F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe` antes do
-   `npm run dev`, ou grave `stt.local.python` pela tela de voz.
+   `npm run dev`, ou escolha o `python.exe` pelo botão "Escolher Python…" da tela de voz. O renderer não grava
+   `stt.local.python`: `copilot-voice:set-config` responde `FORBIDDEN` (`PATH_FROM_RENDERER`) se o patch muda esse
+   campo, e `copilot-voice:pick-python` abre o diálogo de arquivo no processo principal, que só aceita um arquivo
+   `python.exe` (ou `python3*.exe`) que responda `--version` como Python 3 (`checkPython` em
+   `voice/local-provider.cjs`). `{ clear: true }` volta à busca automática.
 
 ## 7. Empacotamento (para o `npm run dist`)
 

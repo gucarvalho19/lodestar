@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const shared = require('./shared.cjs');
 const { tr } = require('./lang.cjs');
 const { itemLogFile } = require('./item-log.cjs');
+const { safeExternalUrl } = require('./external-url.cjs');
 const { applyZoom, hudSize, appZoom } = require('../windowing/zoom.cjs');
 const logSession = require('../host-files/log-session.cjs');
 const obsMirror = require('../server/obs-mirror.cjs');
@@ -151,13 +152,11 @@ function registerAppIpc() {
     else void shell.openPath(path.dirname(file));
     return true;
   });
-  ipcMain.handle('shell:openExternal', (event, url) => {
-    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
-    const target = URL.parse(url);
-    if (!target || target.username || target.password) return false;
-    if (target.protocol === 'http:' && event.sender !== shared.mainWin?.webContents && event.sender !== shared.itemWin?.webContents) return false;
-    if (!['http:', 'https:'].includes(target.protocol)) return false;
-    void shell.openExternal(target.href).catch(() => {});
+  // Only https: links leave the app (http: and other schemes are refused), without credentials in the URL.
+  ipcMain.handle('shell:openExternal', (_event, url) => {
+    const href = safeExternalUrl(url);
+    if (!href) return false;
+    void shell.openExternal(href).catch(() => {});
     return true;
   });
   ipcMain.handle('channel:get', () => shared.channel?.status ?? null);

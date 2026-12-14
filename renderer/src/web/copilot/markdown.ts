@@ -5,8 +5,9 @@ type Block =
   | { kind: 'pre'; text: string }
   | { kind: 'ol' | 'ul'; items: Token[][] }
   | { kind: 'table'; head: Token[][]; rows: Token[][][] };
+// Only https: links become clickable; anything else (http: included) stays as text.
 export function externalUrl(value: string) {
-  if (!/^https?:\/\//i.test(value) || /[\s\\]/.test(value)) return '';
+  if (!/^https:\/\//i.test(value) || /[\s\\]/.test(value)) return '';
   try {
     const u = new URL(value);
     return u.username || u.password ? '' : u.href;

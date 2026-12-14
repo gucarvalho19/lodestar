@@ -125,6 +125,16 @@ function registerIpc() {
       shared.copilotVoice = host.voice;
       require('./copilot/voice/index.cjs').registerVoiceIpc(ipcMain, host.voice, {
         isTrusted: (wc) => wc === shared.mainWin?.webContents,
+        // The sidecar's python.exe is picked here, in the main process; the voice service checks it is Python 3.
+        pickPython: async () => {
+          const { dialog } = require('electron');
+          const r = await dialog.showOpenDialog(shared.mainWin, {
+            title: 'Python',
+            properties: ['openFile', 'dontAddToRecent'],
+            filters: [{ name: 'Python', extensions: ['exe'] }],
+          });
+          return r.canceled ? null : r.filePaths[0] || null;
+        },
       });
       host.voice.ready.then(() => hotkeys.registerHotkeys());
       host.voice.onEvent((e) => { if (e.type === 'config') hotkeys.registerHotkeys(); });

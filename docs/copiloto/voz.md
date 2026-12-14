@@ -102,7 +102,9 @@ quando algo falta, e `status()` devolve os mesmos comandos em `problems[].instal
    Também vale uma pasta com `model.bin` em `stt.local.model` (caminho absoluto) ou em
    `<userData>\copilot\models\<nome>`.
 
-Onde o app procura o Python, nesta ordem: `stt.local.python` nas configurações, variável `LODESTAR_VOICE_PYTHON`,
+Onde o app procura o Python, nesta ordem: `stt.local.python` nas configurações (escolhido pelo botão "Escolher
+Python…", com o diálogo de arquivo do processo principal; o app confere que é um Python 3 antes de aceitar, e a janela
+não consegue gravar esse caminho por conta própria), variável `LODESTAR_VOICE_PYTHON`,
 `<userData>\copilot\voice-runtime\.venv\Scripts\python.exe`, `sidecar\.venv\Scripts\python.exe`. Nesta máquina de
 desenvolvimento: `LODESTAR_VOICE_PYTHON=F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe`.
 

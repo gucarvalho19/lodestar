@@ -8,7 +8,7 @@ const path = require('node:path');
 const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { normalizeVoiceConfig, mergeVoiceConfig, SECRETS } = require('./config.cjs');
 const { parseWav, levels, isSilent, toBuffer } = require('./wav.cjs');
-const { createLocalProvider } = require('./local-provider.cjs');
+const { createLocalProvider, checkPython } = require('./local-provider.cjs');
 const cloud = require('./cloud-providers.cjs');
 
 const CONFIG_FILE = 'voice.json';
@@ -64,6 +64,18 @@ function createVoice(deps = {}) {
     if (prev && prev.stt.provider === 'local' && (next.stt.provider !== 'local' || !next.enabled)) local.stop('config');
     emit({ type: 'config', config: next });
     return next;
+  }
+
+  /**
+   * The only way to change the sidecar's python.exe: checked with checkPython first (an existing Python 3
+   * interpreter). '' goes back to the automatic search. The renderer cannot reach this with a path of its own:
+   * voice-ipc.cjs calls it with what the main process's file dialog returned.
+   */
+  async function setPython(file) {
+    const clean = typeof file === 'string' ? file.trim() : '';
+    if (!clean) return setConfig({ stt: { local: { python: '' } } });
+    const checked = await (deps.checkPython || checkPython)(clean);
+    return setConfig({ stt: { local: { python: checked.path } } });
   }
 
   function emit(evt) {
@@ -235,7 +247,7 @@ function createVoice(deps = {}) {
   // isEnabled() is synchronous (hotkey registration): have the settings in memory from the start.
   const ready = readConfig().catch((err) => log('voz: configuração ilegível', { msg: err.message }));
 
-  return { ready, transcribe, synthesize, status, warmup, getConfig: readConfig, setConfig, keys, setKey, onEvent, ptt, recordingEnded, isEnabled, currentConfig, dispose };
+  return { ready, transcribe, synthesize, status, warmup, getConfig: readConfig, setConfig, setPython, keys, setKey, onEvent, ptt, recordingEnded, isEnabled, currentConfig, dispose };
 }
 
 module.exports = { createVoice };

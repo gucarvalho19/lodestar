@@ -283,4 +283,39 @@ function createLocalProvider(deps) {
   return { transcribe, warmup, probe, status, stop, isRunning: () => !!proc };
 }
 
-module.exports = { createLocalProvider, pythonCandidates, installHint, SIDECAR_DIR };
+const PYTHON_NAME = process.platform === 'win32' ? /^python(3(\.\d+)?)?\.exe$/i : /^python(3(\.\d+)?)?$/;
+
+/**
+ * Checks that `file` is a Python 3 interpreter before the app agrees to run the sidecar with it: an existing file
+ * named python.exe (python3.exe, python3.12.exe) that answers `--version` with "Python 3.x". Returns
+ * { path, version }; INVALID_INPUT (details.reason NOT_A_FILE, NOT_PYTHON_NAME, NOT_PYTHON) otherwise.
+ */
+async function checkPython(file, deps = {}) {
+  const execFile = deps.execFile || childProcess.execFile;
+  const raw = typeof file === 'string' ? file.trim() : '';
+  const full = raw && path.isAbsolute(raw) ? path.resolve(raw) : '';
+  let isFile = false;
+  try {
+    isFile = !!full && fs.statSync(full).isFile();
+  } catch {
+    isFile = false;
+  }
+  if (!isFile) throw new CopilotError(CODES.INVALID_INPUT, 'The chosen path is not an existing file.', { reason: 'NOT_A_FILE', path: raw });
+  if (!PYTHON_NAME.test(path.basename(full))) {
+    throw new CopilotError(CODES.INVALID_INPUT, 'The chosen file is not named like a Python interpreter (python.exe).', { reason: 'NOT_PYTHON_NAME', path: full });
+  }
+  const out = await new Promise((resolve) => {
+    try {
+      execFile(full, ['--version'], { timeout: deps.timeoutMs || 15000, windowsHide: true, maxBuffer: 64 * 1024 }, (err, stdout, stderr) =>
+        resolve(err ? '' : `${stdout || ''}${stderr || ''}`),
+      );
+    } catch {
+      resolve(''); // not a program Windows can start (spawn throws synchronously)
+    }
+  });
+  const m = /^Python (3\.\d+(?:\.\d+)?)/m.exec(String(out));
+  if (!m) throw new CopilotError(CODES.INVALID_INPUT, 'The chosen file did not answer as a Python 3 interpreter.', { reason: 'NOT_PYTHON', path: full });
+  return { path: full, version: m[1] };
+}
+
+module.exports = { createLocalProvider, pythonCandidates, installHint, checkPython, SIDECAR_DIR };

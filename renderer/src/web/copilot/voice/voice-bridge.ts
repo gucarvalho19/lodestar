@@ -99,6 +99,8 @@ export interface CopilotVoiceBridge {
   status(opts?: { probe?: boolean }): Promise<VoiceEnvelope<VoiceStatus>>;
   getConfig(): Promise<VoiceEnvelope<VoiceConfig>>;
   setConfig(patch: DeepPartial<VoiceConfig>): Promise<VoiceEnvelope<VoiceConfig>>;
+  /** Opens the main process's file dialog for the sidecar's python.exe (clear: back to the automatic search). */
+  pickPython(req?: { clear?: boolean }): Promise<VoiceEnvelope<{ canceled: boolean; config: VoiceConfig }>>;
   transcribe(req: { audio: Uint8Array; language?: string }): Promise<VoiceEnvelope<TranscribeResult>>;
   synthesize(req: { text: string; provider?: TtsProvider; rate?: number }): Promise<VoiceEnvelope<SynthResult>>;
   warmup(): Promise<VoiceEnvelope<{ provider: SttProvider; loaded: boolean; device?: string; loadMs?: number }>>;
