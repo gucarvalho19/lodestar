@@ -1,0 +1,479 @@
+'use strict';
+/**
+ * The one entry point the app calls to run the copilot (main process). It builds the copilot (engine, knowledge,
+ * market, toolbox), the agent and the voice, keeps the copilot settings in <userData>/copilot/settings.json and the
+ * secrets (API keys) encrypted with the injected safeStorage in <userData>/copilot/secrets.json.
+ *
+ *   const host = createCopilotHost({ userDataDir: app.getPath('userData'), safeStorage, log: dlog,
+ *     getAppConfig: () => shared.config, fetchImpl: (u, i) => net.fetch(u, i), currencyExchange });
+ *   host.config.set({ provider: 'claude-code', enabled: true });
+ *   for await (const ev of host.agent.send({ text: 'Quais são os pontos fracos de defesa da minha build?' })) { ... }
+ *   await host.shutdown();
+ *
+ * Rules kept here:
+ * - No require('electron'): safeStorage, the network and the app settings are injected, so this runs in plain Node
+ *   (scripts, tests) with fakes.
+ * - The copilot is off until the player picks a provider and turns it on: until then agent.send() answers one
+ *   COPILOT_DISABLED error and nothing is sent to any AI provider. The local tools (PoB2 engine, knowledge) still work
+ *   for the app's own screens.
+ * - Secrets only through safeStorage (DPAPI on Windows). Without encryption available a key is refused, never written in
+ *   plain text. Secret values never go to logs, events, status() or the renderer (only "present: true/false").
+ * - Nothing starts early: the PoB2 process is spawned on the first engine tool call, the knowledge index is built on the
+ *   first knowledge call, the market fetches only when a market tool asks, and the voice sidecar loads only when the
+ *   player records (or warmup() is called).
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { CopilotError, CODES } = require('./errors.cjs');
+const { createCopilot } = require('./index.cjs');
+
+const SETTINGS_FILE = 'settings.json';
+const SECRETS_FILE = 'secrets.json';
+const MAX_SECRET_CHARS = 4096;
+
+/** AI providers the player can pick ('auto' = the first ready one: claude-code, anthropic, openai-compatible). */
+const PROVIDERS = Object.freeze(['claude-code', 'anthropic', 'openai-compatible', 'auto']);
+
+/** Every secret the copilot may store. The agent and the voice ask for them by these names. */
+const SECRET_NAMES = Object.freeze({
+  anthropic: 'anthropic.apiKey',
+  openaiCompatible: 'openai-compatible.apiKey',
+  voiceOpenai: 'copilot.voice.openai',
+  voiceElevenlabs: 'copilot.voice.elevenlabs',
+});
+const ALLOWED_SECRETS = new Set(Object.values(SECRET_NAMES));
+
+/** Copilot settings. Empty strings mean "use the default" (the agent's own defaults, the app's PoB2 folder...). */
+const DEFAULT_SETTINGS = Object.freeze({
+  v: 1,
+  enabled: false,
+  provider: null, // one of PROVIDERS, or null = not chosen yet (copilot off)
+  claudeCode: { path: '', model: '', effort: '' },
+  anthropic: { model: '', effort: '', baseUrl: '' },
+  openaiCompatible: { baseUrl: '', model: '' },
+  pobPath: '', // PoB2 folder for the copilot; empty = the app's PoB2 setting, then LODESTAR_POB_PATH, then discovery
+  league: '', // market league; empty = the app's price league, then the current trade league
+  writeTools: null, // null = the agent's default list (tools that change saved state ask for confirmation)
+  limits: null, // null = the agent's defaults (steps, timeouts, history)
+  voice: null, // voice settings (main/src/copilot/voice/config.cjs normalizes them; off by default)
+});
+
+const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+function isObj(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+const str = (v, max = 500) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const pick = (v, allowed, fallback) => (allowed.includes(v) ? v : fallback);
+
+function cleanUrl(v) {
+  const s = str(v, 500);
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? s.replace(/\/+$/, '') : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Full, valid settings from whatever was stored or patched in (unknown keys dropped, bad values reset).
+ * extraProviders: ids of injected agent providers (tests) that may also be picked.
+ */
+function normalizeSettings(raw, extraProviders = []) {
+  const r = isObj(raw) ? raw : {};
+  const cc = isObj(r.claudeCode) ? r.claudeCode : {};
+  const an = isObj(r.anthropic) ? r.anthropic : {};
+  const oa = isObj(r.openaiCompatible) ? r.openaiCompatible : {};
+  return {
+    v: 1,
+    enabled: r.enabled === true,
+    provider: PROVIDERS.includes(r.provider) || extraProviders.includes(r.provider) ? r.provider : null,
+    claudeCode: { path: str(cc.path, 1000), model: str(cc.model, 100), effort: pick(cc.effort, EFFORTS, '') },
+    anthropic: { model: str(an.model, 100), effort: pick(an.effort, EFFORTS, ''), baseUrl: cleanUrl(an.baseUrl) },
+    openaiCompatible: { baseUrl: cleanUrl(oa.baseUrl), model: str(oa.model, 200) },
+    pobPath: str(r.pobPath, 1000),
+    league: str(r.league, 80),
+    writeTools: Array.isArray(r.writeTools) ? r.writeTools.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 64)).slice(0, 50) : null,
+    limits: isObj(r.limits) ? { ...r.limits } : null, // the agent clamps every limit itself
+    voice: isObj(r.voice) ? r.voice : null,
+  };
+}
+
+/** Shallow-per-section merge: { anthropic: { model } } changes only that field. */
+function mergeSettings(base, patch) {
+  if (!isObj(patch)) return base;
+  const out = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    if (!(k in DEFAULT_SETTINGS) || k === 'v') continue;
+    out[k] = isObj(base[k]) && isObj(v) && k !== 'voice' && k !== 'limits' ? { ...base[k], ...v } : v;
+  }
+  return out;
+}
+
+/** Drops empty strings so the agent's own defaults apply (its merge treats '' as a real value). */
+function withoutEmpty(obj) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj || {})) if (v !== '' && v !== null && v !== undefined) out[k] = v;
+  return out;
+}
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeJsonAtomic(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Secrets encrypted with safeStorage (Electron's DPAPI wrapper on Windows): { isEncryptionAvailable(),
+ * encryptString(text) -> Buffer, decryptString(Buffer) -> text }. Only the names in SECRET_NAMES are accepted.
+ */
+function createSecretStore({ file, safeStorage, log }) {
+  const available = () => {
+    try {
+      return !!safeStorage && typeof safeStorage.encryptString === 'function' && safeStorage.isEncryptionAvailable() === true;
+    } catch {
+      return false;
+    }
+  };
+  const load = () => {
+    const raw = readJson(file);
+    return isObj(raw) && isObj(raw.items) ? raw.items : {};
+  };
+  const check = (name) => {
+    if (!ALLOWED_SECRETS.has(name)) throw new CopilotError(CODES.INVALID_ARGS, `Unknown secret name: ${String(name).slice(0, 60)}`, { allowed: [...ALLOWED_SECRETS] });
+  };
+
+  function get(name) {
+    if (!ALLOWED_SECRETS.has(name)) return '';
+    const b64 = load()[name];
+    if (!b64 || !available()) return '';
+    try {
+      return safeStorage.decryptString(Buffer.from(String(b64), 'base64')) || '';
+    } catch (err) {
+      // Never the value; the name only.
+      log('copiloto: segredo ilegível', { name, msg: String(err?.message || err).slice(0, 120) });
+      return '';
+    }
+  }
+
+  function set(name, value) {
+    check(name);
+    const text = typeof value === 'string' ? value.trim() : '';
+    const items = load();
+    if (!text) {
+      if (!(name in items)) return { name, present: false };
+      delete items[name];
+      writeJsonAtomic(file, { v: 1, items });
+      log('copiloto: segredo apagado', { name });
+      return { name, present: false };
+    }
+    if (text.length > MAX_SECRET_CHARS) throw new CopilotError(CODES.INVALID_ARGS, `The secret is longer than ${MAX_SECRET_CHARS} characters.`);
+    if (!available()) {
+      throw new CopilotError(CODES.UNAVAILABLE, 'Secure storage (Windows DPAPI) is not available: the key was not saved.', { reason: 'NO_SECURE_STORAGE' });
+    }
+    items[name] = Buffer.from(safeStorage.encryptString(text)).toString('base64');
+    writeJsonAtomic(file, { v: 1, items });
+    log('copiloto: segredo gravado', { name });
+    return { name, present: true };
+  }
+
+  function list() {
+    const items = load();
+    return [...ALLOWED_SECRETS].map((name) => ({ name, present: !!items[name] }));
+  }
+
+  return { get, set, remove: (name) => set(name, ''), has: (name) => !!load()[name], list, available, file };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** An async iterator with a single error event, shaped like the agent's own immediate errors. */
+function singleErrorIterator(conversationId, code, message) {
+  let sent = false;
+  const it = {
+    conversationId: conversationId || null,
+    next: async () => {
+      if (sent) return { done: true, value: undefined };
+      sent = true;
+      return { done: false, value: { type: 'error', code, message } };
+    },
+    return: async () => {
+      sent = true;
+      return { done: true, value: undefined };
+    },
+    [Symbol.asyncIterator]() {
+      return it;
+    },
+  };
+  return it;
+}
+
+/**
+ * @param {object} o
+ * @param {string} o.userDataDir app data folder (app.getPath('userData')); the copilot keeps its files in <dir>/copilot
+ * @param {object} [o.safeStorage] Electron safeStorage (or a fake with the same three methods)
+ * @param {(msg: string, meta?: object) => void} [o.log] the app's debug log; never receives secrets
+ * @param {() => object} [o.getAppConfig] the app settings: pob.pobPath and price.league are used as fallbacks
+ * @param {Function} [o.fetchImpl] network for the market (Electron net.fetch in the app; Node fetch by default)
+ * @param {object|Function} [o.currencyExchange] the app's CurrencyExchange or its getter (economy/cx-ipc.cjs
+ *   currencyExchange): the market then uses GGG's official exchange with the Economy tab's cache
+ * @param {Function} [o.importer] the app's build importer for links only the app reads (engine option)
+ * @param {object} [o.env] environment (default process.env)
+ * @param {object} [o.copilotOptions] extra createCopilot options (tests: extraServices, engineOptions, groups)
+ * @param {Array} [o.agentProviders] extra agent providers (tests: a scripted provider)
+ * @param {object} [o.voiceOptions] extra createVoice options (tests: fetch, localProvider, env)
+ */
+function createCopilotHost({
+  userDataDir,
+  safeStorage = null,
+  log = () => {},
+  getAppConfig = () => ({}),
+  fetchImpl,
+  currencyExchange,
+  importer,
+  env = process.env,
+  copilotOptions = {},
+  agentProviders = [],
+  voiceOptions = {},
+} = {}) {
+  if (!userDataDir) throw new CopilotError(CODES.INVALID_ARGS, 'createCopilotHost needs userDataDir.');
+  const root = path.resolve(userDataDir);
+  const dir = path.join(root, 'copilot');
+  const logFn = typeof log === 'function' ? log : () => {};
+  const appConfig = () => {
+    try {
+      return getAppConfig?.() || {};
+    } catch {
+      return {};
+    }
+  };
+
+  // ---- settings --------------------------------------------------------------------------------------------------
+  const settingsFile = path.join(dir, SETTINGS_FILE);
+  const extraIds = (agentProviders || []).map((p) => p?.id).filter((id) => typeof id === 'string');
+  const normalize = (raw) => normalizeSettings(raw, extraIds);
+  let settings = normalize(readJson(settingsFile));
+  const listeners = new Set();
+  const emit = (evt) => {
+    for (const fn of listeners) {
+      try {
+        fn(evt);
+      } catch (err) {
+        logFn('copiloto: erro num ouvinte', { msg: String(err?.message || err) });
+      }
+    }
+  };
+
+  function setSettings(patch) {
+    const prev = settings;
+    // Voice settings change only through voice.setConfig() (it validates them and re-registers the hotkey).
+    const { voice: _voice, ...rest } = isObj(patch) ? patch : {}; // eslint-disable-line no-unused-vars
+    const next = normalize(mergeSettings(settings, rest));
+    writeJsonAtomic(settingsFile, next);
+    settings = next;
+    logFn('copiloto: configuração', { enabled: next.enabled, provider: next.provider });
+    if (prev.enabled && !isActive(next)) {
+      // Turning the copilot off stops whatever turn is running.
+      agentInner.dispose().catch(() => {});
+    }
+    emit({ type: 'config', config: publicSettings(next) });
+    return publicSettings(next);
+  }
+
+  const isActive = (s = settings) => s.enabled === true && !!s.provider;
+  // Voice settings are kept in the same file but read through the voice service (it fills in the defaults).
+  const publicSettings = (s = settings) => ({ ...s, voice: undefined });
+
+  const config = {
+    get: () => publicSettings(),
+    set: setSettings,
+    defaults: () => publicSettings(normalize({})),
+    providers: [...PROVIDERS, ...extraIds],
+    file: settingsFile,
+    onChange(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+
+  // ---- secrets ---------------------------------------------------------------------------------------------------
+  const secrets = createSecretStore({ file: path.join(dir, SECRETS_FILE), safeStorage, log: logFn });
+  const secretsPublic = {
+    names: SECRET_NAMES,
+    available: secrets.available,
+    list: secrets.list,
+    has: secrets.has,
+    set: secrets.set,
+    remove: secrets.remove,
+  };
+
+  // ---- copilot (engine, knowledge, market, toolbox) -------------------------------------------------------------
+  const pobPath = () => settings.pobPath || str(appConfig()?.pob?.pobPath, 1000) || '';
+  const league = () => settings.league || str(appConfig()?.price?.league, 80) || '';
+  const copilot = createCopilot({
+    dataDir: root,
+    pobPath,
+    league,
+    log: logFn,
+    fetchImpl,
+    cx: currencyExchange,
+    ...copilotOptions,
+    engineOptions: { env, ...(importer ? { importer } : {}), ...(copilotOptions.engineOptions || {}) },
+  });
+
+  // ---- agent ------------------------------------------------------------------------------------------------------
+  const { createAgent } = require('./agent/index.cjs');
+  const agentLog = {
+    info: (m) => logFn(String(m)),
+    warn: (m) => logFn(String(m)),
+    error: (m) => logFn(String(m)),
+  };
+  const agentConfig = () => {
+    const s = settings;
+    return {
+      provider: s.provider || 'auto',
+      claudeCode: withoutEmpty(s.claudeCode),
+      anthropic: withoutEmpty(s.anthropic),
+      openaiCompatible: withoutEmpty(s.openaiCompatible),
+      ...(s.writeTools ? { writeTools: s.writeTools } : {}),
+      ...(s.limits ? { limits: s.limits } : {}),
+    };
+  };
+  const agentInner = createAgent({
+    toolbox: copilot.toolbox,
+    dataDir: root,
+    getConfig: agentConfig,
+    getSecret: (name) => secrets.get(name),
+    log: agentLog,
+    providers: agentProviders,
+    serverVersion: packageVersion(),
+  });
+
+  const agent = {
+    /** Same as the agent's send(); refuses with COPILOT_DISABLED until the player picks a provider and turns it on. */
+    send(req = {}) {
+      if (!settings.provider) {
+        return singleErrorIterator(req.conversationId, 'COPILOT_DISABLED', 'O copiloto está desligado: escolha um provedor de IA nas configurações.');
+      }
+      if (!settings.enabled) {
+        return singleErrorIterator(req.conversationId, 'COPILOT_DISABLED', 'O copiloto está desligado nas configurações.');
+      }
+      return agentInner.send(req);
+    },
+    cancel: (id) => agentInner.cancel(id),
+    confirm: (id, approved) => agentInner.confirm(id, approved),
+    listConversations: () => agentInner.listConversations(),
+    getConversation: (id) => agentInner.getConversation(id),
+    deleteConversation: (id) => agentInner.deleteConversation(id),
+    /** Provider list with readiness (checks the claude CLI / keys locally; calls no model). Works while off. */
+    providers: () => agentInner.providers(),
+    /** Sends one tiny request to the provider ("Reply with exactly: OK"); the UI calls it only on the player's click. */
+    testProvider: (id) => agentInner.testProvider(id),
+    get conversationsDir() {
+      return agentInner.conversationsDir;
+    },
+  };
+
+  // ---- voice ------------------------------------------------------------------------------------------------------
+  const { createVoice } = require('./voice/index.cjs');
+  const voice = createVoice({
+    dataDir: root,
+    getConfig: () => settings.voice,
+    setConfig: (next) => {
+      settings = normalize({ ...settings, voice: next });
+      writeJsonAtomic(settingsFile, settings);
+    },
+    getSecret: (name) => secrets.get(name) || null,
+    setSecret: (name, value) => {
+      secrets.set(name, value || '');
+    },
+    log: logFn,
+    env,
+    ...voiceOptions,
+  });
+
+  // ---- status / shutdown -------------------------------------------------------------------------------------------
+  /**
+   * Snapshot for the settings screen and the chat header. Never spawns the PoB2 process, never calls a model;
+   * { probeProviders: true } also checks which AI providers are ready (looks for the claude CLI, keys).
+   */
+  async function status({ probeProviders = false } = {}) {
+    const s = settings;
+    let engine = null;
+    try {
+      const e = await copilot.engine.status();
+      engine = { pob: e.pob, pob_error: e.pob_error, active: e.active, build_count: e.build_count, worker: e.worker, simulation: e.simulation };
+    } catch (err) {
+      engine = { error: String(err?.message || err) };
+    }
+    const out = {
+      enabled: isActive(s),
+      reason: !s.provider ? 'NO_PROVIDER' : !s.enabled ? 'DISABLED' : null,
+      provider: s.provider,
+      data_dir: dir,
+      engine,
+      tools: { count: copilot.toolbox.list().length, groups: copilot.toolbox.groups() },
+      market: copilot.services.market?.status?.() ?? null,
+      voice: { enabled: voice.isEnabled() },
+      secrets: secrets.list(),
+      secure_storage: secrets.available(),
+    };
+    if (probeProviders) out.providers = await agentInner.providers();
+    return out;
+  }
+
+  let closing = null;
+  function shutdown() {
+    closing ??= (async () => {
+      listeners.clear();
+      try {
+        await agentInner.dispose();
+      } catch (err) {
+        logFn('copiloto: encerrar agente', { msg: String(err?.message || err) });
+      }
+      try {
+        voice.dispose();
+      } catch (err) {
+        logFn('copiloto: encerrar voz', { msg: String(err?.message || err) });
+      }
+      await copilot.shutdown();
+    })();
+    return closing;
+  }
+
+  return {
+    config,
+    secrets: secretsPublic,
+    copilot,
+    toolbox: copilot.toolbox,
+    agent,
+    voice,
+    status,
+    isActive: () => isActive(),
+    shutdown,
+    dataDir: dir,
+  };
+}
+
+function packageVersion() {
+  try {
+    return require('../../../package.json').version || '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+module.exports = { createCopilotHost, normalizeSettings, DEFAULT_SETTINGS, SECRET_NAMES, PROVIDERS };

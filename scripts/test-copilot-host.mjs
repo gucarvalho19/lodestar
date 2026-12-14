@@ -1,0 +1,237 @@
+// Tests of the copilot host (main/src/copilot/app-host.cjs): the single entry point the app calls.
+// Plain Node, no PoB2, no network, no AI provider: a fake safeStorage, a fake PoB2 worker and a scripted provider.
+//   node --no-warnings scripts/test-copilot-host.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { createCopilotHost, SECRET_NAMES } = require('../main/src/copilot/app-host.cjs');
+const { createScriptedProvider } = require('../main/src/copilot/agent/index.cjs');
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-host-'));
+let passed = 0;
+let failed = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`ok  ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`FALHOU: ${name}\n  ${err?.stack || err}`);
+  }
+}
+
+// Reversible "encryption" with a marker, so the test can tell a stored secret is not plain text.
+function fakeSafeStorage({ available = true } = {}) {
+  const calls = { enc: 0, dec: 0 };
+  return {
+    calls,
+    isEncryptionAvailable: () => available,
+    encryptString: (t) => {
+      calls.enc++;
+      return Buffer.from(`ENC:${Buffer.from(t, 'utf8').reverse().toString('hex')}`, 'utf8');
+    },
+    decryptString: (b) => {
+      calls.dec++;
+      const s = Buffer.from(b).toString('utf8');
+      if (!s.startsWith('ENC:')) throw new Error('bad blob');
+      return Buffer.from(s.slice(4), 'hex').reverse().toString('utf8');
+    },
+  };
+}
+
+// The engine never needs a real PoB2 here: a fake worker answers and nothing is spawned.
+function fakeWorker() {
+  return {
+    getStatus: () => ({ state: 'idle', running: false }),
+    request: async () => ({ ok: true }),
+    shutdown: async () => {},
+  };
+}
+
+async function collect(it) {
+  const out = [];
+  for await (const ev of it) out.push(ev);
+  return out;
+}
+
+function newHost(dir, opts = {}) {
+  const logs = [];
+  const host = createCopilotHost({
+    userDataDir: dir,
+    safeStorage: 'safeStorage' in opts ? opts.safeStorage : fakeSafeStorage(),
+    log: (msg, meta) => logs.push(`${msg} ${meta ? JSON.stringify(meta) : ''}`),
+    getAppConfig: opts.getAppConfig || (() => ({})),
+    env: {},
+    copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
+    agentProviders: opts.agentProviders || [],
+    voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
+  });
+  return { host, logs };
+}
+
+const KEY = 'sk-ant-api03-test-0123456789abcdefghijklmnopqrstuv';
+
+await test('starts off: no provider, send refuses with COPILOT_DISABLED, nothing written', async () => {
+  const dir = path.join(TMP, 'off');
+  const { host } = newHost(dir);
+  const st = await host.status();
+  assert.equal(st.enabled, false);
+  assert.equal(st.reason, 'NO_PROVIDER');
+  assert.equal(host.config.get().provider, null);
+  assert.equal(host.config.get().enabled, false);
+  const evs = await collect(host.agent.send({ text: 'oi' }));
+  assert.deepEqual(evs.map((e) => [e.type, e.code]), [['error', 'COPILOT_DISABLED']]);
+  // A provider chosen but the switch still off is also refused.
+  host.config.set({ provider: 'claude-code' });
+  const evs2 = await collect(host.agent.send({ text: 'oi' }));
+  assert.equal(evs2[0].code, 'COPILOT_DISABLED');
+  assert.equal((await host.status()).reason, 'DISABLED');
+  assert.ok(!fs.existsSync(path.join(dir, 'copilot', 'conversations')), 'no conversation saved while off');
+  assert.equal(st.tools.count > 30, true, 'tools are registered (local tools work while the AI is off)');
+  assert.equal(st.engine.worker.running, false, 'the PoB2 process is not started by status()');
+  await host.shutdown();
+});
+
+await test('settings: persisted, validated, empty strings keep the agent defaults', async () => {
+  const dir = path.join(TMP, 'settings');
+  const { host } = newHost(dir);
+  host.config.set({ provider: 'anthropic', enabled: true, anthropic: { effort: 'turbo', baseUrl: 'file:///x' }, pobPath: '  C:/PoB2  ', bogus: 1 });
+  const s = host.config.get();
+  assert.equal(s.provider, 'anthropic');
+  assert.equal(s.anthropic.effort, '', 'unknown effort reset');
+  assert.equal(s.anthropic.baseUrl, '', 'non-http URL refused');
+  assert.equal(s.pobPath, 'C:/PoB2');
+  assert.equal('bogus' in s, false);
+  host.config.set({ provider: 'nope' });
+  assert.equal(host.config.get().provider, null, 'unknown provider = not chosen');
+  host.config.set({ provider: 'anthropic' });
+  const providers = await host.agent.providers();
+  const an = providers.find((p) => p.id === 'anthropic');
+  assert.equal(an.ready, false);
+  assert.equal(an.reasonCode, 'NO_API_KEY');
+  await host.shutdown();
+  const { host: again } = newHost(dir);
+  assert.equal(again.config.get().provider, 'anthropic', 'settings survive a restart');
+  assert.equal(again.config.get().enabled, true);
+  await again.shutdown();
+});
+
+await test('secrets: encrypted with safeStorage, never in plain text, logs or status', async () => {
+  const dir = path.join(TMP, 'secrets');
+  const safe = fakeSafeStorage();
+  const { host, logs } = newHost(dir, { safeStorage: safe });
+  assert.deepEqual(host.secrets.set(SECRET_NAMES.anthropic, `  ${KEY}  `), { name: SECRET_NAMES.anthropic, present: true });
+  const file = fs.readFileSync(path.join(dir, 'copilot', 'secrets.json'), 'utf8');
+  assert.ok(!file.includes(KEY), 'secrets.json has no plain key');
+  assert.ok(safe.calls.enc === 1);
+  assert.equal(host.secrets.has(SECRET_NAMES.anthropic), true);
+  // The agent reads the key through the host: the provider becomes ready (status only, no request).
+  host.config.set({ provider: 'anthropic', enabled: true });
+  const an = (await host.agent.providers()).find((p) => p.id === 'anthropic');
+  assert.equal(an.ready, true, JSON.stringify(an));
+  const st = await host.status({ probeProviders: true });
+  const dump = JSON.stringify(st) + logs.join('\n') + fs.readFileSync(path.join(dir, 'copilot', 'settings.json'), 'utf8');
+  assert.ok(!dump.includes(KEY), 'no key in status, logs or settings');
+  assert.deepEqual(st.secrets.find((x) => x.name === SECRET_NAMES.anthropic), { name: SECRET_NAMES.anthropic, present: true });
+  assert.throws(() => host.secrets.set('github.token', 'x'), (e) => e.code === 'INVALID_ARGS');
+  host.secrets.remove(SECRET_NAMES.anthropic);
+  assert.equal(host.secrets.has(SECRET_NAMES.anthropic), false);
+  await host.shutdown();
+});
+
+await test('secrets: without encryption the key is refused and nothing is written', async () => {
+  const dir = path.join(TMP, 'nocrypt');
+  const { host } = newHost(dir, { safeStorage: fakeSafeStorage({ available: false }) });
+  assert.throws(() => host.secrets.set(SECRET_NAMES.openaiCompatible, KEY), (e) => e.code === 'UNAVAILABLE' && e.details?.reason === 'NO_SECURE_STORAGE');
+  assert.ok(!fs.existsSync(path.join(dir, 'copilot', 'secrets.json')));
+  assert.equal((await host.status()).secure_storage, false);
+  await host.shutdown();
+  const { host: none } = newHost(path.join(TMP, 'nosafe'), { safeStorage: null });
+  assert.throws(() => none.secrets.set(SECRET_NAMES.anthropic, KEY), (e) => e.code === 'UNAVAILABLE');
+  await none.shutdown();
+});
+
+await test('enabled: a turn runs through the real toolbox (scripted model) and is saved', async () => {
+  const dir = path.join(TMP, 'on');
+  const scripted = createScriptedProvider({
+    script: [[{ tools: [{ name: 'get_engine_status', args: {} }, { name: 'list_builds', args: {} }] }, { text: ['Nenhuma build ', 'importada.'] }]],
+  });
+  const { host } = newHost(dir, { agentProviders: [scripted] });
+  host.config.set({ provider: 'scripted', enabled: true });
+  assert.equal(host.isActive(), true);
+  const evs = await collect(host.agent.send({ text: 'Qual é a minha build?' }));
+  const types = evs.map((e) => e.type);
+  assert.equal(types[0], 'start');
+  assert.equal(types.at(-1), 'done', JSON.stringify(evs.at(-1)));
+  const results = evs.filter((e) => e.type === 'tool_result');
+  assert.deepEqual(results.map((r) => [r.name, r.ok]), [['get_engine_status', true], ['list_builds', true]]);
+  assert.equal(scripted.observed[1].isError, false);
+  assert.match(scripted.observed[1].text, /"builds":\[\]/);
+  const convs = await host.agent.listConversations();
+  assert.equal(convs.length, 1);
+  // Turning it off again refuses the next turn.
+  host.config.set({ enabled: false });
+  assert.equal((await collect(host.agent.send({ text: 'de novo' })))[0].code, 'COPILOT_DISABLED');
+  await host.shutdown();
+});
+
+await test('PoB2 folder and league: copilot setting, then the app setting', async () => {
+  const dir = path.join(TMP, 'pob');
+  const fakePob = path.join(TMP, 'fake-pob');
+  for (const rel of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) {
+    fs.mkdirSync(path.dirname(path.join(fakePob, rel)), { recursive: true });
+    fs.writeFileSync(path.join(fakePob, rel), '');
+  }
+  const app = { pob: { pobPath: fakePob }, price: { league: 'Liga do App' } };
+  const { host } = newHost(dir, { getAppConfig: () => app });
+  let st = await host.status();
+  assert.equal(st.engine.pob?.path, path.resolve(fakePob), JSON.stringify(st.engine));
+  host.config.set({ pobPath: path.join(TMP, 'does-not-exist') });
+  st = await host.status();
+  assert.equal(st.engine.pob, null, 'an invalid copilot folder is reported, not silently replaced');
+  assert.equal(st.engine.pob_error.code, 'POB_NOT_CONFIGURED');
+  assert.equal(await host.copilot.services.market.resolveLeague(), 'Liga do App');
+  host.config.set({ league: 'Outra' });
+  assert.equal(await host.copilot.services.market.resolveLeague(), 'Outra');
+  await host.shutdown();
+});
+
+await test('voice: off by default, settings in the same file, keys encrypted through the host', async () => {
+  const dir = path.join(TMP, 'voice');
+  const { host } = newHost(dir);
+  await host.voice.ready;
+  assert.equal(host.voice.isEnabled(), false);
+  await host.voice.setConfig({ enabled: true, ptt: { hotkey: 'F10' } });
+  assert.equal(host.voice.isEnabled(), true);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'copilot', 'settings.json'), 'utf8'));
+  assert.equal(saved.voice.enabled, true);
+  assert.equal(saved.voice.ptt.hotkey, 'F10');
+  assert.equal(host.config.get().voice, undefined, 'voice settings are read through the voice service');
+  host.config.set({ voice: { enabled: false } });
+  assert.equal(host.voice.isEnabled(), true, 'config.set does not touch the voice settings');
+  await host.voice.setKey('openai', KEY);
+  const file = fs.readFileSync(path.join(dir, 'copilot', 'secrets.json'), 'utf8');
+  assert.ok(file.includes(SECRET_NAMES.voiceOpenai) && !file.includes(KEY));
+  assert.equal((await host.voice.keys()).openai, true);
+  await host.shutdown();
+});
+
+await test('app-host has no require("electron")', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/app-host.cjs'), 'utf8');
+  const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
+  assert.ok(!/require\(['"]electron['"]\)/.test(code));
+});
+
+fs.rmSync(TMP, { recursive: true, force: true });
+if (failed) {
+  console.error(`\n${failed} teste(s) falharam, ${passed} OK`);
+  process.exit(1);
+}
+console.log(`host do copiloto: ${passed} testes OK`);
