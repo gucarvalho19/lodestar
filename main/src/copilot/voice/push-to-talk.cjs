@@ -120,7 +120,7 @@ let current = null;
  * @param {object} p
  * @param {(accel: string, fn: () => void) => boolean} p.bind   registers a global hotkey (tryRegister)
  * @param {object} p.voice        createVoice() result (uses isEnabled, ptt, onEvent)
- * @param {{hotkey: string, mode: string, tapMs: number}} p.ptt  voice settings' ptt block
+ * @param {{hotkey: string, mode: string, tapMs: number}} [p.ptt]  voice settings' ptt block (default: voice.currentConfig().ptt)
  * @param {(vk: number) => boolean} p.isKeyDown  app/win32.cjs isKeyDown
  * @param {(name: string) => number} p.vkOf      app/win32.cjs vkOf
  * @returns {{ ok: boolean, accel: string|null, ptt: object|null }}
@@ -128,12 +128,13 @@ let current = null;
 function registerPushToTalk(p) {
   if (current) current.dispose();
   current = null;
-  if (!p.voice.isEnabled() || !p.ptt || !p.ptt.hotkey) return { ok: false, accel: null, ptt: null };
+  const cfg = p.ptt || (p.voice.currentConfig && p.voice.currentConfig()?.ptt);
+  if (!p.voice.isEnabled() || !cfg || !cfg.hotkey) return { ok: false, accel: null, ptt: null };
   const ptt = createPushToTalk({
     isKeyDown: p.isKeyDown,
     vkOf: p.vkOf,
-    mode: p.ptt.mode,
-    tapMs: p.ptt.tapMs,
+    mode: cfg.mode,
+    tapMs: cfg.tapMs,
     onStart: (info) => p.voice.ptt('start', info),
     onStop: (info) => p.voice.ptt('stop', info),
   });
@@ -141,14 +142,14 @@ function registerPushToTalk(p) {
   const off = p.voice.onEvent((evt) => {
     if (evt.type === 'recording-ended') ptt.externalStop();
   });
-  const ok = p.bind(p.ptt.hotkey, ptt.keyHandler(p.ptt.hotkey));
+  const ok = p.bind(cfg.hotkey, ptt.keyHandler(cfg.hotkey));
   current = {
     dispose() {
       off();
       ptt.reset('reregister');
     },
   };
-  return { ok, accel: p.ptt.hotkey, ptt };
+  return { ok, accel: cfg.hotkey, ptt };
 }
 
 module.exports = { createPushToTalk, registerPushToTalk, mainKeyOf, KEY_POLL_MS };

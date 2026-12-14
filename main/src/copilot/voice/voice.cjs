@@ -222,6 +222,11 @@ function createVoice(deps = {}) {
     return !!(lastConfig && lastConfig.enabled);
   }
 
+  /** Last settings read (synchronous, for hotkey registration); null until `ready` resolves. */
+  function currentConfig() {
+    return lastConfig;
+  }
+
   function dispose() {
     local.stop('dispose');
     listeners.clear();
@@ -230,7 +235,7 @@ function createVoice(deps = {}) {
   // isEnabled() is synchronous (hotkey registration): have the settings in memory from the start.
   const ready = readConfig().catch((err) => log('voz: configuração ilegível', { msg: err.message }));
 
-  return { ready, transcribe, synthesize, status, warmup, getConfig: readConfig, setConfig, keys, setKey, onEvent, ptt, recordingEnded, isEnabled, dispose };
+  return { ready, transcribe, synthesize, status, warmup, getConfig: readConfig, setConfig, keys, setKey, onEvent, ptt, recordingEnded, isEnabled, currentConfig, dispose };
 }
 
 module.exports = { createVoice };

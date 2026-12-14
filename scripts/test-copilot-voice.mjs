@@ -550,6 +550,20 @@ test('registerPushToTalk: nothing registered while voice is off; events reach th
   registerPushToTalk({ bind: () => true, voice: off, ptt: { hotkey: 'F9' }, isKeyDown: () => false, vkOf: () => 0 });
 });
 
+test('registerPushToTalk reads the hotkey from the voice settings when not given', async () => {
+  const dataDir = fs.mkdtempSync(path.join(tmpRoot, 'ptt-'));
+  const voice = createVoice({ dataDir, localProvider: fakeLocal() });
+  await voice.ready;
+  assert.equal(registerPushToTalk({ bind: () => true, voice, isKeyDown: () => false, vkOf: () => 120 }).ok, false);
+  await voice.setConfig({ enabled: true, ptt: { hotkey: 'Ctrl+F10', mode: 'hold' } });
+  const bound = [];
+  const r = registerPushToTalk({ bind: (a) => (bound.push(a), true), voice, isKeyDown: () => false, vkOf: () => 121 });
+  assert.equal(r.ok, true);
+  assert.deepEqual(bound, ['Ctrl+F10']);
+  assert.equal(r.ptt.mode(), 'hold');
+  registerPushToTalk({ bind: () => true, voice: { isEnabled: () => false, onEvent: () => () => {} }, isKeyDown: () => false, vkOf: () => 0 });
+});
+
 // ---------- IPC ----------
 
 function fakeIpc() {
