@@ -480,24 +480,49 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Para o usuário decidir:** os valores dos limites; a política de confirmação acima; se o Copiloto pode alterar
   nota do jogador (hoje pode, com confirmação); se as notas da build ativa devem ir também no modo overlay (hoje vão).
 
-## D16: Avisar quando o PoB2 é mais novo do que o testado (proposta, 2026-12-14)
+## D16: Avisar quando o PoB2 é mais novo do que o conferido (aceita, 2026-12-14; backend feito, tela por fazer)
 - **Contexto:** o Copiloto foi feito com o PoB2 0.25.0. O 0.26.0 saiu no mesmo dia em que o dono atualizou a pasta, e
   a conferência (`copiloto/ferramentas.md` › "PoB2 0.25.0 → 0.26.0") achou uma exportação que quebrava, uma gema que
   deixou de contar sem aviso e números bem diferentes para a mesma build. Nada disso aparecia na tela.
-- **Observado:** `validatePobPath` (`main/src/pob/pob-discovery.cjs`) confere arquivos (`Launch.lua`, `Modules/Main.lua`,
-  `Modules/Build.lua`, `Data/ModItem.lua`, `lua51.dll`, `lua/xml.lua`) e lê a versão do `manifest.xml`. Não há versão
-  mínima nem máxima: qualquer versão com esses arquivos vale, e "Pasta válida <versão>" só repete o número. O que
-  depende de versão falha na hora do uso (ex.: `EXPORTER_UNAVAILABLE` sem o exportador do 0.24.0).
-- **Feito nesta rodada (sem tela):** aviso `UNRECOGNIZED_GEMS` nas respostas quando a build tem gema que a versão do
-  PoB2 não conhece; a exportação do Build Planner não quebra mais com isso; os testes com o motor dizem com que versão
-  rodaram e têm os valores por versão.
-- **Proposta:** guardar no código a lista das versões do PoB2 conferidas (hoje 0.25.0 e 0.26.0) e devolver em
-  `status()` e em `get_engine_status` um campo `pob.tested` (`yes`, `newer`, `older`, `unknown`). Com `newer`:
-  na validação da pasta, "Pasta válida 0.27.0. Versão mais nova do que a conferida com o Lodestar (0.26.0): os números
-  vêm do seu PoB2, mas algo pode não funcionar"; na aba Copiloto, uma linha discreta com o mesmo texto; e uma linha no
-  contexto do agente para ele dizer isso quando um número parecer estranho. Com `older` (abaixo de 0.24.0), dizer que
-  a exportação para o Build Planner não existe. Nunca bloquear: o jogador atualiza o PoB2 antes de nós.
-- **Junto com isso:** ao trocar de versão do PoB2, avisar uma vez que os números das builds salvas podem mudar (o
-  motor já recalcula tudo; as revisões guardam o arquivo, não os números).
-- **Não decidido:** o texto e o lugar do aviso na tela (frente da interface), e se a lista de versões conferidas entra
-  no app ou num arquivo que possa ser atualizado sem release.
+- **Observado antes da decisão:** `validatePobPath` (`main/src/pob/pob-discovery.cjs`) confere arquivos (`Launch.lua`,
+  `Modules/Main.lua`, `Modules/Build.lua`, `Data/ModItem.lua`, `lua51.dll`, `lua/xml.lua`) e lê a versão do
+  `manifest.xml`. Não há versão mínima nem máxima: qualquer versão com esses arquivos vale, e "Pasta válida <versão>"
+  só repete o número. O que depende de versão falha na hora do uso (ex.: `EXPORTER_UNAVAILABLE` sem o exportador do
+  0.24.0).
+- **Decisão (o dono aprovou a proposta em 2026-12-14):** o app diz como a versão do PoB2 da pasta está em relação às
+  versões conferidas e avisa uma vez quando a versão muda. **Nunca bloqueia:** o jogador atualiza o PoB2 antes de nós,
+  e os números continuam vindo do PoB2 dele.
+- **O que ficou feito (backend):**
+  - **Lista num lugar só:** `TESTED_POB_VERSIONS` em `main/src/pob/pob-versions.cjs` (hoje 0.25.0 e 0.26.0), com
+    `classifyPobVersion` e `pobVersionInfo`. A comparação é por número (0.9.0 é mais velho que 0.26.0). Fica em
+    `main/src/pob/` e sem dependências porque três lugares a usam: o motor do Copiloto, o processo do PoB2 que atende
+    o Validar e o backend simulado.
+  - **`tested`:** `yes` (é uma das conferidas), `newer` (mais nova que todas), `older` (não conferida e não mais nova
+    que a mais nova conferida: mais velha, ou uma versão entre duas conferidas) e `unknown` (versão ilegível). Junto
+    vêm `tested_latest` (a mais nova conferida), `build_planner_export` (`false` abaixo de 0.24.0, quando o PoB2
+    ainda não tinha `Modules/BuildExportPoE2.lua`; `null` com versão ilegível) e `build_planner_export_since`.
+  - **Onde aparece:** `status()` do host (`engine.pob`), `get_engine_status` (`pob`), `copilot:status` (`pob`) e a
+    validação da pasta (`pob:validate`, o que o botão Validar chama; `validate_pob` em
+    `main/src/pob/pob-host-process.cjs`). Essa validação é do app todo, não só do Copiloto, e ganhou só campos novos.
+  - **Linha para o modelo:** com `newer`, o motor dá uma frase (`engine.pobVersionNote()`) e o agente a põe no
+    `<app_context>` da mensagem que está sendo enviada (campo `pob_version_note`), pedindo para mencionar a versão só
+    quando um número ou um erro parecer estranho. Não fica guardada na conversa e não entra no prompt de sistema
+    (que continua estático). Vale no app e no chat da CLI.
+  - **Troca de versão:** o motor guarda a última versão vista em `config.json` da pasta de dados do Copiloto
+    (`pob_seen`). Quando a pasta mostra outra versão, `pob_change` (`{ from, to, at }`) vem em todo status até ser
+    dispensado: `host.dismissPobVersionChange()`, canal `copilot:dismiss-pob-change`
+    (`window.exilado.copilot.dismissPobChange()`). A primeira versão vista não é troca; versão ilegível não muda nada;
+    voltar para uma versão anterior conta. O registro acontece quando alguém pede o status (a tela pede ao abrir).
+  - **Backend simulado:** os mesmos campos, a gema não reconhecida e a versão tirada do caminho da pasta, para a tela
+    ser feita sem PoB2 (`copiloto/integracao-ui.md` §2.3).
+  - **Junto, da rodada anterior:** aviso `UNRECOGNIZED_GEMS` nas respostas quando a build tem gema que a versão do
+    PoB2 não conhece; a exportação do Build Planner não quebra mais com isso; os testes com o motor dizem com que
+    versão rodaram e têm os valores por versão.
+- **Por fazer (frente da interface):** os avisos na tela, pelo contrato de `copiloto/integracao-ui.md` §2.3 (frase na
+  validação e na aba Copiloto com `newer`, frase de versão antiga e do Build Planner com `older`, aviso de troca que
+  o jogador fecha, e a marca na gema não reconhecida). Os textos da seção são sugestões; a redação final é da tela.
+- **Decidido nesta rodada:** a lista de versões conferidas fica no código do app (uma versão nova conferida chega
+  numa release). Um arquivo atualizável sem release ficou de fora: pediria rede ou um arquivo editável pelo jogador
+  para um aviso que não bloqueia nada.
+- **Não verificado:** o app aberto (dev ou empacotado); uma versão do PoB2 de fato mais nova que a 0.26.0 (não existe
+  ainda: `newer` foi conferido com pastas de teste que declaram 0.99.0 e com o backend simulado).

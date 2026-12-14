@@ -263,8 +263,11 @@ o app. Detalhes e causas em `ferramentas.md` › "PoB2 0.25.0 → 0.26.0".
 - **Exportar Planner.** Com o 0.26.0, a árvore mais nova (1_0) sai com os ids do jogo; o aviso `PASSIVE_IDS_ARE_NAMES`
   (do 0.25.0) não aparece mais. A exportação da Titan, que quebrava no 0.26.0 por causa da gema acima, funciona e
   avisa que a gema ficou de fora.
-- **O app aceita qualquer versão do PoB2** que tenha os arquivos esperados e mostra a que achou. Ele não avisa quando a
-  versão é mais nova do que a testada (proposta em `docs/decisoes.md` D16).
+- **O app aceita qualquer versão do PoB2** que tenha os arquivos esperados e mostra a que achou. O backend já diz
+  quando a versão é mais nova ou mais antiga do que as conferidas e quando ela mudou desde a última vez
+  (`docs/decisoes.md` D16; contrato em `integracao-ui.md` §2.3); **a tela ainda não mostra esses avisos**. Para ver
+  pela CLI (conferido com o 0.26.0): `node scripts/copilot.mjs --data-dir <pasta vazia> status` traz `pob.tested`
+  (`yes` com o 0.25.0 e o 0.26.0), `pob.tested_latest` e `pob_change`.
 
 Com o 0.26.0 também passou o `test:copilot-e2e` (chat pelo CLI `claude`, modelo haiku: a resposta cita "PoB2 (0.26.0,
 calculado agora"). Não conferido com o 0.26.0: o app aberto (dev ou empacotado), a voz e os links de site.

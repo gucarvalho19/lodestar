@@ -1,6 +1,6 @@
 # Ferramentas do copiloto: referência gerada
 
-> Gerado por `scripts/copilot-tools-doc.mjs` em 2026-12-14T21:57:27.604Z a partir do toolbox real
+> Gerado por `scripts/copilot-tools-doc.mjs` em 2026-12-14T22:18:13.986Z a partir do toolbox real
 > (`createCopilot`), com o PoB2 0.26.0 e dados de mercado ao vivo. Não edite à mão: rode o script de novo.
 
 Cada ferramenta responde pelo `toolbox.call(name, args)` com `{ ok: true, data, duration_ms }` ou
@@ -93,29 +93,29 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `import_build({"input":"<XML ou código do PoB2, ou link pobb.in/poe.ninja/maxroll/mobalytics>","activate":true})` em 1761 ms
+Exemplo real: `import_build({"input":"<XML ou código do PoB2, ou link pobb.in/poe.ninja/maxroll/mobalytics>","activate":true})` em 1944 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
  "imported": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97 · Lightning Spear",
   "class": "Ranger",
   "ascendancy": "Deadeye",
   "level": 97,
   "source": {
    "kind": "xml",
-   "imported_at": "2026-12-14T21:56:55.211Z"
+   "imported_at": "2026-12-14T22:17:43.001Z"
   },
   "current_revision": "r1",
   "revision_count": 1,
-  "created_at": "2026-12-14T21:56:55.211Z",
-  "updated_at": "2026-12-14T21:56:56.970Z"
+  "created_at": "2026-12-14T22:17:43.001Z",
+  "updated_at": "2026-12-14T22:17:44.943Z"
  },
  "import_outcome": "created",
  "validated": true,
@@ -154,7 +154,7 @@ Exemplo real: `import_build({"input":"<XML ou código do PoB2, ou link pobb.in/p
   "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
  },
  "source": "PoB2 headless 0.26.0 (Path of Building Community PoE2, via Lodestar)",
- "as_of": "2026-12-14T21:56:56.970Z"
+ "as_of": "2026-12-14T22:17:44.943Z"
 }
 ```
 
@@ -189,46 +189,46 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `list_builds({})` em 7 ms
+Exemplo real: `list_builds({})` em 5 ms
 
 ```json
 {
  "builds": [
   {
-   "id": "deadeye-lv-97-183c3e",
+   "id": "deadeye-lv-97-192c38",
    "name": "Deadeye Lv 97 · Lightning Spear",
    "class": "Ranger",
    "ascendancy": "Deadeye",
    "level": 97,
    "source": {
     "kind": "xml",
-    "imported_at": "2026-12-14T21:56:55.211Z"
+    "imported_at": "2026-12-14T22:17:43.001Z"
    },
    "current_revision": "r1",
    "revision_count": 1,
-   "created_at": "2026-12-14T21:56:55.211Z",
-   "updated_at": "2026-12-14T21:56:56.970Z",
+   "created_at": "2026-12-14T22:17:43.001Z",
+   "updated_at": "2026-12-14T22:17:44.943Z",
    "active": true
   },
   {
-   "id": "titan-lv-90-49bfac",
+   "id": "titan-lv-90-00ec7e",
    "name": "Titan Lv 90 · Tempest Flurry",
    "class": "Warrior",
    "ascendancy": "Titan",
    "level": 90,
    "source": {
     "kind": "xml",
-    "imported_at": "2026-12-14T21:56:51.239Z"
+    "imported_at": "2026-12-14T22:17:38.508Z"
    },
    "current_revision": "r1",
    "revision_count": 1,
-   "created_at": "2026-12-14T21:56:51.239Z",
-   "updated_at": "2026-12-14T21:56:55.209Z",
+   "created_at": "2026-12-14T22:17:38.508Z",
+   "updated_at": "2026-12-14T22:17:42.999Z",
    "active": false
   }
  ],
- "active": "deadeye-lv-97-183c3e",
- "as_of": "2026-12-14T21:56:56.978Z",
+ "active": "deadeye-lv-97-192c38",
+ "as_of": "2026-12-14T22:17:44.950Z",
  "source": "copilot build store"
 }
 ```
@@ -296,12 +296,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `load_build({"build":"deadeye-lv-97-183c3e"})` em 3 ms
+Exemplo real: `load_build({"build":"deadeye-lv-97-192c38"})` em 4 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -327,8 +327,8 @@ Exemplo real: `load_build({"build":"deadeye-lv-97-183c3e"})` em 3 ms
   }
  },
  "timings": {
-  "total_ms": 1743,
-  "host_ms": 1742,
+  "total_ms": 1923,
+  "host_ms": 1922,
   "reloaded": true,
   "cached": true
  },
@@ -346,7 +346,7 @@ Exemplo real: `load_build({"build":"deadeye-lv-97-183c3e"})` em 3 ms
   "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
  },
  "source": "PoB2 headless 0.26.0 (Path of Building Community PoE2, via Lodestar)",
- "as_of": "2026-12-14T21:56:56.970Z"
+ "as_of": "2026-12-14T22:17:44.943Z"
 }
 ```
 
@@ -377,12 +377,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `export_build({"build":"titan-lv-90-49bfac","format":"code"})` em 8 ms
+Exemplo real: `export_build({"build":"titan-lv-90-00ec7e","format":"code"})` em 6 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90 · Tempest Flurry",
   "revision": "r4"
  },
@@ -610,12 +610,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_build_summary({})` em 16 ms
+Exemplo real: `get_build_summary({})` em 19 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97 · Lightning Spear",
   "revision": "r1"
  },
@@ -825,7 +825,7 @@ Exemplo real: `calc_stats({})` em 2 ms
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -989,12 +989,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_defenses({})` em 2 ms
+Exemplo real: `get_defenses({})` em 1 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -1161,12 +1161,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `simulate_item({"item_text":"Item Class: Rings\nRarity: Rare\nStorm Coil\nSapphire Ring\n----…","slot":"Ring 1"})` em 663 ms
+Exemplo real: `simulate_item({"item_text":"Item Class: Rings\nRarity: Rare\nStorm Coil\nSapphire Ring\n----…","slot":"Ring 1"})` em 819 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -1355,13 +1355,13 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `compare_builds({"a":{"build":"deadeye-lv-97-183c3e"},"b":{"build":"titan-lv-90-49bfac"}})` em 2 ms
+Exemplo real: `compare_builds({"a":{"build":"deadeye-lv-97-192c38"},"b":{"build":"titan-lv-90-00ec7e"}})` em 2 ms
 
 ```json
 {
  "a": {
   "build": {
-   "id": "deadeye-lv-97-183c3e",
+   "id": "deadeye-lv-97-192c38",
    "name": "Deadeye Lv 97",
    "revision": "r1"
   },
@@ -1389,7 +1389,7 @@ Exemplo real: `compare_builds({"a":{"build":"deadeye-lv-97-183c3e"},"b":{"build"
  },
  "b": {
   "build": {
-   "id": "titan-lv-90-49bfac",
+   "id": "titan-lv-90-00ec7e",
    "name": "Titan Lv 90",
    "revision": "r1"
   },
@@ -1507,29 +1507,29 @@ Exemplo real: `get_character_state({})` em 3 ms
 
 ```json
 {
- "as_of": "2026-12-14T21:56:57.008Z",
+ "as_of": "2026-12-14T22:17:44.989Z",
  "active_build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97 · Lightning Spear",
   "class": "Ranger",
   "ascendancy": "Deadeye",
   "level": 97,
   "source": {
    "kind": "xml",
-   "imported_at": "2026-12-14T21:56:55.211Z"
+   "imported_at": "2026-12-14T22:17:43.001Z"
   },
   "current_revision": "r1",
   "revision_count": 1,
-  "created_at": "2026-12-14T21:56:55.211Z",
-  "updated_at": "2026-12-14T21:56:56.970Z"
+  "created_at": "2026-12-14T22:17:43.001Z",
+  "updated_at": "2026-12-14T22:17:44.943Z"
  },
  "blocks": [
   {
    "block": "build",
    "source": "imported from xml",
-   "updated_at": "2026-12-14T21:56:55.211Z",
+   "updated_at": "2026-12-14T22:17:43.001Z",
    "value": {
-    "id": "deadeye-lv-97-183c3e",
+    "id": "deadeye-lv-97-192c38",
     "name": "Deadeye Lv 97 · Lightning Spear",
     "class": "Ranger",
     "ascendancy": "Deadeye",
@@ -1539,22 +1539,22 @@ Exemplo real: `get_character_state({})` em 3 ms
   {
    "block": "gear",
    "source": "build revision r1 (import)",
-   "updated_at": "2026-12-14T21:56:55.211Z"
+   "updated_at": "2026-12-14T22:17:43.001Z"
   },
   {
    "block": "passives",
    "source": "build revision r1",
-   "updated_at": "2026-12-14T21:56:55.211Z"
+   "updated_at": "2026-12-14T22:17:43.001Z"
   },
   {
    "block": "skills",
    "source": "build revision r1",
-   "updated_at": "2026-12-14T21:56:55.211Z"
+   "updated_at": "2026-12-14T22:17:43.001Z"
   },
   {
    "block": "stats",
    "source": "PoB2 headless 0.26.0 (Path of Building Community PoE2, via Lodestar)",
-   "updated_at": "2026-12-14T21:56:56.970Z",
+   "updated_at": "2026-12-14T22:17:44.943Z",
    "note": "Computed by PoB2 from the build revision, not read from the game.",
    "value": {
     "class": "Ranger",
@@ -1581,7 +1581,7 @@ Exemplo real: `get_character_state({})` em 3 ms
   {
    "block": "simulation_config",
    "source": "copilot settings",
-   "updated_at": "2026-12-14T21:5
+   "updated_at": "2026-12-14T22:1
 … (507 caracteres cortados)
 ```
 
@@ -1637,7 +1637,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_simulation_config({})` em 1 ms
+Exemplo real: `get_simulation_config({})` em 2 ms
 
 ```json
 {
@@ -1678,7 +1678,7 @@ Exemplo real: `get_simulation_config({})` em 1 ms
    "enemyChaosResist": 30
   }
  },
- "as_of": "2026-12-14T21:56:57.684Z",
+ "as_of": "2026-12-14T22:17:45.821Z",
  "source": "copilot settings"
 }
 ```
@@ -1713,7 +1713,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `set_simulation_config({"reset":true})` em 7 ms
+Exemplo real: `set_simulation_config({"reset":true})` em 6 ms
 
 ```json
 {
@@ -1725,7 +1725,7 @@ Exemplo real: `set_simulation_config({"reset":true})` em 7 ms
   "pob_config": {}
  },
  "note": "Applies to every following engine call; cached numbers are recomputed.",
- "as_of": "2026-12-14T21:56:57.692Z",
+ "as_of": "2026-12-14T22:17:45.828Z",
  "source": "copilot settings"
 }
 ```
@@ -1786,7 +1786,7 @@ Exemplo real: `list_skills({})` em 5 ms
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -1944,7 +1944,7 @@ Exemplo real: `list_items({})` em 1 ms
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -2068,12 +2068,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `validate_build({})` em 1 ms
+Exemplo real: `validate_build({})` em 2 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -2112,7 +2112,7 @@ Exemplo real: `validate_build({})` em 1 ms
   "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
  },
  "source": "PoB2 headless 0.26.0 (Path of Building Community PoE2, via Lodestar)",
- "as_of": "2026-12-14T21:56:56.970Z"
+ "as_of": "2026-12-14T22:17:44.943Z"
 }
 ```
 
@@ -2150,25 +2150,25 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `save_revision({"build":"titan-lv-90-49bfac","label":"antes das botas"})` em 3 ms
+Exemplo real: `save_revision({"build":"titan-lv-90-00ec7e","label":"antes das botas"})` em 3 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90 · Tempest Flurry"
  },
  "revision": {
   "id": "r2",
   "n": 2,
-  "created_at": "2026-12-14T21:56:59.324Z",
+  "created_at": "2026-12-14T22:17:47.498Z",
   "label": "antes das botas",
   "reason": "checkpoint",
   "parent": "r1",
   "sha256": "eed4b4bff0730f47f9d535d8c4829627dadcd6f96a8cfe3ae403d70f5ae3bd04",
   "bytes": 35133
  },
- "as_of": "2026-12-14T21:56:59.324Z",
+ "as_of": "2026-12-14T22:17:47.498Z",
  "source": "copilot build store"
 }
 ```
@@ -2207,12 +2207,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `list_revisions({"build":"titan-lv-90-49bfac"})` em 0 ms
+Exemplo real: `list_revisions({"build":"titan-lv-90-00ec7e"})` em 1 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90 · Tempest Flurry"
  },
  "current": "r3",
@@ -2220,7 +2220,7 @@ Exemplo real: `list_revisions({"build":"titan-lv-90-49bfac"})` em 0 ms
   {
    "id": "r3",
    "n": 3,
-   "created_at": "2026-12-14T21:57:00.222Z",
+   "created_at": "2026-12-14T22:17:48.516Z",
    "label": "botas novas",
    "reason": "equip_item",
    "parent": "r2",
@@ -2230,7 +2230,7 @@ Exemplo real: `list_revisions({"build":"titan-lv-90-49bfac"})` em 0 ms
   {
    "id": "r2",
    "n": 2,
-   "created_at": "2026-12-14T21:56:59.324Z",
+   "created_at": "2026-12-14T22:17:47.498Z",
    "label": "antes das botas",
    "reason": "checkpoint",
    "parent": "r1",
@@ -2240,7 +2240,7 @@ Exemplo real: `list_revisions({"build":"titan-lv-90-49bfac"})` em 0 ms
   {
    "id": "r1",
    "n": 1,
-   "created_at": "2026-12-14T21:56:51.240Z",
+   "created_at": "2026-12-14T22:17:38.509Z",
    "label": "import",
    "reason": "import",
    "parent": null,
@@ -2248,7 +2248,7 @@ Exemplo real: `list_revisions({"build":"titan-lv-90-49bfac"})` em 0 ms
    "bytes": 35133
   }
  ],
- "as_of": "2026-12-14T21:57:01.110Z",
+ "as_of": "2026-12-14T22:17:49.446Z",
  "source": "copilot build store"
 }
 ```
@@ -2288,18 +2288,18 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `restore_revision({"build":"titan-lv-90-49bfac","revision":"r1"})` em 3 ms
+Exemplo real: `restore_revision({"build":"titan-lv-90-00ec7e","revision":"r1"})` em 3 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90 · Tempest Flurry"
  },
  "revision": {
   "id": "r4",
   "n": 4,
-  "created_at": "2026-12-14T21:57:01.112Z",
+  "created_at": "2026-12-14T22:17:49.447Z",
   "label": "restore of r1",
   "reason": "restore",
   "parent": "r3",
@@ -2308,7 +2308,7 @@ Exemplo real: `restore_revision({"build":"titan-lv-90-49bfac","revision":"r1"})`
  },
  "restored_from": "r1",
  "unchanged": false,
- "as_of": "2026-12-14T21:57:01.112Z",
+ "as_of": "2026-12-14T22:17:49.447Z",
  "source": "copilot build store"
 }
 ```
@@ -2381,12 +2381,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `simulate_passives({"build":"titan-lv-90-49bfac","deallocate":["Last Stand"]})` em 1143 ms
+Exemplo real: `simulate_passives({"build":"titan-lv-90-00ec7e","deallocate":["Last Stand"]})` em 1174 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90",
   "revision": "r1"
  },
@@ -2453,7 +2453,7 @@ Exemplo real: `simulate_passives({"build":"titan-lv-90-49bfac","deallocate":["La
   "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
  },
  "source": "PoB2 headless 0.26.0 (Path of Building Community PoE2, via Lodestar)",
- "as_of": "2026-12-14T21:56:55.209Z"
+ "as_of": "2026-12-14T22:17:42.998Z"
 }
 ```
 
@@ -2530,12 +2530,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `simulate_gem_swap({"build":"titan-lv-90-49bfac","group":1,"gem_index":2,"new_gem":"Elemental Focus"})` em 485 ms
+Exemplo real: `simulate_gem_swap({"build":"titan-lv-90-00ec7e","group":1,"gem_index":2,"new_gem":"Elemental Focus"})` em 493 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90",
   "revision": "r1"
  },
@@ -2604,7 +2604,7 @@ Exemplo real: `simulate_gem_swap({"build":"titan-lv-90-49bfac","group":1,"gem_in
   "note": "Lodestar MAP preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own."
  },
  "source": "PoB2 headless 0.26.0 (Path of Building Community PoE2, via Lodestar)",
- "as_of": "2026-12-14T21:5
+ "as_of": "2026-12-14T22:1
 … (12 caracteres cortados)
 ```
 
@@ -2685,12 +2685,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `equip_item({"build":"titan-lv-90-49bfac","item_text":"Item Class: Boots\nRarity: Rare\nGale Stride\nQuickslip Shoes\n-…","label":"botas novas"})` em 1785 ms
+Exemplo real: `equip_item({"build":"titan-lv-90-00ec7e","item_text":"Item Class: Boots\nRarity: Rare\nGale Stride\nQuickslip Shoes\n-…","label":"botas novas"})` em 1945 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90 · Tempest Flurry",
   "revision": "r3"
  },
@@ -2703,7 +2703,7 @@ Exemplo real: `equip_item({"build":"titan-lv-90-49bfac","item_text":"Item Class:
  "new_revision": {
   "id": "r3",
   "n": 3,
-  "created_at": "2026-12-14T21:57:00.222Z",
+  "created_at": "2026-12-14T22:17:48.516Z",
   "label": "botas novas",
   "reason": "equip_item",
   "parent": "r2",
@@ -2804,8 +2804,13 @@ Forma de `data`:
     source: string
     version: string
     layout: string
+    tested: string
+    tested_latest: string
+    build_planner_export: boolean
+    build_planner_export_since: string
   }
   pob_error: null
+  pob_change: null
   active: {
     build_id: string
     set_at: string
@@ -2832,7 +2837,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_engine_status({})` em 6 ms
+Exemplo real: `get_engine_status({})` em 11 ms
 
 ```json
 {
@@ -2841,12 +2846,17 @@ Exemplo real: `get_engine_status({})` em 6 ms
   "path": "<pasta do PoB2>",
   "source": "env",
   "version": "0.26.0",
-  "layout": "installed"
+  "layout": "installed",
+  "tested": "yes",
+  "tested_latest": "0.26.0",
+  "build_planner_export": true,
+  "build_planner_export_since": "0.24.0"
  },
  "pob_error": null,
+ "pob_change": null,
  "active": {
-  "build_id": "deadeye-lv-97-183c3e",
-  "set_at": "2026-12-14T21:56:56.981Z"
+  "build_id": "deadeye-lv-97-192c38",
+  "set_at": "2026-12-14T22:17:44.952Z"
  },
  "build_source": "local",
  "simulation": {
@@ -2860,12 +2870,12 @@ Exemplo real: `get_engine_status({})` em 6 ms
  "worker": {
   "state": "ready",
   "running": true,
-  "pid": 14944,
+  "pid": 20364,
   "pobPath": "",
   "buildPath": "",
   "lastError": ""
  },
- "as_of": "2026-12-14T21:56:56.988Z",
+ "as_of": "2026-12-14T22:17:44.965Z",
  "source": "copilot engine"
 }
 ```
@@ -2908,7 +2918,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `search_game_knowledge({"query":"nova glacial","limit":3})` em 23 ms
+Exemplo real: `search_game_knowledge({"query":"nova glacial","limit":3})` em 22 ms
 
 ```json
 {
@@ -2946,7 +2956,7 @@ Exemplo real: `search_game_knowledge({"query":"nova glacial","limit":3})` em 23 
  ],
  "pob_version": "0.26.0",
  "game_version": "1.0",
- "as_of": "2026-12-14T21:57:01.855Z"
+ "as_of": "2026-12-14T22:17:50.214Z"
 }
 ```
 
@@ -3000,7 +3010,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_skill_gem({"name":"Ice Nova","level":20,"supports_limit":5})` em 15 ms
+Exemplo real: `get_skill_gem({"name":"Ice Nova","level":20,"supports_limit":5})` em 17 ms
 
 ```json
 {
@@ -3078,7 +3088,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `list_support_gems({"skill":"Ice Nova","limit":3})` em 13 ms
+Exemplo real: `list_support_gems({"skill":"Ice Nova","limit":3})` em 27 ms
 
 ```json
 {
@@ -3190,7 +3200,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `search_passives({"query":"life","type":"notable","limit":3})` em 10 ms
+Exemplo real: `search_passives({"query":"life","type":"notable","limit":3})` em 8 ms
 
 ```json
 {
@@ -3305,7 +3315,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_unique_item({"name":"Kaom's Heart"})` em 19 ms
+Exemplo real: `get_unique_item({"name":"Kaom's Heart"})` em 12 ms
 
 ```json
 {
@@ -3365,7 +3375,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `search_mods({"query":"maximum life","item_tag":"body_armour","limit":3})` em 6 ms
+Exemplo real: `search_mods({"query":"maximum life","item_tag":"body_armour","limit":3})` em 7 ms
 
 ```json
 {
@@ -3471,7 +3481,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_game_version_info({})` em 866 ms
+Exemplo real: `get_game_version_info({})` em 860 ms
 
 ```json
 {
@@ -3490,7 +3500,7 @@ Exemplo real: `get_game_version_info({})` em 866 ms
  ],
  "pob_data_files_modified": "2026-12-14T12:19:12.630Z",
  "app_version": "0.8.6",
- "index_built_at": "2026-12-14T21:57:01.855Z",
+ "index_built_at": "2026-12-14T22:17:50.214Z",
  "index_from_cache": false,
  "counts": {
   "skill_gem": 586,
@@ -3511,7 +3521,7 @@ Exemplo real: `get_game_version_info({})` em 866 ms
  "notes": [
   "game_version is the newest passive tree PoB2 ships (TreeData folder name); PoB2 may lag a game patch by days."
  ],
- "as_of": "2026-12-14T21:57:01.987Z",
+ "as_of": "2026-12-14T22:17:50.315Z",
  "classes": [
   "Witch (Infernalist, Blood Mage, Lich, Abyssal Lich)",
   "Ranger (Deadeye, Pathfinder)",
@@ -3564,7 +3574,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `list_leagues({})` em 138 ms
+Exemplo real: `list_leagues({})` em 118 ms
 
 ```json
 {
@@ -3608,8 +3618,8 @@ Exemplo real: `list_leagues({})` em 138 ms
  ],
  "suggested": "Conquerors of Wraeclast",
  "source": "poe.ninja",
- "as_of": "2026-12-14T21:55:53.000Z",
- "fetched_at": "2026-12-14T21:57:02.233Z",
+ "as_of": "2026-12-14T22:15:53.000Z",
+ "fetched_at": "2026-12-14T22:17:50.550Z",
  "categories": [
   {
    "provider": "poe.ninja",
@@ -3695,7 +3705,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_market_prices({"items":[{"name":"Divine Orb"},{"name":"Kaom's Heart","rarity":"unique"},{"name":"Sapphire Ring","rarity":"rare"}]})` em 3980 ms
+Exemplo real: `get_market_prices({"items":[{"name":"Divine Orb"},{"name":"Kaom's Heart","rarity":"unique"},{"name":"Sapphire Ring","rarity":"rare"}]})` em 4498 ms
 
 ```json
 {
@@ -3712,9 +3722,9 @@ Exemplo real: `get_market_prices({"items":[{"name":"Divine Orb"},{"name":"Kaom's
    "volume": 52080,
    "change_7d_pct": 63.4,
    "source": "poe.ninja",
-   "as_of": "2026-12-14T21:30:05.000Z",
-   "fetched_at": "2026-12-14T21:57:02.881Z",
-   "age_minutes": 27,
+   "as_of": "2026-12-14T22:17:51.000Z",
+   "fetched_at": "2026-12-14T22:17:51.445Z",
+   "age_minutes": 0,
    "confidence": "high",
    "other_sources": [
     {
@@ -3723,12 +3733,12 @@ Exemplo real: `get_market_prices({"items":[{"name":"Divine Orb"},{"name":"Kaom's
      "kind": "currency",
      "price": 1,
      "unit": "divine",
-     "price_exalted": 149.4,
-     "volume": 15560,
+     "price_exalted": 151.1,
+     "volume": 14390,
      "source": "ggg-currency-exchange",
-     "as_of": "2026-12-14T21:00:00.000Z",
-     "fetched_at": "2026-12-14T21:57:05.163Z",
-     "age_minutes": 57,
+     "as_of": "2026-12-14T22:00:00.000Z",
+     "fetched_at": "2026-12-14T22:17:54.009Z",
+     "age_minutes": 18,
      "confidence": "high"
     }
    ]
@@ -3744,8 +3754,8 @@ Exemplo real: `get_market_prices({"items":[{"name":"Divine Orb"},{"name":"Kaom's
    "listings": 50,
    "change_7d_pct": 64.1,
    "source": "poe.ninja",
-   "as_of": "2026-12-14T21:57:06.000Z",
-   "fetched_at": "2026-12-14T21:57:06.210Z",
+   "as_of": "2026-12-14T22:17:55.000Z",
+   "fetched_at": "2026-12-14T22:17:55.046Z",
    "age_minutes": 0,
    "confidence": "high",
    "other_lines": [
@@ -3764,8 +3774,8 @@ Exemplo real: `get_market_prices({"items":[{"name":"Divine Orb"},{"name":"Kaom's
    "reason": "Aggregated prices exist only for currency-like items and uniques. A rare (or magic) item is priced by its own mods, so there is no reliable aggregate: no value is given. Use the app's price check (hotkey on the item) or the Upgrader, which search the trade site with the player's own login."
   }
  ],
- "note": "Prices are aggregates of the market for currency-like items a
-… (52 caracteres cortados)
+ "note": "Prices are aggregates of the market for currency-like items an
+… (51 caracteres cortados)
 ```
 
 ### `convert_currency`
@@ -3798,7 +3808,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `convert_currency({"amount":1,"from":"Divine Orb","to":"Exalted Orb"})` em 3 ms
+Exemplo real: `convert_currency({"amount":1,"from":"Divine Orb","to":"Exalted Orb"})` em 2 ms
 
 ```json
 {
@@ -3810,7 +3820,7 @@ Exemplo real: `convert_currency({"amount":1,"from":"Divine Orb","to":"Exalted Or
  "rate": 154.059,
  "via": "divine",
  "source": "poe.ninja",
- "as_of": "2026-12-14T21:30:05.000Z",
+ "as_of": "2026-12-14T22:17:51.000Z",
  "confidence": "high",
  "note": "Market rate from aggregated trades; a real trade in the exchange may differ (spread, stock)."
 }
@@ -3850,7 +3860,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_price_history({"name":"Divine Orb"})` em 16 ms
+Exemplo real: `get_price_history({"name":"Divine Orb"})` em 13 ms
 
 ```json
 {
@@ -3866,46 +3876,42 @@ Exemplo real: `get_price_history({"name":"Divine Orb"})` em 16 ms
    "derived_from": "7-day sparkline of % change",
    "points": [
     {
-     "t_approx": "2026-12-08T21:30:05.000Z",
+     "t_approx": "2026-12-08T22:17:51.000Z",
      "price": null
     },
     {
-     "t_approx": "2026-12-09T21:30:05.000Z",
+     "t_approx": "2026-12-09T22:17:51.000Z",
      "price": null
     },
     {
-     "t_approx": "2026-12-10T21:30:05.000Z",
+     "t_approx": "2026-12-10T22:17:51.000Z",
      "price": null
     },
     {
-     "t_approx": "2026-12-11T21:30:05.000Z",
+     "t_approx": "2026-12-11T22:17:51.000Z",
      "price": 0.612
     },
     {
-     "t_approx": "2026-12-12T21:30:05.000Z",
+     "t_approx": "2026-12-12T22:17:51.000Z",
      "price": 0.7106
     },
     {
-     "t_approx": "2026-12-13T21:30:05.000Z",
+     "t_approx": "2026-12-13T22:17:51.000Z",
      "price": 0.8342
     },
     {
-     "t_approx": "2026-12-14T21:30:05.000Z",
+     "t_approx": "2026-12-14T22:17:51.000Z",
      "price": 1
     }
    ],
    "change_7d_pct": 63.4,
-   "as_of": "2026-12-14T21:30:05.000Z"
+   "as_of": "2026-12-14T22:17:51.000Z"
   },
   {
    "source": "ggg-currency-exchange",
    "resolution": "hour",
    "unit": "divine",
    "points": [
-    {
-     "t": "2026-12-13T21:00:00.000Z",
-     "price": 1
-    },
     {
      "t": "2026-12-13T22:00:00.000Z",
      "price": 1
@@ -3948,6 +3954,10 @@ Exemplo real: `get_price_history({"name":"Divine Orb"})` em 16 ms
     },
     {
      "t": "2026-12-14T08:00:00.000Z",
+     "price": 1
+    },
+    {
+     "t": "2026-12-14T09:00:00.000Z",
      "price": 1
     },
     {
@@ -4011,7 +4021,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `estimate_budget_options({"budget":{"amount":2,"currency":"Divine Orb"},"candidates":[{"name":"Kaom's Heart","rarity":"unique","gain":12,"gain_label":"EHP % (simulate_item)"},{"name":"Sapphire Ring","rarity":"rare"}]})` em 2 ms
+Exemplo real: `estimate_budget_options({"budget":{"amount":2,"currency":"Divine Orb"},"candidates":[{"name":"Kaom's Heart","rarity":"unique","gain":12,"gain_label":"EHP % (simulate_item)"},{"name":"Sapphire Ring","rarity":"rare"}]})` em 1 ms
 
 ```json
 {
@@ -4052,7 +4062,7 @@ Exemplo real: `estimate_budget_options({"budget":{"amount":2,"currency":"Divine 
  "best_gain_per_cost": [
   "Kaom's Heart"
  ],
- "as_of": "2026-12-14T21:57:06.000Z",
+ "as_of": "2026-12-14T22:17:55.000Z",
  "note": "Economic side only: gains are whatever the caller passed (from the build engine), never estimated here."
 }
 ```
@@ -4178,12 +4188,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `optimize_supports({"build":"titan-lv-90-49bfac","top":5})` em 2484 ms
+Exemplo real: `optimize_supports({"build":"titan-lv-90-00ec7e","top":5})` em 2367 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90 · Tempest Flurry",
   "revision": "r4"
  },
@@ -4415,12 +4425,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `suggest_passives({"points":3})` em 10312 ms
+Exemplo real: `suggest_passives({"points":3})` em 10577 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -4625,12 +4635,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `rank_upgrade_candidates({"items":[{"text":"Item Class: Rings\nRarity: Rare\nStorm Coil\nSapphire Ring\n----…","price":{"amount":1,"currency":"Divine Orb"},"label":"anel"},{"text":"Item Class: Helmets\nRarity: Rare\nDoom Crown\nAncestral Tiara\n…","price":{"amount":40,"currency":"Exalted Orb"},"label":"capacete"},{"text":"Item Class: Gloves\nRarity: Rare\nGhoul Grip\nVaal Gloves\n-----…","price":{"amount":15,"currency":"Exalted Orb"},"label":"luvas"},{"text":"Item Class: Amulets\nRarity: Rare\nRune Charm\nLapis Amulet\n---…","price":{"amount":2,"currency":"Divine Orb"},"label":"amuleto"}],"budget":{"amount":2,"currency":"Divine Orb"}})` em 5816 ms
+Exemplo real: `rank_upgrade_candidates({"items":[{"text":"Item Class: Rings\nRarity: Rare\nStorm Coil\nSapphire Ring\n----…","price":{"amount":1,"currency":"Divine Orb"},"label":"anel"},{"text":"Item Class: Helmets\nRarity: Rare\nDoom Crown\nAncestral Tiara\n…","price":{"amount":40,"currency":"Exalted Orb"},"label":"capacete"},{"text":"Item Class: Gloves\nRarity: Rare\nGhoul Grip\nVaal Gloves\n-----…","price":{"amount":15,"currency":"Exalted Orb"},"label":"luvas"},{"text":"Item Class: Amulets\nRarity: Rare\nRune Charm\nLapis Amulet\n---…","price":{"amount":2,"currency":"Divine Orb"},"label":"amuleto"}],"budget":{"amount":2,"currency":"Divine Orb"}})` em 4250 ms
 
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -4826,7 +4836,7 @@ Exemplo real: `diagnose_build({})` em 2 ms
 ```json
 {
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97",
   "revision": "r1"
  },
@@ -4987,23 +4997,23 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `create_progression_plan({"build":"titan-lv-90-49bfac"})` em 1558 ms
+Exemplo real: `create_progression_plan({"build":"titan-lv-90-00ec7e"})` em 1065 ms
 
 ```json
 {
  "plan": {
-  "id": "plan-titan-lv-90-49bfac-1",
+  "id": "plan-titan-lv-90-00ec7e-1",
   "version": 1,
   "title": "Titan Lv 90 · Tempest Flurry - leveling plan",
   "build": {
-   "id": "titan-lv-90-49bfac",
+   "id": "titan-lv-90-00ec7e",
    "name": "Titan Lv 90 · Tempest Flurry",
    "revision": "r4"
   },
-  "created_at": "2026-12-14T21:57:26.406Z",
-  "updated_at": "2026-12-14T21:57:26.406Z",
+  "created_at": "2026-12-14T22:18:13.326Z",
+  "updated_at": "2026-12-14T22:18:13.326Z",
   "revision": 1,
-  "as_of": "2026-12-14T21:57:17.147Z",
+  "as_of": "2026-12-14T22:18:06.247Z",
   "objective": "balanced",
   "target": {
    "level": 90,
@@ -5113,27 +5123,27 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `get_progression_plan({"list":true})` em 13 ms
+Exemplo real: `get_progression_plan({"list":true})` em 8 ms
 
 ```json
 {
  "plans": [
   {
-   "id": "plan-titan-lv-90-49bfac-1",
+   "id": "plan-titan-lv-90-00ec7e-1",
    "title": "Titan Lv 90 · Tempest Flurry - leveling plan",
    "build": {
-    "id": "titan-lv-90-49bfac",
+    "id": "titan-lv-90-00ec7e",
     "name": "Titan Lv 90 · Tempest Flurry",
     "revision": "r4"
    },
    "objective": "balanced",
    "revision": 1,
    "checkpoints": 8,
-   "created_at": "2026-12-14T21:57:26.406Z",
-   "updated_at": "2026-12-14T21:57:26.406Z"
+   "created_at": "2026-12-14T22:18:13.326Z",
+   "updated_at": "2026-12-14T22:18:13.326Z"
   }
  ],
- "as_of": "2026-12-14T21:57:26.422Z",
+ "as_of": "2026-12-14T22:18:13.336Z",
  "source": "copilot plan store"
 }
 ```
@@ -5265,23 +5275,23 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `update_progression_plan({"plan":"plan-titan-lv-90-49bfac-1","current_level":30,"checkpoints":[{"index":1,"done":true}]})` em 8 ms
+Exemplo real: `update_progression_plan({"plan":"plan-titan-lv-90-00ec7e-1","current_level":30,"checkpoints":[{"index":1,"done":true}]})` em 5 ms
 
 ```json
 {
  "plan": {
-  "id": "plan-titan-lv-90-49bfac-1",
+  "id": "plan-titan-lv-90-00ec7e-1",
   "version": 1,
   "title": "Titan Lv 90 · Tempest Flurry - leveling plan",
   "build": {
-   "id": "titan-lv-90-49bfac",
+   "id": "titan-lv-90-00ec7e",
    "name": "Titan Lv 90 · Tempest Flurry",
    "revision": "r4"
   },
-  "created_at": "2026-12-14T21:57:26.406Z",
-  "updated_at": "2026-12-14T21:57:26.427Z",
+  "created_at": "2026-12-14T22:18:13.326Z",
+  "updated_at": "2026-12-14T22:18:13.339Z",
   "revision": 2,
-  "as_of": "2026-12-14T21:57:17.147Z",
+  "as_of": "2026-12-14T22:18:06.247Z",
   "objective": "balanced",
   "target": {
    "level": 90,
@@ -5461,12 +5471,12 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `export_build_planner({"build":"titan-lv-90-49bfac","plan":"plan-titan-lv-90-49bfac-1","convert_tree":"0_5","author":"Lodestar"})` em 615 ms
+Exemplo real: `export_build_planner({"build":"titan-lv-90-00ec7e","plan":"plan-titan-lv-90-00ec7e-1","convert_tree":"0_5","author":"Lodestar"})` em 215 ms
 
 ```json
 {
  "build": {
-  "id": "titan-lv-90-49bfac",
+  "id": "titan-lv-90-00ec7e",
   "name": "Titan Lv 90 · Tempest Flurry",
   "revision": "r4"
  },
@@ -5543,7 +5553,7 @@ Exemplo real: `export_build_planner({"build":"titan-lv-90-49bfac","plan":"plan-t
    "name": "Lightning Penetration"
   }
  ],
- "content": "{\n  \"ascendancy\": \"Warrior1\",\n  \"author\": \"Lodestar\",\n  \"inventory_slots\": [\n    {\n      \"additional_text\": \"<rgb(255, 255, 119)>{<b>{Brood Knot\\nBreach Ring}}\\n\\n<rgb(136, 136, 255)>{Maximum Quality is 40%}\\n<rgb(136, 136, 255
+ "content": "{\n  \"ascendancy\": \"Warrior1\",\n  \"author\": \"Lodestar\",\n  \"inventory_slots\": [\n    {\n      \"additional_text\": \"<rgb(255, 255, 119)>{<b>{Brimstone Roar\\nDreaming Quarterstaff}}\\n\\n<rgb(184, 218, 241)>{10% increased Attack Speed}\\n
 … (29647 caracteres cortados)
 ```
 
@@ -5585,7 +5595,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `save_build_planner_file({"content":"{\n  \"ascendancy\": \"Warrior1\",\n  \"author\": \"Lodestar\",\n  \"inv…","file_name":"Titan.build","directory":"<userData>\\BuildPlanner","confirm":true})` em 2 ms
+Exemplo real: `save_build_planner_file({"content":"{\n  \"ascendancy\": \"Warrior1\",\n  \"author\": \"Lodestar\",\n  \"inv…","file_name":"Titan.build","directory":"<userData>\\BuildPlanner","confirm":true})` em 1 ms
 
 ```json
 {
@@ -5607,7 +5617,7 @@ Exemplo real: `save_build_planner_file({"content":"{\n  \"ascendancy\": \"Warrio
   "version": "1 (experimental)",
   "doc": "https://www.pathofexile.com/developer/docs/game"
  },
- "as_of": "2026-12-14T21:57:27.049Z"
+ "as_of": "2026-12-14T22:18:13.557Z"
 }
 ```
 
@@ -5651,7 +5661,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `list_notes({})` em 3 ms
+Exemplo real: `list_notes({})` em 2 ms
 
 ```json
 {
@@ -5661,32 +5671,32 @@ Exemplo real: `list_notes({})` em 3 ms
   "scope_chars": 2000
  },
  "source": "Lodestar player notes (local file)",
- "as_of": "2026-12-14T21:57:27.083Z",
+ "as_of": "2026-12-14T22:18:13.580Z",
  "player": {
   "notes": [
    {
-    "id": "n_5ad3538e78",
+    "id": "n_0d6ce6632a",
     "text": "Joga SSF; não gosta de builds de minion",
     "origin": "copilot",
-    "created_at": "2026-12-14T21:57:27.050Z",
-    "updated_at": "2026-12-14T21:57:27.050Z",
+    "created_at": "2026-12-14T22:18:13.558Z",
+    "updated_at": "2026-12-14T22:18:13.558Z",
     "scope": "player"
    }
   ],
   "chars": 39
  },
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97 · Lightning Spear",
   "notes": [
    {
-    "id": "n_1b6fb6229a",
+    "id": "n_fcab964309",
     "text": "Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos",
     "origin": "copilot",
-    "created_at": "2026-12-14T21:57:27.062Z",
-    "updated_at": "2026-12-14T21:57:27.075Z",
+    "created_at": "2026-12-14T22:18:13.566Z",
+    "updated_at": "2026-12-14T22:18:13.574Z",
     "scope": "build",
-    "build_id": "deadeye-lv-97-183c3e"
+    "build_id": "deadeye-lv-97-192c38"
    }
   ],
   "chars": 74
@@ -5734,22 +5744,22 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `add_note({"scope":"build","text":"Objetivo: mapas T15 com Lightning Arrow"})` em 10 ms
+Exemplo real: `add_note({"scope":"build","text":"Objetivo: mapas T15 com Lightning Arrow"})` em 7 ms
 
 ```json
 {
  "saved": true,
  "note": {
-  "id": "n_1b6fb6229a",
+  "id": "n_fcab964309",
   "text": "Objetivo: mapas T15 com Lightning Arrow",
   "origin": "copilot",
-  "created_at": "2026-12-14T21:57:27.062Z",
-  "updated_at": "2026-12-14T21:57:27.062Z",
+  "created_at": "2026-12-14T22:18:13.566Z",
+  "updated_at": "2026-12-14T22:18:13.566Z",
   "scope": "build",
-  "build_id": "deadeye-lv-97-183c3e"
+  "build_id": "deadeye-lv-97-192c38"
  },
  "build": {
-  "id": "deadeye-lv-97-183c3e",
+  "id": "deadeye-lv-97-192c38",
   "name": "Deadeye Lv 97 · Lightning Spear"
  },
  "usage": {
@@ -5807,28 +5817,28 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `update_note({"id":"n_1b6fb6229a","text":"Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos"})` em 12 ms
+Exemplo real: `update_note({"id":"n_fcab964309","text":"Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos"})` em 8 ms
 
 ```json
 {
  "updated": true,
  "note": {
-  "id": "n_1b6fb6229a",
+  "id": "n_fcab964309",
   "text": "Objetivo: mapas T15 com Lightning Arrow; próximo passo: resistência a caos",
   "origin": "copilot",
-  "created_at": "2026-12-14T21:57:27.062Z",
-  "updated_at": "2026-12-14T21:57:27.075Z",
+  "created_at": "2026-12-14T22:18:13.566Z",
+  "updated_at": "2026-12-14T22:18:13.574Z",
   "scope": "build",
-  "build_id": "deadeye-lv-97-183c3e"
+  "build_id": "deadeye-lv-97-192c38"
  },
  "previous": {
-  "id": "n_1b6fb6229a",
+  "id": "n_fcab964309",
   "text": "Objetivo: mapas T15 com Lightning Arrow",
   "origin": "copilot",
-  "created_at": "2026-12-14T21:57:27.062Z",
-  "updated_at": "2026-12-14T21:57:27.062Z",
+  "created_at": "2026-12-14T22:18:13.566Z",
+  "updated_at": "2026-12-14T22:18:13.566Z",
   "scope": "build",
-  "build_id": "deadeye-lv-97-183c3e"
+  "build_id": "deadeye-lv-97-192c38"
  },
  "usage": {
   "notes": 1,
@@ -5873,16 +5883,16 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `remove_note({"id":"n_e1051f31b3"})` em 3 ms
+Exemplo real: `remove_note({"id":"n_1286443ab0"})` em 2 ms
 
 ```json
 {
  "removed": {
-  "id": "n_e1051f31b3",
+  "id": "n_1286443ab0",
   "text": "Nota de exemplo, apagada em seguida",
   "origin": "copilot",
-  "created_at": "2026-12-14T21:57:27.087Z",
-  "updated_at": "2026-12-14T21:57:27.087Z",
+  "created_at": "2026-12-14T22:18:13.583Z",
+  "updated_at": "2026-12-14T22:18:13.583Z",
   "scope": "player"
  },
  "usage": {

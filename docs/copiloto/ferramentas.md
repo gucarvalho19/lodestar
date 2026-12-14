@@ -356,8 +356,9 @@ O que mudou no Copiloto por causa disso:
   iguais ao nome só quando há algum).
 
 Desconhecido: se os números do 0.26.0 batem com o jogo 1.0 (não há cliente do jogo nesta máquina); o que uma versão
-do PoB2 mais nova que a 0.26.0 muda. O app não avisa quando a versão é mais nova do que a testada (`docs/decisoes.md`
-D16).
+do PoB2 mais nova que a 0.26.0 muda. O backend diz quando a versão da pasta é mais nova do que as conferidas
+(`get_engine_status`: `pob.tested`, `pob.tested_latest`, `pob.build_planner_export`, `pob_change`; lista em
+`main/src/pob/pob-versions.cjs`; `docs/decisoes.md` D16); os avisos na tela ainda não existem.
 
 ### Tempos medidos (PoB2 0.25.0, esta máquina, 2026-12-14)
 
