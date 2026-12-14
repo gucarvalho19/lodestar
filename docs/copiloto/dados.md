@@ -122,9 +122,8 @@ voltam como dados (a descrição de cada ferramenta avisa o modelo); o serviço 
 | `estimate_budget_options` | Dado orçamento e candidatos: o que cabe (do mais barato), o que passa, os sem preço (raros), parcela do orçamento, um conjunto guloso que cabe junto e ganho/custo quando o ganho vem do motor |
 
 Erros usam `CopilotError(code, message, details)`: `UNAVAILABLE` (serviço ou PoB2 ausente), `NOT_FOUND`, `INVALID_ARGS`,
-`NETWORK`, `RATE_LIMITED` (com `retry_after_s`), `UPSTREAM_ERROR`, `FORBIDDEN_HOST`. Até a integração,
-`main/src/copilot/knowledge/copilot-error.cjs` usa o `main/src/copilot/errors.cjs` da frente core se ele existir e, se não,
-uma classe local com os mesmos campos.
+`NETWORK`, `RATE_LIMITED` (com `retry_after_s`), `UPSTREAM_ERROR`, `FORBIDDEN_HOST`. A classe é a única do copiloto,
+`main/src/copilot/errors.cjs`.
 
 ### Idade e confiança das cotações
 

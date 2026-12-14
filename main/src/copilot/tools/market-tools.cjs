@@ -4,7 +4,7 @@
  * Never searches the trade site: a specific rare gets confidence 'none' and a pointer to the app's price check / Upgrader.
  * When the knowledge service is present it is used only as a hint (is this name a unique? which slot? a plain base?).
  */
-const { CopilotError } = require('../knowledge/copilot-error.cjs');
+const { CopilotError } = require('../errors.cjs');
 const { EXCHANGE_TYPES, STASH_TYPES } = require('../market/providers/ninja.cjs');
 
 /** Unique slot file in PoB2 (Data/Uniques/<file>.lua) -> poe.ninja stash overview type. */

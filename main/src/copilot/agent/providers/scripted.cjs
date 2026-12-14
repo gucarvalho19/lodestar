@@ -1,6 +1,6 @@
 'use strict';
 
-const { CopilotError } = require('../errors.cjs');
+const { CopilotError } = require('../../errors.cjs');
 const { sleep } = require('../util.cjs');
 
 // Fake provider driven by a script, for tests. `script(req, turnIndex)`

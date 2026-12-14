@@ -6,7 +6,7 @@ const childProcess = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
-const { CopilotError, CODES } = require('./errors.cjs');
+const { CopilotError, CODES } = require('../errors.cjs');
 const { resolveModel, downloadHint } = require('./models.cjs');
 
 const SIDECAR_DIR = path.join(__dirname, 'sidecar').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');

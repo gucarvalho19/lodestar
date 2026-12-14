@@ -19,6 +19,13 @@ const CODES = Object.freeze({
   ITEM_PARSE_FAILED: 'ITEM_PARSE_FAILED',
   CONFLICT: 'CONFLICT',
   INTERNAL: 'INTERNAL', // a bug: unexpected exception inside a tool
+  // Voice and providers (details.reason refines UNAVAILABLE/PROVIDER_ERROR for the UI).
+  DISABLED: 'DISABLED', // the feature is off in the settings
+  INVALID_INPUT: 'INVALID_INPUT', // bad audio or text
+  AUTH: 'AUTH', // a provider refused the key (401/403)
+  RATE_LIMITED: 'RATE_LIMITED', // a provider answered 429
+  ABORTED: 'ABORTED',
+  PROVIDER_ERROR: 'PROVIDER_ERROR', // anything else a provider or a sidecar reported
 });
 
 class CopilotError extends Error {

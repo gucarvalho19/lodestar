@@ -6,7 +6,7 @@
  *   requests to the same host and a timeout. A 429 or 5xx blocks the host; nothing is retried in a loop.
  * - `fetchImpl` is injected (Electron net.fetch in the app, global fetch in scripts, a fake in tests).
  */
-const { CopilotError } = require('../knowledge/copilot-error.cjs');
+const { CopilotError } = require('../errors.cjs');
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MIN_GAP_MS = 750;

@@ -18,7 +18,7 @@ const crypto = require('node:crypto');
 const reader = require('./pob-data-reader.cjs');
 const { readJson, writeJsonAtomic } = require('./json-store.cjs');
 const { norm, tokens, clip } = require('./text.cjs');
-const { CopilotError } = require('./copilot-error.cjs');
+const { CopilotError } = require('../errors.cjs');
 
 /** Bump when the index layout changes: the disk cache is then rebuilt. */
 const INDEX_FORMAT = 2;

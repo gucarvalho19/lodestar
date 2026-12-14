@@ -1,6 +1,6 @@
 'use strict';
 
-const { CopilotError, isCopilotError } = require('./errors.cjs');
+const { CopilotError, isCopilotError } = require('../errors.cjs');
 const { resolveConfig } = require('./config.cjs');
 const { createEventChannel } = require('./event-channel.cjs');
 const { createConversationStore } = require('./conversation-store.cjs');

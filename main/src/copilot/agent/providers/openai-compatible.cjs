@@ -1,6 +1,6 @@
 'use strict';
 
-const { CopilotError, isCopilotError } = require('../errors.cjs');
+const { CopilotError, isCopilotError } = require('../../errors.cjs');
 const { toOpenAIMessages } = require('../history.cjs');
 const { clip, randomId } = require('../util.cjs');
 

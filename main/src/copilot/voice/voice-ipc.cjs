@@ -21,7 +21,7 @@
 // Push-to-talk events go only to the most recent subscriber (the window that last mounted a voice button), so two
 // windows never record at once; the other events go to every subscriber.
 
-const { isCopilotError } = require('./errors.cjs');
+const { isCopilotError } = require('../errors.cjs');
 
 // Channel names are written as literals at each ipcMain call too: scripts/check-ipc.mjs reads them from the source.
 const CH = Object.freeze({

@@ -2,7 +2,7 @@
 // Minimal WAV (RIFF, PCM 16-bit) reader: validates what the renderer sends and measures level and duration.
 // Audio stays in memory; nothing here touches the disk.
 
-const { CopilotError, CODES } = require('./errors.cjs');
+const { CopilotError, CODES } = require('../errors.cjs');
 
 function toBuffer(audio) {
   if (Buffer.isBuffer(audio)) return audio;

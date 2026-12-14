@@ -1,7 +1,7 @@
 'use strict';
 
 const sdk = require('@anthropic-ai/sdk');
-const { CopilotError, isCopilotError } = require('../errors.cjs');
+const { CopilotError, isCopilotError } = require('../../errors.cjs');
 const { toAnthropicMessages } = require('../history.cjs');
 const { clip } = require('../util.cjs');
 

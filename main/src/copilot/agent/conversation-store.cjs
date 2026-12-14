@@ -5,7 +5,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { isValidConversationId } = require('./util.cjs');
-const { CopilotError } = require('./errors.cjs');
+const { CopilotError } = require('../errors.cjs');
 
 // Conversations live in <dataDir>/copilot/conversations/<id>.json, one file
 // each, written atomically (temp file + rename). Writes to the same file are

@@ -5,7 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { CopilotError, CODES, isCopilotError } = require('./errors.cjs');
+const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { normalizeVoiceConfig, mergeVoiceConfig, SECRETS } = require('./config.cjs');
 const { parseWav, levels, isSilent, toBuffer } = require('./wav.cjs');
 const { createLocalProvider } = require('./local-provider.cjs');

@@ -5,7 +5,7 @@
 //  - ElevenLabs text-to-speech.
 // Keys come from getSecret at call time and never appear in errors or logs.
 
-const { CopilotError, CODES } = require('./errors.cjs');
+const { CopilotError, CODES } = require('../errors.cjs');
 
 const USER_AGENT = 'Lodestar-copilot-voice';
 

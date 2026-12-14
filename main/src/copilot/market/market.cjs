@@ -11,7 +11,7 @@
  *   to the app's price check / Upgrader, which search the trade site under the player's own login.
  */
 const path = require('node:path');
-const { CopilotError } = require('../knowledge/copilot-error.cjs');
+const { CopilotError } = require('../errors.cjs');
 const { readJson, writeJsonAtomic } = require('../knowledge/json-store.cjs');
 const { norm } = require('../knowledge/text.cjs');
 const { createHttpClient } = require('./http-client.cjs');
