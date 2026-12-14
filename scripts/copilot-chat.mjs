@@ -1,6 +1,9 @@
 // Terminal chat with the copilot agent, for testing.
 //
-//   node scripts/copilot-chat.mjs --fake-tools                  (provider: auto)
+//   node scripts/copilot-chat.mjs                               (real tools, provider: auto)
+//   node scripts/copilot-chat.mjs --provider claude-code --model sonnet --build scripts/fixtures/copilot/builds/ranger-deadeye.xml
+//   node scripts/copilot-chat.mjs --once-file pergunta.txt      (question from a file, e.g. with an item pasted)
+//   node scripts/copilot-chat.mjs --fake-tools                  (fictitious tools, no PoB2)
 //   node scripts/copilot-chat.mjs --fake-tools --provider claude-code --model haiku
 //   node scripts/copilot-chat.mjs --fake-tools --provider anthropic        (ANTHROPIC_API_KEY)
 //   node scripts/copilot-chat.mjs --fake-tools --provider openai-compatible --base-url http://localhost:11434/v1 --model qwen3
@@ -8,9 +11,13 @@
 //   node scripts/copilot-chat.mjs --providers | --test claude-code | --list
 //
 // Options: --provider <id>, --model <name>, --base-url <url>, --fake-tools,
-// --data-dir <dir> (or LODESTAR_COPILOT_DATA), --conversation <id>, --overlay,
-// --lang <code>, --once <text>, --yes / --no (answer confirmations without
-// asking), --providers, --test <provider>, --list, --help.
+// --data-dir <dir> (or LODESTAR_COPILOT_DATA), --pob <PoB2 folder> (or
+// LODESTAR_POB_PATH), --build <file.xml|code|link|build id> (imported or loaded
+// before the chat), --conversation <id>, --overlay, --lang <code>, --once <text>,
+// --once-file <file>, --yes / --no (answer confirmations without asking),
+// --providers, --test <provider>, --list, --help.
+// The real tools are the app's toolbox (createCopilot: PoB2 engine, knowledge,
+// market with poe.ninja and GGG's official exchange).
 // Keys come from the environment: ANTHROPIC_API_KEY, OPENAI_API_KEY.
 // In the chat: Ctrl+C cancels the answer being written; /nova starts a new
 // conversation; /sair (or Ctrl+C at the prompt) exits.
@@ -31,7 +38,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (!a.startsWith('--')) continue;
   const key = a.slice(2);
-  const takesValue = ['provider', 'model', 'base-url', 'data-dir', 'conversation', 'lang', 'once', 'test'].includes(key);
+  const takesValue = ['provider', 'model', 'base-url', 'data-dir', 'conversation', 'lang', 'once', 'once-file', 'test', 'pob', 'build'].includes(key);
   opts[key] = takesValue ? argv[++i] : true;
 }
 if (opts.help) {
@@ -66,18 +73,53 @@ const secrets = {
   'openai-compatible.apiKey': process.env.LODESTAR_OPENAI_API_KEY || process.env.OPENAI_API_KEY || '',
 };
 
+let copilot = null;
 async function loadToolbox() {
   if (opts['fake-tools']) return createFakeToolbox();
-  // The real toolbox comes from the core front (main/src/copilot/tools/registry.cjs).
-  const registry = path.join(here, '..', 'main', 'src', 'copilot', 'tools', 'registry.cjs');
-  if (fs.existsSync(registry)) {
-    const mod = require(registry);
-    if (typeof mod.createToolbox === 'function') {
-      return mod.createToolbox({ dataDir, pobPath: process.env.LODESTAR_POB_PATH || '', log: console });
+  // The real toolbox: the same createCopilot the app uses (main/src/copilot/index.cjs), with Node's fetch and the
+  // official exchange client created without Electron.
+  const { createCopilot } = require(path.join(here, '..', 'main', 'src', 'copilot', 'index.cjs'));
+  const { createCurrencyExchange } = require(path.join(here, '..', 'main', 'src', 'economy', 'currency-exchange.cjs'));
+  const debug = process.env.LODESTAR_CHAT_DEBUG ? (msg, meta) => console.error(dim(`[copilot] ${msg} ${meta ? JSON.stringify(meta) : ''}`)) : () => {};
+  copilot = createCopilot({
+    dataDir,
+    pobPath: opts.pob || process.env.LODESTAR_POB_PATH || undefined,
+    log: debug,
+    cx: () => (cxClient ??= createCurrencyExchange({ userDataDir: dataDir, log: debug })),
+  });
+  if (opts.build) {
+    const ref = String(opts.build);
+    const file = fs.existsSync(ref) && fs.statSync(ref).isFile() ? ref : null;
+    const res = file
+      ? await copilot.toolbox.call('import_build', { input: fs.readFileSync(file, 'utf8'), activate: true })
+      : /^[a-z0-9-]+$/.test(ref)
+        ? await copilot.toolbox.call('load_build', { build: ref })
+        : await copilot.toolbox.call('import_build', { input: ref, activate: true });
+    if (!res.ok) {
+      console.error(red(`[build] ${res.code}: ${res.error}`));
+      await copilot.shutdown();
+      process.exit(1);
     }
+    const b = res.data.build || res.data.summary || {};
+    console.log(dim(`[build ativa: ${b.name || b.id || ref}]`));
   }
-  console.error(red('O toolbox real ainda não está integrado (main/src/copilot/tools/registry.cjs com createToolbox). Use --fake-tools.'));
-  process.exit(2);
+  return copilot.toolbox;
+}
+let cxClient = null;
+
+/** Exits after stopping the agent and the PoB2 process. */
+async function quit(code) {
+  try {
+    await agent?.dispose();
+  } catch {
+    /* ignore */
+  }
+  try {
+    await copilot?.shutdown();
+  } catch {
+    /* ignore */
+  }
+  process.exit(code);
 }
 
 const logLines = [];
@@ -94,15 +136,15 @@ if (opts.providers) {
     console.log(`${p.default ? '*' : ' '} ${p.id.padEnd(18)} ${p.ready ? green('pronto') : red(`não: ${p.reason}`)}${p.model ? dim(`  modelo: ${p.model}`) : ''}`);
     console.log(dim(`    ${p.egress}`));
   }
-  process.exit(0);
+  await quit(0);
 }
 if (opts.test) {
   console.log(await agent.testProvider(opts.test));
-  process.exit(0);
+  await quit(0);
 }
 if (opts.list) {
   for (const conv of await agent.listConversations()) console.log(`${conv.id}  ${dim(conv.updatedAt)}  ${conv.messageCount} msgs  ${conv.title}`);
-  process.exit(0);
+  await quit(0);
 }
 
 const context = { ...(opts.overlay ? { mode: 'overlay' } : {}), ...(opts.lang ? { language: opts.lang } : {}) };
@@ -140,7 +182,7 @@ function onInterrupt() {
     agent.cancel(running);
   } else {
     rl.close();
-    process.exit(0);
+    quit(0);
   }
 }
 rl.on('SIGINT', onInterrupt);
@@ -207,10 +249,10 @@ async function turn(text) {
   return ok;
 }
 
-if (opts.once) {
-  const ok = await turn(opts.once);
+if (opts.once || opts['once-file']) {
+  const ok = await turn(opts.once || fs.readFileSync(opts['once-file'], 'utf8'));
   rl.close();
-  process.exit(ok ? 0 : 1);
+  await quit(ok ? 0 : 1);
 }
 
 const providers = await agent.providers();
@@ -233,5 +275,4 @@ for (;;) {
   console.log();
 }
 rl.close();
-await agent.dispose();
-process.exit(0);
+await quit(0);
