@@ -206,7 +206,7 @@ const sender = Object.assign(new EventEmitter(), {
   isDestroyed: () => false,
   send: (_, p) => sender.emit('event', p.event),
 });
-const overlay = { mainFrame: {} };
+const overlay = Object.assign(new EventEmitter(), { mainFrame: {}, isDestroyed: () => false, send: () => {} });
 const shared = { mainWin: { webContents: sender }, itemWin: { webContents: overlay } };
 const safeStorage = {
   isAsyncEncryptionAvailable: async () => true,
@@ -330,4 +330,49 @@ try {
 } finally {
   await shutdown();
   fs.rmSync(userDataDir, { recursive: true, force: true });
+}
+
+const { createScriptedProvider } = await import('../main/src/copilot/agent/index.cjs');
+const { chatHistory, lastChat, rememberChat } = await import('../renderer/src/web/copilot/chat-history.ts');
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-chat-'));
+const prompts = [PT_BR['cp.overlayPrompt'], EN['cp.overlayPrompt']];
+const storage = new Map();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+});
+function startChat() {
+  const provider = createScriptedProvider({ script: () => [{ text: ['Resposta'] }] });
+  const real = createCopilotHost({ userDataDir: profile, agentProviders: [provider] });
+  real.config.set({ provider: 'scripted', enabled: true });
+  return registerCopilot({ ...deps, host: real, mock: false });
+}
+let closeChat = startChat();
+try {
+  assert.equal(lastChat([]), '');
+  await invoke('send', 'chat_first', 'Primeira', { mode: 'chat' });
+  await invoke('send', 'chat_second', 'Segunda', { mode: 'chat' });
+  rememberItem('ring');
+  for (const [n, prompt] of prompts.entries())
+    await from(overlay)('send', 'legacy' + n, prompt, { mode: 'overlay', item: 'ring' });
+  await from(overlay)('send', 'overlay_new', 'Item', { mode: 'overlay', item: 'ring' });
+  rememberChat('chat_first');
+  rememberChat('');
+  await closeChat();
+  closeChat = startChat();
+  const all = await invoke('list');
+  assert.equal(all.length, 5);
+  const rows = chatHistory(all, prompts);
+  assert.equal(rows.length, 2);
+  assert.equal(lastChat(rows), 'chat_first');
+  const turns = await invoke('get', lastChat(rows));
+  assert.equal(turns[0].text, 'Primeira');
+  assert.equal(turns[0].events.at(-1).message, 'Resposta');
+  await invoke('delete', 'chat_first');
+  assert.equal(lastChat(chatHistory(await invoke('list'), prompts)), 'chat_second');
+  console.log('OK chat: real store restart, selected history, empty new chat, item exclusion, deletion');
+} finally {
+  delete globalThis.localStorage;
+  await closeChat();
+  fs.rmSync(profile, { recursive: true, force: true });
 }

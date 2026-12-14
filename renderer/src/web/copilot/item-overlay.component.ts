@@ -96,7 +96,7 @@ export class ItemOverlayComponent {
   async evaluate(text: string) {
     if (!this.api) return;
     if (this.busy()) void this.api.cancel(this.session).catch(() => {});
-    const id = (this.session = crypto.randomUUID());
+    const id = (this.session = `overlay_${crypto.randomUUID()}`);
     this.item = text;
     this.busy.set(false);
     this.result.set(null);
