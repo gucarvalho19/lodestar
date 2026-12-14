@@ -37,6 +37,7 @@
     "test:gems": "node --no-warnings scripts/test-gems.mjs",
     "test:follow": "node --no-warnings scripts/test-follow.mjs",
     "test:follow-import": "node --no-warnings scripts/test-follow-import.mjs",
+    "test:copilot-ui": "node --no-warnings scripts/test-copilot-ui.mjs",
     "test:worker": "node --no-warnings scripts/test-pob-worker.mjs",
     "test:copilot-knowledge": "node --no-warnings scripts/test-copilot-knowledge.mjs",
     "test:copilot-market": "node --no-warnings scripts/test-copilot-market.mjs",

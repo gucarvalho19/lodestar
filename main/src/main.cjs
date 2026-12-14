@@ -99,6 +99,7 @@ app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'gde', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
+let stopCopilot;
 function registerIpc() {
   appIpc.registerAppIpc();
   logSession.registerLogIpc();
@@ -110,6 +111,30 @@ function registerIpc() {
   priceTipWindow.registerPriceTipIpc();
   tradeIpc.registerTradeIpc();
   cxIpc.registerCxIpc();
+  const { ipcMain, safeStorage, net } = require('electron');
+  const mock = process.env.LODESTAR_COPILOT_MOCK === '1';
+  let host, startupError;
+  if (!mock) {
+    try {
+      host = require('./copilot/app-host.cjs').createCopilotHost({
+        userDataDir: app.getPath('userData'), safeStorage, log: dlog,
+        getAppConfig: () => shared.config, currencyExchange: cxIpc.currencyExchange,
+        fetchImpl: (url, init) => net.fetch(url, init),
+      });
+      shared.copilotVoice = host.voice;
+      require('./copilot/voice/index.cjs').registerVoiceIpc(ipcMain, host.voice, {
+        isTrusted: (wc) => wc === shared.mainWin?.webContents,
+      });
+      host.voice.ready.then(() => hotkeys.registerHotkeys());
+      host.voice.onEvent((e) => { if (e.type === 'config') hotkeys.registerHotkeys(); });
+    } catch (err) {
+      startupError = String(err.message).split('\n')[0];
+    }
+  }
+  stopCopilot = require('./copilot/copilot-ipc.cjs').registerCopilot({
+    ipcMain, safeStorage, shared, host, startupError, mock,
+    dataDir: path.join(app.getPath('userData'), 'copilot'),
+  });
   macroMenu.registerMacroIpc();
   regexMenu.registerRegexIpc();
   layoutWindow.registerLayoutIpc();
@@ -156,6 +181,7 @@ app.on('web-contents-created', (_e, wc) => {
 
 app.on('before-quit', () => {
   shared.quitting = true;
+  void stopCopilot?.();
   void pobIpc.shutdownPobWorker();
 });
 
