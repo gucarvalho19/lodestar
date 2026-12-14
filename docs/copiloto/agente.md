@@ -212,6 +212,8 @@ registra só metadados (provedor, modelo, número de ferramentas, tempo, tokens)
   listados no `init` e não há flag para desligá-los (sem ferramentas, eles não fazem nada no turno).
 - **Um processo do CLI por turno.** Cada turno leva de 1 a 2 s a mais para o CLI subir. O histórico vai como texto, sem
   o cache de mensagens que o loop da API faz.
+- **Pasta temporária após crash.** Se o processo do app morrer no meio de um turno do claude-code, a pasta
+  `%TEMP%\lodestar-claude-*` do turno fica para trás. Ela só tem o prompt de sistema e o `mcp.json` (sem o token).
 - **Ferramentas em sequência.** Quando o modelo pede várias de uma vez, elas rodam uma após a outra.
 - **Retentativa com eager streaming** (anthropic): se a entrada de uma ferramenta chega truncada e o agente refaz o
   pedido, o texto parcial já emitido daquela chamada pode aparecer duas vezes no streaming (o texto salvo fica certo).
