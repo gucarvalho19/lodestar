@@ -136,7 +136,8 @@ await test('(b) pasted item: "vale trocar?" runs simulate_item and reports the e
   // and must quote one of those percentages.
   const data = simResult.data;
   const pcts = data.results.map((r) => Math.abs(r.primary?.pct ?? 0)).filter(Boolean);
-  const quoted = pcts.some((p) => answer.includes(p.toFixed(1)) || answer.includes(p.toFixed(1).replace('.', ',')));
+  // Rounded to 0-2 decimals, with a decimal point or a comma (pt-BR): -13.8%, -13,78%, -14%.
+  const quoted = pcts.some((p) => [0, 1, 2].some((d) => [p.toFixed(d), p.toFixed(d).replace('.', ',')].some((t) => answer.includes(t))));
   assert.ok(quoted, `answer quotes none of the engine DPS changes ${pcts.join(', ')}:\n${answer}`);
   assert.ok(!/\b(vale (muito )?a pena trocar|recomendo trocar|troque)\b/i.test(answer) || /n[ãa]o vale/i.test(answer), `answer recommends the downgrade:\n${answer}`);
   console.log(`    simulate_item: ${data.results.map((r) => `${r.slot} ${r.verdict} ${r.primary?.pct}%`).join(' | ')}\n    resposta: ${answer.split('\n').filter(Boolean)[0].slice(0, 200)}`);
