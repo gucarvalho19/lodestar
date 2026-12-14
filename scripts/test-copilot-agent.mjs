@@ -187,6 +187,7 @@ await test('tool call: events in order, result reaches the model, part saved', a
   assert.match(res.summary, /fonte: fake-engine/);
   const seen = JSON.parse(provider.observed[0].text);
   assert.equal(seen.stats.dps, 39120.4);
+  assert.deepEqual(res.data, seen, 'the event carries the data the tool returned');
   assert.ok(seen.as_of);
   assert.equal(textOf(events), 'Vou ver.\n\nPronto.');
   const parts = last(events).message.parts;

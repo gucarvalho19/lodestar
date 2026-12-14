@@ -71,6 +71,7 @@
     "copilot:mcp": "node main/src/copilot/mcp/server.cjs",
     "test:copilot-agent": "node --no-warnings scripts/test-copilot-agent.mjs",
     "test:copilot-host": "node --no-warnings scripts/test-copilot-host.mjs",
+    "test:copilot-e2e": "node --no-warnings scripts/test-copilot-e2e.mjs",
     "test:copilot-agent-live": "node --no-warnings scripts/test-copilot-agent-live.mjs",
     "copilot:chat": "node --no-warnings scripts/copilot-chat.mjs",
     "test:copilot-voice": "node --no-warnings scripts/test-copilot-voice.mjs",

@@ -133,7 +133,17 @@ function createToolGate({ toolbox, limits, writeTools, emit, recorder, requestCo
         ...(extra.truncated ? { truncated: true } : {}),
         durationMs,
       });
-      emit({ type: 'tool_result', id, name, ok, summary, durationMs });
+      // data: what the tool returned (for the UI to draw tables/cards); the model saw `text` (maybe truncated).
+      emit({
+        type: 'tool_result',
+        id,
+        name,
+        ok,
+        summary,
+        durationMs,
+        ...(ok && extra.data !== undefined ? { data: extra.data } : {}),
+        ...(!ok && extra.code ? { code: extra.code } : {}),
+      });
       return { isError: !ok, text };
     };
 
@@ -201,7 +211,7 @@ function createToolGate({ toolbox, limits, writeTools, emit, recorder, requestCo
     if (!res || typeof res !== 'object') res = { ok: false, code: 'TOOL_FAILED', error: 'The tool returned nothing.' };
     if (res.ok) {
       const fitted = fitJson(res.data, limits.maxToolResultChars);
-      return finish(true, fitted.text, { summary: summarizeData(res.data), truncated: fitted.truncated });
+      return finish(true, fitted.text, { summary: summarizeData(res.data), truncated: fitted.truncated, data: res.data });
     }
     const code = typeof res.code === 'string' ? res.code : 'TOOL_FAILED';
     const message = String(res.error || res.message || 'Tool failed.');
