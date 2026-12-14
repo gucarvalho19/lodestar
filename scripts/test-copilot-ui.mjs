@@ -263,7 +263,7 @@ try {
       events.includes('text_delta') &&
       events.includes('done'),
   );
-  assert.equal((await invoke('list')).length, 1);
+  assert.deepEqual((await invoke('list')).map((c) => [c.id, c.mode]), [['one', 'chat']]);
   assert.equal((await invoke('get', 'one')).length, 2);
   await invoke('delete', 'one');
   assert.equal((await invoke('list')).length, 0);
@@ -396,7 +396,6 @@ try {
 const { createScriptedProvider } = await import('../main/src/copilot/agent/index.cjs');
 const { chatHistory, lastChat, rememberChat } = await import('../renderer/src/web/copilot/chat-history.ts');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-chat-'));
-const prompts = [PT_BR['cp.overlayPrompt'], EN['cp.overlayPrompt']];
 const storage = new Map();
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true,
@@ -414,23 +413,32 @@ try {
   await invoke('send', 'chat_first', 'Primeira', { mode: 'chat' });
   await invoke('send', 'chat_second', 'Segunda', { mode: 'chat' });
   rememberItem('ring');
-  for (const [n, prompt] of prompts.entries())
-    await from(overlay)('send', 'legacy' + n, prompt, { mode: 'overlay', item: 'ring' });
+  // A janela de item já usou ids sem prefixo: o que as separa do chat é o modo. E um chat com o texto da pergunta
+  // da janela continua sendo chat.
+  await from(overlay)('send', 'legacy0', PT_BR['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
+  await from(overlay)('send', 'legacy1', EN['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
+  await invoke('send', 'same_title', PT_BR['cp.overlayPrompt'], { mode: 'chat' });
   await from(overlay)('send', 'overlay_new', 'Item', { mode: 'overlay', item: 'ring' });
   rememberChat('chat_first');
   rememberChat('');
   await closeChat();
   closeChat = startChat();
   const all = await invoke('list');
-  assert.equal(all.length, 5);
-  const rows = chatHistory(all, prompts);
-  assert.equal(rows.length, 2);
+  assert.equal(all.length, 6);
+  assert.deepEqual(
+    Object.fromEntries(all.map((c) => [c.id, c.mode])),
+    { chat_first: 'chat', chat_second: 'chat', same_title: 'chat', legacy0: 'overlay', legacy1: 'overlay', overlay_new: 'overlay' },
+  );
+  const rows = chatHistory(all);
+  assert.deepEqual(rows.map((c) => c.id).sort(), ['chat_first', 'chat_second', 'same_title']);
+  assert.deepEqual(chatHistory([{ id: 'overlay_x' }, { id: 'antiga' }]).map((c) => c.id), ['antiga']);
   assert.equal(lastChat(rows), 'chat_first');
   const turns = await invoke('get', lastChat(rows));
   assert.equal(turns[0].text, 'Primeira');
   assert.equal(turns[0].events.at(-1).message, 'Resposta');
   await invoke('delete', 'chat_first');
-  assert.equal(lastChat(chatHistory(await invoke('list'), prompts)), 'chat_second');
+  await invoke('delete', 'same_title');
+  assert.equal(lastChat(chatHistory(await invoke('list'))), 'chat_second');
   console.log('OK chat: real store restart, selected history, empty new chat, item exclusion, deletion');
 } finally {
   delete globalThis.localStorage;

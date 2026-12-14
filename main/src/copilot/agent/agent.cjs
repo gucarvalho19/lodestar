@@ -3,7 +3,7 @@
 const { CopilotError, isCopilotError } = require('../errors.cjs');
 const { resolveConfig } = require('./config.cjs');
 const { createEventChannel } = require('./event-channel.cjs');
-const { createConversationStore } = require('./conversation-store.cjs');
+const { createConversationStore, cleanMode, DEFAULT_MODE } = require('./conversation-store.cjs');
 const { createToolGate, createTurnRecorder } = require('./tool-gate.cjs');
 const { selectHistory } = require('./history.cjs');
 const { systemPrompt, buildUserText } = require('./system-prompt.cjs');
@@ -184,6 +184,8 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     const createdNew = !conv;
     if (!conv) {
       conv = { id: convId, title: '', createdAt: nowIso(), updatedAt: nowIso(), lastProvider: null, messages: [] };
+      // Kept apart from the stored context, which can be cut when it is large.
+      conv.mode = cleanMode(context?.mode) || DEFAULT_MODE;
     }
     const prior = conv.messages.slice();
     const userMsg = { id: randomId('m'), role: 'user', text, createdAt: nowIso() };

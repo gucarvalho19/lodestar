@@ -468,6 +468,39 @@ await test('history replay is valid for Anthropic and OpenAI formats', () => {
   assert.equal(o[3].tool_call_id, 'call_2');
 });
 
+await test('conversations: the list carries the mode of the first player message', async () => {
+  const { agent } = makeAgent({ script: () => [{ text: 'ok' }] });
+  await collect(agent.send({ conversationId: 'item_1', text: 'vale a pena?', context: { mode: 'overlay', item: 'ring' } }));
+  await collect(agent.send({ conversationId: 'conversa_1', text: 'oi', context: { mode: 'chat' } }));
+  // A later message in another mode does not change where the conversation was opened.
+  await collect(agent.send({ conversationId: 'conversa_1', text: 'de novo', context: { mode: 'overlay' } }));
+  // A context too large to store whole still leaves the mode in the list.
+  await collect(
+    agent.send({ conversationId: 'item_2', text: 'e este?', context: { mode: 'overlay', item: 'x'.repeat(400000) } }),
+  );
+  await collect(agent.send({ conversationId: 'estranho_1', text: 'x', context: { mode: 'Not A Mode!' } }));
+  const modes = async () =>
+    Object.fromEntries((await agent.listConversations()).map((c) => [c.id, c.mode]));
+  assert.deepEqual(await modes(), { item_1: 'overlay', conversa_1: 'chat', item_2: 'overlay', estranho_1: 'chat' });
+  // Files written before the field existed: the mode comes from the stored context of the first player message.
+  const file = (id) => path.join(agent.conversationsDir, id + '.json');
+  for (const id of ['item_1', 'conversa_1']) {
+    const conv = JSON.parse(fs.readFileSync(file(id), 'utf8'));
+    assert.equal(conv.mode, id === 'item_1' ? 'overlay' : 'chat');
+    delete conv.mode;
+    fs.writeFileSync(file(id), JSON.stringify(conv));
+  }
+  const cut = JSON.parse(fs.readFileSync(file('item_2'), 'utf8'));
+  delete cut.mode;
+  cut.messages[0].context = { _truncated: true, preview: '{"mode":"overlay","item":"xxxx' };
+  fs.writeFileSync(file('item_2'), JSON.stringify(cut));
+  const bare = JSON.parse(fs.readFileSync(file('estranho_1'), 'utf8'));
+  delete bare.mode;
+  delete bare.messages[0].context;
+  fs.writeFileSync(file('estranho_1'), JSON.stringify(bare));
+  assert.deepEqual(await modes(), { item_1: 'overlay', conversa_1: 'chat', item_2: 'overlay', estranho_1: 'chat' });
+});
+
 await test('conversations: list, get, delete; bad ids never touch the disk', async () => {
   const { agent } = makeAgent({ script: () => [{ text: 'ok' }] });
   const a = agent.send({ text: 'primeira conversa' });
@@ -480,6 +513,7 @@ await test('conversations: list, get, delete; bad ids never touch the disk', asy
   assert.deepEqual(list.map((c) => c.id), ['minha-conversa_1', a.conversationId]);
   assert.equal(list[1].title, 'primeira conversa');
   assert.equal(list[1].messageCount, 2);
+  assert.deepEqual(list.map((c) => c.mode), ['chat', 'chat'], 'no context counts as a chat');
   assert.ok(fs.readdirSync(agent.conversationsDir).every((f) => f.endsWith('.json')), 'no temp files left');
   const bad = await collect(agent.send({ conversationId: '../../etc', text: 'x' }));
   assert.equal(bad[0].code, 'BAD_ID');

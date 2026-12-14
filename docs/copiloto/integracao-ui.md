@@ -138,11 +138,20 @@ Mesma API de `createAgent` (`agente.md`), com uma trava:
 | `send({ conversationId?, text, context?, provider? })` | Async iterator de eventos (seção 4). Com o copiloto desligado devolve um único `{ type: 'error', code: 'COPILOT_DISABLED', message }` e não chama nenhum provedor. O iterador tem `.conversationId`. |
 | `cancel(conversationId)` | Para o turno de verdade (mata o processo do `claude`, aborta o HTTP). |
 | `confirm(id, approved)` | Responde a um `confirm_request`; só `true` aprova. |
-| `listConversations()` | `[{ id, title, createdAt, updatedAt, messageCount, provider }]` (mais recente primeiro). |
+| `listConversations()` | `[{ id, title, createdAt, updatedAt, messageCount, provider, mode }]` (mais recente primeiro). É o que o canal `copilot:list` devolve à tela (`ConversationRow` em `ipc/copilot.ts`). `mode` está explicado abaixo. |
 | `getConversation(id)` | `{ id, title, createdAt, updatedAt, lastProvider, messages: [...] }` ou `null`. |
 | `deleteConversation(id)` | Cancela se estiver rodando e apaga. |
 | `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, egress, details?, needsSecret, default }]`. Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
 | `testProvider(id)` | Manda "Reply with exactly: OK" ao provedor. `{ ok: true, provider, model, latencyMs, text }` ou `{ ok: false, provider, code, error }`. Só no clique do jogador. |
+
+**Modo da conversa (`mode` na lista).** É o `context.mode` da primeira mensagem do jogador: `chat` na aba Copiloto,
+`overlay` nas avaliações da janela de item. O agente grava o valor em `mode` no arquivo da conversa quando ela é
+criada (`agent/agent.cjs`), e mensagens seguintes não o mudam. Para arquivos anteriores ao campo, a lista lê o
+`context` guardado com a primeira mensagem do jogador (`conversationMode` em `agent/conversation-store.cjs`).
+Conversa sem esse dado (CLI, testes, quem chama sem `context`) ou com um valor fora de `^[a-z][a-z0-9_-]{0,31}$`
+vem como `chat`; o campo nunca falta. O histórico do chat usa só as de modo `chat`
+(`renderer/src/web/copilot/chat-history.ts`; o prefixo `overlay_` do id fica como reforço). O backend simulado
+não guarda as conversas da janela de item, então lá a lista só tem `chat`.
 
 `reason` e `egress` vêm em pt-BR; para en, traduza por `reasonCode` (`CLI_NOT_FOUND`, `CLI_UNSUPPORTED`,
 `NO_API_KEY`, `NO_BASE_URL`, `NO_MODEL`, `NO_PROVIDER_READY`, `STATUS_FAILED`, `NOT_READY`).

@@ -163,7 +163,7 @@ function createAgent({ toolbox, getConfig }) {
       return { ok: true };
     },
     listConversations: () =>
-      Array.from(history, ([id, turns]) => ({ id, title: turns[0].text.slice(0, 42) })).reverse(),
+      Array.from(history, ([id, turns]) => ({ id, title: turns[0].text.slice(0, 42), mode: turns[0].mode || 'chat' })).reverse(),
     getConversation: (id) => history.get(id) || [],
     deleteConversation: (id) => {
       history.delete(id);
@@ -176,7 +176,7 @@ function createAgent({ toolbox, getConfig }) {
     },
     async *send({ conversationId, text, context }) {
       const pt = getConfig().language === 'pt-BR';
-      const turn = { text, events: [], at: new Date().toISOString() };
+      const turn = { text, events: [], at: new Date().toISOString(), mode: context?.mode || 'chat' };
       if (context.mode !== 'overlay')
         history.set(conversationId, [...(history.get(conversationId) || []), turn]);
       const emit = (e) => {

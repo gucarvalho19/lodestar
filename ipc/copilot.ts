@@ -109,6 +109,13 @@ export interface NotesApi {
   clearOrphan(req: { build: string }): Promise<NotesResult<{ build_id: string; removed: number }>>;
   listen(cb: (change: NotesChange) => void): () => void;
 }
+
+export interface ConversationRow {
+  id: string;
+  title: string;
+  mode: string;
+}
+
 export interface CopilotApi {
   status(probe?: boolean): Promise<Status>;
   save(config: Config, key?: string | null): Promise<Status>;
@@ -123,7 +130,8 @@ export interface CopilotApi {
   listen(cb: (payload: { conversationId: string; event: EventData }) => void): () => void;
   confirm(id: string, yes: boolean): Promise<void>;
   cancel(id: string): Promise<void>;
-  list(): Promise<{ id: string; title: string }[]>;
+  /** Mais recente primeiro. `mode` é o `context.mode` da primeira mensagem (`chat`, `overlay`); sem esse dado, `chat`. */
+  list(): Promise<ConversationRow[]>;
   get(id: string): Promise<Turn[]>;
   delete(id: string): Promise<void>;
   notes: NotesApi;
