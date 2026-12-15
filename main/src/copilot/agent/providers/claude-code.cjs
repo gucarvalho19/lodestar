@@ -15,6 +15,8 @@ const MCP_SERVER = 'lodestar';
 const TOOL_PREFIX = `mcp__${MCP_SERVER}__`;
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,80}$/;
+/** The CLI's words when the provider does not know the model, or the account cannot use it. */
+const MODEL_REFUSED = /issue with the selected model|model\b.{0,60}\b(does not exist|not exist|not found)|invalid model/i;
 
 // Runs the Claude Code CLI installed on the player's machine in headless mode
 // (-p, stream-json). It works with the player's own Claude login, so no API
@@ -173,6 +175,13 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       });
 
       const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+      // Text of assistant messages that were not streamed, waiting for the next line of the CLI.
+      let held = [];
+      const flushHeld = () => {
+        for (const t of held) recorder.appendText(t);
+        held = [];
+      };
+      const norm = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
       for await (const line of rl) {
         if (!line.trim()) continue;
         let ev;
@@ -181,6 +190,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         } catch {
           continue;
         }
+        if (ev.type !== 'result') flushHeld();
         if (ev.type === 'system' && ev.subtype === 'init') {
           initInfo = ev;
           const foreign = (ev.tools || []).filter((t) => !String(t).startsWith(TOOL_PREFIX));
@@ -208,16 +218,21 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
           }
           continue;
         }
+        if (ev.type === 'result') {
+          result = ev;
+          // The CLI says an API error twice: as an assistant message and as the error result. Once is enough.
+          const said = norm(ev.result);
+          if (ev.is_error && said) held = held.filter((t) => norm(t) !== said);
+          flushHeld();
+          continue;
+        }
         if (ev.type === 'assistant') {
           const id = ev.message?.id;
           if (withTools && id && !streamedMessages.has(id)) {
-            for (const b of ev.message?.content || []) if (b.type === 'text' && b.text) recorder.appendText(b.text);
+            // Not streamed: kept until the next line, which tells whether it is the text of an error result.
+            for (const b of ev.message?.content || []) if (b.type === 'text' && b.text) held.push(b.text);
             streamedMessages.add(id);
           }
-          continue;
-        }
-        if (ev.type === 'result') {
-          result = ev;
           continue;
         }
         if (ev.type === 'system' && ev.subtype === 'api_retry') {
@@ -225,6 +240,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         }
       }
 
+      flushHeld();
       const exit = await exited;
       signal?.removeEventListener('abort', onAbort);
 
@@ -245,6 +261,11 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         const text = redactor.redact(clip(String(result.result || result.subtype || 'erro'), 400));
         const status = result.api_error_status;
         const code = status === 401 || status === 403 || /login|auth/i.test(text) ? 'AUTH_FAILED' : status === 429 ? 'RATE_LIMITED' : 'PROVIDER_ERROR';
+        if (code === 'PROVIDER_ERROR' && MODEL_REFUSED.test(text)) {
+          // "Run --model to pick a different model" is advice for a terminal: in the app the model is a setting.
+          const detail = text.replace(/\s*Run --model\b[^.]*\.?/i, '').trim();
+          throw new CopilotError(code, `O Claude Code não aceitou o modelo escolhido. Troque o modelo nas configurações do Copiloto. Detalhe: ${detail}`, { reason: 'MODEL_UNAVAILABLE', detail });
+        }
         throw new CopilotError(code, `O Claude Code respondeu com erro: ${text}`, { detail: text });
       }
       if (withTools && !recorder.text().trim() && typeof result.result === 'string' && result.result) recorder.appendText(result.result);

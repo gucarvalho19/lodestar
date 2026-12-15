@@ -261,6 +261,18 @@ function confirmSummary(def, args) {
 
 /** Fields of a result that are shown apart, so they are not repeated in the list of field names. */
 const INFO_APART = ['source', 'source_id', 'as_of', 'page_copy_at', 'read_by_app_at', 'warnings', 'assumptions'];
+const ID = /^[a-z0-9_-]{1,40}$/;
+/** The values of a tool's summary sentence (`summary_values`): a few short strings and numbers, nothing else. */
+function summaryValues(values) {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) return undefined;
+  const out = {};
+  for (const [k, v] of Object.entries(values).slice(0, 6)) {
+    if (!ID.test(k)) continue;
+    if (typeof v === 'string') out[k] = clip(v, 160);
+    else if (Number.isFinite(v)) out[k] = v;
+  }
+  return out;
+}
 const str = (v, max) => (typeof v === 'string' && v ? clip(v, max) : undefined);
 /** Cut at the end of a word, so a name is not left in halves. */
 function clipWords(text, max) {
@@ -274,7 +286,9 @@ function clipWords(text, max) {
 /**
  * The short result of a tool as fields (the `info` of a tool_result event and of the saved tool call):
  *   kind: 'empty' | 'text' | 'list' | 'fields'
- *   text: the tool's own one-line summary (kind 'text'), as the tool wrote it
+ *   text: the tool's own one-line summary (kind 'text'), as the tool wrote it (pt-BR)
+ *   text_id, values: the same summary as a fixed id and its values (the tool's `summary_id` and `summary_values`),
+ *     when the tool gives them: the screen writes the sentence in its language
  *   count: how many entries (kind 'list')
  *   keys: the first field names (kind 'fields')
  *   source, source_id: where the data comes from; source_id is a fixed id when the source has one (e.g. 'poe2db')
@@ -293,8 +307,12 @@ function resultInfo(data) {
   const put = (k, v) => {
     if (v !== undefined) info[k] = v;
   };
+  if (info.kind === 'text' && typeof data.summary_id === 'string' && ID.test(data.summary_id)) {
+    info.text_id = data.summary_id;
+    put('values', summaryValues(data.summary_values));
+  }
   put('source', str(data.source, 200));
-  put('source_id', typeof data.source_id === 'string' && /^[a-z0-9_-]{1,40}$/.test(data.source_id) ? data.source_id : undefined);
+  put('source_id', typeof data.source_id === 'string' && ID.test(data.source_id) ? data.source_id : undefined);
   for (const k of ['as_of', 'page_copy_at', 'read_by_app_at']) put(k, str(data[k], 40));
   put('url', typeof data.url === 'string' && /^https:\/\/\S{1,500}$/.test(data.url) ? data.url : undefined);
   put('credits_used', Number.isFinite(data.credits_used) && data.credits_used > 0 ? data.credits_used : undefined);

@@ -2,7 +2,7 @@
 // claude-code provider end to end without a network. It reads the MCP config
 // the provider wrote, talks to the loopback bridge like the real CLI would,
 // prints stream-json lines, and writes what it saw to $FAKE_CLI_REPORT.
-// Modes ($FAKE_CLI_MODE): tool (default), foreign-tool, hang, fail.
+// Modes ($FAKE_CLI_MODE): tool (default), foreign-tool, hang, fail, bad-model.
 import fs from 'node:fs';
 
 const args = process.argv.slice(2);
@@ -62,6 +62,13 @@ if (mode === 'hang') {
   save();
   setInterval(() => {}, 1000);
   await new Promise(() => {});
+}
+if (mode === 'bad-model') {
+  // What the real CLI prints for a model the provider does not know: the same text as a message and as the result.
+  const text = "There's an issue with the selected model (nope-xyz). It may not exist or you may not have access to it. Run --model to pick a different model.";
+  out({ type: 'assistant', message: { id: 'msg_err', model: '<synthetic>', content: [{ type: 'text', text }] }, parent_tool_use_id: null, session_id: session, error: 'invalid_request' });
+  out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 404, result: text, session_id: session });
+  process.exit(1);
 }
 if (mode === 'fail') {
   out({ type: 'result', subtype: 'success', is_error: true, api_error_status: 401, result: `Invalid API key · Please run /login (mcp Authorization: ${process.env.LODESTAR_MCP_TOKEN})`, session_id: session });
