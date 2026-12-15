@@ -4,7 +4,8 @@
   (v0.7.0, 2026-12-05) e reavaliado em **v0.8.0**, commit `42e2ca28bd55f5601eb7b1cad9e6aff3970d79b7` (2026-12-06).
   Criado em 2026-11-27, 1 mantenedor. **Escolhido como base do projeto** (`../decisoes.md` D3).
 - Clone local para consulta: `F:\IA\Trabalhos\guia-do-exilado-src\repo` (sem `npm install`). O que mudou de uma versão para
-  outra está em "Novidades da v0.8.0", abaixo.
+  outra está em "Novidades da v0.8.0" e "Novidades da v0.9.x", abaixo. O Lodestar está sincronizado até a v0.9.2
+  (`../decisoes.md` D18).
 - Descrição: app gratuito para PoE2 em pt-BR/en: campanha, price check, regex, checagem de mapas, simulador de craft (beta),
   guias/builds, economia (poe.ninja), alarmes, notas, macros.
 - Origem: fork reescrito do Exile-UI; incorpora/credita Exiled Exchange 2, poe.re, ExileLens e Path of Building Community
@@ -81,6 +82,53 @@ O que isso muda em relação às regras da GGG (observado no código):
   também não.
 - Hosts novos no código: nenhum além de `web.poecdn.com` (já usado) e `127.0.0.1` (OBS).
 - Dados de terceiros a conferir antes de redistribuir no fork: runas do poe2db e as tabelas de layout da stash.
+
+## Novidades da v0.9.x (v0.9.0 a v0.9.2, 7 commits, `7505118..2028215`; 181 arquivos, +7,1 mil/−1,15 mil linhas)
+Trazidas para o Lodestar em 2026-12-14 (`../decisoes.md` D18). Das mensagens de commit, conferidas no código:
+- **Price check igual ao Exiled Exchange 2 em mais itens:** a busca padrão, os filtros e a escolha do mod certo seguem o
+  EE2 em charms, relíquias, únicos, corrompidos, nível exigido, armadilhas, moedas de Prospero, item que não dá para usar e
+  item não identificado. Textos que o jogo escreve diferente do site e mods com o mesmo texto em vários ids são resolvidos
+  por duas tabelas geradas do `stats.ndjson` do EE2 (`dataParser/import-ee2-fixed-stats.mjs` →
+  `renderer/src/web/price-check/trade/fixed-stats.ts` e `stat-wordings.ts`; EE2 é MIT e já está no `NOTICE.md`).
+- **Janela de preço:** abre na hora (espera no máximo 300 ms pela primeira busca), não passa da altura da tela, escurece o
+  jogo atrás dela (`main/src/windowing/price-backdrop.cjs`), mostra a cotação do divine, tem seletor de raridade e
+  converte os preços dos anúncios para a moeda de preço baixo. Uma busca que teria de esperar o limite do site é recusada
+  antes de gastar uma vaga (`TradeClient.precheck`, `main/src/trade/trade.cjs`).
+- **Cópia do item só com Ctrl+C** (antes Ctrl+Alt+C): `tapCtrlC` em `main/src/app/win32.cjs`; `sendAdvancedCopy` virou
+  `sendItemCopy`.
+- **"Devolver a área de transferência"** (Configurações → Preço, desligada por padrão): `main/src/shortcuts/clip-restore.cjs`.
+- **Verificação do site de trade** (sem login): quando o site responde com a página de verificação (403), o app oferece
+  abrir uma janela do próprio site para o jogador passar por ela (`main/src/trade/trade-check-window.cjs`).
+- **Atalhos do Guia trocáveis:** a tecla de segurar (ESC por padrão) e a tecla de abrir (vazia por padrão; era Shift+Espaço)
+  viraram configuração (`hotkeys.guideHold`, `hotkeys.openGuide`, `main/src/shortcuts/guide-keys.cjs`). Os atalhos passaram
+  das Configurações para **Ajuda → Início**. O HUD (act tracker) ganhou Alt+H como padrão. ESC num campo de tecla limpa a
+  tecla em vez de fechar a janela.
+- **Ajuda refeita:** página inicial com todos os atalhos, boas-vindas na primeira vez, painel de estado (jogo, campanha,
+  atalhos, trade) e um passo a passo de problemas (`renderer/src/web/help/help-start`, `help-status`, `help-fix`,
+  `help-welcome`).
+- **Busca ao vivo** aceita link do site `br.pathofexile.com`.
+- **Upgrader:** avisa antes de trocar a build quando a de Minha build veio de um site (`pob-builds.component.ts`,
+  `swapAsk`); pede para abrir o PoB2 uma vez quando ele foi instalado e nunca aberto (`POB_FIRST_RUN`, arquivo `first.run`
+  na pasta, `main/src/pob/lua-host.cjs`); acha o PoB2 em PC com muitos programas (`reg query` com buffer de 16 MB) e
+  procura de novo depois de 1 minuto se não achou (`pob2-data.cjs`).
+- **Outros:** build seguida guarda até 200 etapas; economia mostra as alloys da categoria Verisium; a barra do act tracker
+  não corta mais as recompensas; overlays sem a sombra escura em volta; atalhos não ligam mais com o Explorer aberto na
+  pasta do jogo (`NOT_GAME_CLASS` em `win32.cjs`); o backup do `config.json` travado por antivírus não impede mais o
+  salvamento; limpeza de código sem uso (nenhum arquivo apagado).
+- **Testes novos:** `test:rate-gate`, `test:clip-restore`, `test:debug-items`, `test:div-rate`. Nenhuma dependência nova
+  no `package.json` e nenhuma mudança em `.github/workflows/`.
+
+O que isso muda em relação às regras da GGG (observado no código; avaliação completa em `../decisoes.md` D18):
+- **Cópia do item:** continua uma cópia por tecla, só com o PoE2 na frente. Agora é um Ctrl+C simples.
+- **Área de transferência:** com a opção ligada, o app lê o que estava copiado antes de pedir a cópia do item (texto, HTML,
+  RTF e imagem), guarda em memória por no máximo 15 s e escreve de volta. É uma leitura a mais por tecla, de conteúdo que
+  não é do jogo. Desligada por padrão.
+- **Trade sem login:** os pedidos ao site da GGG passaram a sair pela sessão padrão do Electron, com os cookies dela e com
+  o User-Agent dela (`session.defaultSession.getUserAgent()`), para que o passe do Cloudflare obtido na janela de
+  verificação valha. Antes saíam sem cookies e com o User-Agent montado pelo app (base do Chromium +
+  `Lodestar/<versão> (+URL)`). Inferido, não conferido com o app aberto: o User-Agent padrão do Electron é o do Chromium
+  com `lodestar/<versão>` e `Electron/<versão>`, porque o app não define outro.
+- **Nada novo** lê a tela, a memória ou arquivos do jogo; nenhum envio de tecla por timer foi acrescentado.
 
 ## Comparação com o PoE2 MultiTool (resumo; detalhe no repositório privado `lodestar-docs`)
 | Área | MultiTool | Guia do Exilado |

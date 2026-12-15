@@ -9,8 +9,9 @@ usado apenas como especificação funcional.
 Rumo desde 2026-12-14: **copiloto de IA para PoE2** (build, simulação e assistência; `docs/decisoes.md` D11 e a seção
 "Copiloto" abaixo).
 
-Status: **fork do Guia do Exilado v0.8.0** (MIT, Electron 45 + Angular 22). Mantemos o login no site de trade e o price check
-do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuição decididos em D8.
+Status: **fork do Guia do Exilado** (MIT, Electron 45 + Angular 22), feito na v0.8.0 e sincronizado até a **v0.9.2**
+(`docs/decisoes.md` D10 e D18; a versão do `package.json` acompanha a do Guia). Mantemos o login no site de trade e o price
+check do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuição decididos em D8.
 
 Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o usuário:
 - Updater e `scripts/publish-release.ps1` já apontam para `gucarvalho19/lodestar` (`PROJECT_REPO` em
@@ -24,7 +25,7 @@ Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o
 
 ## Onde está cada coisa
 - `docs/decisoes.md`: decisões aceitas/pendentes. **Leia antes de propor arquitetura.** Registre decisões novas ali.
-- `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades v0.8.0) e comparação com o MultiTool.
+- `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades da v0.8.0 e da v0.9.x) e comparação com o MultiTool.
 - `docs/pesquisa/apis-oficiais-poe2.md`: APIs oficiais da GGG (OAuth, endpoints, rate limits, política de UA, regras para ferramentas).
 - Código herdado do Guia: `main/src/*.cjs` (processo main do Electron, CommonJS), `renderer/src` (Angular), `ipc/` (contratos
   de IPC tipados), `dataParser/` → `content/` (dados de jogo), `scripts/` (testes `npm run test:*`), `docs/POLITICAS_GGG.md`,
@@ -52,7 +53,7 @@ Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o
 - Git: branch `main`; `origin` = https://github.com/gucarvalho19/lodestar; `upstream` =
   https://github.com/zahduk/guia-do-exilado, só leitura (push bloqueado). Para trazer novidades do Guia:
   `git fetch --no-tags upstream && git merge upstream/main` (o upstream reescreveu o histórico em 2026-12; ver
-  `docs/decisoes.md` D10). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
+  `docs/decisoes.md` D10; a lista do que conferir a cada sincronização está em D18). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
   nos workflows. Trabalho que altera código: uma branch e um worktree do Orca por tarefa, merge na `main` só com aprovação.
   O workflow agendado "Twitch status" herdado do Guia fica desligado no GitHub (`gh workflow enable` reativa).
 - Dev: o Angular CLI exige **Node >= 24.15** (ou 22.22.3). Se o Node padrão for mais velho, use um Node novo (ex.: o 24.21.0

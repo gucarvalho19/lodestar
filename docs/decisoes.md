@@ -145,7 +145,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
      do jogo (o teste confere o código de `rec-actions.cjs`);
   2. defesa em profundidade: enquanto um comando remoto roda, e em tudo o que ele dispara (timers e promises, via
      `AsyncLocalStorage`), as funções de input do `win32.cjs` (`sendKeyTap`, `sendCtrlTap`, `sendChatPaste`,
-     `sendAdvancedCopy`, `copyItemForPrice`, `copyItemAfterRelease`, `focusGameWindow`, `restoreForeground`) recusam e registram
+     `sendItemCopy` (até a v0.8.6 do Guia, `sendAdvancedCopy`), `copyItemForPrice`, `copyItemAfterRelease`, `focusGameWindow`,
+     `restoreForeground`) recusam e registram
      `modo gravação: input ao jogo recusado` no `debug.log`. O teste confere que toda função do `win32.cjs` que chama
      `keybd_event` ou `SetForegroundWindow` está na lista. Teclas e cliques do jogador (eventos do Electron) não têm esse
      contexto e passam normalmente, mesmo durante um comando.
@@ -568,3 +569,103 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Testes:** `test:copilot-knowledge` (24, rede simulada para a wiki), `test:copilot-wiki-live` (opcional, 3
   pedidos reais), `test:copilot-agent` (a regra do prompt), `test:copilot-core` e `test:copilot-host` (contagem e a
   chave `wiki`).
+
+## D18: Sincronização com o Guia v0.9.2 (feita na branch, 2026-12-14; merge na `main` depende do usuário)
+- **Observado:** `upstream/main` em `2028215` (v0.9.2), 7 commits depois do último ponto trazido, `7505118` (v0.8.6;
+  a D10 registra a v0.8.4, e a v0.8.6 entrou depois pelo merge `b9d9d56`, com conflito só de nome e versão). Diferença do
+  upstream: 181 arquivos, +7,1 mil/−1,15 mil linhas. O que chegou está em `referencias/guia-do-exilado.md`, "Novidades da
+  v0.9.x".
+- **Como foi feito:** `git fetch --no-tags upstream && git merge upstream/main`, merge de três vias normal (a ponte da D10
+  continua valendo). Nenhuma dependência nova e nenhuma mudança em `.github/workflows/`.
+- **Versão:** `package.json` fica `lodestar` **0.9.2**. Mesma regra da D10 e do merge da v0.8.6: a versão acompanha a do
+  Guia, para dizer de qual base o build saiu. O updater do Lodestar só olha `gucarvalho19/lodestar`, que ainda não tem
+  release, então o número não dispara atualização nenhuma. Quando houver release própria, o número precisa ser decidido
+  de novo (pendência do usuário, D7/D8).
+- **Conflitos (9 arquivos):**
+  - `package.json`: nome `lodestar`, versão 0.9.2; os scripts dos dois lados ficam (Copiloto e os 4 testes novos do Guia).
+  - `package-lock.json`: o do Lodestar com a versão nova. O upstream não mexeu em dependências; `npm install
+    --package-lock-only` (npm 11.6.4 do Node 24.21.0) gera o mesmo arquivo, menos os 61 campos `libc`, que foram mantidos.
+    `npm ci` instala a partir dele.
+  - `main/src/app/win32.cjs`: exportações do upstream (`sendItemCopy` no lugar de `sendAdvancedCopy`, mais
+    `clipboardHasFiles` e `disableWindowTransitions`) dentro do `guardExports` do modo de gravação (D9), com
+    `sendItemCopy` na lista `INPUT_FUNCTIONS`.
+  - `main/src/trade/trade.cjs`: os dois `require` ficam (`APP_USER_AGENT` e `trade-check-window.cjs`).
+  - `dataParser/import-icons.mjs`: User-Agent do Lodestar (`USER_AGENT`), com a categoria nova `Verisium`.
+  - `renderer/src/web/help/help-content.{pt,en}.ts` e `renderer/src/web/i18n/{pt-BR,en}.ts`: o upstream grava
+    `help-content.*` e `en.ts` com CRLF e o Lodestar tinha passado para LF, por isso o Git marcou os arquivos inteiros.
+    Refeito o merge de três vias com o fim de linha igualado: sobraram 5 trechos em cada ajuda e 3 em cada dicionário.
+    Em todos vale o texto novo do upstream com o nome Lodestar. As chaves do Copiloto, da bolsa (D12) e as outras do
+    Lodestar continuam (`check:i18n` confere os dois idiomas). Chaves que o upstream apagou e ninguém mais usa saíram:
+    `app.name`, `set.hk.admin`, `set.hk.nogame`, `set.hk.conflict` (e as `.d`), `set.hotkeys.sub`, `set.hk.group.campaign`,
+    `set.hk.group.game`; a seção "Atalhos rápidos" da ajuda também, porque os atalhos foram para Ajuda → Início.
+    Os três arquivos voltaram a ter CRLF, como no upstream, para o próximo merge não marcar o arquivo inteiro.
+- **Ajustes em código novo do upstream (identidade, D8):** nome Lodestar nos textos novos da ajuda e do i18n (`help.hk.*`,
+  `help.fix.keys2Yes`, `help.contact.log`, `set.esc`), na linha de versão que a Ajuda copia para o suporte
+  (`help.component.ts`) e `%APPDATA%\lodestar` em `scripts/test-debug-items.mjs` e
+  `dataParser/import-ee2-fixed-stats.mjs`. Ficaram como estão (pendências da D7): Discord, wiki e LivePix do Guia.
+- **Limpeza de código do upstream (`81a44e3`):** não apagou arquivo. Conferido que nada do que saiu é usado pelo Lodestar:
+  toda importação por `require` em `main/src`, `scripts` e `dataParser` ainda encontra o nome no módulo de destino, o
+  `ng build` compila o renderer e os testes do Copiloto, do modo de gravação e da bolsa passam.
+- **Efeito sobre o Copiloto e o que foi ajustado:**
+  - PoB2 instalado e nunca aberto: o motor do Guia agora recusa iniciar (`POB_FIRST_RUN`, arquivo `first.run` na pasta),
+    porque o `Launch.lua` do PoB2 rodaria a atualização do instalador dentro da pasta do jogador. O Copiloto usa o
+    mesmo motor (`PobWorker`), então recebe a recusa. `main/src/copilot/engine/engine.cjs` passa a tratar esse código
+    como "sem PoB2" (`POB_NOT_CONFIGURED`), com a instrução de abrir o PoB2 uma vez; a build importada fica salva, sem
+    números, com o aviso. **Pendente:** aviso próprio na tela do Copiloto (hoje a mensagem chega pela resposta da
+    ferramenta e do chat).
+  - Aviso antes de trocar a build de Minha build: é só da tela do Upgrader (`pob-builds.component.ts`). O Copiloto troca
+    a build ativa chamando `followProfile` direto (`upgrader-source.cjs` `setActive`, usado por `import_build` e pela
+    troca de build ativa), sem essa pergunta. **Pendente de decisão:** pedir confirmação no Copiloto quando a build
+    seguida veio de um site.
+  - PoB2 achado de outro jeito: só o buffer do `reg query` e a nova tentativa depois de 1 minuto em `pob2-data.cjs`.
+    O Copiloto chama `detectCommonPobInstallation` e `validatePobPath`, que não mudaram de contrato. O aviso de versão
+    (D16, `pob-versions.cjs`) não foi tocado pelo upstream.
+  - Build seguida com até 200 etapas (`MAX_STAGES`): o importador de links do Copiloto (D14) usa os mesmos leitores.
+- **Modo de gravação (D9):** `sendItemCopy` entrou na trava. O auxiliar novo `tapCtrlC` (o Ctrl+C em si) não é exportado;
+  as funções que chegam nele estão travadas. `test:rec` passou a seguir as chamadas dentro do `win32.cjs` e a exigir a
+  trava em toda função exportada que alcança envio de tecla ou de foco.
+- **Teste do updater:** `scripts/test-updater-lodestar.mjs` usava a "próxima versão" 0.9.0, que deixou de ser mais nova
+  que a do `package.json`; passou a 99.0.0.
+- **Pontos de atenção contra as regras (observado no código; nada foi removido, decisão do usuário):**
+  1. **Trade sem login pela sessão padrão, com o User-Agent dela** (`main/src/trade/trade.cjs`, função `http`, e
+     `main/src/trade/trade-check-window.cjs` `siteSession`/`siteUserAgent`). Antes o pedido anônimo ao site da GGG saía
+     com a base do Chromium mais `Lodestar/<versão> (+URL)` (D8). Agora sai com `session.defaultSession.getUserAgent()`
+     e com os cookies da sessão padrão. O `TradeClient.userAgent()` do Lodestar continua valendo só para o poe.ninja.
+     Inferido: o User-Agent padrão do Electron contém `lodestar/<versão>` e `Electron/<versão>`, ou seja, não se passa
+     por navegador comum, mas perde o formato com o endereço do projeto. Conferir com o app aberto.
+  2. **Janela de verificação do site** (`trade-check-window.cjs`, canal `price:open-check`): abre a página do site
+     oficial para o jogador passar pela verificação do Cloudflare à mão; nada é digitado nem clicado por ele. Depois os
+     pedidos do app reaproveitam o cookie desse passe. Para isso o app tira o atributo `Partitioned` dos cookies de
+     `*.pathofexile.com` e consulta a própria janela a cada 1 s para saber se a verificação passou. A GGG não fala desse
+     caso em `pesquisa/apis-oficiais-poe2.md` §7; é reaproveitar um passe anti-bot em pedidos feitos por programa.
+  3. **"Devolver a área de transferência"** (`main/src/shortcuts/clip-restore.cjs`, opção `price.restoreClipboard`,
+     desligada por padrão): com ela ligada, cada tecla de preço ou de comparação lê a área de transferência antes da
+     cópia (texto, HTML, RTF, imagem; arquivos e outros formatos fazem pular a devolução) e de novo depois. São duas
+     leituras por tecla, e a primeira é de conteúdo que não veio do jogo. Fica só em memória, por no máximo 15 s, e
+     nada vai para o log. A regra do `CLAUDE.md` diz "no máximo uma vez por tecla, com o usuário ciente": o jogador
+     liga a opção sabendo, mas a contagem passa de uma.
+  4. **Tecla de segurar trocável** (`main/src/shortcuts/escape-key.cjs`): um toque rápido repassa ao jogo um toque da
+     mesma tecla, como o ESC já fazia. Combinação com modificador não é repassada. Continua uma ação por acionamento.
+  5. **Cópia do item** (`win32.cjs` `tapCtrlC`): um Ctrl+C por tecla, só com o PoE2 na frente; o Ctrl é solto 10 ms
+     depois por timer, dentro da mesma ação. Sem mudança de regra.
+  6. **Fundo escuro da janela de preço** (`price-backdrop.cjs`): janela do app por cima do jogo; no modo travado ela
+     recebe o clique, que fecha a janela de preço e não chega ao jogo. Nada é enviado ao jogo.
+  7. **Limites de taxa:** `RateGate` continua lendo os cabeçalhos do site; `precheck` recusa a busca que teria de esperar,
+     antes de gastar uma vaga (`test:rate-gate`).
+  8. **Privacidade:** a linha que a Ajuda copia para o suporte tem versão, idiomas e o estado do jogo, sem nomes, caminhos
+     ou contas (`help.component.ts` `copyInfo`), e só vai para a área de transferência por clique do jogador.
+- **Testes:** `npm ci` e `npm run build` passam. Dos 77 scripts `test:*` e `check:*`, 69 passam, 4 falham e 4 foram pulados
+  (rede ou modelo: `test:copilot-market-live`, `-wiki-live`, `-agent-live`, `-e2e`). As 4 falhas são as mesmas da D10,
+  por dados que não estão no repositório: `test:lang` (listas do trade em português), `test:item-parser`,
+  `test:price-filters` e `test:trade-query` (`docs/EXEMPLOS_ITENS.md`); o `test:travel` da D10 agora passa. Com o PoB2
+  0.26.0: `test:copilot-engine` 10 de 10 e `test:copilot-plan-engine` 16 de 16. Na primeira rodada, com a máquina sem
+  memória livre, esses dois e outros seis caíram (Lua "not enough memory", processos que não iniciavam) e passaram ao
+  rodar de novo. Os testes rodaram com `APPDATA` numa pasta descartável.
+- **Não conferido (precisa do app aberto):** ajuda nova, troca das teclas de abrir, migração da configuração (versão 18 para 21),
+  price check e cópia do item com o jogo, "Devolver a área de transferência", User-Agent real do trade sem login e a
+  janela de verificação, busca ao vivo com link `br.`, aviso de troca de build no Upgrader, Copiloto com PoB2 nunca
+  aberto, modo de gravação e `npm run dist`.
+- **A cada sincronização, conferir:** identidade nos textos novos (`git grep` por "Guia do Exilado", "o Guia", "the
+  Guide", `guia-do-exilado`); User-Agent em código novo de rede; função nova do `win32.cjs` que mande tecla ou foco
+  (`test:rec`); o fim de linha de `help-content.*` e `en.ts` (CRLF); os campos `libc` do `package-lock.json`; o teste
+  do updater e os avisos de versão do PoB2 (D16).
