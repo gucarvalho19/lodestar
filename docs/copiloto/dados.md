@@ -235,8 +235,15 @@ O app não embute chave nenhuma.
   ao vivo, não a cópia dele). `refresh` não paga a mesma página de novo em menos de 10 min. Página que não existe
   fica lembrada por 1 dia (`NOT_FOUND` sem pedido). Se a leitura falha e há cópia local, ela volta com `stale:
   true` e o aviso.
-- **Idade**: `as_of` é quando o site foi lido **pelo Firecrawl** (`metadata.cachedAt` da resposta; a cópia dele
-  pode ter até 2 dias na primeira leitura), e `fetched_at` quando o app pediu. A página não mostra data própria nem
+- **Idade**: duas datas, com nomes que não se confundem com "quando o jogador perguntou" (até 2026-12-15 eram `as_of`
+  e `fetched_at`, e o modelo apresentou a primeira como hora da leitura). `page_copy_at` é a **data da cópia da
+  página**: quando o Firecrawl copiou a página do site (`metadata.cachedAt` da resposta; a cópia dele pode ter até
+  2 dias na primeira leitura). Sem `cachedAt`, vale a hora do pedido só quando a leitura foi ao vivo (`maxAge: 0`) ou o
+  Firecrawl disse que não usou o cache dele (`cacheState: "miss"`); fora isso vem `null`, e o app não inventa data.
+  `read_by_app_at` é **quando o app leu**: a hora em que o app recebeu a cópia (uma página do cache local mantém a data
+  dessa primeira leitura). A descrição da ferramenta e a `note` do resultado mandam o modelo dizer "cópia da página de
+  <data>" e nunca escrever nome de campo na resposta. `source_id: "poe2db"` identifica a fonte para a tela escrever o
+  nome dela no idioma da interface. A página não mostra data própria nem
   versão do jogo; `game_version` só vem quando a página tem "Version history" (a versão mais nova listada ali).
 - **Limites e respeito aos serviços**: um pedido por vez, 2 s entre pedidos, no máximo 10 páginas por 10 min, timeout
   de 60 s. `429` respeita o `Retry-After`; `5xx` pausa 30 s; se o **site** recusa o Firecrawl (403, 429, 5xx no
@@ -315,7 +322,7 @@ voltam como dados (a descrição de cada ferramenta avisa o modelo); o serviço 
 | `search_wiki` | Busca na poe2wiki.net: até 10 títulos com trecho, URL e data da última revisão; `source`, `license`, `as_of` |
 | `get_wiki_page` | Texto limpo de uma página (ou de uma seção), com `url`, `last_revised`, `latest_patch_changes`, `sections`, `truncated`/`next_offset`, `source`, `license`, `attribution`, `as_of` |
 | `search_poe2db` | Só com o PoE2DB ligado e chave salva. Nome e URL de páginas do PoE2DB para um termo, sem rede e sem custo: `known_from` (`read`, `link`, `game_data`, `index_page`, `guess`), `saved` (já está no cache local), `credits_used: 0` |
-| `get_poe2db_page` | Só com o PoE2DB ligado e chave salva. Texto limpo de uma página (início, uma seção com `section`, ou a partir de uma linha com `find`), em `lang` (`us` padrão, `pt` e outros): `title`, `url`, `tabs`, `sections`, `truncated`/`next_offset`, `source`, `as_of`, `fetched_at`, `game_version` (quando a página diz), `from_local_cache`, `credits_used` |
+| `get_poe2db_page` | Só com o PoE2DB ligado e chave salva. Texto limpo de uma página (início, uma seção com `section`, ou a partir de uma linha com `find`), em `lang` (`us` padrão, `pt` e outros): `title`, `url`, `tabs`, `sections`, `truncated`/`next_offset`, `source`, `source_id`, `page_copy_at` (data da cópia da página no Firecrawl, ou `null`), `read_by_app_at` (quando o app leu), `game_version` (quando a página diz), `from_local_cache`, `credits_used` |
 | `get_game_version_info` | Versões do PoB2 e do jogo, data do PoB2 e dos arquivos, quando o índice foi montado, contagens, fontes |
 | `list_leagues` | Ligas, a liga atual de trade sugerida, categorias por provedor |
 | `get_market_prices` | Por item (nome en/pt, apelidos `div`, `ex`, `c`) ou por categoria: `price` (Divine), `unit`, `price_exalted`, `volume` ou `listings`, `change_7d_pct`, `source`, `as_of`, `fetched_at`, `age_minutes`, `confidence` |
