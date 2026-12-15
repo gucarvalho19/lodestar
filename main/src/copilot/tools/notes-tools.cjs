@@ -6,6 +6,9 @@
  *
  * Everything written here has origin 'copilot'. Adding never asks the player; changing or removing a note the player
  * wrote does (the `confirm` hook below: the agent's tool gate turns it into a confirm_request).
+ *
+ * The one-line `summary` of a change is pt-BR, for whoever has no screen; `summary_id` and `summary_values` say the
+ * same as fields, and the screen writes the sentence in the interface language (docs/decisoes.md D21).
  */
 const { CopilotError, CODES } = require('../errors.cjs');
 const { LIMITS } = require('../notes/notes.cjs');
@@ -22,6 +25,11 @@ function createTools({ services }) {
   };
   const text = (max) => ({ type: 'string', minLength: 1, maxLength: 2000, description: `The note: one short fact, plain text, at most ${max} characters. Longer text is refused, not cut.` });
   const where = (hit) => (hit.scope === 'player' ? 'jogador' : `build ${hit.build?.name || ''}`.trim());
+  /** summary_id + summary_values of a change: which note list (player, or the build by name) and the note text. */
+  const said = (id, hit, noteText) => ({
+    summary_id: id,
+    summary_values: { scope: hit.scope, ...(hit.scope === 'build' && hit.build?.name ? { build: clip(hit.build.name, 80) } : {}), ...(noteText === undefined ? {} : { text: clip(noteText) }) },
+  });
   // Room left in the scope a call touched, and the build it belongs to.
   const usage = async (scope, build) => {
     const cur = await svc().list({ scope, build });
@@ -89,6 +97,7 @@ function createTools({ services }) {
           usage: u.usage,
           source: svc().source,
           summary: res.duplicate ? `nota já existia (${where(hit)}): "${clip(res.note.text)}"` : `nota salva (${where(hit)}): "${clip(res.note.text)}"`,
+          ...said(res.duplicate ? 'note_duplicate' : 'note_saved', hit, res.note.text),
         };
       },
     },
@@ -108,6 +117,7 @@ function createTools({ services }) {
           usage: (await usage(hit.scope, hit.build?.id)).usage,
           source: svc().source,
           summary: res.unchanged ? `nota sem mudança (${where(hit)})` : `nota alterada (${where(hit)}): "${clip(res.note.text)}"`,
+          ...(res.unchanged ? said('note_unchanged', hit) : said('note_updated', hit, res.note.text)),
         };
       },
     },
@@ -120,7 +130,7 @@ function createTools({ services }) {
       handler: async (args, ctx) => {
         const hit = await svc().find(args.id, { build: args.build });
         const res = await svc().remove({ scope: hit.scope, build: hit.build?.id, id: args.id, origin: 'copilot', conversationId: ctx.conversationId });
-        return { removed: res.removed, usage: (await usage(hit.scope, hit.build?.id)).usage, source: svc().source, summary: `nota apagada (${where(hit)}): "${clip(res.removed.text)}"` };
+        return { removed: res.removed, usage: (await usage(hit.scope, hit.build?.id)).usage, source: svc().source, summary: `nota apagada (${where(hit)}): "${clip(res.removed.text)}"`, ...said('note_removed', hit, res.removed.text) };
       },
     },
   ];

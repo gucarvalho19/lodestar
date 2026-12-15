@@ -500,7 +500,8 @@ function createCopilotHost({
    * Gets ready what the first question would otherwise wait for: the knowledge index (game data read from the
    * player's PoB2 folder), built in a worker thread so the app's main process is not held. Only with the copilot on
    * and a valid PoB2 folder; reads local files, never the network, never the game. Safe to call often (the app calls
-   * it when the Copilot screen asks for the status): calls share a running build and are otherwise spaced out.
+   * it when the Copilot screen asks for the status): calls share a running build and are otherwise spaced out,
+   * after a failure too.
    * Resolves, never rejects: { status: 'ready' | 'skipped' | 'failed', ... } (knowledge.cjs warm()).
    */
   let warmRun = null;
@@ -527,8 +528,9 @@ function createCopilotHost({
       .catch((err) => ({ status: 'failed', error: String(err?.message || err) }))
       .then((res) => {
         warmRun = null;
-        if (res.status === 'failed') warmFor = ''; // try again on the next call
-        if (res.from !== 'memory') logFn('copiloto: índice de conhecimento preparado', { status: res.status, from: res.from, entries: res.entries, ms: res.ms, error: res.error });
+        // A failure waits the same spacing as a success: the screen asks for the status every few seconds, and a
+        // worker that fails would otherwise be started again each time (the index is still built in the turn).
+        if (res.from !== 'memory' && !res.repeated) logFn('copiloto: índice de conhecimento preparado', { status: res.status, from: res.from, entries: res.entries, ms: res.ms, error: res.error });
         return res;
       });
     return warmRun;

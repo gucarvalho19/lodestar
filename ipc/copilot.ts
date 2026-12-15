@@ -116,14 +116,25 @@ export type EventData =
  */
 export interface ToolResultInfo {
   kind?: 'empty' | 'text' | 'list' | 'fields';
-  /** kind 'text': the tool's own one-line summary, as the tool wrote it. */
+  /** kind 'text': the tool's own one-line summary, as the tool wrote it (pt-BR). */
   text?: string;
+  /**
+   * kind 'text', when the tool also says its summary as fields (the notes tools: `note_saved`, `note_duplicate`,
+   * `note_updated`, `note_unchanged`, `note_removed`): the screen writes the sentence (`cp.sum.<text_id>`) from
+   * `values`, and falls back to `text` for an id it does not know.
+   */
+  text_id?: string;
+  /** The values of that sentence: short strings and numbers (notes: `scope` 'player' | 'build', `build`, `text`). */
+  values?: Record<string, string | number>;
   /** kind 'list': how many entries. */
   count?: number;
   /** kind 'fields': the first field names of the result. */
   keys?: string[];
   source?: string;
-  /** A fixed id when the source has one (`poe2db`): the screen has the name of that source in its languages. */
+  /**
+   * A fixed id when the source has one (`poe2db`, `lodestar_craft`, `lodestar_craft_materials`,
+   * `lodestar_craft_rules`): the screen has the name of that source in its languages.
+   */
   source_id?: string;
   /** The date of the data. */
   as_of?: string;
@@ -138,7 +149,10 @@ export interface ToolResultInfo {
   /** Failed call: the tool name (`UNKNOWN_TOOL`), what is wrong (`INVALID_ARGS`) or the tool's own message. */
   detail?: string;
 }
-/** An agent error as fields: a finer code, the provider's own words, and the numbers of the sentence. */
+/**
+ * An agent error as fields: a finer code (`MODEL_UNAVAILABLE` in `PROVIDER_ERROR`: the provider refused the chosen
+ * model), the provider's own words, and the numbers of the sentence.
+ */
 export interface ErrorDetails {
   reason?: string;
   detail?: string;

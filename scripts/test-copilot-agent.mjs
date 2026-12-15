@@ -274,6 +274,12 @@ await test('tool result info: fields for the screen, never the content; the pt-B
   assert.deepEqual(resultInfo([1, 2, 3]), { kind: 'list', count: 3 });
   assert.deepEqual([summarizeData([1]), summarizeData([1, 2]), summarizeData(null)], ['1 item', '2 itens', 'ok']);
   assert.deepEqual(resultInfo({ summary: 'nota salva', source: 's', note: {} }), { kind: 'text', text: 'nota salva', source: 's' });
+  // A tool that says its summary as an id and values too: both reach the screen; odd values are left out.
+  assert.deepEqual(
+    resultInfo({ summary: 'nota salva (jogador): "x"', summary_id: 'note_saved', summary_values: { scope: 'player', text: 'x'.repeat(300), n: 2, obj: {}, 'Bad Key': 'y' } }),
+    { kind: 'text', text: 'nota salva (jogador): "x"', text_id: 'note_saved', values: { scope: 'player', text: `${'x'.repeat(159)}…`, n: 2 } },
+  );
+  assert.equal(resultInfo({ summary: 's', summary_id: 'Not An Id' }).text_id, undefined);
   // Only an https address is a page to open; a free cost is not shown.
   assert.deepEqual(resultInfo({ url: 'javascript:alert(1)', credits_used: 0, source_id: 'Not An Id' }), { kind: 'fields', keys: ['url', 'credits_used'] });
 });
@@ -877,6 +883,19 @@ await test('claude-code: a CLI error result becomes a readable error', async () 
   // The fake CLI echoes the MCP bridge token in its error; it must come out masked.
   assert.match(last(events).message, /Authorization: \*\*\*\)/);
   assert.doesNotMatch(last(events).message, /Authorization: [A-Za-z0-9_-]{20,}/);
+});
+
+await test('claude-code: a model the provider refuses is said once, with advice that fits the app', async () => {
+  const { agent } = claudeCodeAgent('bad-model', { claudeCode: { model: 'nope-xyz' } });
+  const events = await collect(agent.send({ text: 'x' }));
+  const err = last(events);
+  assert.equal(err.code, 'PROVIDER_ERROR');
+  assert.deepEqual(err.details, { reason: 'MODEL_UNAVAILABLE', detail: "There's an issue with the selected model (nope-xyz). It may not exist or you may not have access to it." });
+  assert.match(err.message, /configurações do Copiloto/);
+  assert.doesNotMatch(err.message, /--model/);
+  assert.ok(!events.some((e) => e.type === 'text_delta'), 'the CLI error text is not shown as an answer too');
+  const conv = await agent.getConversation(err.conversationId || events.find((e) => e.conversationId)?.conversationId);
+  if (conv) assert.equal(conv.messages.at(-1).text, '');
 });
 
 // ---------------------------------------------------------------- anthropic provider against a fake API

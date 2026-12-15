@@ -655,11 +655,15 @@ function createCraft({
         weights_source: w.weights_source,
         weights_kind: w.weights_kind,
         source: `Lodestar craft data (${index().source}) and Craft simulator rules`,
+        ...sourceId('lodestar_craft'),
         as_of: index().generated,
       },
       warnings,
     };
   }
+
+  /** The fixed id of a `source` sentence (the screen writes it in its language); only while the data is the usual one. */
+  const sourceId = (id) => (index().source === WEIGHT_SOURCE ? { source_id: id } : {});
 
   const tierOut = (t, estimated) => ({
     tier: t.tier,
@@ -1151,6 +1155,7 @@ function createCraft({
       not_covered: NOT_COVERED,
       not_covered_note: NOT_COVERED_NOTE,
       source: `Lodestar Craft simulator rules${kind === 'essence' || kind === 'bone' ? ` and craft data (${index().source})` : ''}; prices from the market service`,
+      ...(kind === 'essence' || kind === 'bone' ? sourceId('lodestar_craft_materials') : { source_id: 'lodestar_craft_rules' }),
       as_of: index().generated,
       assumptions: [RULES_NOTE],
       ...(warnings.length ? { warnings } : {}),

@@ -109,6 +109,21 @@ assert.deepEqual([1, 3, 0].map((count) => resultSummary(pt, { ok: true, info: { 
 assert.deepEqual([1, 3].map((count) => resultSummary(en, { ok: true, info: { kind: 'list', count } })), ['1 item', '3 items']);
 assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'DPS 1 · EHP 2 · MOCK' } }), 'DPS 1 · EHP 2 · MOCK');
 assert.equal(resultSummary(en, { ok: true, info: { kind: 'empty' } }), 'ok');
+// A summary that came as an id and values (the notes tools): written in the interface language, not the pt-BR text.
+const noteInfo = { kind: 'text', text: 'nota salva (jogador): "Prefere respostas curtas."', text_id: 'note_saved', values: { scope: 'player', text: 'Prefere respostas curtas.' } };
+assert.equal(resultSummary(en, { ok: true, name: 'add_note', info: noteInfo }), 'Note saved (about you): "Prefere respostas curtas."');
+assert.equal(resultSummary(pt, { ok: true, name: 'add_note', info: noteInfo }), 'Nota salva (sobre você): "Prefere respostas curtas."');
+assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'x', text_id: 'note_unchanged', values: { scope: 'build', build: 'Stormweaver' } } }), 'Note unchanged (build Stormweaver)');
+for (const id of ['note_saved', 'note_duplicate', 'note_updated', 'note_unchanged', 'note_removed']) {
+  const [a, b] = [pt, en].map((lang) => resultSummary(lang, { ok: true, info: { kind: 'text', text: 'reserva', text_id: id, values: { scope: 'player', text: 't' } } }));
+  assert.ok(a !== 'reserva' && b !== 'reserva' && a !== b && !/[{}]/.test(a + b), id);
+}
+assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'reserva em pt-BR', text_id: 'not_known_here', values: {} } }), 'reserva em pt-BR', 'an id this screen does not know: the backend text');
+// The craft tools name their source by id.
+const craftInfo = { kind: 'fields', keys: ['chance_pct'], source: 'Lodestar craft data (poe2db.tw) and Craft simulator rules', source_id: 'lodestar_craft', as_of: '2026-12-10' };
+assert.equal(resultSummary(pt, { ok: true, info: craftInfo }), 'chance_pct · fonte: dados de craft do Lodestar (poe2db.tw) e regras do simulador de Craft · de 10/12/2026');
+assert.match(resultSummary(en, { ok: true, info: craftInfo }), /^chance_pct · source: Lodestar craft data \(poe2db\.tw\) and Craft simulator rules · /);
+for (const id of ['lodestar_craft', 'lodestar_craft_materials', 'lodestar_craft_rules']) assert.ok(PT_BR['cp.src.' + id] && EN['cp.src.' + id] && PT_BR['cp.src.' + id] !== EN['cp.src.' + id], id);
 // Refusals and failures: the code decides the sentence, in both languages; the backend's pt-BR text is not parsed.
 for (const [lang, dict] of [[pt, PT_BR], [en, EN]]) {
   assert.equal(resultSummary(lang, { ok: false, code: 'DENIED_BY_USER', summary: 'qualquer texto', info: { detail: '' } }), dict['cp.denied']);
@@ -130,6 +145,12 @@ assert.equal(usage(pt, 3), 'Créditos gastos por este app em M: 3 (3 páginas no
 for (const dict of [PT_BR, EN]) for (const [k, v] of Object.entries(dict)) if (k.startsWith('cp.fc.') || k.startsWith('cp.creditUsed') || k.startsWith('cp.sum')) assert.ok(!/\(s\)/.test(v), 'no "(s)" plural: ' + k);
 // Agent errors: the screen's sentence for the code (a finer reason first), then the provider's own words.
 assert.equal(errorText(en, { code: 'PROVIDER_NOT_READY', message: 'Provedor não está pronto.', details: {} }), EN['cp.err.PROVIDER_NOT_READY']);
+// A model the provider refused: what to do in the app, then the provider's words once.
+assert.equal(
+  errorText(en, { code: 'PROVIDER_ERROR', message: 'pt-BR', details: { reason: 'MODEL_UNAVAILABLE', detail: "There's an issue with the selected model (x)." } }),
+  "The AI provider did not accept the selected model. Change the model in the Copilot settings. Details: There's an issue with the selected model (x).",
+);
+assert.match(errorText(pt, { code: 'PROVIDER_ERROR', message: 'x', details: { reason: 'MODEL_UNAVAILABLE' } }), /^O provedor de IA não aceitou o modelo escolhido\. Troque o modelo nas configurações do Copiloto\.$/);
 assert.equal(errorText(en, { code: 'PROVIDER_NOT_READY', message: 'Falta a chave da API.', details: { reason: 'NO_API_KEY' } }), EN['cp.err.NO_API_KEY']);
 assert.equal(errorText(pt, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'A mensagem passa de 20000 caracteres.');
 assert.equal(errorText(en, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'The message is longer than 20000 characters.');

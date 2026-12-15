@@ -1018,6 +1018,8 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
     assert.equal(p.data.saved, true);
     assert.deepEqual(p.data.usage, { notes: 1, chars: 44, limit_notes: 20, limit_chars: 2000 });
     assert.match(p.data.summary, /^nota salva \(jogador\): "Prefere builds de arco/);
+    // The same summary as fields: the screen writes it in the interface language (D21).
+    assert.deepEqual([p.data.summary_id, p.data.summary_values], ['note_saved', { scope: 'player', text: 'Prefere builds de arco; não gosta de minions' }]);
     assert.equal(changes[0].conversation_id, 'c_test', 'the change says which conversation wrote it');
     assert.equal((await tcall('add_note', { scope: 'build', text: 'x' })).code, CODES.NO_BUILD_LOADED);
     assert.equal((await tcall('list_notes')).data.build, null);
@@ -1029,7 +1031,15 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
     assert.equal(bn.data.note.build_id, buildId);
     assert.equal(bn.data.build.id, buildId);
     assert.ok(fs.existsSync(path.join(dirA, 'copilot', 'notes', 'builds', buildId + '.json')));
-    assert.equal((await tcall('add_note', { scope: 'build', text: 'objetivo: chegar em mapas T15 antes de trocar o corpo' })).data.duplicate, true);
+    assert.deepEqual([bn.data.summary_id, bn.data.summary_values.scope, bn.data.summary_values.build], ['note_saved', 'build', bn.data.build.name]);
+    const dup = await tcall('add_note', { scope: 'build', text: 'objetivo: chegar em mapas T15 antes de trocar o corpo' });
+    assert.deepEqual([dup.data.duplicate, dup.data.summary_id], [true, 'note_duplicate']);
+    const tmpNote = (await tcall('add_note', { scope: 'player', text: 'nota de passagem' })).data.note.id;
+    assert.equal((await tcall('update_note', { id: tmpNote, text: 'nota de passagem' })).data.summary_id, 'note_unchanged');
+    const changed = await tcall('update_note', { id: tmpNote, text: 'nota de passagem 2' });
+    assert.deepEqual([changed.data.summary_id, changed.data.summary_values], ['note_updated', { scope: 'player', text: 'nota de passagem 2' }]);
+    const gone = await tcall('remove_note', { id: tmpNote });
+    assert.deepEqual([gone.data.summary_id, gone.data.summary_values], ['note_removed', { scope: 'player', text: 'nota de passagem 2' }]);
 
     const listed = (await tcall('list_notes')).data;
     assert.deepEqual([listed.player.notes.length, listed.build.notes.length, listed.build.id], [1, 1, buildId]);

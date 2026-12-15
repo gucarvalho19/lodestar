@@ -212,6 +212,8 @@ await test('pool: toda resposta diz a fonte dos pesos e avisa que é estimativa'
   assert.match(r.weights_source, /poe2db\.tw, community estimate \(data of \d{4}-\d{2}-\d{2}\)/);
   assert.deepEqual(codes(r), ['WEIGHTS_ARE_ESTIMATES']);
   assert.match(r.as_of, /^\d{4}-\d{2}-\d{2}$/);
+  // The source as a sentence for the model and as a fixed id: the screen writes it in the interface language.
+  assert.deepEqual([r.source, r.source_id], ['Lodestar craft data (poe2db.tw) and Craft simulator rules', 'lodestar_craft']);
   assert.ok(r.assumptions.some((a) => /not verified in game/.test(a)));
 });
 
@@ -830,6 +832,7 @@ await test('materiais: moedas e presságios com preço e cobertura', async () =>
   assert.ok(
     cur.not_covered.some((x) => /Vaal/.test(x)) && /do not estimate/.test(cur.not_covered_note),
   );
+  assert.equal(cur.source_id, 'lodestar_craft_rules');
   const om = await c.materials({ kind: 'omen', prices: false });
   assert.equal(om.total, E.OMENS.length);
   assert.ok(om.materials.every((m) => m.effect && m.used_with && m.price === undefined));
@@ -845,6 +848,7 @@ await test('materiais: moedas e presságios com preço e cobertura', async () =>
 await test('materiais: essências e ossos dependem da classe', async () => {
   const c = createCraft({});
   const es = await c.materials({ kind: 'essence', item_class: 'Rings', prices: false });
+  assert.equal(es.source_id, 'lodestar_craft_materials');
   assert.ok(es.total > 5);
   assert.ok(es.materials.every((m) => m.guaranteed_modifier && m.chance_tools.covered === false));
   assert.equal(es.item_class, 'Rings');

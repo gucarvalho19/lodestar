@@ -583,7 +583,7 @@ export function resultSummary(i: Translator, e: ResultEvent) {
     // The tool's own failure: its code, and its message as the tool wrote it (English, the text the model saw).
     return known(i, 'cp.toolErr.' + e.code) || [e.code, detail].filter(Boolean).join(': ');
   }
-  if (info.kind === 'text') return info.text || '';
+  if (info.kind === 'text') return summarySentence(i, info) || info.text || '';
   if (info.kind === 'list') return counted(i, 'cp.sumItems', info.count ?? 0);
   const parts: string[] = [];
   if (info.keys?.length) parts.push(info.keys.join(', '));
@@ -593,6 +593,17 @@ export function resultSummary(i: Translator, e: ResultEvent) {
   if (info.page_copy_at) parts.push(i.t('cp.sumPageCopy', { date: when(info.page_copy_at, i.locale()) }));
   if (info.read_by_app_at) parts.push(i.t('cp.sumAppRead', { date: when(info.read_by_app_at, i.locale()) }));
   return parts.join(' · ') || 'ok';
+}
+/**
+ * A tool's own summary that came as an id and its values (`text_id`, `values`: the notes tools), in the interface
+ * language. '' when this screen has no sentence for the id: the caller then shows the backend's pt-BR `text`.
+ */
+function summarySentence(i: Translator, info: ToolResultInfo) {
+  if (!info.text_id) return '';
+  const v = info.values || {};
+  const where =
+    v['scope'] === 'player' ? i.t('cp.sum.wherePlayer') : v['scope'] === 'build' ? i.t('cp.sum.whereBuild', { build: v['build'] ?? '' }).trim() : '';
+  return known(i, 'cp.sum.' + info.text_id, { ...v, where });
 }
 /**
  * Only for conversations saved before the backend sent `info`: its pt-BR line, with the fixed parts (the refusal, the
