@@ -472,11 +472,13 @@ await test('engine: equip_item writes a verified revision; failure keeps the bui
 
 await test('engine: engine errors map to copilot codes', async () => {
   const fail = (code, error) => () => ({ ok: false, code, error });
-  for (const [engineCode, expected] of [['POB_BOOT_FAILED', CODES.POB_NOT_CONFIGURED], ['BUILD_PARSE_FAILED', CODES.IMPORT_FAILED], ['WORKER_UNHEALTHY', CODES.TIMEOUT]]) {
+  for (const [engineCode, expected] of [['POB_BOOT_FAILED', CODES.POB_NOT_CONFIGURED], ['POB_FIRST_RUN', CODES.POB_NOT_CONFIGURED], ['BUILD_PARSE_FAILED', CODES.IMPORT_FAILED], ['WORKER_UNHEALTHY', CODES.TIMEOUT]]) {
     const { engine } = newEngine({ worker: fakeWorker({ fail: fail(engineCode, 'Timeout after 1 ms') }) });
     const res = await engine.importBuild({ input: TITAN }).catch((e) => e);
     if (expected === CODES.POB_NOT_CONFIGURED) {
       assert.equal(res.snapshot, null, engineCode);
+      // PoB2 installed but never opened (the Upgrader's POB_FIRST_RUN): the build is kept and the answer says what to do.
+      if (engineCode === 'POB_FIRST_RUN') assert.match(res.warnings.join(' '), /never opened on this PC.*open Path of Building 2 once/i);
     } else {
       assert.equal(res.code, CODES.IMPORT_FAILED, engineCode);
       assert.equal(engine.listBuilds().length, 0, 'failed import leaves nothing behind');

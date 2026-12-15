@@ -236,11 +236,22 @@ await test('as ações remotas não chamam caminhos que mandam input, colam busc
 
 await test('toda função do win32.cjs que manda tecla ou foco ao jogo está travada', () => {
   const src = fs.readFileSync(path.join(root, 'main/src/app/win32.cjs'), 'utf8');
-  const sendsInput = [];
-  for (const m of src.matchAll(/^function (\w+)\([^)]*\) \{\n([\s\S]*?)^\}/gm)) {
-    // Calls only: kb(a, ...) presses keys; a.SetForegroundWindow(...) moves the focus (load() just declares it).
-    if (m[1] !== 'kb' && /\bkb\(a\b|\.SetForegroundWindow\(/.test(m[2])) sendsInput.push(m[1]);
+  const bodies = new Map();
+  for (const m of src.matchAll(/^function (\w+)\([^)]*\) \{\n([\s\S]*?)^\}/gm)) if (m[1] !== 'kb') bodies.set(m[1], m[2]);
+  // Calls only: kb(a, ...) presses keys; a.SetForegroundWindow(...) moves the focus (load() just declares it).
+  const sends = new Set([...bodies].filter(([, body]) => /\bkb\(a\b|\.SetForegroundWindow\(/.test(body)).map(([name]) => name));
+  // A function that calls one of those sends input too (tapCtrlC is a private helper of the copy functions).
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [name, body] of bodies) {
+      if (sends.has(name) || ![...sends].some((s) => new RegExp(`\\b${s}\\(`).test(body))) continue;
+      sends.add(name);
+      grew = true;
+    }
   }
+  // Private helpers cannot be called from outside: what matters is that every exported function reaching them is locked.
+  const sendsInput = [...sends].filter((name) => typeof win32[name] === 'function');
+  assert.ok(sends.has('tapCtrlC') && typeof win32.tapCtrlC === 'undefined', 'tapCtrlC deixou de ser auxiliar privado');
   assert.ok(sendsInput.length >= 7, `achou só ${sendsInput.join(', ')}`);
   for (const name of sendsInput) assert.ok(INPUT_FUNCTIONS.includes(name), `${name} manda input e não está travada`);
   for (const name of INPUT_FUNCTIONS) assert.equal(win32[name].inputGuarded, name, `${name} exportada sem a trava`);

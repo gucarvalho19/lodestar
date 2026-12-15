@@ -71,6 +71,14 @@ function engineError(res, fallback = CODES.ENGINE_ERROR) {
   const engineCode = String(res?.code || 'ENGINE_ERROR');
   let code = fallback;
   if (engineCode === 'POB_PATH_INVALID' || engineCode === 'POB_BOOT_FAILED') code = CODES.POB_NOT_CONFIGURED;
+  // The folder is right, but PoB2 was installed and never opened: the engine refuses to start (main/src/pob/lua-host.cjs),
+  // because PoB2's own first run would update files inside the player's folder. Nothing can be calculated until then.
+  else if (engineCode === 'POB_FIRST_RUN')
+    return new CopilotError(
+      CODES.POB_NOT_CONFIGURED,
+      'Path of Building 2 is installed but was never opened on this PC, so it has not finished installing. Ask the player to open Path of Building 2 once, close it and try again. Until then no number can be calculated.',
+      { engine_code: engineCode },
+    );
   else if (engineCode === 'ITEM_PARSE_FAILED' || engineCode === 'ITEM_UNSUPPORTED') code = CODES.ITEM_PARSE_FAILED;
   else if (engineCode === 'NO_BUILD_LOADED' || engineCode === 'BUILD_NOT_FOUND') code = CODES.NO_BUILD_LOADED;
   else if (engineCode === 'GEM_NOT_FOUND' || engineCode === 'NODE_NOT_FOUND') code = CODES.NOT_FOUND;
@@ -508,7 +516,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       skill = skillLabelOf(check.build);
     } catch (err) {
       if (err?.code !== CODES.POB_NOT_CONFIGURED) throw new CopilotError(CODES.IMPORT_FAILED, `PoB2 could not load this build: ${err?.message || err}`, { engine: err?.details || null });
-      warnings.push('Saved without engine validation: PoB2 is not configured.');
+      warnings.push(err?.details?.engine_code === 'POB_FIRST_RUN' ? `Saved without engine validation: ${err.message}` : 'Saved without engine validation: PoB2 is not configured.');
     } finally {
       store.remove(pendingRel);
     }
@@ -558,7 +566,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       snap = await snapshotUnlocked(meta.id, {});
     } catch (err) {
       if (err?.code === CODES.POB_NOT_CONFIGURED) {
-        warnings.push('Saved without engine validation: PoB2 is not configured.');
+        warnings.push(err?.details?.engine_code === 'POB_FIRST_RUN' ? `Saved without engine validation: ${err.message}` : 'Saved without engine validation: PoB2 is not configured.');
       } else {
         builds.remove(meta.id);
         throw new CopilotError(CODES.IMPORT_FAILED, `PoB2 could not load this build: ${err?.message || err}`, { engine: err?.details || null });
