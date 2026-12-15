@@ -19,6 +19,12 @@ function wikiOf(ctx, deps) {
   return w;
 }
 
+/** Off only when the wiki service says so (the copilot setting): the toolbox then leaves the two wiki tools out. */
+function wikiOffered(ctx, deps) {
+  const w = ctx?.services?.wiki || deps?.services?.wiki || deps?.wiki;
+  return !w || typeof w.isEnabled !== 'function' || w.isEnabled() !== false;
+}
+
 function knowledgeOf(ctx, deps) {
   const k = ctx?.services?.knowledge || deps?.knowledge;
   if (!k) throw new CopilotError('UNAVAILABLE', 'Game knowledge is not available in this session.');
@@ -184,6 +190,7 @@ function createTools(deps = {}) {
         additionalProperties: false,
       },
       timeoutMs: 40_000,
+      available: (ctx) => wikiOffered(ctx, deps),
       handler: async (args, ctx) => wikiOf(ctx, deps).search(args.query, { limit: args.limit, signal: ctx?.signal }),
     },
     {
@@ -204,6 +211,7 @@ function createTools(deps = {}) {
         additionalProperties: false,
       },
       timeoutMs: 60_000,
+      available: (ctx) => wikiOffered(ctx, deps),
       handler: async (args, ctx) => wikiOf(ctx, deps).getPage(args.title, { section: args.section, maxChars: args.max_chars, offset: args.offset, signal: ctx?.signal }),
     },
     {

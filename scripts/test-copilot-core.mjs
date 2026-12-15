@@ -200,6 +200,32 @@ await test('toolbox: list, call, unknown tool, invalid args, thrown errors, neve
   assert.ok(logs.some(([msg]) => /tool/.test(msg)), 'calls are logged');
 });
 
+await test('toolbox: a tool that says it is not available is left out of list(), kept in list({ all }) and still callable', async () => {
+  let on = false;
+  const logs = [];
+  const schema = { type: 'object', properties: {}, additionalProperties: false };
+  const tb = createToolbox({
+    groups: [
+      () => [
+        { name: 'always', description: 'Always.', inputSchema: schema, handler: async () => 1 },
+        { name: 'switched', description: 'By a setting.', inputSchema: schema, available: (ctx) => ctx.services.flag(), handler: async () => { if (!on) throw new CopilotError(CODES.UNAVAILABLE, 'off'); return 2; } },
+        { name: 'broken_check', description: 'Its check throws.', inputSchema: schema, available: () => { throw new Error('boom'); }, handler: async () => 3 },
+      ],
+    ],
+    services: { flag: () => on },
+    log: (msg, meta) => logs.push([msg, meta]),
+  });
+  assert.deepEqual(tb.list().map((t) => t.name), ['always', 'broken_check'], 'a check that throws keeps the tool on offer');
+  assert.ok(logs.some(([msg, meta]) => /available\(\) failed/.test(msg) && meta.tool === 'broken_check'));
+  assert.deepEqual(tb.list({ all: true }).map((t) => t.name), ['always', 'switched', 'broken_check']);
+  assert.deepEqual(tb.list({ group: 'custom' }).length, 2);
+  assert.equal(tb.has('switched'), true);
+  assert.equal((await tb.call('switched', {})).code, CODES.UNAVAILABLE, 'the handler is the second barrier');
+  on = true;
+  assert.deepEqual(tb.list().map((t) => t.name), ['always', 'switched', 'broken_check'], 'read again on every list()');
+  assert.equal((await tb.call('switched', {})).data, 2);
+});
+
 await test('toolbox: timeout and cancellation', async () => {
   const tb = createToolbox({
     groups: [() => [{ name: 'slow', description: 'Slow.', timeoutMs: 50, inputSchema: { type: 'object', properties: {} }, handler: (_a, ctx) => new Promise((resolve) => { const t = setTimeout(() => resolve({ late: true }), 2000); ctx.signal.addEventListener('abort', () => clearTimeout(t)); }) }]],
@@ -684,6 +710,34 @@ await test('MCP: lists and calls tools over an in-memory transport', async () =>
   assert.equal(JSON.parse(unknown.content[0].text).code, CODES.UNKNOWN_TOOL);
   await client.close();
   await server.close();
+});
+
+await test('wiki off (createCopilot wiki: false or a getter): the two wiki tools leave the toolbox and the MCP list', async () => {
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
+  let on = false;
+  const c = createCopilot({ dataDir: path.join(TMP, 'wiki-off'), wiki: () => on, market: false, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  const names = () => c.toolbox.list().map((t) => t.name);
+  const total = c.toolbox.list({ all: true }).length;
+  assert.ok(!names().includes('search_wiki') && !names().includes('get_wiki_page'));
+  assert.equal(names().length, total - 2);
+  assert.ok(names().includes('search_game_knowledge'), 'the local game data stays');
+  assert.equal((await c.toolbox.call('search_wiki', { query: 'Freeze' })).code, CODES.UNAVAILABLE);
+  const server = createMcpServer(c.toolbox);
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverT);
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(clientT);
+  assert.ok(!(await client.listTools()).tools.some((t) => /wiki/.test(t.name)));
+  on = true;
+  assert.equal(names().length, total);
+  assert.ok((await client.listTools()).tools.some((t) => t.name === 'search_wiki'), 'the MCP list follows the setting');
+  await client.close();
+  await server.close();
+  await c.shutdown();
+  const fixed = createCopilot({ dataDir: path.join(TMP, 'wiki-off-2'), wiki: false, market: false, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  assert.ok(!fixed.toolbox.list().some((t) => /wiki/.test(t.name)));
+  await fixed.shutdown();
 });
 
 // ---- player notes (memory between conversations, docs/decisoes.md D15) ------------------------------------------------

@@ -322,6 +322,7 @@ await test('PoB2 folder and league: copilot setting, then the app setting', asyn
 await test('wiki lookup: on by default; the setting turns it off (no request at all) and back on', async () => {
   const dir = path.join(TMP, 'wiki');
   const calls = [];
+  const scripted = createScriptedProvider({ script: Array.from({ length: 4 }, () => [{ text: 'ok' }]) });
   const host = createCopilotHost({
     userDataDir: dir,
     safeStorage: fakeSafeStorage(),
@@ -332,6 +333,7 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
     },
     copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
     voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
+    agentProviders: [scripted],
   });
   assert.equal(host.config.get().wiki, true);
   assert.equal(host.config.defaults().wiki, true);
@@ -343,7 +345,27 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   assert.equal((await host.copilot.toolbox.call('get_wiki_page', { title: 'Freeze' })).code, 'UNAVAILABLE');
   assert.equal(calls.length, 0);
   assert.equal((await host.status()).wiki.enabled, false);
+  // Off: the model is not offered the two tools (status().tools and what the provider gets), and is told so.
+  const names = () => host.toolbox.list().map((t) => t.name);
+  assert.equal((await host.status()).tools.count, 49);
+  assert.ok(!names().includes('search_wiki') && !names().includes('get_wiki_page'));
+  host.config.set({ provider: 'scripted', enabled: true });
+  const turn = async () => {
+    scripted.requests.length = 0;
+    await collect(host.agent.send({ text: 'Como funciona o Freeze?' }));
+    return scripted.requests[0];
+  };
+  let req = await turn();
+  assert.ok(!req.tools.some((n) => /wiki/.test(n)), req.tools.join(','));
+  assert.equal(req.tools.length, 49);
+  assert.match(req.userText, /"wiki_note":"The player turned the wiki lookup off/);
   host.config.set({ wiki: true });
+  // Back on: offered again on the next turn, same host (no restart), and the line is gone.
+  assert.equal((await host.status()).tools.count, 51);
+  req = await turn();
+  assert.ok(req.tools.includes('search_wiki') && req.tools.includes('get_wiki_page'));
+  assert.ok(!req.userText.includes('wiki_note'));
+  assert.equal(calls.length, 0, 'offering the tools asks nothing');
   const on = await host.copilot.toolbox.call('search_wiki', { query: 'Freeze' });
   assert.equal(on.ok, true, JSON.stringify(on));
   assert.equal(calls.length, 1);

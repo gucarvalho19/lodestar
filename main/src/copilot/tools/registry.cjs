@@ -3,10 +3,12 @@
  * Toolbox: the only thing the agent, the MCP server and the UI know about tools.
  *
  *   const toolbox = createToolbox({ groups, services, log });
- *   toolbox.list()                  // => [{ name, description, inputSchema }]
+ *   toolbox.list()                  // => [{ name, description, inputSchema }] (tools on offer now)
  *   await toolbox.call(name, args)  // => { ok: true, data, duration_ms } | { ok: false, code, error, details, duration_ms }
  *
  * call() never throws: it validates args against the tool's inputSchema, applies a timeout and logs the duration.
+ * A tool may export available(ctx) => boolean: while it answers false (a setting turned it off) list() leaves the tool
+ * out, so no model is offered it; list({ all: true }) still shows it and call() still reaches its handler, which refuses.
  * A tool group is a file main/src/copilot/tools/<group>-tools.cjs exporting createTools(deps) => tool[]; a group whose
  * file is missing is skipped (optional require), so fronts can land in any order.
  * Pure Node.js (no Electron).
@@ -219,10 +221,23 @@ function createToolbox({ groups = DEFAULT_GROUPS, services = {}, log = () => {},
     if (loaded.status === 'failed') logFn('copilot toolbox: group failed', { group: loaded.name, error: loaded.error });
   }
 
+  /** False only when the tool says so now (available(ctx) === false); a tool whose check throws stays on offer. */
+  function isAvailable(tool) {
+    if (typeof tool.available !== 'function') return true;
+    try {
+      return tool.available({ services, log: logFn, tool: tool.name }) !== false;
+    } catch (err) {
+      logFn('copilot toolbox: available() failed', { tool: tool.name, error: String(err?.message || err) });
+      return true;
+    }
+  }
+
+  /** The tools on offer now. filter.group: one group; filter.all: also the ones a setting turned off. */
   function list(filter = {}) {
     const out = [];
     for (const t of tools.values()) {
       if (filter.group && t.group !== filter.group) continue;
+      if (!filter.all && !isAvailable(t)) continue;
       out.push({ name: t.name, description: t.description, inputSchema: t.inputSchema });
     }
     return out;
