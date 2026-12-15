@@ -387,20 +387,28 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
     return { ...raw, byId, byName };
   }
 
-  /** Loads (cache) or builds the index; cheap when nothing changed (stats of the source files only). */
-  function ensure() {
+  /** What the index must be built from right now: PoB2 folder, Portuguese names and the key of both. */
+  function current() {
     const program = reader.programFolder(resolvePob());
     const nm = names();
-    const key = computeKey(program, nm.stamp);
-    if (state && state.key === key) return state;
-    if (cacheFile) {
-      const cached = readJson(cacheFile);
-      if (cached && cached.key === key && Array.isArray(cached.entries)) {
-        state = prepare({ ...cached, program, from_cache: true });
-        log('conhecimento: índice do cache', { entries: cached.entries.length });
-        return state;
-      }
-    }
+    return { program, nm, key: computeKey(program, nm.stamp) };
+  }
+
+  function loadCache(cur) {
+    if (!cacheFile) return false;
+    const cached = readJson(cacheFile);
+    if (!cached || cached.key !== cur.key || !Array.isArray(cached.entries)) return false;
+    state = prepare({ ...cached, program: cur.program, from_cache: true });
+    log('conhecimento: índice do cache', { entries: cached.entries.length });
+    return true;
+  }
+
+  /** Loads (cache) or builds the index; cheap when nothing changed (stats of the source files only). */
+  function ensure() {
+    const cur = current();
+    if (state && state.key === cur.key) return state;
+    if (loadCache(cur)) return state;
+    const { program, nm, key } = cur;
     const t0 = now();
     const built = buildIndex({ program, contentDir: content, names: nm, log });
     const raw = { key, format: INDEX_FORMAT, app_version: appVersion(), built_at: new Date(now()).toISOString(), info: built.info, counts: built.counts, entries: built.entries };
@@ -414,6 +422,67 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
     log('conhecimento: índice montado', { entries: built.entries.length, ms: now() - t0, pob: !!program });
     state = prepare({ ...raw, program, from_cache: false });
     return state;
+  }
+
+  // --- warm-up: the index built off the main thread ---
+
+  let warming = null;
+
+  /**
+   * Gets the index ready without blocking the caller's thread: when it has to be built (first use, or the PoB2 files
+   * changed), a worker thread (index-worker.cjs) builds it and writes the disk cache, and this thread only reads the
+   * cache. Reads the player's PoB2 folder and the app's own files; no network. Resolves, never rejects:
+   *   { status: 'ready', from: 'memory' | 'cache' | 'worker', entries, ms }
+   *   { status: 'skipped', reason }  (no cache folder to hand the index over: ensure() builds it when first needed)
+   *   { status: 'failed', error }    (ensure() still builds it in this thread when first needed)
+   * Calls made while one is running share it.
+   */
+  function warm() {
+    if (warming) return warming;
+    const t0 = now();
+    let cur;
+    try {
+      cur = current();
+      if (state && state.key === cur.key) return Promise.resolve({ status: 'ready', from: 'memory', entries: state.entries.length, ms: now() - t0 });
+      if (!cacheFile) return Promise.resolve({ status: 'skipped', reason: 'NO_CACHE_DIR' });
+      if (loadCache(cur)) return Promise.resolve({ status: 'ready', from: 'cache', entries: state.entries.length, ms: now() - t0 });
+    } catch (err) {
+      return Promise.resolve({ status: 'failed', error: String(err?.message || err) });
+    }
+    warming = new Promise((resolve) => {
+      let settled = false;
+      const done = (res) => {
+        if (settled) return;
+        settled = true;
+        warming = null;
+        if (res.status === 'failed') log('conhecimento: índice fora do turno falhou', { msg: res.error });
+        resolve(res);
+      };
+      try {
+        const { Worker } = require('node:worker_threads');
+        const worker = new Worker(path.join(__dirname, 'index-worker.cjs'), {
+          workerData: { pobPath: resolvePob(), contentDir: content, dataDir, namesDirs: nameDirs },
+        });
+        worker.unref();
+        worker.on('message', (m) => {
+          if (m?.log) return log(String(m.log[0]), m.log[1]);
+          if (!m?.done) return;
+          try {
+            // The files may have changed while the worker read them: then the cache is not the one wanted.
+            const after = current();
+            if (!loadCache(after)) return done({ status: 'failed', error: 'the index written by the worker does not match the files now' });
+            done({ status: 'ready', from: 'worker', entries: state.entries.length, ms: now() - t0 });
+          } catch (err) {
+            done({ status: 'failed', error: String(err?.message || err) });
+          }
+        });
+        worker.on('error', (err) => done({ status: 'failed', error: String(err?.message || err) }));
+        worker.on('exit', (code) => done({ status: 'failed', error: `index worker exited (${code}) without an index` }));
+      } catch (err) {
+        done({ status: 'failed', error: String(err?.message || err) });
+      }
+    });
+    return warming;
   }
 
   function requirePob(s) {
@@ -825,6 +894,7 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
 
   return {
     ensure,
+    warm,
     search,
     find: (kind, ref) => {
       const m = find(kind, ref, { fuzzy: false });

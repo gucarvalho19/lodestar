@@ -159,9 +159,18 @@ exports.registerCopilot = ({
       return fn(e.sender, ...args);
     };
   }
+  // The Copilot screen is open (it asks for the status): get the knowledge index ready in a worker thread, so the
+  // first question does not wait for it. Not awaited; the host does nothing while the copilot is off or without PoB2.
+  const warm = (sender) => {
+    if (sender === shared.mainWin?.webContents) void host?.warmup?.();
+  };
   handle(
     'status',
-    (sender, probe) => status(sender === shared.mainWin?.webContents && probe === true),
+    async (sender, probe) => {
+      const state = await status(sender === shared.mainWin?.webContents && probe === true);
+      warm(sender);
+      return state;
+    },
     true,
   );
   // The player closed the "PoB2 version changed" notice: main window only; answers with the new status.
@@ -222,7 +231,9 @@ exports.registerCopilot = ({
           : {}),
       });
       if (key !== undefined) host.secrets.set(provider + '.apiKey', key || '');
-      return status(true);
+      const state = await status(true);
+      warm(shared.mainWin?.webContents); // turned on, or another PoB2 folder
+      return state;
     }
     const previous = config;
     const next = { ...keys };

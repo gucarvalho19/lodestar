@@ -31,6 +31,17 @@ function knowledgeOf(ctx, deps) {
   return k;
 }
 
+/**
+ * The knowledge service with its index ready. When the index has to be built, a worker thread does it (knowledge
+ * warm()), so the first question about a mechanic does not hold the app's main process; if that fails, the service
+ * builds it in this thread as before.
+ */
+async function knowledgeReady(ctx, deps) {
+  const k = knowledgeOf(ctx, deps);
+  if (typeof k.warm === 'function') await k.warm();
+  return k;
+}
+
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const int = (description, min, max, dflt) => ({ type: 'integer', description, minimum: min, maximum: max, ...(dflt !== undefined ? { default: dflt } : {}) });
 const page = { limit: int('Results per page.', 1, 50, 10), offset: int('Results to skip (paging).', 0, 10000, 0) };
@@ -59,7 +70,7 @@ function createTools(deps = {}) {
         required: ['query'],
         additionalProperties: false,
       },
-      handler: async (args, ctx) => knowledgeOf(ctx, deps).search(args.query, { kinds: args.kinds, limit: args.limit, offset: args.offset }),
+      handler: async (args, ctx) => (await knowledgeReady(ctx, deps)).search(args.query, { kinds: args.kinds, limit: args.limit, offset: args.offset }),
     },
     {
       name: 'get_skill_gem',
@@ -78,7 +89,7 @@ function createTools(deps = {}) {
         additionalProperties: false,
       },
       handler: async (args, ctx) =>
-        knowledgeOf(ctx, deps).getSkillGem(args.name, { level: args.level, includeSupports: args.supports_limit !== 0, supportsLimit: args.supports_limit ?? 30 }),
+        (await knowledgeReady(ctx, deps)).getSkillGem(args.name, { level: args.level, includeSupports: args.supports_limit !== 0, supportsLimit: args.supports_limit ?? 30 }),
     },
     {
       name: 'list_support_gems',
@@ -96,7 +107,7 @@ function createTools(deps = {}) {
         },
         additionalProperties: false,
       },
-      handler: async (args, ctx) => knowledgeOf(ctx, deps).listSupportGems({ skill: args.skill, tag: args.tag, query: args.query, limit: args.limit, offset: args.offset }),
+      handler: async (args, ctx) => (await knowledgeReady(ctx, deps)).listSupportGems({ skill: args.skill, tag: args.tag, query: args.query, limit: args.limit, offset: args.offset }),
     },
     {
       name: 'get_passive_node',
@@ -109,7 +120,7 @@ function createTools(deps = {}) {
         required: ['node'],
         additionalProperties: false,
       },
-      handler: async (args, ctx) => knowledgeOf(ctx, deps).getPassiveNode(args.node),
+      handler: async (args, ctx) => (await knowledgeReady(ctx, deps)).getPassiveNode(args.node),
     },
     {
       name: 'search_passives',
@@ -126,7 +137,7 @@ function createTools(deps = {}) {
         required: ['query'],
         additionalProperties: false,
       },
-      handler: async (args, ctx) => knowledgeOf(ctx, deps).searchPassives(args.query, { type: args.type, ascendancy: args.ascendancy, limit: args.limit, offset: args.offset }),
+      handler: async (args, ctx) => (await knowledgeReady(ctx, deps)).searchPassives(args.query, { type: args.type, ascendancy: args.ascendancy, limit: args.limit, offset: args.offset }),
     },
     {
       name: 'get_item_base',
@@ -138,7 +149,7 @@ function createTools(deps = {}) {
         required: ['name'],
         additionalProperties: false,
       },
-      handler: async (args, ctx) => knowledgeOf(ctx, deps).getItemBase(args.name),
+      handler: async (args, ctx) => (await knowledgeReady(ctx, deps)).getItemBase(args.name),
     },
     {
       name: 'get_unique_item',
@@ -151,7 +162,7 @@ function createTools(deps = {}) {
         required: ['name'],
         additionalProperties: false,
       },
-      handler: async (args, ctx) => knowledgeOf(ctx, deps).getUniqueItem(args.name),
+      handler: async (args, ctx) => (await knowledgeReady(ctx, deps)).getUniqueItem(args.name),
     },
     {
       name: 'search_mods',
@@ -172,7 +183,7 @@ function createTools(deps = {}) {
         additionalProperties: false,
       },
       handler: async (args, ctx) =>
-        knowledgeOf(ctx, deps).searchMods(args.query, { itemTag: args.item_tag, type: args.type, source: args.source, limit: args.limit, offset: args.offset }),
+        (await knowledgeReady(ctx, deps)).searchMods(args.query, { itemTag: args.item_tag, type: args.type, source: args.source, limit: args.limit, offset: args.offset }),
     },
     {
       name: 'search_wiki',
@@ -220,7 +231,7 @@ function createTools(deps = {}) {
         'Which game and Path of Building 2 versions the knowledge comes from, how old the data is, what sources are loaded and how many entries of each kind. Use when the user asks about patches/versions or when data may be stale.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       handler: async (_args, ctx) => {
-        const v = knowledgeOf(ctx, deps).versionInfo();
+        const v = (await knowledgeReady(ctx, deps)).versionInfo();
         const { classes, ...rest } = v;
         return { ...rest, classes: (classes || []).map((c) => `${c.name} (${(c.ascendancies || []).join(', ')})`) };
       },

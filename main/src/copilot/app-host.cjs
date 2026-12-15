@@ -18,9 +18,10 @@
  *   for the app's own screens.
  * - Secrets only through safeStorage (DPAPI on Windows). Without encryption available a key is refused, never written in
  *   plain text. Secret values never go to logs, events, status() or the renderer (only "present: true/false").
- * - Nothing starts early: the PoB2 process is spawned on the first engine tool call, the knowledge index is built on the
- *   first knowledge call, the market fetches only when a market tool asks, and the voice sidecar loads only when the
- *   player records (or warmup() is called).
+ * - Nothing starts early: the PoB2 process is spawned on the first engine tool call, the market fetches only when a
+ *   market tool asks, and the voice sidecar loads only when the player records (or its warmup() is called). One
+ *   exception, asked by the screen through warmup(): with the copilot on and a valid PoB2 folder, the knowledge index
+ *   is built in a worker thread before the first question (it only reads the player's PoB2 folder; no network).
  * - Player notes (host.notes, <userData>/copilot/notes/) are local files: they work with the copilot off, and they
  *   leave the computer only inside a message the player sends to the AI provider they chose (docs/decisoes.md D15).
  */
@@ -33,6 +34,7 @@ const { createCopilot } = require('./index.cjs');
 const SETTINGS_FILE = 'copilot-settings.json';
 const SECRETS_FILE = 'copilot-secrets.json';
 const MAX_SECRET_CHARS = 4096;
+const WARMUP_SPACING_MS = 60_000;
 
 /** AI providers the player can pick ('auto' = the first ready one: claude-code, anthropic, openai-compatible). */
 const PROVIDERS = Object.freeze(['claude-code', 'anthropic', 'openai-compatible', 'auto']);
@@ -463,6 +465,44 @@ function createCopilotHost({
   }
 
   /**
+   * Gets ready what the first question would otherwise wait for: the knowledge index (game data read from the
+   * player's PoB2 folder), built in a worker thread so the app's main process is not held. Only with the copilot on
+   * and a valid PoB2 folder; reads local files, never the network, never the game. Safe to call often (the app calls
+   * it when the Copilot screen asks for the status): calls share a running build and are otherwise spaced out.
+   * Resolves, never rejects: { status: 'ready' | 'skipped' | 'failed', ... } (knowledge.cjs warm()).
+   */
+  let warmRun = null;
+  let warmAt = 0;
+  let warmFor = '';
+  function warmup() {
+    if (closing) return Promise.resolve({ status: 'skipped', reason: 'CLOSING' });
+    if (!isActive()) return Promise.resolve({ status: 'skipped', reason: 'DISABLED' });
+    const knowledge = copilot.services.knowledge;
+    if (!knowledge || typeof knowledge.warm !== 'function') return Promise.resolve({ status: 'skipped', reason: 'NO_KNOWLEDGE' });
+    let pob;
+    try {
+      pob = copilot.engine.resolvePobPath().path;
+    } catch {
+      return Promise.resolve({ status: 'skipped', reason: 'NO_POB' });
+    }
+    if (warmRun) return warmRun;
+    // Checking that the index is still current reads the stats of the PoB2 data files: not on every status() call.
+    if (warmFor === pob && Date.now() - warmAt < WARMUP_SPACING_MS) return Promise.resolve({ status: 'skipped', reason: 'RECENT' });
+    warmFor = pob;
+    warmAt = Date.now();
+    warmRun = Promise.resolve()
+      .then(() => knowledge.warm())
+      .catch((err) => ({ status: 'failed', error: String(err?.message || err) }))
+      .then((res) => {
+        warmRun = null;
+        if (res.status === 'failed') warmFor = ''; // try again on the next call
+        if (res.from !== 'memory') logFn('copiloto: índice de conhecimento preparado', { status: res.status, from: res.from, entries: res.entries, ms: res.ms, error: res.error });
+        return res;
+      });
+    return warmRun;
+  }
+
+  /**
    * The player saw the "PoB2 version changed" notice (status().engine.pob_change): stop showing it. It comes back
    * only when the version changes again. Resolves to { dismissed, from?, to? }.
    */
@@ -498,6 +538,7 @@ function createCopilotHost({
     notes,
     voice,
     status,
+    warmup,
     dismissPobVersionChange,
     isActive: () => isActive(),
     shutdown,

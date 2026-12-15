@@ -63,7 +63,15 @@ serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo t
   nível 1 e no máximo natural), e as linhas de qualidade a 20%. Essas linhas entram na busca. É por elas que o
   Copiloto acha, por exemplo, o conjunto "Cold-Infused" de Ice Nova e a linha de coleta de Remnant à distância de
   Frost Bomb (observado no PoB2 0.26.0, `test:copilot-knowledge`). O índice passou de 7,3 MB para 7,9 MB e leva
-  de 1,1 a 1,8 s para montar nesta máquina (observado).
+  de 1,1 a 1,8 s para montar nesta máquina (observado); com a máquina carregada, de 1,7 a 5,4 s (observado em
+  2026-12-14), e 23 s dentro do app empacotado num teste do mesmo dia (causa não reproduzida fora do app).
+- **Quando o índice é montado**: numa thread de trabalho (`knowledge/index-worker.cjs`, `warm()`), que grava o cache
+  em disco; o processo principal só lê o cache. No app isso acontece quando a tela do Copiloto pede o estado com o
+  copiloto ligado e a pasta do PoB2 válida (`host.warmup()`), antes da primeira pergunta; se ninguém pediu, a
+  primeira ferramenta de conhecimento espera a mesma thread. Medido em 2026-12-14 (PoB2 0.26.0, 12.788 entradas):
+  montar na thread principal travava o processo por 2,1 a 2,4 s; com a thread de trabalho o maior travamento é de
+  0,15 a 0,18 s (a leitura do cache), e a primeira busca depois disso leva de 35 a 55 ms. Só lê a pasta do PoB2 do
+  jogador e arquivos do app: nada de rede.
 - **Por que essa fonte**: os dados ficam coerentes com o motor de cálculo (o mesmo PoB2) e com a versão que o jogador usa.
 
 ### 2. Dados já embutidos no app

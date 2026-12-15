@@ -80,6 +80,7 @@ receber `copilotHost` e repassar as chamadas (seção 5).
 | `copilot` | O objeto de `createCopilot`: `engine`, `toolbox`, `services` (`engine`, `store`, `knowledge`, `market`), `dataDir`, `shutdown`. |
 | `status({ probeProviders })` | Retrato para a tela de configurações e o cabeçalho do chat (abaixo). |
 | `isActive()` | `true` quando há provedor escolhido e o copiloto está ligado. |
+| `warmup()` | Deixa pronto o índice de conhecimento (dados lidos da pasta do PoB2 do jogador) **fora do turno**: quando precisa montar, monta numa thread de trabalho (`knowledge/index-worker.cjs`) e o processo principal só lê o cache em disco (cerca de 0,2 s). Só age com o copiloto ligado e pasta do PoB2 válida; lê arquivos locais, nada de rede nem de jogo; não sobe o PoB2. Resolve sempre: `{ status: 'ready', from: 'worker' \| 'cache' \| 'memory', entries, ms }`, `{ status: 'skipped', reason: 'DISABLED' \| 'NO_POB' \| 'RECENT' \| 'CLOSING' \| 'NO_KNOWLEDGE' }` ou `{ status: 'failed', error }` (nesse caso a primeira ferramenta de conhecimento monta como antes). O `copilot-ipc.cjs` já chama sem esperar a cada `status` pedido pela janela principal e depois de `save`; chamadas repetidas custam nada (a verificação é espaçada em 60 s). A tela não precisa fazer nada. |
 | `shutdown()` | Cancela turnos, para a voz e o processo do PoB2. Chame no `before-quit`. |
 | `dataDir` | `<userData>/copilot`. |
 

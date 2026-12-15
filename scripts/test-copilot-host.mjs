@@ -326,6 +326,37 @@ await test('PoB2 folder and league: copilot setting, then the app setting', asyn
   await host.shutdown();
 });
 
+await test('warmup(): the knowledge index is prepared off the turn, only with the copilot on and a PoB2 folder', async () => {
+  const dir = path.join(TMP, 'warmup');
+  const app = { pob: { pobPath: '' } };
+  const scripted = createScriptedProvider({ script: [[{ text: 'ok' }]] });
+  const { host, logs } = newHost(dir, { getAppConfig: () => app, agentProviders: [scripted] });
+  const indexFile = path.join(dir, 'copilot', 'knowledge', 'index.json');
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'DISABLED' });
+  host.config.set({ provider: 'scripted', enabled: true });
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'NO_POB' }, 'no PoB2 folder: nothing to read');
+  assert.ok(!fs.existsSync(indexFile));
+  app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-warmup'), '0.26.0');
+  fs.writeFileSync(path.join(app.pob.pobPath, 'Data', 'Gems.lua'), '-- generated\nreturn {\n}\n'); // game data: none, but readable
+  const [a, b] = await Promise.all([host.warmup(), host.warmup()]);
+  assert.deepEqual([a.status, a.from], ['ready', 'worker'], JSON.stringify(a));
+  assert.equal(b, a, 'calls share the running build');
+  assert.ok(fs.existsSync(indexFile));
+  assert.ok(logs.some((l) => l.startsWith('copiloto: índice de conhecimento preparado') && l.includes('"from":"worker"')), logs.join('\n'));
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'RECENT' }, 'the screen may call it on every status()');
+  assert.equal((await host.status()).engine.worker.running, false, 'the PoB2 process is still not started');
+  // The first knowledge call of a turn finds the index in memory.
+  const before = logs.length;
+  const res = await host.toolbox.call('get_game_version_info', {});
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.ok(!logs.slice(before).some((l) => l.startsWith('conhecimento: índice montado')), 'not built inside the call');
+  // Turned off again: nothing.
+  host.config.set({ enabled: false });
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'DISABLED' });
+  await host.shutdown();
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'CLOSING' });
+});
+
 await test('wiki lookup: on by default; the setting turns it off (no request at all) and back on', async () => {
   const dir = path.join(TMP, 'wiki');
   const calls = [];
