@@ -105,8 +105,15 @@ await test('starts off: no provider, send refuses with COPILOT_DISABLED, nothing
   assert.equal(host.config.get().enabled, false);
   const evs = await collect(host.agent.send({ text: 'oi' }));
   assert.deepEqual(evs.map((e) => [e.type, e.code]), [['error', 'COPILOT_DISABLED']]);
+  assert.deepEqual(st.model, { provider: null, configured: '', effective: null, source: null }, 'no provider, no model');
   // A provider chosen but the switch still off is also refused.
   host.config.set({ provider: 'claude-code' });
+  // The model field left empty: status() says the CLI's default answers (its name is known after the first run).
+  assert.deepEqual((await host.status()).model, { provider: 'claude-code', configured: '', effective: null, source: 'cli-default' });
+  host.config.set({ claudeCode: { model: 'haiku' } });
+  assert.deepEqual((await host.status()).model, { provider: 'claude-code', configured: 'haiku', effective: 'haiku', source: 'settings' });
+  assert.deepEqual(await host.agent.modelInfo('anthropic'), { provider: 'anthropic', configured: '', effective: 'claude-opus-5-5', source: 'agent-default' });
+  host.config.set({ claudeCode: { model: '' } });
   const evs2 = await collect(host.agent.send({ text: 'oi' }));
   assert.equal(evs2[0].code, 'COPILOT_DISABLED');
   assert.equal((await host.status()).reason, 'DISABLED');
@@ -319,9 +326,128 @@ await test('PoB2 folder and league: copilot setting, then the app setting', asyn
   await host.shutdown();
 });
 
+await test('warmup(): the knowledge index is prepared off the turn, only with the copilot on and a PoB2 folder', async () => {
+  const dir = path.join(TMP, 'warmup');
+  const app = { pob: { pobPath: '' } };
+  const scripted = createScriptedProvider({ script: [[{ text: 'ok' }]] });
+  const { host, logs } = newHost(dir, { getAppConfig: () => app, agentProviders: [scripted] });
+  const indexFile = path.join(dir, 'copilot', 'knowledge', 'index.json');
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'DISABLED' });
+  host.config.set({ provider: 'scripted', enabled: true });
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'NO_POB' }, 'no PoB2 folder: nothing to read');
+  assert.ok(!fs.existsSync(indexFile));
+  app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-warmup'), '0.26.0');
+  fs.writeFileSync(path.join(app.pob.pobPath, 'Data', 'Gems.lua'), '-- generated\nreturn {\n}\n'); // game data: none, but readable
+  const [a, b] = await Promise.all([host.warmup(), host.warmup()]);
+  assert.deepEqual([a.status, a.from], ['ready', 'worker'], JSON.stringify(a));
+  assert.equal(b, a, 'calls share the running build');
+  assert.ok(fs.existsSync(indexFile));
+  assert.ok(logs.some((l) => l.startsWith('copiloto: índice de conhecimento preparado') && l.includes('"from":"worker"')), logs.join('\n'));
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'RECENT' }, 'the screen may call it on every status()');
+  assert.equal((await host.status()).engine.worker.running, false, 'the PoB2 process is still not started');
+  // The first knowledge call of a turn finds the index in memory.
+  const before = logs.length;
+  const res = await host.toolbox.call('get_game_version_info', {});
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.ok(!logs.slice(before).some((l) => l.startsWith('conhecimento: índice montado')), 'not built inside the call');
+  // Turned off again: nothing.
+  host.config.set({ enabled: false });
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'DISABLED' });
+  await host.shutdown();
+  assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'CLOSING' });
+});
+
+await test('poe2db lookup: off by default; needs the switch and the player\'s Firecrawl key (kept encrypted); tools offered only then; key test spends nothing', async () => {
+  const dir = path.join(TMP, 'poe2db');
+  const KEY = 'fc-hosttestkey0123456789abcdef';
+  const calls = [];
+  const logs = [];
+  const scripted = createScriptedProvider({ script: Array.from({ length: 4 }, () => [{ text: 'ok' }]) });
+  const host = createCopilotHost({
+    userDataDir: dir,
+    safeStorage: fakeSafeStorage(),
+    env: {},
+    log: (m, d) => logs.push(`${m} ${JSON.stringify(d || {})}`),
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), auth: init?.headers?.Authorization, body: init?.body ? JSON.parse(init.body) : null });
+      if (String(url).endsWith('/v2/team/credit-usage')) {
+        if (init.headers.Authorization !== `Bearer ${KEY}`) return new Response(JSON.stringify({ success: false, error: 'Unauthorized: Invalid token' }), { status: 401 });
+        return new Response(JSON.stringify({ success: true, data: { remainingCredits: 480, planCredits: 500 } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ success: true, data: { markdown: 'Invented text of a test page.', metadata: { statusCode: 200, url: JSON.parse(init.body).url, creditsUsed: 1 } } }), { status: 200 });
+    },
+    copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
+    voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
+    agentProviders: [scripted],
+  });
+  const POE2DB = ['search_poe2db', 'get_poe2db_page'];
+  const names = () => host.toolbox.list().map((t) => t.name);
+  assert.equal(host.config.get().poe2db, false);
+  assert.equal(host.config.defaults().poe2db, false);
+  assert.equal(SECRET_NAMES.firecrawl, 'firecrawl.apiKey');
+  let st = await host.status();
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.switch, st.poe2db.key, st.poe2db.reason, st.tools.count], [false, false, false, 'OFF', 54]);
+  assert.deepEqual(await host.poe2db.testKey(), { ok: false, code: 'NO_KEY', error: 'No Firecrawl key is saved.' });
+  // The switch alone is not enough.
+  host.config.set({ poe2db: true });
+  st = await host.status();
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count], [false, 'NO_KEY', 54]);
+  assert.equal((await host.copilot.toolbox.call('get_poe2db_page', { name: 'Test Page' })).details.reason, 'NO_KEY');
+  // A typed key can be tested before it is saved; a bad one is told apart.
+  assert.deepEqual(await host.poe2db.testKey({ key: KEY }), { ok: true, remaining_credits: 480, plan_credits: 500, period_end: null, credits_used: 0 });
+  assert.equal((await host.poe2db.testKey({ key: 'fc-wrongkey000000000000' })).code, 'AUTH');
+  assert.deepEqual(host.poe2db.setKey(` ${KEY} `), { name: 'firecrawl.apiKey', present: true });
+  assert.equal(host.poe2db.hasKey(), true);
+  st = await host.status();
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason, st.tools.count], [true, true, null, 56]);
+  assert.ok(POE2DB.every((n) => names().includes(n)));
+  assert.ok(st.secrets.some((s) => s.name === 'firecrawl.apiKey' && s.present));
+  assert.equal((await host.poe2db.testKey()).ok, true);
+  assert.equal(calls.filter((c) => c.url.endsWith('/v2/scrape')).length, 0, 'nothing was read so far');
+  // The model gets the two tools on the next turn, same host.
+  host.config.set({ provider: 'scripted', enabled: true });
+  const turn = async () => {
+    scripted.requests.length = 0;
+    await collect(host.agent.send({ text: 'Quanta vida tem o chefe de teste?' }));
+    return scripted.requests[0];
+  };
+  let req = await turn();
+  assert.ok(POE2DB.every((n) => req.tools.includes(n)), req.tools.join(','));
+  assert.equal(req.tools.length, 56);
+  const page = await host.copilot.toolbox.call('get_poe2db_page', { name: 'Test Page' });
+  assert.deepEqual([page.ok, page.data.credits_used, page.data.from_local_cache], [true, 1, false], JSON.stringify(page));
+  const scrape = calls.find((c) => c.url.endsWith('/v2/scrape'));
+  assert.deepEqual([scrape.auth, scrape.body.url], [`Bearer ${KEY}`, 'https://poe2db.tw/us/Test_Page']);
+  assert.equal((await host.copilot.toolbox.call('get_poe2db_page', { name: 'Test Page' })).data.credits_used, 0);
+  assert.equal((await host.status()).poe2db.usage.session_credits, 1);
+  // The key: encrypted in the secrets file, in no other file, no log, no status, no tool result.
+  const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+  for (const f of files) assert.ok(!fs.readFileSync(f, 'utf8').includes(KEY), `key in ${f}`);
+  assert.ok(files.some((f) => f.includes(path.join('copilot', 'poe2db', 'cache'))), 'the page is in the player\'s own cache');
+  assert.ok(!JSON.stringify([await host.status({ probeProviders: true }), host.config.get(), page, logs, req]).includes(KEY));
+  // Off again: not offered, no request.
+  host.config.set({ poe2db: false });
+  req = await turn();
+  assert.ok(!req.tools.some((n) => POE2DB.includes(n)));
+  assert.equal(req.tools.length, 54);
+  host.config.set({ poe2db: true });
+  host.poe2db.setKey('');
+  st = await host.status();
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count, host.poe2db.hasKey()], [false, 'NO_KEY', 54, false]);
+  const n = calls.length;
+  assert.equal((await host.copilot.toolbox.call('get_poe2db_page', { name: 'Another Page' })).code, 'UNAVAILABLE');
+  assert.equal(calls.length, n);
+  // Without secure storage the key is refused, never written in plain text.
+  const bare = createCopilotHost({ userDataDir: path.join(TMP, 'poe2db-bare'), safeStorage: fakeSafeStorage({ available: false }), env: {}, copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } }, voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } } });
+  assert.throws(() => bare.poe2db.setKey(KEY), (e) => e.code === 'UNAVAILABLE' && e.details.reason === 'NO_SECURE_STORAGE');
+  await bare.shutdown();
+  await host.shutdown();
+});
+
 await test('wiki lookup: on by default; the setting turns it off (no request at all) and back on', async () => {
   const dir = path.join(TMP, 'wiki');
   const calls = [];
+  const scripted = createScriptedProvider({ script: Array.from({ length: 4 }, () => [{ text: 'ok' }]) });
   const host = createCopilotHost({
     userDataDir: dir,
     safeStorage: fakeSafeStorage(),
@@ -332,6 +458,7 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
     },
     copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
     voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
+    agentProviders: [scripted],
   });
   assert.equal(host.config.get().wiki, true);
   assert.equal(host.config.defaults().wiki, true);
@@ -343,7 +470,27 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   assert.equal((await host.copilot.toolbox.call('get_wiki_page', { title: 'Freeze' })).code, 'UNAVAILABLE');
   assert.equal(calls.length, 0);
   assert.equal((await host.status()).wiki.enabled, false);
+  // Off: the model is not offered the two tools (status().tools and what the provider gets), and is told so.
+  const names = () => host.toolbox.list().map((t) => t.name);
+  assert.equal((await host.status()).tools.count, 52);
+  assert.ok(!names().includes('search_wiki') && !names().includes('get_wiki_page'));
+  host.config.set({ provider: 'scripted', enabled: true });
+  const turn = async () => {
+    scripted.requests.length = 0;
+    await collect(host.agent.send({ text: 'Como funciona o Freeze?' }));
+    return scripted.requests[0];
+  };
+  let req = await turn();
+  assert.ok(!req.tools.some((n) => /wiki/.test(n)), req.tools.join(','));
+  assert.equal(req.tools.length, 52);
+  assert.match(req.userText, /"wiki_note":"The player turned the wiki lookup off/);
   host.config.set({ wiki: true });
+  // Back on: offered again on the next turn, same host (no restart), and the line is gone.
+  assert.equal((await host.status()).tools.count, 54);
+  req = await turn();
+  assert.ok(req.tools.includes('search_wiki') && req.tools.includes('get_wiki_page'));
+  assert.ok(!req.userText.includes('wiki_note'));
+  assert.equal(calls.length, 0, 'offering the tools asks nothing');
   const on = await host.copilot.toolbox.call('search_wiki', { query: 'Freeze' });
   assert.equal(on.ok, true, JSON.stringify(on));
   assert.equal(calls.length, 1);
@@ -416,7 +563,7 @@ await test('player notes: local with the copilot off, sent only with a message t
   assert.deepEqual([edited.note.text, edited.previous.text], ['Jogo SSF', 'Jogo SSF; não gosto de minions']);
   assert.deepEqual((await host.notes.restore({ scope: 'player', note: removed.removed })).note, removed.removed);
   assert.deepEqual((await host.notes.list()).player.notes.map((n) => [n.text, n.origin]), [['Jogo SSF', 'player'], ['Orçamento por peça: até 5 divines', 'copilot']]);
-  assert.equal((await host.status()).tools.count, 51);
+  assert.equal((await host.status()).tools.count, 54);
   await host.shutdown();
 });
 

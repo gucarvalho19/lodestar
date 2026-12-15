@@ -206,6 +206,16 @@ embute nem baixa o PoB2. Duas regras do PoB2 (MIT) foram reimplementadas em Java
 compatibilidade de suportes (`Modules/CalcTools.lua`) e a que monta o texto de um stat a partir das tabelas de
 `Data/StatDescriptions` (`Modules/StatDescriber.lua`), em `main/src/copilot/knowledge/`.
 
+## poe2db.tw (dados de craft)
+
+Os dados da aba Craft e das ferramentas de craft do Copiloto (`renderer/public/data/craft/`: bases, modificadores por
+classe de item, tiers, essências, ossos e os nomes em português) foram coletados do [poe2db.tw](https://poe2db.tw) pelo
+projeto de origem (Guia do Exilado) e vieram com o fork; `dataParser/import-poe2db-craft.mjs` é o importador. O
+poe2db não publica licença nem termos de uso para esses dados, e o conteúdo de jogo neles pertence à Grinding Gear
+Games. Os pesos dos modificadores não são dados oficiais: o jogo não publica pesos, e os números do poe2db são uma
+estimativa da comunidade. Por isso toda chance e todo custo de craft mostrados pelo app são estimativas, e o Copiloto
+diz a fonte e a data dos dados em cada resposta (`docs/decisoes.md` D19).
+
 ## Copiloto: Path of Exile 2 Wiki
 
 Para perguntas de mecânica, o copiloto consulta a [Path of Exile 2 Wiki](https://www.poe2wiki.net) pela API pública
@@ -213,6 +223,17 @@ do site, só quando o jogador pergunta. O conteúdo da wiki é da comunidade, so
 [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). O app não embute nem redistribui esse texto:
 ele é baixado a pedido, fica só no cache da máquina do jogador e é mostrado com a página de origem e a data da
 última revisão. Este repositório não contém texto da wiki. Detalhes em `docs/copiloto/dados.md`.
+
+## Copiloto: PoE2DB e Firecrawl
+
+Com a opção ligada pelo jogador (desligada por padrão) e com a chave do próprio jogador, o copiloto lê páginas do
+[PoE2DB](https://poe2db.tw) por meio do [Firecrawl](https://www.firecrawl.dev), só quando o jogador pergunta. O
+PoE2DB é um site de terceiros ("Copyright © PoE2DB"); segundo a página de avisos do site, o conteúdo do jogo pertence
+à Grinding Gear Games e o conteúdo de wiki está sob
+[CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). O app não embute nem redistribui esse texto:
+ele é baixado a pedido, fica só no cache da máquina do jogador e é mostrado com a página de origem e a data da
+leitura. Este repositório não contém texto do PoE2DB nem chave do Firecrawl, e não usa o SDK do Firecrawl (só a API
+HTTP). O Lodestar não tem ligação com o PoE2DB nem com o Firecrawl. Detalhes em `docs/copiloto/dados.md`.
 
 ---
 

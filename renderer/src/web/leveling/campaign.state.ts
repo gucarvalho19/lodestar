@@ -77,7 +77,10 @@ export class CampaignState {
   // Only runs with the same last act are comparable.
   readonly best = computed(() => {
     const last = this.timer.lastAct();
-    const done = this.timer.history().filter((r) => r.finished && (r.lastAct ?? last) === last);
+    const same = this.timer.history().filter((r) => r.finished && (r.lastAct ?? last) === last);
+    // A run started mid-campaign has 0 in the first acts and would always look fastest.
+    const full = same.filter((r) => r.acts.slice(0, last).every((s) => s > 0));
+    const done = full.length ? full : same;
     if (!done.length) return null;
     return done.reduce((a, b) => (a.acts.reduce((x, y) => x + y, 0) <= b.acts.reduce((x, y) => x + y, 0) ? a : b));
   });

@@ -6,7 +6,8 @@
  *
  * dataDir is the app's data folder (app.getPath('userData') in the app; --data-dir or LODESTAR_COPILOT_DATA in scripts);
  * the copilot keeps its files in <dataDir>/copilot. Services: engine (PoB2), store, notes (the player notes, the
- * memory between conversations), knowledge (PoB2 data files, guides), wiki (poe2wiki.net lookups, only when a tool asks) and market (poe.ninja, plus GGG's official exchange when cx is given). Nothing starts until a tool needs it: the PoB2
+ * memory between conversations), knowledge (PoB2 data files, guides), wiki (poe2wiki.net lookups, only when a tool asks) market (poe.ninja, plus GGG's official exchange when cx is given)
+ * and craft (the Craft tab's rules and data: odds and cost of one crafting step). Nothing starts until a tool needs it: the PoB2
  * engine process is spawned on the first engine call, the knowledge index is built on the first knowledge call and the
  * market fetches only when a market tool asks. Pure Node.js (no require('electron') here or below, except the PoB worker, which
  * uses utilityProcess only when it runs inside Electron).
@@ -60,13 +61,15 @@ function cxProviderFrom(cx) {
  *   config, LODESTAR_POB_PATH and discovery
  * @param {Function} [opts.log] (message, meta) => void; never receives secrets
  * @param {object} [opts.extraServices] merged into services; can override engine/store/knowledge/market (tests)
- * @param {Array} [opts.groups] toolbox groups, default ['build', 'knowledge', 'market', 'plan', 'notes'] (missing files skipped)
+ * @param {Array} [opts.groups] toolbox groups, default ['build', 'knowledge', 'market', 'plan', 'notes', 'craft'] (missing files skipped)
  * @param {object} [opts.engineOptions] extra options for createEngine (worker, env, timeouts, importer)
  * @param {boolean} [opts.knowledge] build the knowledge service (default true)
  * @param {boolean} [opts.market] build the market service (default true)
  * @param {boolean|Function} [opts.wiki] wiki lookups (default true); false, or a function returning false, turns them
  *   off (the tools then answer UNAVAILABLE)
- * @param {Function} [opts.fetchImpl] network for the market and the wiki (Electron net.fetch in the app; Node fetch by default)
+ * @param {object} [opts.poe2db] PoE2DB lookups through Firecrawl: { enabled: boolean|Function, getKey: () => string }.
+ *   Off by default; without the switch or the player's key its two tools are not offered (docs/decisoes.md D18)
+ * @param {Function} [opts.fetchImpl] network for the market, the wiki and PoE2DB (Electron net.fetch in the app; Node fetch by default)
  * @param {string|Function} [opts.league] market league when a call names none (default: the current trade league)
  * @param {object|Function} [opts.cx] the app's CurrencyExchange (or a getter): adds GGG's official exchange to the market
  */
@@ -80,6 +83,7 @@ function createCopilot({
   knowledge: withKnowledge = true,
   market: withMarket = true,
   wiki: withWiki = true,
+  poe2db: poe2dbOptions = null,
   fetchImpl,
   league,
   cx,
@@ -112,12 +116,38 @@ function createCopilot({
     const { createWiki } = require('./knowledge/wiki.cjs');
     services.wiki = createWiki({ dataDir: root, fetchImpl, log: logFn, enabled: withWiki });
   }
+  if (services.poe2db === undefined && withKnowledge) {
+    // PoE2DB through Firecrawl, with the player's own key: off unless the app passes the switch and the key getter.
+    const { createPoe2db } = require('./knowledge/poe2db.cjs');
+    const reader = require('./knowledge/pob-data-reader.cjs');
+    let seen = { at: 0, pob: '', version: null };
+    // The game version of the local data (the newest tree in the PoB2 folder): saved pages are read again when it changes.
+    const gameVersion = () => {
+      let pob = '';
+      try {
+        pob = engine.resolvePobPath?.().path || '';
+      } catch {
+        pob = '';
+      }
+      if (seen.pob === pob && Date.now() - seen.at < 5 * 60_000) return seen.version;
+      const program = pob ? reader.programFolder(pob) : null;
+      seen = { at: Date.now(), pob, version: program ? reader.versionInfo(program).game_version : null };
+      return seen.version;
+    };
+    services.poe2db = createPoe2db({ dataDir: root, fetchImpl, log: logFn, enabled: poe2dbOptions?.enabled ?? false, getKey: poe2dbOptions?.getKey, gameVersion });
+  }
   if (services.market === undefined && withMarket) {
     const { createMarket } = require('./market/market.cjs');
     services.market = createMarket({ dataDir: root, fetchImpl, log: logFn, league });
   }
   const cxProvider = services.market ? cxProviderFrom(cx) : null;
   if (cxProvider) services.market.addProvider(cxProvider);
+
+  if (services.craft === undefined) {
+    // Craft odds and cost (D19): the Craft tab's rules and data, read from disk only when a craft tool asks.
+    const { createCraft } = require('./craft/craft.cjs');
+    services.craft = createCraft({ knowledge: () => services.knowledge, market: () => services.market, log: logFn });
+  }
 
   const toolbox = createToolbox({ groups, services, log: logFn });
 

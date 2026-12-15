@@ -65,7 +65,8 @@ function newUpdater() {
   return { u, states, logs };
 }
 
-const NEXT = '0.9.0';
+// Always newer than the version in package.json (which follows the Guia do Exilado's).
+const NEXT = '99.0.0';
 const GUIA = [`Guia-do-Exilado-${NEXT}-instalador.exe`, `Guia-do-Exilado-${NEXT}-portatil.exe`, `Guia do Exilado-${NEXT}-instalador.exe`];
 const LODESTAR = [`Lodestar-${NEXT}-instalador.exe`, `Lodestar-${NEXT}-portatil.exe`];
 const downloadUrl = (name, tag = `v${NEXT}`) => `https://github.com/${PROJECT_REPO}/releases/download/${tag}/${name}`;

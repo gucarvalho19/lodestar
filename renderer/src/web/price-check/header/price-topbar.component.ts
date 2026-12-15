@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { bridge } from '../../background/bridge';
-import { TPipe } from '../../i18n/i18n';
+import { I18n, TPipe } from '../../i18n/i18n';
 import { PriceCheckState } from '../price-check.state';
 import { PriceService } from '../trade/price.service';
+import { divRateLines, pickDivRate } from './div-rate';
 
 @Component({
   selector: 'app-price-topbar',
@@ -14,13 +15,58 @@ import { PriceService } from '../trade/price.service';
 export class PriceTopbarComponent {
   protected state = inject(PriceCheckState);
   protected svc = inject(PriceService);
+  private i18n = inject(I18n);
 
   protected readonly leagueMenu = signal(false);
+  protected readonly rateOpen = signal(false);
+
+  protected readonly rate = computed(() => {
+    const r = this.svc.divRates();
+    return r && r.league === this.svc.league() ? pickDivRate(r.rates, this.svc.core()) : null;
+  });
+  protected readonly rateInt = computed(() => Math.round(this.rate()?.value ?? 0));
+  protected readonly rateLines = computed(() => divRateLines(this.rate()?.value ?? 0));
+
+  constructor() {
+    effect(() => {
+      this.state.item();
+      this.rateOpen.set(false);
+    });
+    const onDown = (e: MouseEvent) => {
+      if (this.rateOpen() && !(e.target as HTMLElement | null)?.closest('.rate, .rate-pop')) this.rateOpen.set(false);
+    };
+    // Capture so Esc closes only the popover, not the whole window.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !this.rateOpen()) return;
+      e.stopImmediatePropagation();
+      this.rateOpen.set(false);
+    };
+    window.addEventListener('mousedown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('mousedown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    });
+  }
+
+  protected toggleRate(): void {
+    this.rateOpen.update((v) => !v);
+    this.leagueMenu.set(false);
+  }
+
+  protected rateAbbr(): string {
+    return this.rate()?.currency === 'chaos' ? 'price.rate.c' : 'price.rate.ex';
+  }
+
+  protected fmtDiv(n: number): string {
+    return n.toLocaleString(this.i18n.locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  }
 
   // The window does not steal focus: own list, no <select>.
   protected toggleLeagueMenu(): void {
     const open = !this.leagueMenu();
     this.leagueMenu.set(open);
+    this.rateOpen.set(false);
     if (open) void this.svc.loadLeagues();
   }
 
@@ -41,7 +87,7 @@ export class PriceTopbarComponent {
   // A click without moving is still a click.
   protected barDown(e: MouseEvent): void {
     const t = e.target as HTMLElement | null;
-    if (e.button !== 0 || t?.closest('.pin, .x, .lg-menu')) return;
+    if (e.button !== 0 || t?.closest('.pin, .x, .lg-menu, .rate, .rate-pop')) return;
     const sx = e.screenX;
     const sy = e.screenY;
     let moved = false;

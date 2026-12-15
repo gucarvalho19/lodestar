@@ -187,7 +187,7 @@ function minTerm(key: string, min: number, lang: MapLang = 'en'): string {
   return p && min > 0 ? `"${lang === 'pt' ? p.ptPrefix : p.prefix}${atLeastNum(min)}%"` : '';
 }
 
-export type FindMode = 'priority' | 'any' | 'all';
+type FindMode = 'priority' | 'any' | 'all';
 
 export interface MapSearchInput {
   avoid: string[];

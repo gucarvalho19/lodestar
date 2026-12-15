@@ -680,8 +680,10 @@ export interface ExiladoCompareApi {
 }
 
 export interface ExiladoPriceApi {
-  onShow(cb: (p: { text: string; locked: boolean }) => void): Unsub;
+  // `token` comes back in ready() once the first search ended, so the window shows complete.
+  onShow(cb: (p: { text: string; locked: boolean; token: number; maxHeight?: number }) => void): Unsub;
   size(height: number): void;
+  ready(token: number): void;
   close(): void;
   pin(on: boolean): void;
   dragStart(): void;
@@ -698,6 +700,7 @@ export interface ExiladoPriceApi {
   ): Promise<PriceReply<{ list: { id: string; text: string }[]; suggested: string }>>;
   data(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
   statsPt(): Promise<PriceReply<{ stats: unknown[]; items: unknown[]; static: unknown[] }>>;
+  openCheck(): void;
   search(
     league: string,
     query: unknown,
@@ -766,6 +769,8 @@ export interface ExiladoBridge {
     providers: import('./copilot').CopilotApi['providers'];
     save: import('./copilot').CopilotApi['save'];
     test: import('./copilot').CopilotApi['test'];
+    poe2dbKey: import('./copilot').CopilotApi['poe2dbKey'];
+    poe2dbTest: import('./copilot').CopilotApi['poe2dbTest'];
     lastItem: import('./copilot').CopilotApi['lastItem'];
     call: import('./copilot').CopilotApi['call'];
     list: import('./copilot').CopilotApi['list'];
@@ -800,7 +805,8 @@ export interface ExiladoBridge {
     candidates(): Promise<{ file: string; mtime: number; size: number }[]>;
     pick(): Promise<string | null>;
   };
-  env: { onUpdate(cb: (env: EnvInfo) => void): Unsub };
+  // keyCapture: a hotkey field waits for a key, so ESC goes to it instead of closing the Guide.
+  env: { onUpdate(cb: (env: EnvInfo) => void): Unsub; keyCapture(on: boolean): void };
   clipboard: { write(text: string): Promise<boolean> };
   files: {
     saveExport(fileName: string, content: string): Promise<string>;

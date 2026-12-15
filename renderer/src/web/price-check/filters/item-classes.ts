@@ -31,6 +31,7 @@ export const CLASS_TO_CATEGORY: Record<string, string> = {
   'One Hand Axes': 'weapon.oneaxe',
   'Two Hand Axes': 'weapon.twoaxe',
   Talismans: 'weapon.talisman',
+  Traps: 'weapon.trap',
   Jewels: 'jewel',
   'Life Flasks': 'flask.life',
   'Mana Flasks': 'flask.mana',
@@ -42,6 +43,58 @@ export const CLASS_TO_CATEGORY: Record<string, string> = {
   'Support Gems': 'gem.supportgem',
   'Meta Gems': 'gem.metagem',
 };
+
+// EE2's ItemCategory for our item classes (its "test" when the trade site has one text on several ids).
+const EE2_CATEGORY: Record<string, string> = {
+  Helmets: 'Helmet',
+  'Body Armours': 'Body Armour',
+  Gloves: 'Gloves',
+  Boots: 'Boots',
+  Shields: 'Shield',
+  'Tower Shields': 'Tower Shield',
+  'Crest Shields': 'Crest Shield',
+  Targes: 'Targe',
+  Bucklers: 'Buckler',
+  Foci: 'Focus',
+  Quivers: 'Quiver',
+  Amulets: 'Amulet',
+  Rings: 'Ring',
+  Belts: 'Belt',
+  Wands: 'Wand',
+  Sceptres: 'Sceptre',
+  Staves: 'Staff',
+  Bows: 'Bow',
+  Crossbows: 'Crossbow',
+  'One Hand Maces': 'One Hand Mace',
+  'Two Hand Maces': 'Two Hand Mace',
+  Quarterstaves: 'Warstaff',
+  Spears: 'Spear',
+  Flails: 'Flail',
+  Daggers: 'Dagger',
+  Claws: 'Claw',
+  'One Hand Swords': 'One Hand Sword',
+  'Two Hand Swords': 'Two Hand Sword',
+  'One Hand Axes': 'One Hand Axe',
+  'Two Hand Axes': 'Two Hand Axe',
+  Talismans: 'Talisman',
+  Traps: 'TrapTool',
+  Jewels: 'Jewel',
+  'Life Flasks': 'Flask',
+  'Mana Flasks': 'Flask',
+  Charms: 'Charm',
+  Waystones: 'Waystone',
+  Relics: 'Relic',
+  Tablets: 'TowerAugment',
+};
+
+// Like EE2's testItemCategory: "WEAPON" and "ARMOUR" are groups (armour without quivers), the rest one category.
+export function isEe2Category(itemClass: string, expected: string): boolean {
+  const cls = canonicalClass(itemClass);
+  const cat = CLASS_TO_CATEGORY[cls] ?? '';
+  if (expected === 'WEAPON') return cat.startsWith('weapon.');
+  if (expected === 'ARMOUR') return cat.startsWith('armour.') && cat !== 'armour.quiver';
+  return EE2_CATEGORY[cls] === expected;
+}
 
 const AUG_CATEGORY: Record<string, string> = {
   Staves: 'Staff',
@@ -101,6 +154,7 @@ export const PDPS_CLASSES = new Set([
   'Crossbows',
   'Spears',
   'Flails',
+  'Traps',
 ]);
 
 // The minimum cannot be rounded to an integer.
@@ -109,7 +163,7 @@ export const DECIMAL_PROPS = new Set(['aps', 'crit', 'reload_time']);
 // More than this is "exceptional".
 export function baseRuneSockets(itemClass: string): number {
   if (
-    /^(Body Armours|Two Hand Axes|Two Hand Maces|Two Hand Swords|Crossbows|Bows|Quarterstaves|Staves|Talismans)$/.test(
+    /^(Body Armours|Two Hand Axes|Two Hand Maces|Two Hand Swords|Crossbows|Bows|Quarterstaves|Staves|Talismans|Traps)$/.test(
       itemClass,
     )
   )
@@ -126,6 +180,11 @@ export function baseRuneSockets(itemClass: string): number {
 // Item level that still counts for the price: wand and staff 81, relic 80, the rest 82.
 export function ilvlCap(itemClass: string): number {
   return itemClass === 'Wands' || itemClass === 'Staves' ? 81 : itemClass === 'Relics' ? 80 : 82;
+}
+
+// Like EE2 (useful item level 1): the item level never sets the price of these.
+export function ilvlIrrelevant(itemClass: string): boolean {
+  return /^(Jewels|Tablets|Waystones|Coins?)$/.test(itemClass);
 }
 
 // The game writes the class sometimes in plural, sometimes singular ("Tablet", "Tablets").

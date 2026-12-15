@@ -1,0 +1,18 @@
+Item Class: Life Flasks
+Rarity: Magic
+Full-bodied Ultimate Life Flask of the Medic
+--------
+Recovers 1398 (augmented) Life over 3 Seconds
+Consumes 10 of 75 Charges on use
+Currently has 75 Charges
+--------
+Requires: Level 60
+--------
+Item Level: 65
+--------
+{ Prefix Modifier "Full-bodied" (Tier: 6) }
+52(51-55)% increased Amount Recovered
+{ Suffix Modifier "of the Medic" (Tier: 3) }
+24(21-25)% Chance to gain a charge when you kill an enemy
+--------
+Right click to drink. Can only hold charges while in belt. Refill at Wells or by killing monsters.

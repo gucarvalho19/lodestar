@@ -1,0 +1,15 @@
+Item Class: Amulets
+Rarity: Normal
+Distorted Amulet
+--------
+Item Level: 71
+--------
+{ Enhancement }
+Allocates Return to Nature
+{ Enhancement }
+Allocates Kite Runner
+--------
+{ Implicit Modifier }
+-1 Suffix Modifier allowed
+--------
+Note: ~b/o 1 alch

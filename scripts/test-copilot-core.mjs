@@ -200,6 +200,32 @@ await test('toolbox: list, call, unknown tool, invalid args, thrown errors, neve
   assert.ok(logs.some(([msg]) => /tool/.test(msg)), 'calls are logged');
 });
 
+await test('toolbox: a tool that says it is not available is left out of list(), kept in list({ all }) and still callable', async () => {
+  let on = false;
+  const logs = [];
+  const schema = { type: 'object', properties: {}, additionalProperties: false };
+  const tb = createToolbox({
+    groups: [
+      () => [
+        { name: 'always', description: 'Always.', inputSchema: schema, handler: async () => 1 },
+        { name: 'switched', description: 'By a setting.', inputSchema: schema, available: (ctx) => ctx.services.flag(), handler: async () => { if (!on) throw new CopilotError(CODES.UNAVAILABLE, 'off'); return 2; } },
+        { name: 'broken_check', description: 'Its check throws.', inputSchema: schema, available: () => { throw new Error('boom'); }, handler: async () => 3 },
+      ],
+    ],
+    services: { flag: () => on },
+    log: (msg, meta) => logs.push([msg, meta]),
+  });
+  assert.deepEqual(tb.list().map((t) => t.name), ['always', 'broken_check'], 'a check that throws keeps the tool on offer');
+  assert.ok(logs.some(([msg, meta]) => /available\(\) failed/.test(msg) && meta.tool === 'broken_check'));
+  assert.deepEqual(tb.list({ all: true }).map((t) => t.name), ['always', 'switched', 'broken_check']);
+  assert.deepEqual(tb.list({ group: 'custom' }).length, 2);
+  assert.equal(tb.has('switched'), true);
+  assert.equal((await tb.call('switched', {})).code, CODES.UNAVAILABLE, 'the handler is the second barrier');
+  on = true;
+  assert.deepEqual(tb.list().map((t) => t.name), ['always', 'switched', 'broken_check'], 'read again on every list()');
+  assert.equal((await tb.call('switched', {})).data, 2);
+});
+
 await test('toolbox: timeout and cancellation', async () => {
   const tb = createToolbox({
     groups: [() => [{ name: 'slow', description: 'Slow.', timeoutMs: 50, inputSchema: { type: 'object', properties: {} }, handler: (_a, ctx) => new Promise((resolve) => { const t = setTimeout(() => resolve({ late: true }), 2000); ctx.signal.addEventListener('abort', () => clearTimeout(t)); }) }]],
@@ -472,11 +498,13 @@ await test('engine: equip_item writes a verified revision; failure keeps the bui
 
 await test('engine: engine errors map to copilot codes', async () => {
   const fail = (code, error) => () => ({ ok: false, code, error });
-  for (const [engineCode, expected] of [['POB_BOOT_FAILED', CODES.POB_NOT_CONFIGURED], ['BUILD_PARSE_FAILED', CODES.IMPORT_FAILED], ['WORKER_UNHEALTHY', CODES.TIMEOUT]]) {
+  for (const [engineCode, expected] of [['POB_BOOT_FAILED', CODES.POB_NOT_CONFIGURED], ['POB_FIRST_RUN', CODES.POB_NOT_CONFIGURED], ['BUILD_PARSE_FAILED', CODES.IMPORT_FAILED], ['WORKER_UNHEALTHY', CODES.TIMEOUT]]) {
     const { engine } = newEngine({ worker: fakeWorker({ fail: fail(engineCode, 'Timeout after 1 ms') }) });
     const res = await engine.importBuild({ input: TITAN }).catch((e) => e);
     if (expected === CODES.POB_NOT_CONFIGURED) {
       assert.equal(res.snapshot, null, engineCode);
+      // PoB2 installed but never opened (the Upgrader's POB_FIRST_RUN): the build is kept and the answer says what to do.
+      if (engineCode === 'POB_FIRST_RUN') assert.match(res.warnings.join(' '), /never opened on this PC.*open Path of Building 2 once/i);
     } else {
       assert.equal(res.code, CODES.IMPORT_FAILED, engineCode);
       assert.equal(engine.listBuilds().length, 0, 'failed import leaves nothing behind');
@@ -503,9 +531,9 @@ await test('createCopilot: data dir, services, build tools registered, no electr
   assert.equal(copilot.toolbox.list({ group: 'plan' }).length, groups.plan.tools);
   assert.ok(copilot.toolbox.list({ group: 'plan' }).some((t) => t.name === 'optimize_supports'));
   assert.equal(copilot.toolbox.services, copilot.services, 'every handler gets these services (ctx.services)');
-  // The total is the sum of the groups, whatever each front adds.
+  // The total is the sum of the groups, whatever each front adds (tools not on offer now, like PoE2DB's, included).
   const loaded = copilot.toolbox.groups().filter((g) => g.status === 'loaded');
-  assert.equal(copilot.toolbox.list().length, loaded.reduce((n, g) => n + g.tools, 0));
+  assert.equal(copilot.toolbox.list({ all: true }).length, loaded.reduce((n, g) => n + g.tools, 0));
   const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/index.cjs'), 'utf8') + fs.readFileSync(path.join(ROOT, 'main/src/copilot/engine/engine.cjs'), 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
   assert.ok(!/require\(['"]electron['"]\)/.test(code));
@@ -684,6 +712,34 @@ await test('MCP: lists and calls tools over an in-memory transport', async () =>
   assert.equal(JSON.parse(unknown.content[0].text).code, CODES.UNKNOWN_TOOL);
   await client.close();
   await server.close();
+});
+
+await test('wiki off (createCopilot wiki: false or a getter): the two wiki tools leave the toolbox and the MCP list', async () => {
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
+  let on = false;
+  const c = createCopilot({ dataDir: path.join(TMP, 'wiki-off'), wiki: () => on, market: false, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  const names = () => c.toolbox.list().map((t) => t.name);
+  const total = c.toolbox.list({ all: true }).filter((t) => !/poe2db/.test(t.name)).length; // PoE2DB is off here
+  assert.ok(!names().includes('search_wiki') && !names().includes('get_wiki_page'));
+  assert.equal(names().length, total - 2);
+  assert.ok(names().includes('search_game_knowledge'), 'the local game data stays');
+  assert.equal((await c.toolbox.call('search_wiki', { query: 'Freeze' })).code, CODES.UNAVAILABLE);
+  const server = createMcpServer(c.toolbox);
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverT);
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(clientT);
+  assert.ok(!(await client.listTools()).tools.some((t) => /wiki/.test(t.name)));
+  on = true;
+  assert.equal(names().length, total);
+  assert.ok((await client.listTools()).tools.some((t) => t.name === 'search_wiki'), 'the MCP list follows the setting');
+  await client.close();
+  await server.close();
+  await c.shutdown();
+  const fixed = createCopilot({ dataDir: path.join(TMP, 'wiki-off-2'), wiki: false, market: false, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  assert.ok(!fixed.toolbox.list().some((t) => /wiki/.test(t.name)));
+  await fixed.shutdown();
 });
 
 // ---- player notes (memory between conversations, docs/decisoes.md D15) ------------------------------------------------
@@ -895,6 +951,50 @@ await test('notes: a build that no longer exists keeps its file but is never in 
   assert.equal((await notes.overview()).orphans.length, 0);
 });
 
+await test('poe2db (createCopilot poe2db: { enabled, getKey }): off by default; its two tools join the toolbox and the MCP list only with the switch and a key', async () => {
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
+  const POE2DB = ['search_poe2db', 'get_poe2db_page'];
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(String(url));
+    return new Response(JSON.stringify({ success: true, data: { markdown: 'Invented text of a test page.', metadata: { statusCode: 200, url: JSON.parse(init.body).url, creditsUsed: 1 } } }), { status: 200 });
+  };
+  const plain = createCopilot({ dataDir: path.join(TMP, 'poe2db-default'), market: false, fetchImpl, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  assert.ok(!plain.toolbox.list().some((t) => POE2DB.includes(t.name)), 'not offered unless the app passes the switch and the key');
+  assert.deepEqual([plain.services.poe2db.status().enabled, plain.services.poe2db.status().reason], [false, 'OFF']);
+  assert.equal((await plain.toolbox.call('get_poe2db_page', { name: 'Test Page' })).code, CODES.UNAVAILABLE);
+  await plain.shutdown();
+
+  let on = false;
+  let key = '';
+  const c = createCopilot({ dataDir: path.join(TMP, 'poe2db-on'), market: false, fetchImpl, poe2db: { enabled: () => on, getKey: () => key }, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  const names = () => c.toolbox.list().map((t) => t.name);
+  const total = c.toolbox.list({ all: true }).length;
+  const server = createMcpServer(c.toolbox);
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverT);
+  const client = new Client({ name: 'test', version: '0' });
+  await client.connect(clientT);
+  const offered = async () => [names().filter((n) => POE2DB.includes(n)).length, (await client.listTools()).tools.filter((t) => POE2DB.includes(t.name)).length];
+  assert.deepEqual(await offered(), [0, 0]);
+  on = true;
+  assert.deepEqual(await offered(), [0, 0], 'the switch without a key is not enough');
+  assert.equal((await c.toolbox.call('get_poe2db_page', { name: 'Test Page' })).details.reason, 'NO_KEY');
+  key = 'fc-madeupkeyforthetest00';
+  assert.deepEqual(await offered(), [2, 2]);
+  assert.equal(names().length, total);
+  assert.equal(calls.length, 0, 'offering the tools asks nothing');
+  const r = await c.toolbox.call('get_poe2db_page', { name: 'Test Page' });
+  assert.deepEqual([r.ok, r.data.credits_used, r.data.url, calls[0]], [true, 1, 'https://poe2db.tw/us/Test_Page', 'https://api.firecrawl.dev/v2/scrape'], JSON.stringify(r));
+  assert.ok(!JSON.stringify(r).includes(key));
+  on = false;
+  assert.deepEqual(await offered(), [0, 0]);
+  await client.close();
+  await server.close();
+  await c.shutdown();
+});
+
 await test('notes tools: 4 tools in the toolbox, origin copilot, the real build register, data dir isolation', async () => {
   const dirA = fs.mkdtempSync(path.join(TMP, 'notes-tools-a-'));
   const dirB = fs.mkdtempSync(path.join(TMP, 'notes-tools-b-'));
@@ -904,7 +1004,8 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
     const groups = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g]));
     assert.deepEqual({ status: groups.notes.status, tools: groups.notes.tools }, { status: 'loaded', tools: 4 });
     assert.deepEqual(a.toolbox.list({ group: 'notes' }).map((t) => t.name), ['list_notes', 'add_note', 'update_note', 'remove_note']);
-    assert.equal(a.toolbox.list().length, 51, 'total tools: 22 build + 11 knowledge + 5 market + 9 plan + 4 notes');
+    assert.equal(a.toolbox.list().length, 54, 'tools on offer by default: 22 build + 11 knowledge + 5 market + 9 plan + 4 notes + 3 craft');
+    assert.equal(a.toolbox.list({ all: true }).length, 56, 'plus the 2 PoE2DB tools, offered only with the switch on and a key');
     assert.ok(a.toolbox.groups().every((g) => g.status === 'loaded'), JSON.stringify(a.toolbox.groups()));
     const tcall = (name, args = {}) => a.toolbox.call(name, args, { conversationId: 'c_test', source: 'agent' });
     const changes = [];

@@ -145,7 +145,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
      do jogo (o teste confere o código de `rec-actions.cjs`);
   2. defesa em profundidade: enquanto um comando remoto roda, e em tudo o que ele dispara (timers e promises, via
      `AsyncLocalStorage`), as funções de input do `win32.cjs` (`sendKeyTap`, `sendCtrlTap`, `sendChatPaste`,
-     `sendAdvancedCopy`, `copyItemForPrice`, `copyItemAfterRelease`, `focusGameWindow`, `restoreForeground`) recusam e registram
+     `sendItemCopy` (até a v0.8.6 do Guia, `sendAdvancedCopy`), `copyItemForPrice`, `copyItemAfterRelease`, `focusGameWindow`,
+     `restoreForeground`) recusam e registram
      `modo gravação: input ao jogo recusado` no `debug.log`. O teste confere que toda função do `win32.cjs` que chama
      `keybd_event` ou `SetForegroundWindow` está na lista. Teclas e cliques do jogador (eventos do Electron) não têm esse
      contexto e passam normalmente, mesmo durante um comando.
@@ -555,7 +556,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   menção à wiki no texto de privacidade do Copiloto (a interface é de outra frente; `integracao-ui.md`).
 - **Por que a wiki e não outra fonte:** tem API documentada, licença publicada, data de revisão por página e uma
   seção "Version history" por página. Notas de patch oficiais (fórum da GGG) e poe2db foram avaliados e não
-  implementados (`dados.md`, fonte 6): o fórum não tem API nem busca por termo, e o poe2db não publica termos.
+  implementados (`dados.md`, fonte 7): o fórum não tem API nem busca por termo, e o poe2db não publica termos.
 - **Limite conhecido (observado):** a wiki atrasa de forma desigual. Em 2026-12-14, com o jogo em 1.0, "Infusion"
   tinha entrada 1.0.0 (revisão de 2026-12-09), mas "Ice Nova" parava em 0.5.0 (revisão de 2026-07-20), e o corpo de
   "Armour Break" contradizia a entrada 1.0.0 da própria página. Por isso `get_wiki_page` destaca o começo da
@@ -568,3 +569,206 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Testes:** `test:copilot-knowledge` (24, rede simulada para a wiki), `test:copilot-wiki-live` (opcional, 3
   pedidos reais), `test:copilot-agent` (a regra do prompt), `test:copilot-core` e `test:copilot-host` (contagem e a
   chave `wiki`).
+
+## D18: PoE2DB como fonte do Copiloto, lido pelo Firecrawl com a chave do jogador (implementada na branch, 2026-12-14; tela e merge pendentes)
+- **Pedido do dono:** "implementa usar o poe2db com firecrawl". O PoE2DB tem o que as outras fontes não têm: números
+  de monstros e chefes (vida, resistências, dano), tabelas de gema por nível e páginas de palavra-chave.
+- **Decisões do coordenador (o dono pode rever):**
+  1. Consulta só em tempo de execução, sob demanda: quando o modelo chama a ferramenta depois de uma pergunta do
+     jogador. Nada em segundo plano, nada por timer, nada baixado em lote.
+  2. **Desligado por padrão e com a chave do próprio jogador.** O app não embute chave do Firecrawl. A chave fica
+     como as de IA (`safeStorage`, segredo `firecrawl.apiKey`), nunca em texto puro, log, resultado ou cache.
+  3. Sem a chave ou com o interruptor desligado, as duas ferramentas **não são oferecidas ao modelo** (o mesmo
+     `available()` da wiki desligada) e nenhum pedido sai.
+  4. Nenhum texto do site é embutido ou commitado: só o cache local do jogador. Os testes usam páginas inventadas.
+- **Decisões de desenho (minhas, registradas para revisão):**
+  - `get_poe2db_page` recebe um **nome de página** (ou uma URL do próprio poe2db.tw), nunca uma URL livre; só
+    `https://poe2db.tw/<idioma>/<Página>` pode ser montada, e os caminhos fechados no `robots.txt` são recusados.
+  - `search_poe2db` **não usa a rede**: resolve o nome pela previsibilidade das URLs (`/us/<Nome_Em_Inglês>`),
+    pelas páginas já lidas e seus links, pelos nomes do PoB2 e pelas páginas-índice. A busca paga do Firecrawl (2
+    créditos por 10 resultados) ficou de fora.
+  - Cache local por página de **14 dias**, encerrado antes quando a versão do jogo dos dados locais muda; página
+    inexistente lembrada por 1 dia (o Firecrawl cobra o 404). Proposta minha: páginas de dados de jogo só mudam com
+    patch, e cada leitura custa crédito do jogador.
+  - Teto de 10 páginas por 10 min, um pedido por vez, 2 s entre pedidos; `Retry-After` respeitado; recusa do site
+    pausa 10 min.
+  - "Testar chave" pergunta o saldo (`GET /v2/team/credit-usage`): confere a chave sem ler página e sem gastar.
+  - Ordem no prompt: dados locais do PoB2, depois PoE2DB (quando oferecido), depois wiki; fonte e data citadas;
+    divergência mostrada; o modelo não lê página para o que os dados locais respondem e avisa quando gastou crédito.
+- **Custo (documentação do Firecrawl de 2026-12-14):** 1 crédito por página, também quando vem do cache do Firecrawl e
+  quando o site responde 404/403; plano gratuito de 1.000 créditos por mês. Estimativa em `dados.md`, fonte 6.
+- **Ressalvas, ditas com franqueza:**
+  - **Termos do poe2db: desconhecidos para leitura automática.** O `robots.txt` só fecha dois caminhos e não achei
+    termos de uso que proíbam ou autorizem; a página de avisos diz que o conteúdo do jogo é da GGG e o de wiki é CC
+    BY-NC-SA 3.0. Nada ali proíbe este uso, mas também nada o autoriza. Em D17 eu não tinha recomendado raspar o
+    site por isso; a decisão de usar é do dono.
+  - **Quem lê o site é o Firecrawl, não o app**: o User-Agent, o IP e o respeito ao `robots.txt` nessa leitura são
+    os dele. Os termos do Firecrawl põem a responsabilidade pelo uso em quem tem a conta (o jogador).
+  - **Privacidade:** o Firecrawl recebe a URL da página, a chave e o IP do jogador, guarda a página no cache dele e o
+    pedido nos registros da conta. Não dá para pedir "não guardar" fora do plano Enterprise (Zero Data Retention).
+    Nenhum dado do jogador vai na URL.
+  - **Regras da GGG:** não toca o jogo nem os servidores da GGG; é leitura de um site de terceiros a pedido do
+    jogador. Os dados do PoE2DB vêm dos arquivos do jogo, extraídos por terceiros: o Lodestar não extrai nada.
+- **Pendente:** a tela (interruptor, campo de chave, botão de teste, texto de privacidade e custo; contrato em
+  `docs/copiloto/integracao-ui.md` §2.4), a menção em `docs/PRIVACIDADE.md`, e medir com um modelo real quantas
+  páginas ele lê por pergunta (não medido).
+- **Verificado:** `test:copilot-knowledge` (rede simulada), `-core`, `-host`, `-agent`, `-ui`, `check:ipc` e
+  `test:copilot-poe2db-live` com rede real (7 créditos gastos no total, com a chave que o dono autorizou para os
+  testes). O toolbox passa de 51 para 53 ferramentas registradas (51 em oferta por padrão).
+
+## D19: Chance e custo de craft no Copiloto, com os pesos do poe2db como estimativa declarada (implementada na branch, 2026-12-14; merge depende do usuário)
+- **Pedido do usuário:** depois da avaliação em `docs/pesquisa/crafting-custo-de-mercado.md`, o dono escolheu a
+  **opção A** para os pesos: manter a tabela herdada do poe2db, rotulada como estimativa da comunidade, com crédito, e
+  implementar a etapa 1 (chance e custo de um passo).
+- **Fato que obriga o rótulo (observado):** não existe peso oficial de modificador para o PoE2 1.0. No PoB2 0.26.0 e no
+  RePoE 1.0.0.4 o campo de peso só vale 0 ou 1 (pode ou não pode sair). Os pesos herdados vêm do poe2db.tw, que não
+  publica termos; 17 das 60 classes de item não têm estimativa (todos os pesos são 1).
+- **Decisão 1, crédito:** o `NOTICE.md` ganhou a seção "poe2db.tw (dados de craft)": origem dos dados e dos nomes em
+  português, ausência de termos publicados e o aviso de que os pesos são estimativa.
+- **Decisão 2, grupo `craft` no toolbox (54 ferramentas):** `get_craft_pool` (o que pode sair no próximo uso de uma
+  moeda e a chance de cada modificador), `list_craft_materials` (moedas, presságios, essências e ossos, com preço e
+  se a conta de chance cobre) e `estimate_craft_step` (chance de um alvo num uso; tentativas média, mediana e
+  percentil 90 de "repetir até acertar"; custo em Divine e Exalted pelo mercado que o Copiloto já tem). Tudo
+  analítico, local e sem rede além do preço. Detalhes em `docs/copiloto/ferramentas.md`, "Craft".
+- **Decisão 3, toda resposta declara a estimativa:** `weights_source` ("poe2db.tw, community estimate (data of
+  <data>)"), `weights_kind` e o aviso `WEIGHTS_ARE_ESTIMATES`. Onde a classe não tem peso estimado, a resposta diz
+  que a conta é uniforme (`weights_kind: "uniform"`, aviso `NO_WEIGHT_DATA`) em vez de omitir. Onde há peso, a
+  mesma conta com pesos iguais vai junto (`chance_uniform_pct`, `attempts_uniform`, `cost_uniform`) como medida
+  da incerteza.
+- **Decisão 4, uma fonte só para as regras:** o motor continua em `renderer/src/web/craft/craft-engine.ts` (a aba
+  Craft não muda). O main carrega `main/src/copilot/craft/craft-engine.generated.cjs`, cópia gerada por
+  `scripts/build-craft-core.mjs` (`npm run craft:core`; só tira os tipos, com o TypeScript que o projeto já usa) e
+  versionada. O cabeçalho leva o SHA-256 do fonte; `npm run build` regenera, `test:copilot-craft` e
+  `craft:core -- --check` falham se a cópia ficar velha, e o serviço avisa em tempo de execução
+  (`CRAFT_CORE_STALE`). **Por que assim:** `renderer/src` não entra no pacote do app, carregar `.ts` direto no
+  Electron empacotado não foi testado, e mover o arquivo mexeria na aba Craft enquanto outra frente traz o Guia 0.9.2.
+  Alternativas descartadas: reescrever a lógica no main (duas cópias que divergem) e carregar o `.ts` em runtime.
+- **Decisão 5, o que não é coberto falha em vez de chutar:** Vaal, desecrate, Orb of Chance, Recombinator, Orb of
+  Alchemy, Omen of Greater Exaltation e rotas de vários passos respondem `NOT_MODELED`. Repetir Exalted, Regal ou
+  Augmentation devolve só a chance de um uso (`supported: false` com o motivo); repetir Chaos é uma aproximação
+  declarada. Preço que o mercado não tem deixa o custo vazio (`UNPRICED`).
+- **Decisão 6, regra no prompt:** chance e custo de craft só saem dessas ferramentas, sempre ditos como estimativa e
+  com a fonte dos pesos; o que a ferramenta não cobre o modelo diz que o Lodestar não calcula.
+- **Diferença para o plano da avaliação:** a etapa 1 previa ler o pool do PoB2 do jogador. Com a opção A o pool e os
+  pesos vêm da mesma tabela herdada, e o PoB2 serve só para conferir os valores: quando um tier pedido tem outros
+  números no PoB2 do jogador, a resposta avisa (`TIER_VALUES_DIFFER_FROM_POB2`, com os dois textos).
+- **Regras:** D1 (nada do MultiTool nem do Craft of Exile; regras do motor herdado, MIT), D2 (só conta e conselho,
+  nenhuma ação no jogo), D6 (o Copiloto não busca no trade; preço de base só se o jogador informar).
+- **Pendente:** os dois defeitos herdados (valores de tier desatualizados e revelação do desecrate) continuam como
+  estão, descritos em `docs/pesquisa/crafting-custo-de-mercado.md`; nenhuma tela nova; nenhuma regra foi conferida em
+  jogo; o grupo não foi exercitado no app empacotado.
+
+## D20: Sincronização com o Guia v0.9.2 (feita na branch, 2026-12-14; merge na `main` depende do usuário)
+- **Observado:** `upstream/main` em `2028215` (v0.9.2), 7 commits depois do último ponto trazido, `7505118` (v0.8.6;
+  a D10 registra a v0.8.4, e a v0.8.6 entrou depois pelo merge `b9d9d56`, com conflito só de nome e versão). Diferença do
+  upstream: 181 arquivos, +7,1 mil/−1,15 mil linhas. O que chegou está em `referencias/guia-do-exilado.md`, "Novidades da
+  v0.9.x".
+- **Como foi feito:** `git fetch --no-tags upstream && git merge upstream/main`, merge de três vias normal (a ponte da D10
+  continua valendo). Nenhuma dependência nova e nenhuma mudança em `.github/workflows/`.
+- **Versão:** `package.json` fica `lodestar` **0.9.2**. Mesma regra da D10 e do merge da v0.8.6: a versão acompanha a do
+  Guia, para dizer de qual base o build saiu. O updater do Lodestar só olha `gucarvalho19/lodestar`, que ainda não tem
+  release, então o número não dispara atualização nenhuma. Quando houver release própria, o número precisa ser decidido
+  de novo (pendência do usuário, D7/D8).
+- **Conflitos (9 arquivos):**
+  - `package.json`: nome `lodestar`, versão 0.9.2; os scripts dos dois lados ficam (Copiloto e os 4 testes novos do Guia).
+  - `package-lock.json`: o do Lodestar com a versão nova. O upstream não mexeu em dependências; `npm install
+    --package-lock-only` (npm 11.6.4 do Node 24.21.0) gera o mesmo arquivo, menos os 61 campos `libc`, que foram mantidos.
+    `npm ci` instala a partir dele.
+  - `main/src/app/win32.cjs`: exportações do upstream (`sendItemCopy` no lugar de `sendAdvancedCopy`, mais
+    `clipboardHasFiles` e `disableWindowTransitions`) dentro do `guardExports` do modo de gravação (D9), com
+    `sendItemCopy` na lista `INPUT_FUNCTIONS`.
+  - `main/src/trade/trade.cjs`: os dois `require` ficam (`APP_USER_AGENT` e `trade-check-window.cjs`).
+  - `dataParser/import-icons.mjs`: User-Agent do Lodestar (`USER_AGENT`), com a categoria nova `Verisium`.
+  - `renderer/src/web/help/help-content.{pt,en}.ts` e `renderer/src/web/i18n/{pt-BR,en}.ts`: o upstream grava
+    `help-content.*` e `en.ts` com CRLF e o Lodestar tinha passado para LF, por isso o Git marcou os arquivos inteiros.
+    Refeito o merge de três vias com o fim de linha igualado: sobraram 5 trechos em cada ajuda e 3 em cada dicionário.
+    Em todos vale o texto novo do upstream com o nome Lodestar. As chaves do Copiloto, da bolsa (D12) e as outras do
+    Lodestar continuam (`check:i18n` confere os dois idiomas). Chaves que o upstream apagou e ninguém mais usa saíram:
+    `app.name`, `set.hk.admin`, `set.hk.nogame`, `set.hk.conflict` (e as `.d`), `set.hotkeys.sub`, `set.hk.group.campaign`,
+    `set.hk.group.game`; a seção "Atalhos rápidos" da ajuda também, porque os atalhos foram para Ajuda → Início.
+    Os três arquivos voltaram a ter CRLF, como no upstream, para o próximo merge não marcar o arquivo inteiro.
+- **Ajustes em código novo do upstream (identidade, D8):** nome Lodestar nos textos novos da ajuda e do i18n (`help.hk.*`,
+  `help.fix.keys2Yes`, `help.contact.log`, `set.esc`), na linha de versão que a Ajuda copia para o suporte
+  (`help.component.ts`) e `%APPDATA%\lodestar` em `scripts/test-debug-items.mjs` e
+  `dataParser/import-ee2-fixed-stats.mjs`. Ficaram como estão (pendências da D7): Discord, wiki e LivePix do Guia.
+- **Limpeza de código do upstream (`81a44e3`):** não apagou arquivo. Conferido que nada do que saiu é usado pelo Lodestar:
+  toda importação por `require` em `main/src`, `scripts` e `dataParser` ainda encontra o nome no módulo de destino, o
+  `ng build` compila o renderer e os testes do Copiloto, do modo de gravação e da bolsa passam.
+- **Efeito sobre o Copiloto e o que foi ajustado:**
+  - PoB2 instalado e nunca aberto: o motor do Guia agora recusa iniciar (`POB_FIRST_RUN`, arquivo `first.run` na pasta),
+    porque o `Launch.lua` do PoB2 rodaria a atualização do instalador dentro da pasta do jogador. O Copiloto usa o
+    mesmo motor (`PobWorker`), então recebe a recusa. `main/src/copilot/engine/engine.cjs` passa a tratar esse código
+    como "sem PoB2" (`POB_NOT_CONFIGURED`), com a instrução de abrir o PoB2 uma vez; a build importada fica salva, sem
+    números, com o aviso. **Pendente:** aviso próprio na tela do Copiloto (hoje a mensagem chega pela resposta da
+    ferramenta e do chat).
+  - Aviso antes de trocar a build de Minha build: é só da tela do Upgrader (`pob-builds.component.ts`). O Copiloto troca
+    a build ativa chamando `followProfile` direto (`upgrader-source.cjs` `setActive`, usado por `import_build` e pela
+    troca de build ativa), sem essa pergunta. **Pendente de decisão:** pedir confirmação no Copiloto quando a build
+    seguida veio de um site.
+  - PoB2 achado de outro jeito: só o buffer do `reg query` e a nova tentativa depois de 1 minuto em `pob2-data.cjs`.
+    O Copiloto chama `detectCommonPobInstallation` e `validatePobPath`, que não mudaram de contrato. O aviso de versão
+    (D16, `pob-versions.cjs`) não foi tocado pelo upstream.
+  - Build seguida com até 200 etapas (`MAX_STAGES`): o importador de links do Copiloto (D14) usa os mesmos leitores.
+- **Modo de gravação (D9):** `sendItemCopy` entrou na trava. O auxiliar novo `tapCtrlC` (o Ctrl+C em si) não é exportado;
+  as funções que chegam nele estão travadas. `test:rec` passou a seguir as chamadas dentro do `win32.cjs` e a exigir a
+  trava em toda função exportada que alcança envio de tecla ou de foco.
+- **Teste do updater:** `scripts/test-updater-lodestar.mjs` usava a "próxima versão" 0.9.0, que deixou de ser mais nova
+  que a do `package.json`; passou a 99.0.0.
+- **Pontos de atenção contra as regras (observado no código; nada foi removido, decisão do usuário):**
+  1. **Trade sem login pela sessão padrão, com o User-Agent dela** (`main/src/trade/trade.cjs`, função `http`, e
+     `main/src/trade/trade-check-window.cjs` `siteSession`/`siteUserAgent`). Antes o pedido anônimo ao site da GGG saía
+     com a base do Chromium mais `Lodestar/<versão> (+URL)` (D8). Agora sai com `session.defaultSession.getUserAgent()`
+     e com os cookies da sessão padrão. O `TradeClient.userAgent()` do Lodestar continua valendo só para o poe.ninja.
+     Inferido: o User-Agent padrão do Electron contém `lodestar/<versão>` e `Electron/<versão>`, ou seja, não se passa
+     por navegador comum, mas perde o formato com o endereço do projeto. Conferir com o app aberto.
+  2. **Janela de verificação do site** (`trade-check-window.cjs`, canal `price:open-check`): abre a página do site
+     oficial para o jogador passar pela verificação do Cloudflare à mão; nada é digitado nem clicado por ele. Depois os
+     pedidos do app reaproveitam o cookie desse passe. Para isso o app tira o atributo `Partitioned` dos cookies de
+     `*.pathofexile.com` e consulta a própria janela a cada 1 s para saber se a verificação passou. A GGG não fala desse
+     caso em `pesquisa/apis-oficiais-poe2.md` §7; é reaproveitar um passe anti-bot em pedidos feitos por programa.
+  3. **"Devolver a área de transferência"** (`main/src/shortcuts/clip-restore.cjs`, opção `price.restoreClipboard`,
+     desligada por padrão): com ela ligada, cada tecla de preço ou de comparação lê a área de transferência antes da
+     cópia (texto, HTML, RTF, imagem; arquivos e outros formatos fazem pular a devolução) e de novo depois. São duas
+     leituras por tecla, e a primeira é de conteúdo que não veio do jogo. Fica só em memória, por no máximo 15 s, e
+     nada vai para o log. A regra do `CLAUDE.md` diz "no máximo uma vez por tecla, com o usuário ciente": o jogador
+     liga a opção sabendo, mas a contagem passa de uma.
+  4. **Tecla de segurar trocável** (`main/src/shortcuts/escape-key.cjs`): um toque rápido repassa ao jogo um toque da
+     mesma tecla, como o ESC já fazia. Combinação com modificador não é repassada. Continua uma ação por acionamento.
+  5. **Cópia do item** (`win32.cjs` `tapCtrlC`): um Ctrl+C por tecla, só com o PoE2 na frente; o Ctrl é solto 10 ms
+     depois por timer, dentro da mesma ação. Sem mudança de regra.
+  6. **Fundo escuro da janela de preço** (`price-backdrop.cjs`): janela do app por cima do jogo; no modo travado ela
+     recebe o clique, que fecha a janela de preço e não chega ao jogo. Nada é enviado ao jogo.
+  7. **Limites de taxa:** `RateGate` continua lendo os cabeçalhos do site; `precheck` recusa a busca que teria de esperar,
+     antes de gastar uma vaga (`test:rate-gate`).
+  8. **Privacidade:** a linha que a Ajuda copia para o suporte tem versão, idiomas e o estado do jogo, sem nomes, caminhos
+     ou contas (`help.component.ts` `copyInfo`), e só vai para a área de transferência por clique do jogador.
+- **Decisões do dono sobre os pontos de atenção (2026-12-14):** os três ficam como vieram do Guia.
+  1. **Trade sem login.** Manter o User-Agent e os cookies da sessão padrão. O trade com login oficial continua
+     usando a sessão autenticada e o User-Agent dela (`main/src/trade/trade.cjs:206-214`).
+  2. **Verificação do site de trade.** Manter a janela e o reaproveitamento do passe pela sessão padrão. É o jogador
+     quem faz a verificação manualmente no site oficial (`main/src/trade/trade-check-window.cjs:74-127` e
+     `main/src/trade/trade.cjs:206-211`).
+  3. **Devolver a área de transferência.** Aceitar a segunda leitura por tecla como exceção à regra 2 do `CLAUDE.md`
+     porque a opção vem desligada (`renderer/src/web/background/config.service.ts:46`) e o aviso explica que a
+     leitura anterior à cópia do item inclui conteúdo de fora do jogo (`main/src/shortcuts/clip-restore.cjs:32-42`
+     e `:70-84`, `renderer/src/web/settings/settings-price.component.html:18-21`, `renderer/src/web/i18n/pt-BR.ts:1161`
+     e `renderer/src/web/i18n/en.ts:1162`).
+  4. **Copiloto troca a build de Minha build sem perguntar.** Fica como está, por decisão anterior do dono (D13: uma
+     lista só e uma build ativa só, as do Upgrader). O Copiloto continua chamando `followProfile` direto
+     (`main/src/copilot/upgrader-source.cjs:90`, a partir de `main/src/copilot/engine/engine.cjs:548` e `:697`), sem o
+     aviso que a tela do Upgrader ganhou. Isso encerra o "pendente de decisão" do item "Efeito sobre o Copiloto", acima.
+- **Testes:** `npm ci` e `npm run build` passam. Dos 77 scripts `test:*` e `check:*`, 69 passam, 4 falham e 4 foram pulados
+  (rede ou modelo: `test:copilot-market-live`, `-wiki-live`, `-agent-live`, `-e2e`). As 4 falhas são as mesmas da D10,
+  por dados que não estão no repositório: `test:lang` (listas do trade em português), `test:item-parser`,
+  `test:price-filters` e `test:trade-query` (`docs/EXEMPLOS_ITENS.md`); o `test:travel` da D10 agora passa. Com o PoB2
+  0.26.0: `test:copilot-engine` 10 de 10 e `test:copilot-plan-engine` 16 de 16. Na primeira rodada, com a máquina sem
+  memória livre, esses dois e outros seis caíram (Lua "not enough memory", processos que não iniciavam) e passaram ao
+  rodar de novo. Os testes rodaram com `APPDATA` numa pasta descartável.
+- **Não conferido (precisa do app aberto):** ajuda nova, troca das teclas de abrir, migração da configuração (versão 18 para 21),
+  price check e cópia do item com o jogo, "Devolver a área de transferência", User-Agent real do trade sem login e a
+  janela de verificação, busca ao vivo com link `br.`, aviso de troca de build no Upgrader, Copiloto com PoB2 nunca
+  aberto, modo de gravação e `npm run dist`.
+- **A cada sincronização, conferir:** identidade nos textos novos (`git grep` por "Guia do Exilado", "o Guia", "the
+  Guide", `guia-do-exilado`); User-Agent em código novo de rede; função nova do `win32.cjs` que mande tecla ou foco
+  (`test:rec`); o fim de linha de `help-content.*` e `en.ts` (CRLF); os campos `libc` do `package-lock.json`; o teste
+  do updater e os avisos de versão do PoB2 (D16).

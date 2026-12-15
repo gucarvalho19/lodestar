@@ -94,9 +94,13 @@
   cursor: default;
 }
 
-// Long names drop the "Category" word so the name itself fits.
-.fc.long .fl {
-  display: none;
+// Two cells wide with its "Category:"/"Base:" word always shown, so it is clear what the search covers.
+.fc {
+  grid-column: span 2;
+}
+
+.fc .fl {
+  flex: none;
 }
 
 .fc .fv {
@@ -105,9 +109,11 @@
   text-overflow: ellipsis;
 }
 
-.fc .chev {
-  flex: none;
-  color: var(--muted);
+// Unique name in the unique color, like the item title.
+.fc .fv.uname {
+  color: #ff9a3c;
+  font-family: var(--font-title);
+  font-size: var(--fs-md);
 }
 
 .fl {
@@ -249,9 +255,52 @@
 }
 
 .flags {
+  grid-column: -2 / -1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
   min-width: 0;
+}
+
+// Rarity chip next to the category, in the game's rarity colours; one cell wide.
+.fc.rar {
+  grid-column: span 1;
+  justify-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-title);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  border-width: 1px;
+}
+
+.fc.rar.static {
+  cursor: default;
+}
+
+.fc.rar.r-normal {
+  color: #e8e8e8;
+  border-color: #c8c8c8;
+}
+
+.fc.rar.r-magic {
+  color: #8888ff;
+  border-color: #8888ff;
+}
+
+.fc.rar.r-rare {
+  color: #f1c453;
+  border-color: #f1c453;
+}
+
+.fc.rar.r-unique {
+  color: #ff9a3c;
+  border-color: #ff9a3c;
+}
+
+.fc.rar.r-nonunique,
+.fc.rar.r-any {
+  color: var(--muted);
 }

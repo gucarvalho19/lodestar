@@ -87,8 +87,9 @@ function isLoginHost(url) {
   }
 }
 
-// Only it may leave the app's own pages (main.cjs blocks every other one).
+// Only it and the site check window may leave the app's own pages (main.cjs blocks every other one); both have their own guard.
 function isLoginContents(wc) {
+  if (require('./trade-check-window.cjs').isCheckContents(wc)) return true;
   return !!loginWin && !loginWin.isDestroyed() && loginWin.webContents === wc;
 }
 

@@ -35,6 +35,11 @@ const MODEL_RE = /^[A-Za-z0-9._[\]-]{1,80}$/;
 // directory, and a check of the init event: if the CLI reports any tool other
 // than the Lodestar ones, the run is stopped.
 function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersion = '0.0.0' } = {}) {
+  // The model the CLI said it used, by configured name ('' = no --model: the CLI's own default). Known only after a
+  // run in this session; kept in memory.
+  const seenModels = new Map();
+  const configuredModel = (cfg) => String(cfg?.claudeCode?.model || '');
+
   return {
     id: 'claude-code',
     label: 'Claude Code (CLI local)',
@@ -53,7 +58,18 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         };
       }
       if (cli.unsupported) return { ready: false, reasonCode: 'CLI_UNSUPPORTED', reason: cli.unsupported, egress, details: { path: cli.command } };
+      // A name the CLI would not get (it was silently dropped before, and the CLI's default answered instead).
+      const wanted = configuredModel(cfg);
+      if (wanted && !MODEL_RE.test(wanted)) {
+        return { ready: false, reasonCode: 'BAD_MODEL', reason: 'Nome de modelo inválido para o Claude Code: use um apelido (haiku, sonnet, opus) ou o id do modelo, ou deixe vazio para o padrão do CLI.', model: wanted, egress, details: { path: cli.command } };
+      }
       return { ready: true, model: cfg.claudeCode.model || 'padrão do Claude Code', egress, details: { path: cli.command } };
+    },
+
+    /** No model set = the CLI's own default (no --model): its name is known only after the CLI ran once. */
+    modelInfo({ cfg }) {
+      const configured = configuredModel(cfg);
+      return { configured, effective: seenModels.get(configured) || configured || null, source: configured ? 'settings' : 'cli-default' };
     },
 
     async run(req) {
@@ -132,7 +148,8 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       }
 
       const model = String(cfg.claudeCode.model || '');
-      if (model && MODEL_RE.test(model)) args.push('--model', model);
+      if (model && !MODEL_RE.test(model)) throw new CopilotError('BAD_MODEL', 'Nome de modelo inválido para o Claude Code.');
+      if (model) args.push('--model', model);
       const effort = String(cfg.claudeCode.effort || '');
       if (EFFORTS.has(effort)) args.push('--effort', effort);
 
@@ -178,6 +195,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
             killChild();
             break;
           }
+          if (typeof ev.model === 'string' && ev.model) seenModels.set(configuredModel(cfg), ev.model);
           log?.info?.(`[copilot] claude-code: modelo ${ev.model}, ferramentas ${(ev.tools || []).length}, mcp ${server ? server.status : 'nenhum'}`);
           continue;
         }

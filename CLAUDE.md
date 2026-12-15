@@ -9,8 +9,9 @@ usado apenas como especificação funcional.
 Rumo desde 2026-12-14: **copiloto de IA para PoE2** (build, simulação e assistência; `docs/decisoes.md` D11 e a seção
 "Copiloto" abaixo).
 
-Status: **fork do Guia do Exilado v0.8.0** (MIT, Electron 45 + Angular 22). Mantemos o login no site de trade e o price check
-do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuição decididos em D8.
+Status: **fork do Guia do Exilado** (MIT, Electron 45 + Angular 22), feito na v0.8.0 e sincronizado até a **v0.9.2**
+(`docs/decisoes.md` D10 e D20; a versão do `package.json` acompanha a do Guia). Mantemos o login no site de trade e o price
+check do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuição decididos em D8.
 
 Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o usuário:
 - Updater e `scripts/publish-release.ps1` já apontam para `gucarvalho19/lodestar` (`PROJECT_REPO` em
@@ -24,7 +25,7 @@ Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o
 
 ## Onde está cada coisa
 - `docs/decisoes.md`: decisões aceitas/pendentes. **Leia antes de propor arquitetura.** Registre decisões novas ali.
-- `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades v0.8.0) e comparação com o MultiTool.
+- `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades da v0.8.0 e da v0.9.x) e comparação com o MultiTool.
 - `docs/pesquisa/apis-oficiais-poe2.md`: APIs oficiais da GGG (OAuth, endpoints, rate limits, política de UA, regras para ferramentas).
 - Código herdado do Guia: `main/src/*.cjs` (processo main do Electron, CommonJS), `renderer/src` (Angular), `ipc/` (contratos
   de IPC tipados), `dataParser/` → `content/` (dados de jogo), `scripts/` (testes `npm run test:*`), `docs/POLITICAS_GGG.md`,
@@ -52,7 +53,7 @@ Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o
 - Git: branch `main`; `origin` = https://github.com/gucarvalho19/lodestar; `upstream` =
   https://github.com/zahduk/guia-do-exilado, só leitura (push bloqueado). Para trazer novidades do Guia:
   `git fetch --no-tags upstream && git merge upstream/main` (o upstream reescreveu o histórico em 2026-12; ver
-  `docs/decisoes.md` D10). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
+  `docs/decisoes.md` D10; a lista do que conferir a cada sincronização está em D20). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
   nos workflows. Trabalho que altera código: uma branch e um worktree do Orca por tarefa, merge na `main` só com aprovação.
   O workflow agendado "Twitch status" herdado do Guia fica desligado no GitHub (`gh workflow enable` reativa).
 - Dev: o Angular CLI exige **Node >= 24.15** (ou 22.22.3). Se o Node padrão for mais velho, use um Node novo (ex.: o 24.21.0
@@ -95,7 +96,7 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   importado de novo, pelo import do Upgrader (D14). Fora do
   app (CLI, MCP, testes) vale o cadastro próprio.
 - `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
-  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `notes/` (notas do jogador, D15), `tools/` (51 ferramentas), `agent/` (provedores
+  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `notes/` (notas do jogador, D15), `craft/` (chance e custo de um passo de craft, D19; `craft-engine.generated.cjs` é cópia gerada do motor da aba Craft: mude o `.ts` e rode `npm run craft:core`), `tools/` (56 ferramentas; 54 em oferta por padrão, as duas do PoE2DB só com a chave do jogador), `agent/` (provedores
   `claude-code`, `anthropic`,
   `openai-compatible`), `voice/` (sidecar Python opcional), `mcp/`. Os números vêm do motor e das fontes, nunca do modelo.
 - Rodar (o Node 24.11 basta para scripts; o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
@@ -103,9 +104,9 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   scripts/fixtures/copilot/builds/ranger-deadeye.xml` (`--tool-log <arquivo>` grava as chamadas de ferramenta), MCP stdio `npm run copilot:mcp` (só pelo repositório).
 - Sem `--data-dir`/`LODESTAR_COPILOT_DATA`, a CLI e o chat usam `%APPDATA%\lodestar\copilot`, a mesma pasta do app:
   em testes, aponte para uma pasta própria.
-- Testes: `npm run test:copilot-core`, `-upgrader` (builds do Upgrader, D13), `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
+- Testes: `npm run test:copilot-core`, `-upgrader` (builds do Upgrader, D13), `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-craft`, `-voice`,
   `-plan`, `-plan-engine` (com PoB2), `-ui` (ponte IPC com o host real), `test:cx`, `check:ipc`. Com Electron:
-  `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
+  `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-poe2db-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
   logado e PoB2; pula com aviso sem eles). `node scripts/copilot-tools-doc.mjs` regenera
   `docs/copiloto/ferramentas-referencia.md`.
 - App empacotado: `npm run dist` gera `release\Lodestar-<versão>-portatil.exe` e o instalador (Node 24.21.0 sozinho
@@ -113,6 +114,9 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   existe no empacotado: para dirigir a janela num teste, abra com `--remote-debugging-port=<porta>` e use o CDP
   (`Runtime.evaluate`, `DOM.setFileInputFiles`, `Page.captureScreenshot`); feche com `Browser.close`.
   `LODESTAR_COPILOT_MOCK=1` liga o backend simulado da UI (só fora do empacotado, para desenvolver a interface).
+- PoE2DB pelo Firecrawl (D18): `knowledge/poe2db.cjs`, desligado por padrão e só com a chave do Firecrawl do próprio
+  jogador (`safeStorage`); cada página nova custa 1 crédito dele. Nunca embuta chave nem texto do site; os testes usam
+  páginas inventadas. `test:copilot-poe2db-live` usa `LODESTAR_FIRECRAWL_KEY` e gasta até 4 créditos (pula sem ela).
 - Variáveis: `LODESTAR_POB_PATH`, `LODESTAR_COPILOT_DATA`, `LODESTAR_CLAUDE_PATH` (caminho do `claude.exe` no chat e nos testes),
   `LODESTAR_E2E_MODEL` (padrão `haiku`), `LODESTAR_LIVE_MODEL`, `LODESTAR_VOICE_PYTHON` (Python do sidecar; nesta máquina
   `F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe`), `LODESTAR_VOICE_MODEL` (demo de voz), `LODESTAR_CHAT_DEBUG`.

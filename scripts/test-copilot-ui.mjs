@@ -241,6 +241,33 @@ try {
   assert.equal((await invoke('status')).config.wiki, false);
   assert.equal((await invoke('save', config)).config.wiki, true);
   console.log('OK IPC wiki (mock): default, validation, save, reopen and re-enable');
+  {
+    let st = await invoke('status');
+    assert.equal(st.config.poe2db, false);
+    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [false, false, 'OFF']);
+    await assert.rejects(invoke('save', { ...config, poe2db: 'true' }));
+    await assert.rejects(from(overlay)('poe2db-key', 'fc-mock'), 'the key is set from the main window only');
+    await assert.rejects(from(overlay)('poe2db-test'));
+    for (const bad of ['', '   ', 'fc mock', 7, undefined, 'x'.repeat(513)]) await assert.rejects(invoke('poe2db-key', bad), String(bad).slice(0, 20));
+    assert.deepEqual(await invoke('poe2db-test'), { ok: false, code: 'NO_KEY' });
+    st = await invoke('save', { ...config, poe2db: true });
+    assert.deepEqual([st.config.poe2db, st.poe2db.enabled, st.poe2db.reason], [true, false, 'NO_KEY']);
+    st = await invoke('poe2db-key', 'fc-mock-key-000000');
+    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [true, true, null]);
+    assert.ok(!JSON.stringify(st).includes('fc-mock-key'));
+    assert.ok(!fs.readFileSync(path.join(dataDir, 'mock-settings.json'), 'utf8').includes('fc-mock-key'), 'encrypted in the file');
+    assert.equal((await invoke('poe2db-test')).ok, true);
+    const { poe2db: _omit, ...noField } = config; // eslint-disable-line no-unused-vars
+    assert.equal((await invoke('save', noField)).config.poe2db, true, 'a screen that does not know the field keeps the saved value');
+    await stop();
+    stop = registerCopilot({ ...deps, mock: true });
+    st = await invoke('status');
+    assert.deepEqual([st.config.poe2db, st.poe2db.enabled, st.poe2db.key], [true, true, true], 'kept after reopening');
+    st = await invoke('poe2db-key', null);
+    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [false, false, 'NO_KEY']);
+    assert.equal((await invoke('save', config)).config.poe2db, false);
+    console.log('OK IPC poe2db (mock): default off, validation, key saved encrypted, test, reopen, removal');
+  }
   await assert.rejects(invoke('send', 'one', 'hello', {}));
   await assert.rejects(invoke('save', { ...config, provider: 'invalid' }));
   await assert.rejects(
@@ -565,4 +592,65 @@ try {
   delete globalThis.localStorage;
   await closeChat();
   fs.rmSync(profile, { recursive: true, force: true });
+}
+
+// PoE2DB through Firecrawl with the real host: a fake network, a made-up key and invented page text.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-poe2db-ui-'));
+  const KEY = 'fc-uitestkey0123456789abcdef';
+  const calls = [];
+  const fcHost = createCopilotHost({
+    userDataDir: dir,
+    env: {},
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString: (t) => Buffer.from('ENC:' + Buffer.from(t, 'utf8').toString('hex')),
+      decryptString: (b) => Buffer.from(Buffer.from(b).toString('utf8').slice(4), 'hex').toString('utf8'),
+    },
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), auth: init.headers.Authorization });
+      const body = String(url).endsWith('/v2/team/credit-usage')
+        ? { success: true, data: { remainingCredits: 42, planCredits: 500, billingPeriodEnd: '2027-01-01T00:00:00Z' } }
+        : { success: true, data: { markdown: 'Invented text of a test page.', metadata: { statusCode: 200, url: JSON.parse(init.body).url, creditsUsed: 1 } } };
+      return new Response(JSON.stringify(body), { status: 200 });
+    },
+  });
+  const close = registerCopilot({ ...deps, host: fcHost, mock: false });
+  try {
+    let st = await invoke('status');
+    assert.equal(st.config.poe2db, false);
+    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [false, false, 'OFF']);
+    assert.ok(!st.tools.includes('get_poe2db_page') && !st.tools.includes('search_poe2db'));
+    assert.deepEqual(Object.keys(st.poe2db).sort(), ['blocked_until', 'enabled', 'key', 'last_error', 'reason', 'usage']);
+    await assert.rejects(from(overlay)('poe2db-key', KEY));
+    await assert.rejects(from(overlay)('poe2db-test', KEY));
+    await assert.rejects(invoke('poe2db-key', 'fc with space'));
+    assert.deepEqual(await invoke('poe2db-test'), { ok: false, code: 'NO_KEY', error: 'No Firecrawl key is saved.' });
+    assert.deepEqual(await invoke('poe2db-test', KEY), { ok: true, remaining_credits: 42, plan_credits: 500, period_end: '2027-01-01T00:00:00Z' });
+    assert.equal(calls.at(-1).auth, 'Bearer ' + KEY);
+    st = await invoke('poe2db-key', KEY);
+    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [false, true, 'OFF'], 'a key alone does not turn it on');
+    st = await invoke('save', { ...st.config, poe2db: true });
+    assert.deepEqual([st.config.poe2db, st.poe2db.enabled, st.poe2db.reason], [true, true, null]);
+    assert.ok(st.tools.includes('get_poe2db_page') && st.tools.includes('search_poe2db'));
+    assert.equal(fcHost.config.get().poe2db, true);
+    const read = await invoke('call', 'get_poe2db_page', { name: 'Test Page' });
+    assert.deepEqual([read.ok, read.data.credits_used, read.data.url], [true, 1, 'https://poe2db.tw/us/Test_Page']);
+    st = await invoke('status');
+    assert.equal(st.poe2db.usage.session_credits, 1);
+    const { poe2db: _omit, ...noField } = st.config; // eslint-disable-line no-unused-vars
+    assert.equal((await invoke('save', noField)).config.poe2db, true, 'a screen that does not send the field keeps it');
+    assert.ok(!JSON.stringify([st, read]).includes(KEY), 'the key never comes back to the screen');
+    for (const f of fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())) {
+      assert.ok(!fs.readFileSync(path.join(f.parentPath, f.name), 'utf8').includes(KEY), 'key in ' + f.name);
+    }
+    st = await invoke('poe2db-key', null);
+    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [false, false, 'NO_KEY']);
+    assert.ok(!st.tools.includes('get_poe2db_page'));
+    assert.equal((await invoke('call', 'get_poe2db_page', { name: 'Test Page' })).code, 'UNAVAILABLE');
+    console.log('OK IPC poe2db (host): off by default, key test and save, switch, tools offered, read with cost, key never returned, removal');
+  } finally {
+    await close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }

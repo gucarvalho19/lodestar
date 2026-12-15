@@ -2,7 +2,7 @@
 
 // After the character selection screen a party member often levels first; two level-ups in a row of the same
 // name, before ours, confirm a real switch (checked against a real Client.txt with party play).
-export const SWITCH_AFTER_LOGIN = 2;
+const SWITCH_AFTER_LOGIN = 2;
 
 export interface PickState {
   // Character shown now ('' = none yet).

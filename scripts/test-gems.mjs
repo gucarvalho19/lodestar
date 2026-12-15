@@ -130,7 +130,7 @@ if (fs.existsSync(gemsLua)) {
   const typeOf = (n) => gl.gemTypeOf({ name: n, support: false }, real[n]);
   same(['Herald of Ice', 'Raging Spirits', 'Cast on Critical', 'Archmage', 'Skeletal Warrior', 'Blink'].map(typeOf), Array(6).fill('spirit'), 'PoB2: gemas espirituais');
   same(['Ice Shot', 'Arc', 'Ball Lightning', 'Tornado Shot'].map(typeOf), Array(4).fill('skill'), 'PoB2: gemas de habilidade');
-  same(typeOf('Shock Conduction'), 'support', 'PoB2: reforço');
+  same(typeOf('Shock Conduction I'), 'support', 'PoB2: reforço');
 } else console.log('(PoB2 não instalado: parte com o Gems.lua real pulada)');
 
 same(gl.gameGemName('Ice Shot', 'en', ptByEn), 'Ice Shot', 'jogo em inglês');

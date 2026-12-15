@@ -1,0 +1,20 @@
+Item Class: Charms
+Rarity: Magic
+Mistbound Thawing Charm
+--------
+Lasts 3 Seconds
+Consumes 40 of 40 Charges on use
+Currently has 40 Charges
+Grants Immunity to Freeze
+--------
+Requires: Level 20
+--------
+Item Level: 36
+--------
+{ Implicit Modifier }
+Used when you become Frozen
+--------
+{ Prefix Modifier "Mistbound" (Tier: 6) — Charm, Mana }
+Recover 66(55-75) Mana when Used
+--------
+Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.

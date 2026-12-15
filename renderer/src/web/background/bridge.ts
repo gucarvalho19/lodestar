@@ -47,7 +47,7 @@ function browserFallback(): ExiladoBridge {
       candidates: async () => [],
       pick: async () => null,
     },
-    env: { onUpdate: noop },
+    env: { onUpdate: noop, keyCapture: () => undefined },
     clipboard: { write: async (t) => (await navigator.clipboard?.writeText(t), true) },
     files: {
       saveExport: async (name) => name,
@@ -310,6 +310,7 @@ function browserFallback(): ExiladoBridge {
     price: {
       onShow: noop,
       size: () => {},
+      ready: () => {},
       close: () => {},
       pin: () => {},
       dragStart: () => {},
@@ -322,6 +323,7 @@ function browserFallback(): ExiladoBridge {
       leagues: async () => ({ ok: false, error: appOnly() }),
       data: async () => ({ ok: false, error: appOnly() }),
       statsPt: async () => ({ ok: false, error: appOnly() }),
+      openCheck: () => {},
       search: async () => ({ ok: false, error: appOnly() }),
       fetch: async () => ({ ok: false, error: appOnly() }),
       exchange: async () => ({ ok: false, error: appOnly() }),

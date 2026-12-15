@@ -6,7 +6,7 @@ import { USER_AGENT } from './user-agent.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 const outDir = path.join(root, 'renderer', 'public', 'icons', 'ninja');
 const UA = USER_AGENT;
-const KINDS = ['Currency', 'Fragments', 'Runes', 'SoulCores', 'Essences', 'Idols', 'UncutGems', 'LineageSupportGems', 'Abyss', 'Ritual', 'Expedition', 'Delirium', 'Breach'];
+const KINDS = ['Currency', 'Fragments', 'Runes', 'SoulCores', 'Essences', 'Idols', 'UncutGems', 'LineageSupportGems', 'Abyss', 'Ritual', 'Expedition', 'Delirium', 'Breach', 'Verisium'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = async (url) => {
   const res = await fetch(url, { headers: { 'User-Agent': UA } });

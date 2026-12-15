@@ -11,6 +11,8 @@ const MAX_TREE_BYTES = 64 * 1024 * 1024;
 const MAX_GEMS_BYTES = 32 * 1024 * 1024;
 
 let discoveredPath = null;
+let discoveredAt = 0;
+const REDISCOVER_MS = 60 * 1000;
 const cache = new Map();
 
 function fail(code, error) {
@@ -21,12 +23,14 @@ function fail(code, error) {
 function programFolder(pobPath) {
   let root = String(pobPath || '').trim();
   if (!root) {
-    if (discoveredPath === null) {
+    // A miss is retried after a minute, so installing PoB2 with the app open works without a restart.
+    if (discoveredPath === null || (!discoveredPath && Date.now() - discoveredAt > REDISCOVER_MS)) {
       try {
         discoveredPath = detectCommonPobInstallation('') || '';
       } catch {
         discoveredPath = '';
       }
+      discoveredAt = Date.now();
     }
     root = discoveredPath;
   }

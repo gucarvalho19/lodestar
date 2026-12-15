@@ -63,7 +63,10 @@ export class MacrosComponent {
   protected commit(): void {
     const d = this.draft();
     if (!d.command.trim().startsWith('/') || !d.label.trim()) return;
-    const clean: ChatMacro = { ...d, label: d.label.trim(), command: d.command.trim(), desc: d.desc?.trim() || undefined };
+    const desc = d.desc?.trim() || undefined;
+    const base: ChatMacro = { ...d, label: d.label.trim(), command: d.command.trim(), desc: undefined };
+    // The built-in text is not saved, so it keeps following the interface language.
+    const clean: ChatMacro = { ...base, desc: desc && desc !== this.desc(base) ? desc : undefined };
     const list = this.items();
     this.save(this.editing() === 'new' ? [...list, clean] : list.map((m) => (m.id === clean.id ? clean : m)));
     this.editing.set(null);

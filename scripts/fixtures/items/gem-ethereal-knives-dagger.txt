@@ -1,0 +1,36 @@
+Item Class: Skill Gems
+Rarity: Gem
+Ethereal Knives
+--------
+Attack, Projectile, Physical, Chaos
+Level: 18
+Quality: +20% (augmented)
+Cost: 30 Mana
+Attack Speed: 75% of base
+Attack Damage: 74%
+--------
+Requires: Level 78, 75 Dex, 75 Int
+Requires: Dagger
+--------
+Sockets: G G G G 
+--------
+Flip backwards and throw a fan of daggers, multiple of which can Hit the same target, damaging and Impaling them. Using this Skill from Stealth does not break Stealth or backflip, and throws spectral knives in a tighter spread. The spectral knives do not Hit targets or deal damage, but inflict powerful Spectral Impales.
+--------
+Standard
+--------
+Fires 15 Projectiles
+Fires 35% more Projectiles while Dual Wielding, distributed between your weapons
+100% more Impale Magnitude
+Impales on Hit
+--------
+Stealth
+--------
+Attack Damage: 280%
+--------
+Fires 12 Projectiles
+Fires 35% more Projectiles while Dual Wielding, distributed between your weapons
+35% more Projectile Speed
+Impales inflicted are Spectral
+Does not Hit, but Impales targets as though Hitting
+--------
+Skills can be managed in the Skills Panel.

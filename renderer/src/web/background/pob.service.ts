@@ -436,6 +436,7 @@ const ERROR_KEYS: Record<string, string> = {
   SLOT_INVALID: 'pob.err.slot',
   WORKER_UNHEALTHY: 'pob.err.worker',
   POB_PATH_INVALID: 'pob.err.path',
+  POB_FIRST_RUN: 'pob.err.firstRun',
   BUILD_NOT_FOUND: 'pob.err.build',
   BUILD_PARSE_FAILED: 'pob.err.build',
   NO_BUILD_LOADED: 'pob.err.noBuild',

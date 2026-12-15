@@ -35,10 +35,20 @@ for (const raw of text.split(/\r?\n/)) {
   }
 }
 
-const mods = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+const file = path.resolve('renderer/public/data/map-mods.json');
+// The Portuguese texts come from import-map-mods-pt.mjs: kept by id so running this again does not erase them.
+let prev = null;
+try {
+  prev = JSON.parse(fs.readFileSync(file, 'utf8'));
+} catch {
+  prev = null;
+}
+const prevPt = new Map((prev?.mods ?? []).filter((m) => m.ptPatterns).map((m) => [m.id, m.ptPatterns]));
+const mods = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id)).map((m) => (prevPt.has(m.id) ? { ...m, ptPatterns: prevPt.get(m.id) } : m));
 const out = {
   _source: 'Padrões de modificadores de mapa derivados do Exile-UI (MIT, (c) 2022 Lailloken).',
+  ...(prev?._sourcePt ? { _sourcePt: prev._sourcePt } : {}),
   mods,
 };
-fs.writeFileSync(path.resolve('renderer/public/data/map-mods.json'), JSON.stringify(out, null, 1));
+fs.writeFileSync(file, JSON.stringify(out, null, 1));
 console.log(`map mods: ${mods.length}`);

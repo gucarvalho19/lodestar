@@ -75,11 +75,13 @@ receber `copilotHost` e repassar as chamadas (seção 5).
 | `secrets` | Chaves: `names` (objeto com os nomes aceitos), `list()`, `has(name)`, `set(name, value)`, `remove(name)`, `available()`. Não existe `get`: a chave nunca volta. |
 | `agent` | O agente com a trava de ligado/desligado (abaixo). |
 | `notes` | As notas do jogador como a tela usa (seção 2.2): `list`, `add`, `update`, `remove`, `restore`, `clearOrphan`, `onChange(fn)`, `limits`. Tudo o que passa por aqui é gravado com origem `player`; erros são `CopilotError` (o `copilot-ipc.cjs` os devolve como `{ ok: false, code, error, details }`). Funciona com o copiloto desligado. |
+| `poe2db` | A consulta ao PoE2DB pelo Firecrawl (seção 2.4): `status()`, `setKey(valor)` (vazio apaga), `hasKey()`, `testKey({ key? })`. |
 | `voice` | O serviço de voz (`voz.md`): `transcribe`, `synthesize`, `status`, `warmup`, `getConfig`, `setConfig`, `keys`, `setKey`, `onEvent`, `ptt`, `recordingEnded`, `isEnabled`, `currentConfig`, `ready`, `dispose`. |
 | `toolbox` | `list()` e `call(name, args, { signal, timeoutMs })` (seção 3). Funciona com o copiloto desligado: as telas do app (Build, simular item, revisões) usam o motor sem IA. |
-| `copilot` | O objeto de `createCopilot`: `engine`, `toolbox`, `services` (`engine`, `store`, `knowledge`, `market`), `dataDir`, `shutdown`. |
+| `copilot` | O objeto de `createCopilot`: `engine`, `toolbox`, `services` (`engine`, `store`, `notes`, `knowledge`, `wiki`, `poe2db`, `market`), `dataDir`, `shutdown`. |
 | `status({ probeProviders })` | Retrato para a tela de configurações e o cabeçalho do chat (abaixo). |
 | `isActive()` | `true` quando há provedor escolhido e o copiloto está ligado. |
+| `warmup()` | Deixa pronto o índice de conhecimento (dados lidos da pasta do PoB2 do jogador) **fora do turno**: quando precisa montar, monta numa thread de trabalho (`knowledge/index-worker.cjs`) e o processo principal só lê o cache em disco (cerca de 0,2 s). Só age com o copiloto ligado e pasta do PoB2 válida; lê arquivos locais, nada de rede nem de jogo; não sobe o PoB2. Resolve sempre: `{ status: 'ready', from: 'worker' \| 'cache' \| 'memory', entries, ms }`, `{ status: 'skipped', reason: 'DISABLED' \| 'NO_POB' \| 'RECENT' \| 'CLOSING' \| 'NO_KNOWLEDGE' }` ou `{ status: 'failed', error }` (nesse caso a primeira ferramenta de conhecimento monta como antes). O `copilot-ipc.cjs` já chama sem esperar a cada `status` pedido pela janela principal e depois de `save`; chamadas repetidas custam nada (a verificação é espaçada em 60 s). A tela não precisa fazer nada. |
 | `shutdown()` | Cancela turnos, para a voz e o processo do PoB2. Chame no `before-quit`. |
 | `dataDir` | `<userData>/copilot`. |
 
@@ -93,7 +95,7 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
  "claudeCode": { "path": "", "model": "", "effort": "" },
  "anthropic": { "model": "", "effort": "", "baseUrl": "" },
  "openaiCompatible": { "baseUrl": "", "model": "" },
- "pobPath": "", "league": "", "language": "", "wiki": true, "writeTools": null, "limits": null
+ "pobPath": "", "league": "", "language": "", "wiki": true, "poe2db": false, "writeTools": null, "limits": null
 }
 ```
 
@@ -105,7 +107,8 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
 | `anthropic.model/effort/baseUrl` | Vazio = padrão do agente (`claude-opus-5-5`, `medium`, `api.anthropic.com`). |
 | `openaiCompatible.baseUrl/model` | Ex.: `http://localhost:11434/v1` e `qwen3` (Ollama, sem chave), ou `https://api.openai.com/v1` com chave. |
 | `pobPath` | Pasta do PoB2 só do copiloto. Vazio = `pob.pobPath` do app, depois `LODESTAR_POB_PATH`, depois descoberta automática. Lido a cada chamada, sem reiniciar nada. |
-| `wiki` | `true` (padrão) deixa o Copiloto consultar a poe2wiki.net quando o modelo pede (`search_wiki`, `get_wiki_page`; `dados.md`, fonte 5). `false`: as duas ferramentas respondem `UNAVAILABLE` e nenhum pedido sai. Vale na chamada seguinte, sem reiniciar. Em Configurações → Copiloto, marque ou desmarque “Consultar a wiki do PoE2” e clique em Salvar. |
+| `wiki` | `true` (padrão) deixa o Copiloto consultar a poe2wiki.net quando o modelo pede (`search_wiki`, `get_wiki_page`; `dados.md`, fonte 5). `false`: as duas ferramentas saem da lista oferecida ao modelo nos três provedores (`toolbox.list()`, `status().tools.count` passa de 51 a 49; `groups[].tools` continua contando as registradas) e a mensagem leva uma linha `wiki_note` no `<app_context>` dizendo que a consulta está desligada; chamadas diretas pelo nome ainda respondem `UNAVAILABLE` (`details.setting: "wiki"`) e nenhum pedido sai. Vale no turno seguinte, sem reiniciar. Em Configurações → Copiloto, marque ou desmarque “Consultar a wiki do PoE2” e clique em Salvar. |
+| `poe2db` | `false` (padrão). `true` deixa o Copiloto ler páginas do poe2db.tw pelo Firecrawl quando o modelo pede, **se houver chave do Firecrawl salva** (seção 2.4; `dados.md`, fonte 6). Sem as duas coisas, `search_poe2db` e `get_poe2db_page` não são oferecidas ao modelo (`status().tools.count` fica em 51; com elas, 53) e nenhum pedido sai. Vale no turno seguinte, sem reiniciar. |
 | `league` | Liga do mercado. Vazio = `price.league` do app, depois a liga atual do trade (poe.ninja). |
 | `language` | Idioma das respostas (`pt-BR`, `en`…). Vai como `context.language` quando o turno não traz um. Vazio = pt-BR. |
 | `writeTools`, `limits` | `null` = padrões do agente (`agente.md`). |
@@ -116,9 +119,9 @@ andamento. Configuração de voz não passa por aqui: use `voice.setConfig` (ela
 
 ### Chaves (`secrets`)
 
-Nomes aceitos (`secrets.names` = `{ anthropic, openaiCompatible, voiceOpenai, voiceElevenlabs }`): `anthropic.apiKey`,
-`openai-compatible.apiKey`, `copilot.voice.openai`, `copilot.voice.elevenlabs`. São os nomes que o agente e a voz
-pedem.
+Nomes aceitos (`secrets.names` = `{ anthropic, openaiCompatible, voiceOpenai, voiceElevenlabs, firecrawl }`):
+`anthropic.apiKey`, `openai-compatible.apiKey`, `copilot.voice.openai`, `copilot.voice.elevenlabs`,
+`firecrawl.apiKey`. São os nomes que o agente, a voz e a consulta ao PoE2DB pedem.
 
 - `secrets.set(name, value)`: cifra com `safeStorage.encryptString` e grava em base64 em
   `<userData>/copilot/copilot-secrets.json`. Valor vazio apaga. Sem cifra disponível lança
@@ -126,6 +129,7 @@ pedem.
 - `secrets.list()`: `[{ name, present }]`. É o que a UI mostra ("chave salva" / "sem chave").
 - As chaves de voz também podem ser gravadas por `voice.setKey('openai' | 'elevenlabs', valor)`, que passa pelo mesmo
   cofre.
+- A chave do Firecrawl é gravada por `poe2db.setKey(valor)` (seção 2.4), no mesmo cofre.
 
 Verificado em `test:copilot-host`: o arquivo não contém a chave, nem `status()`, nem o log, nem
 `copilot-settings.json`.
@@ -142,7 +146,8 @@ Mesma API de `createAgent` (`agente.md`), com uma trava:
 | `listConversations()` | `[{ id, title, createdAt, updatedAt, messageCount, provider, mode }]` (mais recente primeiro). É o que o canal `copilot:list` devolve à tela (`ConversationRow` em `ipc/copilot.ts`). `mode` está explicado abaixo. |
 | `getConversation(id)` | `{ id, title, createdAt, updatedAt, lastProvider, messages: [...] }` ou `null`. |
 | `deleteConversation(id)` | Cancela se estiver rodando e apaga. |
-| `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, egress, details?, needsSecret, default }]`. Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
+| `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, modelConfigured, modelEffective, modelSource, egress, details?, needsSecret, default }]` (os três `model*` são os de `modelInfo()`, abaixo). Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
+| `modelInfo(id?)` | Que modelo responde pelo provedor escolhido (ou por `id`), sem I/O: `{ provider, configured, effective, source }`. `configured` vazio = o jogador não escolheu. `source`: `settings`; `agent-default` (anthropic: `claude-opus-5-5`); `cli-default` (claude-code sem modelo: roda sem `--model`, e `effective` fica `null` até o CLI rodar uma vez nesta sessão e dizer o modelo, por exemplo `claude-haiku-5-5`); `missing` (openai-compatible não tem padrão: fica `NO_MODEL`). O mesmo objeto vem em `status().model`. |
 | `testProvider(id)` | Manda "Reply with exactly: OK" ao provedor. `{ ok: true, provider, model, latencyMs, text }` ou `{ ok: false, provider, code, error }`. Só no clique do jogador. |
 
 **Modo da conversa (`mode` na lista).** É o `context.mode` da primeira mensagem do jogador: `chat` na aba Copiloto,
@@ -155,7 +160,7 @@ vem como `chat`; o campo nunca falta. O histórico do chat usa só as de modo `c
 não guarda as conversas da janela de item, então lá a lista só tem `chat`.
 
 `reason` e `egress` vêm em pt-BR; para en, traduza por `reasonCode` (`CLI_NOT_FOUND`, `CLI_UNSUPPORTED`,
-`NO_API_KEY`, `NO_BASE_URL`, `NO_MODEL`, `NO_PROVIDER_READY`, `STATUS_FAILED`, `NOT_READY`).
+`NO_API_KEY`, `NO_BASE_URL`, `NO_MODEL`, `BAD_MODEL` (claude-code: nome com caractere que o CLI não recebe; antes era ignorado em silêncio e o padrão do CLI respondia), `NO_PROVIDER_READY`, `STATUS_FAILED`, `NOT_READY`).
 
 ### `status()`
 
@@ -164,6 +169,7 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
 ```json
 {
  "enabled": false, "reason": "NO_PROVIDER", "provider": null,
+ "model": { "provider": null, "configured": "", "effective": null, "source": null },
  "data_dir": "<userData>/copilot",
  "engine": {
   "pob": { "path": "<pasta do PoB2>", "source": "argument", "version": "0.26.0", "layout": "installed",
@@ -172,12 +178,14 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
   "worker": { "state": "idle", "running": false },
   "simulation": { "context": "MAP", "boss": null, "enemy_level": null, "enemy_resists": null, "pob_config": {} }
  },
- "tools": { "count": 51, "groups": [
-  { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 11 },
+ "tools": { "count": 54, "groups": [
+  { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 13 },
   { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "loaded", "tools": 9 },
-  { "name": "notes", "status": "loaded", "tools": 4 } ] },
+  { "name": "notes", "status": "loaded", "tools": 4 }, { "name": "craft", "status": "loaded", "tools": 3 } ] },
  "market": { "providers": [ { "provider": "poe.ninja", "categories": ["Currency", "…"] } ], "ttl_minutes": 20, "min_refresh_minutes": 5, "max_fetches_per_call": 4 },
  "wiki": { "enabled": true, "host": "www.poe2wiki.net", "requests": 0, "last_error": null, "blocked_until": null },
+ "poe2db": { "enabled": false, "switch": false, "key": false, "reason": "OFF", "host": "poe2db.tw", "via": "api.firecrawl.dev", "requests": 0,
+             "usage": { "session_credits": 0, "month": "2026-12", "month_credits": 0, "month_pages": 0 }, "last_error": null, "blocked_until": null },
  "voice": { "enabled": false },
  "secrets": [ { "name": "anthropic.apiKey", "present": false }, "…" ],
  "secure_storage": true
@@ -187,7 +195,8 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
 `reason`: `NO_PROVIDER` (nenhum escolhido), `DISABLED` (escolhido, mas desligado) ou `null` (ligado). Sem PoB2,
 `engine.pob` é `null` e `engine.pob_error` traz `{ code: 'POB_NOT_CONFIGURED', message, details: { attempts } }`
 (cada lugar tentado e o problema). `engine.pob.tested` e `engine.pob_change` estão na seção 2.3. `{ probeProviders: true }` acrescenta `providers` (o mesmo de `agent.providers()`).
-A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchange`.
+A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchange`. `tools.count` é o que está em
+oferta ao modelo agora (51 por padrão); `groups[].tools` conta as registradas (53 com as duas do PoE2DB).
 
 ### Arquivos em `<userData>/copilot/`
 
@@ -202,6 +211,7 @@ A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchan
 | `notes/player.json`, `notes/builds/<id>.json` | notas | Notas do jogador e de cada build (seção 2.2). No backend simulado, `mock-notes/`. |
 | `knowledge/index.json` | conhecimento | Índice dos dados do PoB2 (refeito quando o PoB2 ou o app mudam). |
 | `wiki/cache/` | wiki | Buscas e páginas da poe2wiki.net que o jogador consultou (no máximo 200 arquivos; pode ser apagada). |
+| `poe2db/cache/`, `poe2db/index.json`, `poe2db/usage.json` | PoE2DB | Páginas do poe2db.tw que o jogador consultou (no máximo 200 arquivos), os nomes de página já vistos e o que o app gastou de créditos no mês. Podem ser apagados; apagar o cache faz as páginas serem pagas de novo. |
 | `plans/<id>.json` | plano | Planos de progressão (`create_progression_plan`, `update_progression_plan`). |
 | `planner-backups/` | plano | Cópia do `.build` que `save_build_planner_file` substituiu com `overwrite: true`. |
 | `market/` | mercado | Cache de cotações com idade e catálogo de nomes. |
@@ -566,15 +576,81 @@ acrescente a versão em `TESTED_POB_VERSIONS` (`main/src/pob/pob-versions.cjs`).
 tem a lista escrita e precisa mudar junto. A lista vai dentro do app: uma versão nova conferida chega ao jogador numa
 release do Lodestar.
 
+## 2.4 PoE2DB pelo Firecrawl: chave do jogador, interruptor e teste
+
+Esta seção basta para fazer a tela. Decisão em `docs/decisoes.md` D18; o que sai da máquina, custo e cache em
+`dados.md`, fonte 6. **A tela ainda não existe**: o backend, a ponte e o backend simulado estão prontos.
+
+**O que é.** Uma fonte opcional: com ela o Copiloto lê páginas do poe2db.tw (vida e resistências de chefes, tabelas
+de gema por nível, palavras-chave) por um serviço pago, o Firecrawl, usando a **chave do próprio jogador**. Começa
+desligada, o app não traz chave nenhuma, e cada página nova custa 1 crédito da conta do jogador.
+
+### Canais (`window.exilado.copilot`, tipos em `ipc/copilot.ts`)
+
+| Membro | Canal | O que faz |
+|---|---|---|
+| `status()` → `Status.poe2db` | `copilot:status` | `{ enabled, key, reason, usage, last_error, blocked_until }` (tipo `Poe2dbStatus`). `key` só diz se há chave salva. |
+| `save(config)` com `config.poe2db: boolean` | `copilot:save` | Liga ou desliga. O campo é opcional: uma tela que não o manda mantém o valor salvo. |
+| `poe2dbKey(chave \| null)` | `copilot:poe2db-key` | Salva a chave cifrada (`safeStorage`) ou, com `null`, apaga. Devolve o `Status` novo. Só a janela principal; recusa com um turno em andamento, chave vazia, com espaço ou com mais de 512 caracteres. |
+| `poe2dbTest(chave?)` | `copilot:poe2db-test` | Confere a chave perguntando o saldo ao Firecrawl: **não lê página e não gasta crédito**. Com argumento, testa a chave digitada antes de salvar; sem, a salva. Só a janela principal. |
+
+`poe2dbTest` devolve (`Poe2dbTest`):
+
+```json
+{ "ok": true, "remaining_credits": 4814, "plan_credits": 8000, "period_end": "2026-12-25T15:49:01.000Z" }
+{ "ok": false, "code": "AUTH", "error": "Firecrawl refused the key (HTTP 401): it is invalid or was revoked. …" }
+```
+
+`code` quando falha: `NO_KEY` (nada salvo nem digitado), `AUTH` (chave recusada), `NO_CREDITS`, `RATE_LIMITED`,
+`NETWORK`, `TIMEOUT`, `UPSTREAM_ERROR`, `UNAVAILABLE`. O `error` é em inglês, para o log: a tela escreve o texto
+dela a partir do `code`.
+
+`Status.poe2db`:
+
+| Campo | Significado |
+|---|---|
+| `enabled` | `true` só com o interruptor ligado **e** chave salva. Só então o modelo recebe `search_poe2db` e `get_poe2db_page`. |
+| `key` | Há chave salva. A chave nunca vem para a tela. |
+| `reason` | `OFF` (interruptor desligado), `NO_KEY` (ligado, sem chave) ou `null`. |
+| `usage` | `{ session_credits, month, month_credits, month_pages }`: créditos que **este app** gastou desde que abriu e no mês (`YYYY-MM`). A conta do jogador pode ter outros usos. |
+| `last_error` | `{ code, at }` da última falha, ou `null`. |
+| `blocked_until` | Data ISO até quando a consulta está em pausa (limite ou recusa), ou `null`. |
+
+### O que a tela precisa ter (Configurações → Copiloto)
+
+1. **Interruptor** "Consultar o PoE2DB pelo Firecrawl" (`config.poe2db`), desligado por padrão. Com `reason:
+   "NO_KEY"`, dizer que falta a chave.
+2. **Campo de chave** do Firecrawl (tipo senha, nunca preenchido de volta): mostra "chave salva" quando
+   `Status.poe2db.key`, com Salvar (`poe2dbKey(valor)`) e Remover (`poe2dbKey(null)`).
+3. **Botão "Testar chave"** (`poe2dbTest(valor digitado)` ou `poe2dbTest()`): mostrar "chave aceita, N créditos
+   restantes" ou o motivo. Só no clique do jogador.
+4. **Texto de privacidade e custo**, visível antes de ligar. Precisa dizer, no mínimo:
+   - a chave é do jogador (conta dele em firecrawl.dev; o plano gratuito tem 1.000 créditos por mês) e fica cifrada
+     neste computador;
+   - cada página nova do poe2db lida custa 1 crédito; páginas já lidas ficam salvas aqui por 14 dias e não custam de novo;
+   - o que sai do computador: o endereço da página do poe2db e a chave, para o Firecrawl (empresa dos EUA), que
+     também vê o IP; nada da build nem da conversa. O Firecrawl guarda a página e o registro do pedido na conta do jogador;
+   - o PoE2DB é um site de terceiros sem ligação com o Lodestar nem com a GGG; o texto dele pode divergir do PoB2.
+5. **Gasto**: mostrar `usage.month_credits` ("N créditos gastos por este app em <mês>") e, depois de um teste, o saldo.
+6. No chat nada muda: `get_poe2db_page` aparece como qualquer ferramenta; o `tool_result.data` traz `url`,
+   `as_of` e `credits_used`, se a tela quiser mostrar "1 crédito" ao lado.
+
+### Backend simulado (`LODESTAR_COPILOT_MOCK=1`)
+
+O interruptor e a chave são gravados em `mock-settings.json` (a chave cifrada, como as outras). `poe2dbTest`
+responde `{ ok: true, remaining_credits: 500, plan_credits: 1000, period_end: null }` quando há chave salva ou
+digitada, e `{ ok: false, code: "NO_KEY" }` sem. Nada sai do computador e as duas ferramentas não existem no
+simulado: `usage` fica em zero.
+
 ## 3. Ferramentas
 
-51 ferramentas em cinco grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
+56 ferramentas em seis grupos, 54 em oferta por padrão (as duas do PoE2DB só com o interruptor e a chave; o sexto grupo é `craft`, D19: chance e custo de um passo de craft; `ferramentas.md`, "Craft"). A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
 `ferramentas-referencia.md` (gerado por `scripts/copilot-tools-doc.mjs`; rode de novo quando uma ferramenta mudar).
 
 | Grupo | Ferramentas | Serviço |
 |---|---|---|
 | build (22) | `import_build`, `list_builds`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `get_engine_status` | motor PoB2 (sobe no primeiro uso, ~5 s) |
-| knowledge (11) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `search_wiki`, `get_wiki_page`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~1,5 s); `search_wiki` e `get_wiki_page` consultam a poe2wiki.net, só quando chamadas |
+| knowledge (13) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `search_wiki`, `get_wiki_page`, `search_poe2db`, `get_poe2db_page`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~1,5 s); `search_wiki` e `get_wiki_page` consultam a poe2wiki.net, só quando chamadas; `get_poe2db_page` lê o poe2db.tw pelo Firecrawl (1 crédito do jogador por página nova) e `search_poe2db` é local, as duas só com o PoE2DB ligado e chave salva (seção 2.4) |
 | market (5) | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` | poe.ninja e bolsa oficial da GGG (só quando chamadas) |
 | plan (9) | `diagnose_build`, `suggest_passives`, `optimize_supports`, `rank_upgrade_candidates`, `create_progression_plan`, `get_progression_plan`, `update_progression_plan`, `export_build_planner`, `save_build_planner_file` | motor PoB2, mais conhecimento (nomes e tags das gemas) e mercado (conversão de preços), ambos opcionais |
 | notes (4) | `list_notes`, `add_note`, `update_note`, `remove_note` | notas do jogador (arquivos locais; seção 2.2) |
@@ -829,7 +905,7 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 - **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `wiki`, `market`, `groups`, `engineOptions` e
   devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
 - **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
-- **Ferramentas:** 51 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D17). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+- **Ferramentas:** 54 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D17, mais o grupo `craft`, D19). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
   `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. No grupo `plan`,
   `get_upgrade_candidates` se chama `rank_upgrade_candidates`, e há também `diagnose_build`, `suggest_passives`,
   `get/update_progression_plan`, `export_build_planner` e `save_build_planner_file`. `optimize_runes` não existe.

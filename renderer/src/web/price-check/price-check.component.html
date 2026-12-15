@@ -1,4 +1,4 @@
-<div class="card">
+<div class="card" [class.enter]="entering()">
   <app-price-topbar />
 
   <div class="body">
@@ -30,14 +30,25 @@
       }
 
       @if (svc.error(); as e) {
-        <p class="note bad">{{ e }}</p>
+        <div class="err-box" role="alert">
+          <p class="note bad">{{ e }}</p>
+          <div class="err-acts">
+            <button class="err-b" (click)="state.search(true)">{{ 'price.tryAgain' | t }}</button>
+            @if (svc.tradeUrl()) {
+              <button class="err-b" (click)="state.openTrade()">{{ 'price.openOnSite' | t }} ↗</button>
+            }
+            @if (svc.errorCode() === 'blocked') {
+              <button class="err-b" (click)="state.openCheck()" [title]="'price.verifyHint' | t">{{ 'price.verify' | t }}</button>
+            }
+          </div>
+        </div>
       }
 
       @if (p.mode === 'bulk') {
         <app-trade-bulk />
       }
 
-      @if (p.mode === 'search' && (svc.listings().length || svc.searched())) {
+      @if (p.mode === 'search' && (svc.listings().length || svc.searched() || svc.busy())) {
         <app-trade-listing [plan]="p" [extraction]="state.extraction()" (currency)="state.setCurrency($event)" (openSite)="state.openTrade()" />
       }
     }

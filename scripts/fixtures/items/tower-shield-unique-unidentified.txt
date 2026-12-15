@@ -1,0 +1,16 @@
+Item Class: Tower Shields
+Rarity: Unique
+Braced Tower Shield
+--------
+Block chance: 26%
+Armour: 50
+--------
+Requires: 19 Strength
+--------
+Item Level: 41
+--------
+Grants Skill: Raise Shield
+--------
+Unidentified
+--------
+Note: ~b/o 1 alch

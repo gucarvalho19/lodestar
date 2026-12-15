@@ -24,6 +24,14 @@ const initial = {
   int: 196,
 };
 const upgraded = { ...initial, dps: 52300, ehp: 13750, cold: 65 };
+/** What every craft answer carries (D19): where the weights come from and that the chance is an estimate. */
+const MOCK_CRAFT_WEIGHTS = {
+  weights_source: 'poe2db.tw, community estimate (data of 2026-12-10)',
+  weights_kind: 'community_estimate',
+  source: 'MOCK',
+  as_of: '2026-12-10',
+  warnings: ['WEIGHTS_ARE_ESTIMATES: the chance uses modifier weights estimated by the community; the game does not publish weights.'],
+};
 const tools = [
   'import_build',
   'list_builds',
@@ -45,6 +53,9 @@ const tools = [
   'add_note',
   'update_note',
   'remove_note',
+  'get_craft_pool',
+  'list_craft_materials',
+  'estimate_craft_step',
 ];
 // Mock build ids are UUIDs; the notes want the app's id format (lower case, digits, dashes), which a UUID already is.
 //
@@ -188,6 +199,50 @@ function createCopilot({ dataDir, pobPath = '', env = process.env } = {}) {
               'Divine Orb ≈ 120 Exalted Orbs',
               args.budget + ' Exalted Orbs ≈ ' + (args.budget / 120).toFixed(2) + ' Divine Orbs',
             ],
+          });
+        // Craft group (D19): the shape of the real answers, with fixed numbers. Every answer names the source of the weights.
+        case 'get_craft_pool':
+          return ok({
+            item_class: 'Rings',
+            item_level: 82,
+            currency: 'Orb of Transmutation',
+            eligible_modifiers: 31,
+            total: 1,
+            modifiers: [{ family: 'IncreasedLife', side: 'prefix', text: '+# to maximum Life', chance_pct: 5.108, chance_uniform_pct: 3.941, tiers_eligible: 8, best_tier_eligible: 1 }],
+            ...MOCK_CRAFT_WEIGHTS,
+          });
+        case 'list_craft_materials':
+          return ok({
+            kind: 'currency',
+            total: 1,
+            materials: [
+              {
+                name: 'Orb of Transmutation',
+                effect: 'Normal item becomes Magic with 1 random modifier.',
+                chance_tools: { covered: true, action: 'transmute' },
+                price: { price: 0.0005, unit: 'divine', price_exalted: 0.06, source: 'Exchange · MOCK', as_of: new Date().toISOString(), confidence: 'high' },
+              },
+            ],
+            not_covered: ['Vaal Orb and corruption outcomes', 'Desecration (bones): which modifiers the reveal offers'],
+          });
+        case 'estimate_craft_step':
+          return ok({
+            item_class: 'Rings',
+            item_level: 82,
+            currency: 'Orb of Transmutation',
+            target: { family: 'IncreasedLife', side: 'prefix', text: '+# to maximum Life' },
+            chance_pct: 5.108,
+            one_in: 19.6,
+            chance_uniform_pct: 3.941,
+            one_in_uniform: 25.4,
+            attempt: { materials: [{ name: 'Orb of Transmutation', quantity: 1 }], cost: { divine: 0.0005, exalted: 0.06 } },
+            repeat_until_hit: {
+              supported: true,
+              attempts: { mean: 19.58, median: 14, p90: 44 },
+              attempts_uniform: { mean: 25.38, median: 18, p90: 58 },
+              cost: { mean: { divine: 0.00979, exalted: 1.175 }, median: { divine: 0.007, exalted: 0.84 }, p90: { divine: 0.022, exalted: 2.64 } },
+            },
+            ...MOCK_CRAFT_WEIGHTS,
           });
         case 'create_progression_plan':
           return ok({ lines: ['planRes', 'planSkill'] });

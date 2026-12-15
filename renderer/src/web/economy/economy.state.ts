@@ -17,10 +17,11 @@ export const KINDS: { id: string; label: string; slug: string; icon: string }[] 
   { id: 'UncutGems', label: 'eco.kind.UncutGems', slug: 'uncut-gems', icon: 'diamond' },
   { id: 'LineageSupportGems', label: 'eco.kind.LineageSupportGems', slug: 'lineage-support-gems', icon: 'branch' },
   { id: 'Abyss', label: 'eco.kind.Abyss', slug: 'abyssal-bones', icon: 'skull' },
-  { id: 'Ritual', label: 'eco.kind.Ritual', slug: 'ritual', icon: 'flame' },
+  { id: 'Ritual', label: 'eco.kind.Ritual', slug: 'omens', icon: 'flame' },
   { id: 'Expedition', label: 'eco.kind.Expedition', slug: 'expedition', icon: 'compass' },
-  { id: 'Delirium', label: 'eco.kind.Delirium', slug: 'delirium', icon: 'moon' },
-  { id: 'Breach', label: 'eco.kind.Breach', slug: 'breach', icon: 'spark' },
+  { id: 'Delirium', label: 'eco.kind.Delirium', slug: 'liquid-emotions', icon: 'moon' },
+  { id: 'Breach', label: 'eco.kind.Breach', slug: 'breach-catalyst', icon: 'spark' },
+  { id: 'Verisium', label: 'eco.kind.Verisium', slug: 'verisium', icon: 'hammer' },
 ];
 
 export interface Row {
@@ -50,6 +51,8 @@ export interface Fav {
 export const FAV_KEY = 'gde.econ.fav.v1';
 
 const CDN = 'https://web.poecdn.com';
+// poe.ninja now sends full image links; older answers sent a path on the GGG CDN.
+const imageUrl = (image: string): string => (!image ? '' : /^https?:\/\//.test(image) ? image : CDN + image);
 
 @Injectable()
 export class EconomyState {
@@ -153,7 +156,7 @@ export class EconomyState {
       kind,
       id,
       name: l.name,
-      icon: this.icons.get(l.name) || (l.image ? CDN + l.image : ''),
+      icon: this.icons.get(l.name) || imageUrl(l.image),
       div: l.value,
       ex: exRate ? l.value * exRate : null,
       change: l.change,
@@ -241,7 +244,7 @@ export class EconomyState {
       }
       const u = this.unpriced()[f.k]?.[f.id];
       const name = u?.name || f.n || f.id;
-      const icon = this.icons.get(name) || (u?.image ? CDN + u.image : '');
+      const icon = this.icons.get(name) || imageUrl(u?.image ?? '');
       out.push({ kind: f.k, id: f.id, name, icon, div: 0, ex: null, change: null, series: [], detailsId: '', noPrice: true });
     }
     return out;
@@ -270,7 +273,7 @@ export class EconomyState {
     try {
       // A damaged value must not stop the tab from opening.
       const raw: unknown = JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]');
-      return Array.isArray(raw) ? (raw.filter((f) => f && typeof f === 'object') as Fav[]) : [];
+      return Array.isArray(raw) ? raw.filter((f): f is Fav => !!f && typeof f === 'object' && typeof f.k === 'string' && typeof f.id === 'string') : [];
     } catch {
       return [];
     }

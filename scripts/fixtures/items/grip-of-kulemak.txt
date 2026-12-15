@@ -1,0 +1,27 @@
+Item Class: Rings
+Rarity: Unique
+Grip of Kulemak
+Abyssal Signet
+--------
+Item Level: 79
+--------
+{ Implicit Modifier }
+Inflict Abyssal Wasting on Hit
+--------
+{ Unique Modifier — Aura }
+23(30-20)% reduced Presence Area of Effect
+{ Unique Modifier }
+26(30-20)% reduced Light Radius
+{ Unique Modifier }
+Targets affected by Abyssal Wasting you inflict are Blinded — Unscalable Value
+{ Unique Modifier }
+Abyssal Wasting also applies -12(-15--10)% to Cold Resistance
+{ Unique Modifier — Attack }
+Gain 1 Rage when you kill an enemy affected by Abyssal Wasting
+{ Unique Modifier }
+47(40-50)% increased chance to inflict Ailments against Enemies affected by Abyssal Wasting
+--------
+Drink deeply of the Well.
+Let the Abyss coil within.
+--------
+Note: ~b/o 1 chance

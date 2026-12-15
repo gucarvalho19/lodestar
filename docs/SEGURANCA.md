@@ -16,7 +16,8 @@ de terceiros: cada tecla ou clique seu faz no máximo uma ação no jogo, e nada
 
 - **O log do jogo** (`Client.txt`): para a campanha avançar sozinha, mostrar o mapa da área e o nível do personagem.
 - **A área de transferência**: só quando você copia um item no jogo, com a omnikey, o Ctrl+D, o Ctrl+Shift+C ou o seu
-  próprio Ctrl+C. O que outros programas copiam não é lido.
+  próprio Ctrl+C. O que outros programas copiam não é lido. Com "Devolver a área de transferência" ligado (Configurações → Preço),
+  o app guarda o que já estava copiado antes do Ctrl+C e põe de volta logo depois, sem olhar nem enviar nada.
 - **Qual janela está na frente**: para os atalhos só funcionarem com o PoE2 em foco.
 - **A posição e os cliques do mouse**: só com a árvore de passivas aberta (Alt+T), para o desenho acompanhar quando você
   arrasta a árvore do jogo, e com o F7 segurado, para os preços seguirem a aba do baú que você clicou. Nada da tela é lido.
@@ -26,7 +27,7 @@ de terceiros: cada tecla ou clique seu faz no máximo uma ação no jogo, e nada
 
 Sempre por uma tecla ou um clique seu, só com o PoE2 em foco:
 
-- **Copiar o item** (Ctrl+Alt+C): omnikey, Ctrl+D e Ctrl+Shift+C.
+- **Copiar o item** (Ctrl+C): omnikey, Ctrl+D e Ctrl+Shift+C.
 - **Colar uma busca** (Ctrl+F e Ctrl+V): menu rápido de regex (F6), grupos de gemas e Instill.
 - **Uma mensagem no chat**: macros (F3), esconderijo (F5), sussurro ao vendedor e `/itemfilter` do filtro.
 - **ESC**: um toque rápido no ESC chega ao jogo normalmente; segurado, abre o Lodestar sem pausar o jogo.
@@ -70,7 +71,8 @@ each key press or click of yours does at most one action in the game, and nothin
 
 - **The game log** (`Client.txt`): so the campaign advances by itself and the area layout and character level show up.
 - **The clipboard**: only when you copy an item in the game, with the omnikey, Ctrl+D, Ctrl+Shift+C or your own
-  Ctrl+C. What other programs copy is not read.
+  Ctrl+C. What other programs copy is not read. With "Give the clipboard back" on (Settings → Price), the app keeps
+  what was already copied before the Ctrl+C and puts it back right after, without looking at it or sending it anywhere.
 - **Which window is in front**: so the hotkeys only work with PoE2 focused.
 - **The mouse position and clicks**: only with the passive tree open (Alt+T), so the drawing follows when you drag the
   game's tree, and while F7 is held, so the prices follow the stash tab you clicked. Nothing on the screen is read.
@@ -80,7 +82,7 @@ each key press or click of yours does at most one action in the game, and nothin
 
 Always from a key press or click of yours, only with PoE2 focused:
 
-- **Copy the item** (Ctrl+Alt+C): omnikey, Ctrl+D and Ctrl+Shift+C.
+- **Copy the item** (Ctrl+C): omnikey, Ctrl+D and Ctrl+Shift+C.
 - **Paste a search** (Ctrl+F and Ctrl+V): quick regex menu (F6), gem groups and Instill.
 - **One chat message**: macros (F3), hideout (F5), whisper to the seller and the filter's `/itemfilter`.
 - **ESC**: a quick ESC tap reaches the game as usual; held, it opens Lodestar without pausing the game.

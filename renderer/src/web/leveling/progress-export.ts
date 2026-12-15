@@ -1,7 +1,7 @@
 // Pure helpers (no Angular) so the test script can load them straight from Node.
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-export interface ExportAct {
+interface ExportAct {
   act: number;
   label: string;
   done: number;
@@ -13,7 +13,7 @@ export interface ExportAct {
   diff: string;
 }
 
-export interface ExportBonus {
+interface ExportBonus {
   act: number;
   title: string;
   where: string;

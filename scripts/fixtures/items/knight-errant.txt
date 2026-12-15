@@ -1,0 +1,28 @@
+Item Class: Boots
+Rarity: Unique
+The Knight-errant
+Mail Sabatons
+--------
+Armour: 38 (augmented)
+Evasion Rating: 29 (augmented)
+--------
+Requires: Level 6
+--------
+Item Level: 20
+--------
+{ Unique Modifier — Speed }
+10% increased Movement Speed
+{ Unique Modifier — Armour, Evasion }
+71(60-100)% increased Armour and Evasion
+{ Unique Modifier }
+Gain 1 Valour for every metre travelled
+{ Unique Modifier }
+Alternating every 5 seconds:
+100% increased Armour
+100% increased Evasion Rating
+{ Unique Modifier }
++33(30-50) to Stun and Ailment Threshold
+--------
+Some search forever for their path.
+--------
+Note: ~b/o 1 alch

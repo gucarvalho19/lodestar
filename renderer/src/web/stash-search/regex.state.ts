@@ -118,11 +118,12 @@ export class RegexState {
   readonly libAll = computed(() => {
     const pt = this.cfg.config().ui?.gameNames === 'pt';
     const favs = this.cfg.config().regex.saved.filter((s) => s.fav && s.variants.length);
-    const order = (text: string): number => favs.findIndex((s) => s.variants.includes(text));
+    // A star given while the game was in the other language still counts.
+    const order = (e: { text: string; textPt: string }): number => favs.findIndex((s) => s.variants.includes(e.text) || s.variants.includes(e.textPt));
     // The search compares with the client text: the text comes out in the game language.
     return REGEX_LIBRARY.map((e) => {
       const text = pt ? e.textPt : e.text;
-      return { ...e, ...(pt ? e.pt : e.en), text, fav: order(text) >= 0, favOrder: order(text) };
+      return { ...e, ...(pt ? e.pt : e.en), text, other: pt ? e.text : e.textPt, fav: order(e) >= 0, favOrder: order(e) };
     });
   });
 
@@ -134,11 +135,12 @@ export class RegexState {
     return list.filter((e) => !q || e.name.toLowerCase().includes(q) || e.desc.toLowerCase().includes(q) || e.text.toLowerCase().includes(q));
   });
 
-  libStar(e: { name: string; text: string; fav: boolean; sel: LibrarySel }): void {
-    // A search that was saved before (and unstarred) gets its star back instead of a second copy.
-    const saved = this.cfg.config().regex.saved.some((s) => s.variants.includes(e.text));
+  libStar(e: { name: string; text: string; other?: string; fav: boolean; sel: LibrarySel }): void {
+    // A search that was saved before (and unstarred), in either game language, gets its star back instead of a second copy.
+    const mine = (s: SavedString) => s.variants.includes(e.text) || (!!e.other && s.variants.includes(e.other));
+    const saved = this.cfg.config().regex.saved.some(mine);
     if (!e.fav && !saved) return this.saveFromLibrary(e);
-    this.cfg.update((c) => ({ ...c, regex: { ...c.regex, saved: c.regex.saved.map((s) => (s.variants.includes(e.text) ? { ...s, fav: !e.fav } : s)) } }));
+    this.cfg.update((c) => ({ ...c, regex: { ...c.regex, saved: c.regex.saved.map((s) => (mine(s) ? { ...s, fav: !e.fav } : s)) } }));
   }
 
   private saveFromLibrary(e: { name: string; text: string; sel: LibrarySel }): void {

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, collector, installTsHarness, provide, signal } from './fixtures/test-harness.mjs';
 
-const { ok, same, fail, throwsNot, done } = collector('regex');
+const { ok, same, throwsNot, done } = collector('regex');
 
 const tokens = { ConfigService: class ConfigService {}, I18n: class I18n {}, RegexState: class RegexState {} };
 const clipboard = { texts: [], failNext: false };

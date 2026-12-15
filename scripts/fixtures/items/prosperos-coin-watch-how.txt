@@ -1,0 +1,15 @@
+Item Class: Coin
+Rarity: Magic
+ Prospero's Coin - Watch How I Do It
+--------
+Item Level: 36
+--------
+{ Prefix Modifier "" (Tier: 2) — Damage, Elemental, Cold }
+Gain 6(4-6)% of Damage as Extra Cold Damage
+{ Suffix Modifier "- Watch How I Do It" (Tier: 1) — Attack, Aura }
+Allies in your Presence gain added Attack Damage equal
+to 11(10-12)% of your main hand Weapon's damage
+--------
+Corrupted
+--------
+Note: ~b/o 1 alch

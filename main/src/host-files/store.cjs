@@ -62,7 +62,11 @@ class JsonStore {
     try {
       fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
       // The previous version becomes the backup; it is only replaced by a file that was written completely.
-      if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.backup);
+      try {
+        if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.backup);
+      } catch {
+        // Best effort: a backup locked for a moment (antivirus) keeps the older copy and must not cost the save itself.
+      }
       fs.renameSync(tmp, this.file);
       return true;
     } catch (err) {
