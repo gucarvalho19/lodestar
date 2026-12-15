@@ -41,6 +41,7 @@
     "test:worker": "node --no-warnings scripts/test-pob-worker.mjs",
     "test:copilot-knowledge": "node --no-warnings scripts/test-copilot-knowledge.mjs",
     "test:copilot-wiki-live": "node --no-warnings scripts/test-copilot-wiki-live.mjs",
+    "test:copilot-poe2db-live": "node --no-warnings scripts/test-copilot-poe2db-live.mjs",
     "test:copilot-market": "node --no-warnings scripts/test-copilot-market.mjs",
     "test:copilot-market-live": "node --no-warnings scripts/test-copilot-market-live.mjs",
     "test:obs": "node --no-warnings scripts/test-obs-server.mjs",
