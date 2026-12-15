@@ -90,7 +90,7 @@ function rng(seed) {
 await test('núcleo gerado está em dia com o motor da aba Craft', () => {
   assert.equal(generatedHash(), sourceHash(), 'rode `npm run craft:core`');
   assert.equal(
-    fs.readFileSync(OUTPUT, 'utf8'),
+    fs.readFileSync(OUTPUT, 'utf8').replace(/\r\n/g, '\n'),
     render(),
     'o arquivo gerado foi editado à mão ou está velho: rode `npm run craft:core`',
   );
