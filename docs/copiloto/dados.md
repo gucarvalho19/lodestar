@@ -15,6 +15,11 @@ verificado.
 | Wiki | `createWiki({ dataDir, fetchImpl, log, enabled })` (`knowledge/wiki.cjs`) | poe2wiki.net (API MediaWiki), só quando o modelo chama | `<dataDir>/copilot/wiki/cache/` |
 | Mercado | `createMarket({ dataDir, fetchImpl, log, league })` | poe.ninja (API de economia); bolsa oficial da GGG quando a PR #4 entrar | `<dataDir>/copilot/market/` |
 
+Há um quarto serviço de dados, o de craft (`createCraft`, `main/src/copilot/craft/`, D19): lê do disco os arquivos da
+aba Craft (`renderer/public/data/craft/`, coletados do poe2db.tw; os pesos são estimativa da comunidade) e não grava
+nada nem usa rede; os preços dos materiais ele pede ao serviço de mercado. Está descrito em
+[`ferramentas.md`](ferramentas.md), "Craft".
+
 `dataDir` é a pasta de dados do app (`app.getPath('userData')`; nos scripts, `--data-dir` ou `LODESTAR_COPILOT_DATA`). Os três
 serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo temporário e `rename`,
 `main/src/copilot/knowledge/json-store.cjs`).

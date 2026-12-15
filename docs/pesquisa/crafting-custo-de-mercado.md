@@ -1,6 +1,7 @@
 # Crafting com custo de mercado: avaliação
 
-Data: 2026-12-14. Diagnóstico, sem mudança de código. Pergunta: dá para o Copiloto responder "vale mais craftar ou
+Data: 2026-12-14. Diagnóstico, sem mudança de código. **Depois dele:** o dono escolheu a opção A para os pesos e a
+etapa 1 foi implementada na branch (`docs/decisoes.md` D19; seção "Depois da avaliação" no fim). Pergunta: dá para o Copiloto responder "vale mais craftar ou
 comprar este item?" com números de fonte, partindo do simulador de craft herdado do Guia do Exilado?
 
 Convenção: **observado** (arquivo, saída de script ou URL), **inferido**, **desconhecido**.
@@ -212,3 +213,32 @@ O motor sorteia conforme os próprios dados. A diferença para o PoB2 não é er
 Regras e chances em jogo; o poe2db em si (a natureza dos pesos vem dos dados versionados e de fontes secundárias); os
 termos do Craft of Exile; a tabela Cargo da wiki; o app aberto; a margem de erro do preço de raro; a cobertura de preço
 de todos os omens e ossos; o núcleo portado no app empacotado.
+
+## Depois da avaliação: etapa 1 implementada (2026-12-14, D19)
+
+- **Pesos:** opção A. A tabela herdada fica, rotulada como estimativa da comunidade; o `NOTICE.md` cita o poe2db.
+- **Feito:** grupo `craft` no Copiloto (`get_craft_pool`, `list_craft_materials`, `estimate_craft_step`), com a
+  chance pelos pesos estimados e a mesma conta com pesos iguais, e custo pelo mercado. O main usa uma cópia gerada do
+  motor da aba Craft (`npm run craft:core`). Diferença para o plano: o pool vem da tabela herdada, não do PoB2; o
+  PoB2 serve para avisar quando o valor de um tier diverge.
+- **Medido (observado, `npm run test:copilot-craft`):** vida máxima em anel de nível 82 com Orb of Transmutation dá
+  5,108% pelos pesos estimados e 3,941% com pesos iguais; a conta analítica bate com 40.000 aplicações do motor em
+  amuleto (Transmutation) e em anel cheio (Chaos Orb).
+
+### Defeitos herdados que continuam pendentes
+
+Os dois foram achados na avaliação ("O que já temos") e **não foram corrigidos** nesta etapa.
+
+1. **Valores de tier desatualizados.** Parte dos tiers dos dados herdados tem números de antes da 1.0 (em anéis, 32 de
+   203 diferem do PoB2 0.26.0; vida máxima: 4 dos 8 tiers). A chance não muda com isso, mas o valor mostrado sim. A aba
+   Craft mostra o número velho. O Copiloto avisa quando o tier pedido diverge do PoB2 do jogador e cita os dois textos;
+   a correção é reimportar os dados (`npm run craft:data`) ou passar a ler os valores do PoB2.
+2. **Revelação do desecrate.** O sorteio das três opções mistura mods normais com mods de desecrate de peso 1, e na
+   prática quase nunca oferece um mod de desecrate (99,97% das revelações simuladas em anel sem nenhum). Vale para a
+   aba Craft. O Copiloto não calcula desecrate (`NOT_MODELED`) justamente por isso e por não haver peso publicado
+   para esses mods.
+
+### Ainda não verificado
+
+Regras e chances em jogo; o grupo `craft` dentro do app empacotado (os dados são lidos de
+`dist/lodestar/browser/data/craft`); a cobertura de preço de todos os presságios, essências e ossos no poe.ninja.

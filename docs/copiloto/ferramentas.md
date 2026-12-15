@@ -10,9 +10,9 @@ progressão e exportação para o planner do jogo) estão em [Ferramentas de pla
 
 | Arquivo | O que faz |
 |---|---|
-| `main/src/copilot/index.cjs` | `createCopilot({ dataDir, pobPath, log, extraServices, groups, engineOptions, knowledge, wiki, market, fetchImpl, league, cx })` devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Registra os serviços `engine`, `store`, `knowledge`, `wiki` e `market` (os três últimos desligáveis com `false`; `wiki` é a consulta à poe2wiki.net do grupo `knowledge`, [`dados.md`](dados.md)); `cx` é a bolsa oficial (instância ou getter), que entra no mercado como segunda fonte. Node puro (sem `require('electron')`); `defaultDataDir()` para CLI e MCP. O app não chama isto direto: usa `app-host.cjs` ([`integracao-ui.md`](integracao-ui.md)). |
+| `main/src/copilot/index.cjs` | `createCopilot({ dataDir, pobPath, log, extraServices, groups, engineOptions, knowledge, wiki, market, fetchImpl, league, cx })` devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Registra os serviços `engine`, `store`, `knowledge`, `wiki`, `market` e `craft` (os três últimos desligáveis com `false`; `wiki` é a consulta à poe2wiki.net do grupo `knowledge`, [`dados.md`](dados.md)); `cx` é a bolsa oficial (instância ou getter), que entra no mercado como segunda fonte. Node puro (sem `require('electron')`); `defaultDataDir()` para CLI e MCP. O app não chama isto direto: usa `app-host.cjs` ([`integracao-ui.md`](integracao-ui.md)). |
 | `main/src/copilot/errors.cjs` | `CopilotError(code, message, details)` e os códigos (`INVALID_ARGS`, `UNKNOWN_TOOL`, `UNAVAILABLE`, `NOT_FOUND`, `TIMEOUT`, `CANCELLED`, `POB_NOT_CONFIGURED`, `ENGINE_ERROR`, `NO_BUILD_LOADED`, `IMPORT_FAILED`, `ITEM_PARSE_FAILED`, `CONFLICT`, `INTERNAL`; mais os da voz e dos provedores: `DISABLED`, `INVALID_INPUT`, `AUTH`, `RATE_LIMITED`, `ABORTED`, `PROVIDER_ERROR`). É o único `CopilotError`: conhecimento, mercado, agente e voz usam este. |
-| `main/src/copilot/tools/registry.cjs` | `createToolbox({ groups, services, log })`: `list()`, `call(name, args, { timeoutMs, signal })`. Valida o JSON Schema de entrada, aplica timeout, nunca lança (devolve `{ ok, data, duration_ms }` ou `{ ok: false, code, error, details, duration_ms }`) e registra a duração. Grupos opcionais `knowledge`, `market`, `plan` são carregados de `tools/<nome>-tools.cjs` se existirem. |
+| `main/src/copilot/tools/registry.cjs` | `createToolbox({ groups, services, log })`: `list()`, `call(name, args, { timeoutMs, signal })`. Valida o JSON Schema de entrada, aplica timeout, nunca lança (devolve `{ ok, data, duration_ms }` ou `{ ok: false, code, error, details, duration_ms }`) e registra a duração. Grupos opcionais `knowledge`, `market`, `plan`, `notes`, `craft` são carregados de `tools/<nome>-tools.cjs` se existirem. |
 | `main/src/copilot/tools/build-tools.cjs` | As 22 ferramentas de build (tabela abaixo). |
 | `main/src/copilot/tools/plan-tools.cjs` | As 9 ferramentas de plano (grupo `plan`): esquemas e ligação com `optimize/` e `planner/`. |
 | `main/src/copilot/tools/notes-tools.cjs`, `main/src/copilot/notes/notes.cjs` | As 4 ferramentas de notas (grupo `notes`) e o serviço `notes`: as notas do jogador, a memória entre conversas ([Notas do jogador](#notas-do-jogador-grupo-notes)). |
@@ -372,6 +372,82 @@ Faixas de 2–3 rodadas (amostras e teste real); a máquina tinha outros trabalh
 | `rank_upgrade_candidates` 5 itens | 1,5–2,9 s | 2,2 s | 1,6 s |
 | `create_progression_plan` | 0,4–0,9 s | 0,4 s | 0,2 s |
 | `export_build_planner` sem / com conversão | 9 ms / 0,14–1,1 s | 11–13 ms / 0,4 s | 8 ms / 0,3 s |
+
+## Craft (grupo `craft`)
+
+Decisão D19 (`docs/decisoes.md`). Arquivos `main/src/copilot/craft/craft.cjs` (serviço `services.craft`,
+`createCraft({ dataDirs, knowledge, market, log })`), `main/src/copilot/craft/craft-engine.generated.cjs` (as regras) e
+`main/src/copilot/tools/craft-tools.cjs`. Responde "qual a chance de sair X com esta moeda e quanto custa insistir".
+Tudo é conta fechada (sem sorteio), local; a única rede é o preço dos materiais pelo serviço `market`.
+
+| Ferramenta | O que faz |
+|---|---|
+| `get_craft_pool` | Modificadores que podem sair no próximo uso de uma moeda, com a chance de cada família e de cada tier, para uma classe de item, nível de item e estado do item. Filtro por texto (`query`, inglês ou português) ou lado; paginado. Serve também para achar o id da família. |
+| `list_craft_materials` | Moedas, presságios, essências e ossos (`kind`): o que cada um faz, o preço de mercado e se a conta de chance cobre. Devolve também `not_covered`, a lista do que nenhuma ferramenta estima. |
+| `estimate_craft_step` | Chance de um alvo (`target.mod`, com `min_tier` opcional) num uso; com `repeat: "until_hit"`, tentativas (média, mediana, percentil 90) e custo de insistir. Custo em Divine e Exalted, com `source` e `as_of` de cada preço. |
+
+**De onde vêm as regras.** Do motor da aba Craft, `renderer/src/web/craft/craft-engine.ts`, que continua sendo a única
+fonte. O main carrega a cópia gerada `craft-engine.generated.cjs` (`npm run craft:core`, que só tira os tipos; o
+cabeçalho guarda o SHA-256 do fonte). `npm run build` regenera; `npm run test:copilot-craft` e
+`node scripts/build-craft-core.mjs --check` falham se a cópia estiver velha. **Ao mudar o motor da aba Craft, rode
+`npm run craft:core` e commite o arquivo gerado.** Não edite o gerado à mão.
+
+**De onde vêm os dados.** Dos arquivos da aba Craft (`renderer/public/data/craft/`; no app empacotado,
+`dist/lodestar/browser/data/craft`), coletados do poe2db.tw (`NOTICE.md`). Lidos do disco na primeira chamada.
+
+**Pesos são estimativa.** O jogo não publica pesos. Toda resposta de `get_craft_pool` e `estimate_craft_step` leva:
+
+- `weights_source`: "poe2db.tw, community estimate (data of 2026-12-10)" (a data é a do `index.json` dos dados);
+- `weights_kind`: `community_estimate`, ou `uniform` nas 17 classes em que o poe2db não tem estimativa (todo tier
+  que pode sair conta igual; a resposta diz isso no aviso `NO_WEIGHT_DATA`);
+- `chance_uniform_pct`, `one_in_uniform`, `attempts_uniform` e `cost_uniform`: a mesma conta com pesos iguais,
+  como medida de quanto o resultado depende da estimativa (só quando a classe tem peso estimado);
+- `warnings`, sempre com `WEIGHTS_ARE_ESTIMATES` ou `NO_WEIGHT_DATA`.
+
+**O que a conta cobre.** Um modificador sorteado por uso: Orb of Transmutation, Orb of Augmentation, Regal Orb, Exalted
+Orb e Chaos Orb, nas versões normal, Greater e Perfect, com os presságios Sinistral/Dextral Exaltation,
+Sinistral/Dextral Erasure e Whittling. O item é descrito por `item`: raridade, modificadores com nome (bloqueiam a
+própria família e ocupam o lado) e contagem de prefixos e sufixos. No Chaos Orb a chance é a média exata sobre cada
+modificador que ele pode remover. As regras de uso (raridade exigida, lado cheio, presságio incompatível) são conferidas
+pelo próprio motor antes da conta.
+
+**Repetir até acertar.** Distribuição geométrica: média `1/p`, mediana `ceil(ln 0,5 / ln(1−p))`, percentil 90
+`ceil(ln 0,1 / ln(1−p))`.
+
+| Moeda | `repeat: "until_hit"` |
+|---|---|
+| Transmutation | Exato. `reset: "new_base"` (padrão: uma base nova por tentativa; a base só entra no custo se o jogador informar `base_price_exalted`) ou `"annulment"` (um Orb of Annulment por tentativa errada). |
+| Chaos | Aproximação declarada (`approximate: true`): usa a chance do primeiro uso em todos; o item muda a cada uso. |
+| Exalted, Regal, Augmentation | `supported: false` com o motivo: depois de errar, o item tem um mod a mais. Só a chance de um uso. |
+
+**O que não cobre.** Vaal, desecrate (ossos), Orb of Chance, Recombinator, catalisadores, Orb of Alchemy, Omen of
+Greater Exaltation e rotas de vários passos: erro `NOT_MODELED`, sem número. Material sem cotação: custo `null` e
+aviso `UNPRICED`; sem serviço de mercado, `NO_MARKET`. O Copiloto não busca preço de base no trade (D6).
+
+**Avisos** (`warnings`, cada um começa pelo código): `WEIGHTS_ARE_ESTIMATES`, `NO_WEIGHT_DATA`, `UNKNOWN_WEIGHT`
+(o alvo tem peso desconhecido nos dados), `ITEM_MODS_NOT_NAMED` (mods do item dados só por contagem),
+`TIER_VALUES_DIFFER_FROM_POB2`, `UNPRICED`, `NO_MARKET`, `MARKET_ERROR`, `STALE_PRICES`, `CRAFT_CORE_STALE`.
+
+**Conferência com o PoB2.** `estimate_craft_step` compara o texto de cada tier pedido com os mods de item do PoB2 do
+jogador (mesmo lado, mesmo nível exigido, mesma frase sem os números; índice do serviço `knowledge`). Se os números
+diferem, devolve os dois textos em `pob2_check.tiers_differing` e o aviso `TIER_VALUES_DIFFER_FROM_POB2`. Sem PoB2, a
+conferência é pulada (`pob2_check.status: "unavailable"`). Observado com o PoB2 0.26.0: vida máxima em anel diverge em
+4 dos 8 tiers; resistência a fogo em nenhum. A primeira chamada numa pasta de dados nova monta o índice do conhecimento
+(cerca de 30 s nesta máquina; depois vem do cache em ~0,1 s).
+
+**Erros:** `INVALID_ARGS` (classe ambígua com as opções em `details.options`; alvo ambíguo com
+`details.candidates`; moeda que não cabe no item, com a regra do motor em `details.rule`), `NOT_FOUND` (classe, base,
+modificador ou presságio), `NOT_MODELED`, `UNAVAILABLE` (dados ou regras ausentes na instalação).
+
+**Limites conhecidos.** As regras são as do simulador herdado (escrito para a 0.5.x, com algumas regras da 1.0) e não
+foram conferidas em jogo. Os dois defeitos herdados dos dados (valores de tier desatualizados e revelação do desecrate)
+continuam pendentes: `docs/pesquisa/crafting-custo-de-mercado.md`. O item não é lido do texto colado: o modelo descreve
+raridade e modificadores pelos argumentos.
+
+**Testes:** `npm run test:copilot-craft` (`scripts/test-copilot-craft.mjs`; 30 testes sem PoB2, 31 com
+`LODESTAR_POB_PATH`): cópia gerada em dia, chance igual à do motor e a 40.000 aplicações simuladas (Transmutation e
+Chaos), referência uniforme, classe sem peso, repetição, custo com mercado falso, o que não é coberto, conferência com
+o PoB2, as 60 classes. Sem rede.
 
 ## Notas do jogador (grupo `notes`)
 

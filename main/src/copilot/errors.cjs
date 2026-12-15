@@ -18,6 +18,7 @@ const CODES = Object.freeze({
   IMPORT_FAILED: 'IMPORT_FAILED',
   ITEM_PARSE_FAILED: 'ITEM_PARSE_FAILED',
   CONFLICT: 'CONFLICT',
+  NOT_MODELED: 'NOT_MODELED', // the question is valid but no tool calculates it (craft: Vaal, desecration...); the model must say so, not estimate
   INTERNAL: 'INTERNAL', // a bug: unexpected exception inside a tool
   // Voice and providers (details.reason refines UNAVAILABLE/PROVIDER_ERROR for the UI).
   DISABLED: 'DISABLED', // the feature is off in the settings
