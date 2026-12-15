@@ -1,7 +1,8 @@
 // Usage: npm run test:copilot-knowledge  (real PoB2 part: set LODESTAR_POB_PATH to a PoB2 folder; skipped with a warning otherwise)
 // Part 1, always: a tiny synthetic PoB2 folder (parsers, support rule, cache and its invalidation, tools).
 // Also always (scripts/test-copilot-knowledge-mechanics.mjs): the gems' stat lines, the search by mechanic term and the wiki
-// lookup with a fake network.
+// lookup with a fake network; and (scripts/test-copilot-knowledge-poe2db.mjs) the PoE2DB lookup through Firecrawl, also
+// with a fake network and invented page text.
 // Part 2, with LODESTAR_POB_PATH: the real index; known searches must return the expected entries.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -391,7 +392,7 @@ await test('tools: names, schemas, paging limits, missing service = UNAVAILABLE'
   const tools = knowledgeTools.createTools();
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'search_wiki', 'get_wiki_page', 'get_game_version_info'],
+    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page', 'get_game_version_info'],
   );
   for (const t of tools) {
     assert.equal(t.inputSchema.type, 'object');
@@ -413,6 +414,10 @@ await test('tools: names, schemas, paging limits, missing service = UNAVAILABLE'
 // --- mechanics: gem stat lines, search by mechanic term, wiki lookup with a fake network ---
 
 await (await import('./test-copilot-knowledge-mechanics.mjs')).run({ test, tmp, write, fakePob, noNames });
+
+// --- PoE2DB through Firecrawl, with a fake network ---
+
+await (await import('./test-copilot-knowledge-poe2db.mjs')).run({ test, tmp });
 
 // --- real PoB2 ---
 

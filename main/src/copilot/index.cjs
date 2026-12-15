@@ -66,7 +66,9 @@ function cxProviderFrom(cx) {
  * @param {boolean} [opts.market] build the market service (default true)
  * @param {boolean|Function} [opts.wiki] wiki lookups (default true); false, or a function returning false, turns them
  *   off (the tools then answer UNAVAILABLE)
- * @param {Function} [opts.fetchImpl] network for the market and the wiki (Electron net.fetch in the app; Node fetch by default)
+ * @param {object} [opts.poe2db] PoE2DB lookups through Firecrawl: { enabled: boolean|Function, getKey: () => string }.
+ *   Off by default; without the switch or the player's key its two tools are not offered (docs/decisoes.md D18)
+ * @param {Function} [opts.fetchImpl] network for the market, the wiki and PoE2DB (Electron net.fetch in the app; Node fetch by default)
  * @param {string|Function} [opts.league] market league when a call names none (default: the current trade league)
  * @param {object|Function} [opts.cx] the app's CurrencyExchange (or a getter): adds GGG's official exchange to the market
  */
@@ -80,6 +82,7 @@ function createCopilot({
   knowledge: withKnowledge = true,
   market: withMarket = true,
   wiki: withWiki = true,
+  poe2db: poe2dbOptions = null,
   fetchImpl,
   league,
   cx,
@@ -111,6 +114,26 @@ function createCopilot({
     // Community wiki, asked only when a tool calls it; `wiki: false` (or a getter returning false) keeps it off.
     const { createWiki } = require('./knowledge/wiki.cjs');
     services.wiki = createWiki({ dataDir: root, fetchImpl, log: logFn, enabled: withWiki });
+  }
+  if (services.poe2db === undefined && withKnowledge) {
+    // PoE2DB through Firecrawl, with the player's own key: off unless the app passes the switch and the key getter.
+    const { createPoe2db } = require('./knowledge/poe2db.cjs');
+    const reader = require('./knowledge/pob-data-reader.cjs');
+    let seen = { at: 0, pob: '', version: null };
+    // The game version of the local data (the newest tree in the PoB2 folder): saved pages are read again when it changes.
+    const gameVersion = () => {
+      let pob = '';
+      try {
+        pob = engine.resolvePobPath?.().path || '';
+      } catch {
+        pob = '';
+      }
+      if (seen.pob === pob && Date.now() - seen.at < 5 * 60_000) return seen.version;
+      const program = pob ? reader.programFolder(pob) : null;
+      seen = { at: Date.now(), pob, version: program ? reader.versionInfo(program).game_version : null };
+      return seen.version;
+    };
+    services.poe2db = createPoe2db({ dataDir: root, fetchImpl, log: logFn, enabled: poe2dbOptions?.enabled ?? false, getKey: poe2dbOptions?.getKey, gameVersion });
   }
   if (services.market === undefined && withMarket) {
     const { createMarket } = require('./market/market.cjs');
