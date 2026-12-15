@@ -105,8 +105,15 @@ await test('starts off: no provider, send refuses with COPILOT_DISABLED, nothing
   assert.equal(host.config.get().enabled, false);
   const evs = await collect(host.agent.send({ text: 'oi' }));
   assert.deepEqual(evs.map((e) => [e.type, e.code]), [['error', 'COPILOT_DISABLED']]);
+  assert.deepEqual(st.model, { provider: null, configured: '', effective: null, source: null }, 'no provider, no model');
   // A provider chosen but the switch still off is also refused.
   host.config.set({ provider: 'claude-code' });
+  // The model field left empty: status() says the CLI's default answers (its name is known after the first run).
+  assert.deepEqual((await host.status()).model, { provider: 'claude-code', configured: '', effective: null, source: 'cli-default' });
+  host.config.set({ claudeCode: { model: 'haiku' } });
+  assert.deepEqual((await host.status()).model, { provider: 'claude-code', configured: 'haiku', effective: 'haiku', source: 'settings' });
+  assert.deepEqual(await host.agent.modelInfo('anthropic'), { provider: 'anthropic', configured: '', effective: 'claude-opus-5-5', source: 'agent-default' });
+  host.config.set({ claudeCode: { model: '' } });
   const evs2 = await collect(host.agent.send({ text: 'oi' }));
   assert.equal(evs2[0].code, 'COPILOT_DISABLED');
   assert.equal((await host.status()).reason, 'DISABLED');

@@ -142,7 +142,8 @@ Mesma API de `createAgent` (`agente.md`), com uma trava:
 | `listConversations()` | `[{ id, title, createdAt, updatedAt, messageCount, provider, mode }]` (mais recente primeiro). É o que o canal `copilot:list` devolve à tela (`ConversationRow` em `ipc/copilot.ts`). `mode` está explicado abaixo. |
 | `getConversation(id)` | `{ id, title, createdAt, updatedAt, lastProvider, messages: [...] }` ou `null`. |
 | `deleteConversation(id)` | Cancela se estiver rodando e apaga. |
-| `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, egress, details?, needsSecret, default }]`. Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
+| `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, modelConfigured, modelEffective, modelSource, egress, details?, needsSecret, default }]` (os três `model*` são os de `modelInfo()`, abaixo). Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
+| `modelInfo(id?)` | Que modelo responde pelo provedor escolhido (ou por `id`), sem I/O: `{ provider, configured, effective, source }`. `configured` vazio = o jogador não escolheu. `source`: `settings`; `agent-default` (anthropic: `claude-opus-5-5`); `cli-default` (claude-code sem modelo: roda sem `--model`, e `effective` fica `null` até o CLI rodar uma vez nesta sessão e dizer o modelo, por exemplo `claude-haiku-5-5`); `missing` (openai-compatible não tem padrão: fica `NO_MODEL`). O mesmo objeto vem em `status().model`. |
 | `testProvider(id)` | Manda "Reply with exactly: OK" ao provedor. `{ ok: true, provider, model, latencyMs, text }` ou `{ ok: false, provider, code, error }`. Só no clique do jogador. |
 
 **Modo da conversa (`mode` na lista).** É o `context.mode` da primeira mensagem do jogador: `chat` na aba Copiloto,
@@ -155,7 +156,7 @@ vem como `chat`; o campo nunca falta. O histórico do chat usa só as de modo `c
 não guarda as conversas da janela de item, então lá a lista só tem `chat`.
 
 `reason` e `egress` vêm em pt-BR; para en, traduza por `reasonCode` (`CLI_NOT_FOUND`, `CLI_UNSUPPORTED`,
-`NO_API_KEY`, `NO_BASE_URL`, `NO_MODEL`, `NO_PROVIDER_READY`, `STATUS_FAILED`, `NOT_READY`).
+`NO_API_KEY`, `NO_BASE_URL`, `NO_MODEL`, `BAD_MODEL` (claude-code: nome com caractere que o CLI não recebe; antes era ignorado em silêncio e o padrão do CLI respondia), `NO_PROVIDER_READY`, `STATUS_FAILED`, `NOT_READY`).
 
 ### `status()`
 
@@ -164,6 +165,7 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
 ```json
 {
  "enabled": false, "reason": "NO_PROVIDER", "provider": null,
+ "model": { "provider": null, "configured": "", "effective": null, "source": null },
  "data_dir": "<userData>/copilot",
  "engine": {
   "pob": { "path": "<pasta do PoB2>", "source": "argument", "version": "0.26.0", "layout": "installed",

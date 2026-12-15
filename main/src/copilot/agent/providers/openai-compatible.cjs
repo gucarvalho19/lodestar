@@ -38,6 +38,12 @@ function createOpenAICompatibleProvider({ fetchImpl } = {}) {
       return { ready: true, model: s.model, egress };
     },
 
+    /** This provider has no default model: without one it is not ready (NO_MODEL). */
+    modelInfo({ cfg }) {
+      const configured = String(cfg.openaiCompatible.model || '');
+      return { configured, effective: configured || null, source: configured ? 'settings' : 'missing' };
+    },
+
     async run(req) {
       const { cfg, system, selection, userText, gate, recorder, signal, limits, redactor } = req;
       const s = cfg.openaiCompatible;

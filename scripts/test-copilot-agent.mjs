@@ -645,7 +645,7 @@ function claudeCodeAgent(mode, extra = {}) {
   const agent = createAgent({
     toolbox: extra.toolbox || createFakeToolbox(),
     dataDir: newDataDir(),
-    getConfig: () => ({ provider: 'claude-code', claudeCode: { model: 'sonnet' }, limits: fastLimits }),
+    getConfig: () => ({ provider: 'claude-code', claudeCode: extra.claudeCode || { model: 'sonnet' }, limits: fastLimits }),
     getSecret: () => '',
     providers: [provider],
     ...(extra.notes !== undefined ? { notes: extra.notes } : {}),
@@ -688,6 +688,46 @@ await test('claude-code: isolation flags, tool over MCP, streamed text', async (
   assert.match(r.prompt, /<app_context>/);
   assert.ok(r.mcp.every((m) => m.status === 200 && m.ok));
   assert.ok(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('lodestar-claude-')).every((n) => !r.cwd.includes(n)), 'temp dir removed');
+});
+
+await test('model left empty: claude-code runs the CLI default and says which model answered; other providers say their default', async () => {
+  // No model in the settings: no --model flag, and the model is unknown until the CLI ran once.
+  const empty = claudeCodeAgent('tool', { claudeCode: {} });
+  assert.deepEqual(await empty.agent.modelInfo(), { provider: 'claude-code', configured: '', effective: null, source: 'cli-default' });
+  let cc = (await empty.agent.providers()).find((p) => p.id === 'claude-code');
+  assert.deepEqual([cc.ready, cc.modelConfigured, cc.modelEffective, cc.modelSource], [true, '', null, 'cli-default'], JSON.stringify(cc));
+  const events = await collect(empty.agent.send({ text: 'qual meu nível?' }));
+  assert.equal(last(events).type, 'done', JSON.stringify(last(events)));
+  assert.ok(!JSON.parse(fs.readFileSync(empty.report, 'utf8')).args.includes('--model'), 'the CLI picks its own model');
+  assert.equal(last(events).message.model, 'fake-model', 'the turn records the model the CLI reported');
+  assert.deepEqual(await empty.agent.modelInfo(), { provider: 'claude-code', configured: '', effective: 'fake-model', source: 'cli-default' });
+  cc = (await empty.agent.providers()).find((p) => p.id === 'claude-code');
+  assert.equal(cc.modelEffective, 'fake-model');
+
+  // A model set by the player.
+  const set = claudeCodeAgent('tool', { claudeCode: { model: 'haiku' } });
+  assert.deepEqual(await set.agent.modelInfo(), { provider: 'claude-code', configured: 'haiku', effective: 'haiku', source: 'settings' });
+
+  // A name the CLI would never get: a clear error instead of silently answering with another model.
+  const bad = claudeCodeAgent('tool', { claudeCode: { model: 'meu modelo; rm' } });
+  cc = (await bad.agent.providers()).find((p) => p.id === 'claude-code');
+  assert.deepEqual([cc.ready, cc.reasonCode], [false, 'BAD_MODEL'], JSON.stringify(cc));
+  const refused = last(await collect(bad.agent.send({ text: 'oi' })));
+  assert.deepEqual([refused.type, refused.code], ['error', 'PROVIDER_NOT_READY']);
+  assert.match(refused.message, /Nome de modelo inválido/);
+  assert.equal((await bad.agent.testProvider('claude-code')).code, 'BAD_MODEL');
+
+  // anthropic: the agent's default; openai-compatible: there is none.
+  const an = makeAgent({ config: { provider: 'anthropic' } });
+  assert.deepEqual(await an.agent.modelInfo(), { provider: 'anthropic', configured: '', effective: 'claude-opus-5-5', source: 'agent-default' });
+  const anSet = makeAgent({ config: { provider: 'anthropic', anthropic: { model: 'claude-haiku-5-5' } } });
+  assert.deepEqual(await anSet.agent.modelInfo(), { provider: 'anthropic', configured: 'claude-haiku-5-5', effective: 'claude-haiku-5-5', source: 'settings' });
+  const oa = makeAgent({ config: { provider: 'openai-compatible', openaiCompatible: { baseUrl: 'http://127.0.0.1:1/v1' } } });
+  assert.deepEqual(await oa.agent.modelInfo(), { provider: 'openai-compatible', configured: '', effective: null, source: 'missing' });
+  assert.equal((await oa.agent.providers()).find((p) => p.id === 'openai-compatible').reasonCode, 'NO_MODEL');
+  // No provider chosen ('auto'), or one without modelInfo (the scripted test provider).
+  assert.deepEqual(await makeAgent({ config: { provider: 'auto' } }).agent.modelInfo(), { provider: null, configured: '', effective: null, source: null });
+  assert.deepEqual(await makeAgent().agent.modelInfo(), { provider: 'scripted', configured: '', effective: null, source: null });
 });
 
 await test('claude-code: second turn sends the history transcript', async () => {

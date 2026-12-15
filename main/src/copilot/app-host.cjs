@@ -402,6 +402,8 @@ function createCopilotHost({
     deleteConversation: (id) => agentInner.deleteConversation(id),
     /** Provider list with readiness (checks the claude CLI / keys locally; calls no model). Works while off. */
     providers: () => agentInner.providers(),
+    /** Which model answers for the chosen provider (or `id`): { provider, configured, effective, source }. No I/O. */
+    modelInfo: (id) => agentInner.modelInfo(id),
     /** Sends one tiny request to the provider ("Reply with exactly: OK"); the UI calls it only on the player's click. */
     testProvider: (id) => agentInner.testProvider(id),
     get conversationsDir() {
@@ -445,6 +447,8 @@ function createCopilotHost({
       enabled: isActive(s),
       reason: !s.provider ? 'NO_PROVIDER' : !s.enabled ? 'DISABLED' : null,
       provider: s.provider,
+      // The model that answers when the settings name none (agent.modelInfo): the screen shows it in the empty field.
+      model: await agentInner.modelInfo().catch(() => null),
       data_dir: dir,
       engine,
       tools: { count: copilot.toolbox.list().length, groups: copilot.toolbox.groups() },

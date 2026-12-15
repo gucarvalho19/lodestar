@@ -348,17 +348,53 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     return store.remove(id);
   }
 
+  /** The settings as the app gave them, before the defaults (to tell "set by the player" from "default"). */
+  async function rawConfig() {
+    try {
+      const raw = await getConfig?.();
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function modelInfoOf(provider, cfg, raw) {
+    if (typeof provider?.modelInfo !== 'function') return null;
+    try {
+      const m = provider.modelInfo({ cfg, raw }) || {};
+      return { configured: String(m.configured || ''), effective: m.effective ? String(m.effective) : null, source: m.source || null };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Which model answers for a provider (default: the chosen one), with no I/O and no model call:
+   * { provider, configured, effective, source }. configured '' = the player set none; source says where the effective
+   * one comes from: 'settings', 'agent-default' (anthropic), 'cli-default' (claude-code: effective is null until the
+   * CLI ran once in this session and said its model) or 'missing' (openai-compatible has no default).
+   */
+  async function modelInfo(id) {
+    const cfg = await resolveConfig(getConfig);
+    const pid = id || (cfg.provider && cfg.provider !== 'auto' ? cfg.provider : null);
+    const info = pid ? modelInfoOf(providerMap.get(pid), cfg, await rawConfig()) : null;
+    return { provider: pid || null, configured: '', effective: null, source: null, ...(info || {}) };
+  }
+
   async function providers() {
     const cfg = await resolveConfig(getConfig);
+    const raw = await rawConfig();
     const out = [];
     for (const p of providerMap.values()) {
       const s = await statusOf(p, cfg);
+      const info = modelInfoOf(p, cfg, raw);
       out.push({
         id: p.id,
         label: p.label,
         ready: !!s.ready,
         ...(s.ready ? {} : { reasonCode: s.reasonCode || 'NOT_READY', reason: s.reason || '' }),
         model: s.model || null,
+        ...(info ? { modelConfigured: info.configured, modelEffective: info.effective, modelSource: info.source } : {}),
         egress: s.egress || '',
         ...(s.details ? { details: s.details } : {}),
         needsSecret: p.secretName || null,
@@ -434,6 +470,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     getConversation,
     deleteConversation,
     providers,
+    modelInfo,
     testProvider,
     dispose,
     get conversationsDir() {
