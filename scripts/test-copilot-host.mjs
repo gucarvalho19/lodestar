@@ -357,6 +357,24 @@ await test('warmup(): the knowledge index is prepared off the turn, only with th
   assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'CLOSING' });
 });
 
+await test('warmup(): a knowledge index that fails off the turn is not tried again on every status()', async () => {
+  const dir = path.join(TMP, 'warmup-fail');
+  const app = { pob: { pobPath: fakePobFolder(path.join(TMP, 'pob-warmup-fail'), '0.26.0') } };
+  const scripted = createScriptedProvider({ script: [[{ text: 'ok' }]] });
+  const { host, logs } = newHost(dir, { getAppConfig: () => app, agentProviders: [scripted] });
+  host.config.set({ provider: 'scripted', enabled: true });
+  let runs = 0;
+  host.copilot.services.knowledge.warm = async () => {
+    runs++;
+    return { status: 'failed', error: 'boom' };
+  };
+  assert.equal((await host.warmup()).status, 'failed');
+  for (let i = 0; i < 5; i++) assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'RECENT' });
+  assert.equal(runs, 1, 'one attempt for the five status() calls that followed');
+  assert.equal(logs.filter((l) => l.startsWith('copiloto: índice de conhecimento preparado')).length, 1);
+  await host.shutdown();
+});
+
 await test('poe2db lookup: off by default; needs the switch and the player\'s Firecrawl key (kept encrypted); tools offered only then; key test spends nothing', async () => {
   const dir = path.join(TMP, 'poe2db');
   const KEY = 'fc-hosttestkey0123456789abcdef';

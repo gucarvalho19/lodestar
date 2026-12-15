@@ -48,9 +48,15 @@ function firstExisting(dirs, file) {
   return null;
 }
 
+/**
+ * Size and time of one of the app's own files, for the cache key. For a file packed in the app's .asar only the size:
+ * Electron makes up the times of those files (the moment its asar layer started), so they differ between the main
+ * process and a worker thread and change every time the app opens. The app version is in the key as well.
+ */
 function statKey(file) {
   try {
     const st = fs.statSync(file);
+    if (/\.asar([\\/]|$)/i.test(file)) return `${st.size}`;
     return `${st.size}:${Math.round(st.mtimeMs)}`;
   } catch {
     return 'none';
@@ -427,6 +433,7 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
   // --- warm-up: the index built off the main thread ---
 
   let warming = null;
+  let warmFailed = null; // { key, error }: the worker already failed for these same files
 
   /**
    * Gets the index ready without blocking the caller's thread: when it has to be built (first use, or the PoB2 files
@@ -434,8 +441,9 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
    * cache. Reads the player's PoB2 folder and the app's own files; no network. Resolves, never rejects:
    *   { status: 'ready', from: 'memory' | 'cache' | 'worker', entries, ms }
    *   { status: 'skipped', reason }  (no cache folder to hand the index over: ensure() builds it when first needed)
-   *   { status: 'failed', error }    (ensure() still builds it in this thread when first needed)
-   * Calls made while one is running share it.
+   *   { status: 'failed', error, repeated? }  (ensure() still builds it in this thread when first needed)
+   * Calls made while one is running share it. A failure is remembered for the same files (same key): the next calls
+   * answer { status: 'failed', repeated: true } at once, without another worker, until the files change.
    */
   function warm() {
     if (warming) return warming;
@@ -446,6 +454,7 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
       if (state && state.key === cur.key) return Promise.resolve({ status: 'ready', from: 'memory', entries: state.entries.length, ms: now() - t0 });
       if (!cacheFile) return Promise.resolve({ status: 'skipped', reason: 'NO_CACHE_DIR' });
       if (loadCache(cur)) return Promise.resolve({ status: 'ready', from: 'cache', entries: state.entries.length, ms: now() - t0 });
+      if (warmFailed?.key === cur.key) return Promise.resolve({ status: 'failed', error: warmFailed.error, repeated: true });
     } catch (err) {
       return Promise.resolve({ status: 'failed', error: String(err?.message || err) });
     }
@@ -455,7 +464,8 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
         if (settled) return;
         settled = true;
         warming = null;
-        if (res.status === 'failed') log('conhecimento: índice fora do turno falhou', { msg: res.error });
+        warmFailed = res.status === 'failed' ? { key: cur.key, error: res.error } : null;
+        if (res.status === 'failed') log('conhecimento: índice fora do turno falhou', { msg: res.error, ...(res.keys ? { keys: res.keys } : {}) });
         resolve(res);
       };
       try {
@@ -470,7 +480,10 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
           try {
             // The files may have changed while the worker read them: then the cache is not the one wanted.
             const after = current();
-            if (!loadCache(after)) return done({ status: 'failed', error: 'the index written by the worker does not match the files now' });
+            if (!loadCache(after)) {
+              const short = (k) => String(k || '').slice(0, 8);
+              return done({ status: 'failed', error: 'the index written by the worker does not match the files now', keys: { before: short(cur.key), worker: short(m.key), now: short(after.key) } });
+            }
             done({ status: 'ready', from: 'worker', entries: state.entries.length, ms: now() - t0 });
           } catch (err) {
             done({ status: 'failed', error: String(err?.message || err) });

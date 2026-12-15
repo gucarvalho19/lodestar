@@ -371,6 +371,63 @@ await test('warm(): the index is built in a worker thread and handed over by the
   assert.equal(d.getSkillGem('Test Bolt Prime').name, 'Test Bolt Prime', 'built in this thread when first needed');
 });
 
+await test('packaged app: files inside app.asar have made-up times; the cache is still accepted and a failed warm-up is not repeated', async () => {
+  // Electron answers stat() of a file in app.asar with the moment its asar layer started: another value in the worker
+  // thread and each time the app opens. Here: real folders named app.asar, and the times moved by hand.
+  const wpob = fakePob();
+  const asar = path.join(tmp('packaged-'), 'resources', 'app.asar');
+  const content = path.join(asar, 'content');
+  const data = path.join(asar, 'dist', 'lodestar', 'browser', 'data');
+  write(content, 'guides/test/pt.json', JSON.stringify({ title: 'Guia teste', category: 'crafting', chapters: [{ id: 'c1', title: 'Resistências', intro: 'Resistência elemental máxima é 75%.', blocks: [] }] }));
+  write(data, 'names-pt.json', JSON.stringify({ bases: {}, uniques: {}, items: {} }));
+  write(data, 'gem-names-pt.json', JSON.stringify({ gems: {} }));
+  const appFiles = [path.join(content, 'guides', 'test', 'pt.json'), path.join(data, 'names-pt.json'), path.join(data, 'gem-names-pt.json')];
+  let shift = 0;
+  const restart = () => {
+    const when = new Date(Date.now() + ++shift * 60_000);
+    for (const f of appFiles) fs.utimesSync(f, when, when);
+  };
+  const dataDir = tmp();
+  const logs = [];
+  const opts = { pobPath: wpob, dataDir, contentDir: content, namesDirs: [data], log: (m, d) => logs.push([m, d]) };
+  const a = createKnowledge(opts);
+  assert.equal((await a.warm()).from, 'worker');
+  restart();
+  const b = createKnowledge(opts);
+  const reopened = await b.warm();
+  assert.deepEqual([reopened.status, reopened.from], ['ready', 'cache'], 'the app opened again: the cache is the same index');
+  assert.equal(logs.filter(([m]) => m === 'conhecimento: índice montado').length, 1, 'built once');
+  // Outside an asar (dev tree) the time still counts: an edited file rebuilds the index.
+  const dev = tmp('dev-data-');
+  write(dev, 'names-pt.json', JSON.stringify({ bases: {}, uniques: {}, items: {} }));
+  const devOpts = { ...opts, dataDir: tmp(), contentDir: null, namesDirs: [dev] };
+  assert.equal((await createKnowledge(devOpts).warm()).from, 'worker');
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(path.join(dev, 'names-pt.json'), later, later);
+  assert.equal((await createKnowledge(devOpts).warm()).from, 'worker');
+
+  // A warm-up that fails is remembered for the same files: no second worker, one log line, and the index is still
+  // built in this thread when a tool needs it.
+  const blocked = tmp();
+  fs.writeFileSync(path.join(blocked, 'copilot'), 'a file where the folder should be');
+  const flogs = [];
+  const c = createKnowledge({ ...opts, dataDir: blocked, log: (m, x) => flogs.push([m, x]) });
+  const first = await c.warm();
+  assert.deepEqual([first.status, first.repeated], ['failed', undefined], JSON.stringify(first));
+  const builtByWorker = flogs.filter(([m]) => m === 'conhecimento: índice montado').length;
+  for (let i = 0; i < 3; i++) assert.deepEqual(await c.warm(), { status: 'failed', error: first.error, repeated: true });
+  assert.equal(flogs.filter(([m]) => m === 'conhecimento: índice fora do turno falhou').length, 1);
+  assert.equal(flogs.filter(([m]) => m === 'conhecimento: índice montado').length, builtByWorker, 'no other worker ran');
+  assert.equal(c.getSkillGem('Test Bolt').name, 'Test Bolt', 'built in the turn');
+  assert.deepEqual([(await c.warm()).status, (await c.warm()).from], ['ready', 'memory']);
+  // The files changed: the worker gets another chance.
+  const gems = path.join(wpob, 'Data', 'Gems.lua');
+  const t = new Date(Date.now() + 9000);
+  fs.utimesSync(gems, t, t);
+  const again = await c.warm();
+  assert.deepEqual([again.status, again.repeated], ['failed', undefined], JSON.stringify(again));
+});
+
 await test('without PoB2: guides still searchable, game data tools say UNAVAILABLE', () => {
   const content = tmp('content-');
   write(content, 'guides/test/pt.json', JSON.stringify({ title: 'Guia teste', category: 'crafting', chapters: [{ id: 'c1', title: 'Resistências', intro: 'Resistência elemental máxima é 75%.', blocks: [{ t: 'p', text: 'Use **runas** para cobrir a resistência.' }] }] }));
