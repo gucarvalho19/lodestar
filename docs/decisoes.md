@@ -654,6 +654,21 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
      antes de gastar uma vaga (`test:rate-gate`).
   8. **Privacidade:** a linha que a Ajuda copia para o suporte tem versão, idiomas e o estado do jogo, sem nomes, caminhos
      ou contas (`help.component.ts` `copyInfo`), e só vai para a área de transferência por clique do jogador.
+- **Decisões do dono sobre os pontos de atenção (2026-12-14):** os três ficam como vieram do Guia.
+  1. **Trade sem login.** Manter o User-Agent e os cookies da sessão padrão. O trade com login oficial continua
+     usando a sessão autenticada e o User-Agent dela (`main/src/trade/trade.cjs:206-214`).
+  2. **Verificação do site de trade.** Manter a janela e o reaproveitamento do passe pela sessão padrão. É o jogador
+     quem faz a verificação manualmente no site oficial (`main/src/trade/trade-check-window.cjs:74-127` e
+     `main/src/trade/trade.cjs:206-211`).
+  3. **Devolver a área de transferência.** Aceitar a segunda leitura por tecla como exceção à regra 2 do `CLAUDE.md`
+     porque a opção vem desligada (`renderer/src/web/background/config.service.ts:46`) e o aviso explica que a
+     leitura anterior à cópia do item inclui conteúdo de fora do jogo (`main/src/shortcuts/clip-restore.cjs:32-42`
+     e `:70-84`, `renderer/src/web/settings/settings-price.component.html:18-21`, `renderer/src/web/i18n/pt-BR.ts:1161`
+     e `renderer/src/web/i18n/en.ts:1162`).
+  4. **Copiloto troca a build de Minha build sem perguntar.** Fica como está, por decisão anterior do dono (D13: uma
+     lista só e uma build ativa só, as do Upgrader). O Copiloto continua chamando `followProfile` direto
+     (`main/src/copilot/upgrader-source.cjs:90`, a partir de `main/src/copilot/engine/engine.cjs:548` e `:697`), sem o
+     aviso que a tela do Upgrader ganhou. Isso encerra o "pendente de decisão" do item "Efeito sobre o Copiloto", acima.
 - **Testes:** `npm ci` e `npm run build` passam. Dos 77 scripts `test:*` e `check:*`, 69 passam, 4 falham e 4 foram pulados
   (rede ou modelo: `test:copilot-market-live`, `-wiki-live`, `-agent-live`, `-e2e`). As 4 falhas são as mesmas da D10,
   por dados que não estão no repositório: `test:lang` (listas do trade em português), `test:item-parser`,
