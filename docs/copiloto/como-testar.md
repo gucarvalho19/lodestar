@@ -7,9 +7,11 @@ fora.
 ## Antes de começar
 
 - **Windows 11 x64.**
-- **Path of Building 2 (PoB2)**, instalado ou portátil. Testado com o 0.25.0 portátil
-  (`F:\IA\Trabalhos\pob2-portable\v0.25.0`). O copiloto usa o PoB2 para todos os números; sem ele a aba Copiloto pede
-  a pasta e não faz nada.
+- **Path of Building 2 (PoB2)**, instalado ou portátil. Testado com o 0.26.0 portátil (a pasta
+  `F:\IA\Trabalhos\pob2-portable\v0.25.0`, atualizada pelo próprio PoB2: o nome ficou, o conteúdo é 0.26.0) e, antes,
+  com o 0.25.0. O copiloto usa o PoB2 para todos os números; sem ele a aba Copiloto pede a pasta e não faz nada.
+  Os números deste roteiro são os do **0.26.0**; o que muda de uma versão para a outra está em "PoB2 0.25.0 e 0.26.0",
+  no fim.
 - **Um provedor de IA**, para o chat (o resto da aba funciona sem):
   - **Claude Code (CLI)**: o `claude` instalado e logado na sua conta (`claude --version` no PowerShell). Não precisa de
     chave: usa a sua sessão. É o caminho testado.
@@ -46,7 +48,7 @@ Sem `GDE_USER_DATA`, o app usa `%APPDATA%\lodestar` (o copiloto fica em `%APPDAT
    ativar o provedor, importar build), marcando cada um quando fica pronto. **Configurações** (canto direito) abre a
    tela do copiloto; também dá para ir pela engrenagem › **Copiloto**.
 2. **Pasta do PoB2**: cole o caminho ou use **Procurar**. Depois clique em **Validar**. Esperado: "Pasta válida
-   0.25.0".
+   0.26.0" (o número é a versão que o `manifest.xml` da pasta declara).
 3. **Provedor de IA**: escolha **Claude Code · CLI**. Logo abaixo deve aparecer "claude-code · Disponível". Se
    aparecer um código no lugar (ex.: CLI não encontrada), confira o `claude` no PATH.
 4. **Modelo**: `haiku` (mais barato e rápido) ou `sonnet`.
@@ -69,13 +71,13 @@ Copiloto ainda não diz isso (frente da interface); o comportamento já é esse.
 
    | Métrica | Valor |
    |---|---|
-   | DPS | 2.529.885 |
-   | EHP | 48.037 |
+   | DPS | 974.002 |
+   | EHP | 47.701 |
    | Vida | 1.677 |
-   | Escudo | 1.918 |
+   | Escudo | 1.895 |
    | Resistências | 75 / 75 / 75 / caos 35 |
 
-   Avisos de espírito −91 e de mana. Também aparecem as habilidades e suportes e o equipamento.
+   Avisos de espírito −193 e de mana. (Com o PoB2 0.25.0: DPS 2.529.885, EHP 48.037, escudo 1.918, espírito −91.) Também aparecem as habilidades e suportes e o equipamento.
 4. **Por código do PoB2**: o mesmo resultado sai colando na caixa o código que o PoB2 exporta (ou o que a ferramenta
    `export_build` gera da fixture: `node scripts/copilot.mjs --data-dir <pasta> call export_build --json
    '{"format":"code"}'` depois de importar o XML).
@@ -143,8 +145,8 @@ O chat fica à direita da aba Copiloto.
 
 1. Escreva "o que devo melhorar primeiro nesta build?" e clique em **Enviar**.
 2. Esperado: aparecem as ferramentas chamadas ("Diagnóstico", "Calcular métricas", com **Ver detalhes**) e a
-   resposta, formatada (listas, negrito, tabelas), cita os números do PoB2. Neste exemplo: espírito −91, mana 242/s contra 48/s, caos 35% (faltam 40),
-   vida 1.677 + ES 1.918.
+   resposta, formatada (listas, negrito, tabelas), cita os números do PoB2. Neste exemplo, com o PoB2 0.26.0: espírito −193, mana 221/s contra 48/s, caos 35%
+   (faltam 40), vida 1.677 + ES 1.895.
 3. Ações que gravam (salvar ou restaurar revisão, equipar item, mudar plano, gravar `.build` no jogo) param e pedem
    **confirmação** antes.
 4. Links na resposta só abrem (no navegador do sistema) se forem `https:`; `http:` e outros aparecem como texto.
@@ -194,10 +196,11 @@ enviar. O Copiloto foi instruído a não anotar dado pessoal que não seja sobre
 
    | Slot | DPS | EHP | Aviso |
    |---|---|---|---|
-   | Anel 1 | 2.529.885 → 2.181.179 (−348.707, −13,8%) | 48.037 → 50.342 (+4,8%) | frio cai de 75% para 66% |
-   | Anel 2 | 2.529.885 → 1.832.485 (−27,6%) | 48.037 → 50.718 | frio e raio abaixo do teto |
+   | Anel 1 | 974.002 → 838.876 (−135.126, −13,9%) | 47.701 → 50.004 (+4,8%) | frio cai de 75% para 66% |
+   | Anel 2 | 974.002 → 703.758 (−27,8%) | 47.701 → 50.395 | frio e raio abaixo do teto |
 
-   A tela arredonda a porcentagem para uma casa (o motor dá −13,78% e −27,57%).
+   A tela arredonda a porcentagem para uma casa (o motor dá −13,87% e −27,75%). Com o PoB2 0.25.0 os valores absolutos
+   eram outros (DPS de 2.529.885) e as porcentagens quase iguais (−13,78% e −27,57%).
 4. **Explique esta simulação** manda o resultado ao chat.
 
 ## 6. Outras abas
@@ -210,10 +213,10 @@ enviar. O Copiloto foi instruído a não anotar dado pessoal que não seja sobre
     mostra a passiva e, lado a lado, a variação de DPS, de EHP e do golpe máximo, medidas no PoB2. Keystones ficam de
     fora, e uma passiva que derruba DPS, EHP ou golpe máximo em mais de 5% nunca é sugerida: aparece à parte, em "Com
     contrapartida forte", com os números da queda.
-  - Na Deadeye: Equilibrado sugere Evasion and Energy Shield (EHP +3,6%) e Evasion (EHP +5,9%); Dano sugere
-    Elemental Attack Damage (+2,9%) e Shock Effect duas vezes (+2,5%, +2,4%). Antes desta correção, Dano sugeria
-    Chaos Inoculation (DPS +8,3%, EHP −32,9%). Pelo chat ou pela CLI, com `include_keystones: true`, ela aparece só
-    em `strong_tradeoffs` (EHP −32,9%, golpe máximo de fogo −46,6%).
+  - Na Deadeye, com o PoB2 0.26.0: Equilibrado sugere Evasion and Energy Shield (EHP +3,6%) e Fire Penetration duas
+    vezes (DPS +3,5% e +3,4%); Dano sugere Fire Penetration (+3,5%) e Exposed to the Inferno (+13,4%). Pelo chat ou
+    pela CLI, com `include_keystones: true`, Chaos Inoculation aparece só em `strong_tradeoffs`. (Com o 0.25.0:
+    Equilibrado sugeria Evasion and Energy Shield e Evasion; Dano, Elemental Attack Damage e Shock Effect.)
 - **Mercado**: cotação de moedas (poe.ninja e bolsa oficial, com origem e horário) e ranking de itens colados por
   ganho e preço. Item raro não tem preço automático.
 
@@ -240,7 +243,38 @@ Com o PoE2 em primeiro plano, copie um item (Ctrl+C sobre o item, ou a tecla de 
 mostra, além da informação de sempre, a avaliação do copiloto no slot sugerido pelo motor e um botão para pedir a
 explicação. O item fica disponível em **Usar último item**. Nada é enviado ao jogo.
 
+## PoB2 0.25.0 e 0.26.0
+
+O Copiloto foi feito com o PoB2 0.25.0 e conferido depois com o 0.26.0 (2026-12-14), pela CLI e pelos testes, sem abrir
+o app. Detalhes e causas em `ferramentas.md` › "PoB2 0.25.0 → 0.26.0".
+
+- **Os números mudam com os dados do jogo.** O 0.26.0 trouxe os dados da versão 1.0 (gemas, bases e modificadores
+  novos). Com a mesma build, a Deadeye de teste foi de 2.529.885 para 974.002 de DPS: o suporte Rakiata's Flow, que
+  contava +120% de dano, passou a contar 0% (os dados dele mudaram), e uma passiva notável (Acceleration) deixou de
+  ser alocada ao carregar; a Stormweaver subiu de 64.845 para 115.937. Vida e resistências das cinco builds de teste ficaram iguais ou
+  a poucos pontos.
+- **Gema que o PoB2 não conhece mais.** Uma build salva com uma gema que a versão nova renomeou ou tirou (na Titan de
+  teste, Lightning Penetration, que virou Elemental Penetration) continua carregando, mas a gema não conta para nada.
+  O Copiloto agora avisa: toda resposta sobre a build traz o aviso `UNRECOGNIZED_GEMS`, o Diagnóstico lista o problema
+  e `list_skills` marca a gema. Para ver pela CLI (conferido): `node scripts/copilot.mjs --data-dir <pasta vazia> import
+  --file scripts/fixtures/copilot/builds/warrior-titan.xml` e depois `... validate`: a importação mostra a linha
+  `! UNRECOGNIZED_GEMS: ...` e o `validate` a issue `UNRECOGNIZED_GEM`. No app, a mesma build em Progressão ›
+  Diagnóstico deve listar o problema (não conferido no app aberto).
+- **Exportar Planner.** Com o 0.26.0, a árvore mais nova (1_0) sai com os ids do jogo; o aviso `PASSIVE_IDS_ARE_NAMES`
+  (do 0.25.0) não aparece mais. A exportação da Titan, que quebrava no 0.26.0 por causa da gema acima, funciona e
+  avisa que a gema ficou de fora.
+- **O app aceita qualquer versão do PoB2** que tenha os arquivos esperados e mostra a que achou. O backend já diz
+  quando a versão é mais nova ou mais antiga do que as conferidas e quando ela mudou desde a última vez
+  (`docs/decisoes.md` D16; contrato em `integracao-ui.md` §2.3); **a tela ainda não mostra esses avisos**. Para ver
+  pela CLI (conferido com o 0.26.0): `node scripts/copilot.mjs --data-dir <pasta vazia> status` traz `pob.tested`
+  (`yes` com o 0.25.0 e o 0.26.0), `pob.tested_latest` e `pob_change`.
+
+Com o 0.26.0 também passou o `test:copilot-e2e` (chat pelo CLI `claude`, modelo haiku: a resposta cita "PoB2 (0.26.0,
+calculado agora"). Não conferido com o 0.26.0: o app aberto (dev ou empacotado), a voz e os links de site.
+
 ## O que foi conferido no app empacotado (2026-12-14)
+
+Esta seção é o registro da rodada com o **PoB2 0.25.0**; os números dela são os daquela versão.
 
 Observado com o `Lodestar-0.8.6-portatil.exe` final da rodada 5 (132.103.339 bytes, sha256
 `d18b250f72088278ba41ec605d211b3b48716c4697f86ee752c7d749e5d9ccfa`), aberto com `GDE_USER_DATA` numa pasta

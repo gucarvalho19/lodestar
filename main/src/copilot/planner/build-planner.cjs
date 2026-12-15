@@ -152,12 +152,16 @@ async function exportBuildPlanner(ctx, args = {}, { env = process.env, homedir =
     warnings.push(`TREE_CONVERTED: PoB2 converted the passive tree from ${r.converted.from} to ${r.converted.to} for this file; ${r.converted.passives_after} of ${r.converted.passives_before} passives kept (the saved build is unchanged).`);
   }
   if (r.passive_ids_equal_names > 0) {
-    warnings.push(`PASSIVE_IDS_ARE_NAMES: in this PoB2 version the ${r.tree_version} tree data uses node names as passive ids (${r.passive_ids_equal_names} passives, e.g. "Attack Speed" instead of an id like "lightning14"; PoB2 issue #2728, https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues/2728). The game will probably not recognize them. Trees 0_4 and 0_5 carry real ids (convert_tree "0_5"), if that tree matches the game.`);
+    warnings.push(`PASSIVE_IDS_ARE_NAMES: in this PoB2 version the ${r.tree_version} tree data uses node names as passive ids (${r.passive_ids_equal_names} passives, e.g. "Attack Speed" instead of an id like "lightning14"; PoB2 issue #2728, https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues/2728, seen in PoB2 0.25.0 and gone in 0.26.0). The game will probably not recognize them. Tell the player to update Path of Building 2; meanwhile trees 0_4 and 0_5 carry real ids (convert_tree "0_5"), if that tree matches the game.`);
   }
   if (r.passives_without_game_id > 0 && exported === 0) {
-    warnings.push(`TREE_WITHOUT_GAME_IDS: passive tree ${r.tree_version} has no passive ids in PoB2, so 0 of ${r.main_passives_in_tree} passives went into the file. Ask the player, then call again with convert_tree (PoB2's own conversion, some passives may be dropped): "0_5" gives real ids; "latest" (${r.latest_tree_version}) is the newest tree.`);
+    warnings.push(`TREE_WITHOUT_GAME_IDS: passive tree ${r.tree_version} has no passive ids in PoB2, so 0 of ${r.main_passives_in_tree} passives went into the file. Ask the player, then call again with convert_tree (PoB2's own conversion, some passives may be dropped): "latest" (${r.latest_tree_version}) is the newest tree; an older one with ids, like "0_5", only if that is the tree the player's game uses.`);
   } else if (r.passives_without_game_id > 0) {
     warnings.push(`PASSIVES_WITHOUT_GAME_ID: ${r.passives_without_game_id} allocated passives have no game id and are not in the file.`);
+  }
+  const unknownGems = Array.isArray(r.unrecognized_gems) ? r.unrecognized_gems : [];
+  if (unknownGems.length) {
+    warnings.push(`UNRECOGNIZED_GEMS_NOT_EXPORTED: ${unknownGems.length} gem(s) of this skill set are not in this PoB2 version and are not in the file: ${unknownGems.map((g) => `'${g.name}' (skill group ${g.group}, gem ${g.gem_index})`).join(', ')}. The game data changed since the build was saved (gem renamed, merged or removed).`);
   }
   const where = resolvePlannerDir(env, homedir);
   if (!where.game_folder_exists) warnings.push('GAME_FOLDER_NOT_FOUND: Documents/My Games/Path of Exile 2 was not found; pass directory to save_build_planner_file.');
@@ -173,6 +177,7 @@ async function exportBuildPlanner(ctx, args = {}, { env = process.env, homedir =
     selection: r.selection,
     tree: { version: r.tree_version, latest: r.latest_tree_version, available: r.tree_versions || [], main_passives_in_tree: r.main_passives_in_tree, passives_in_file: exported, passive_ids_equal_names: r.passive_ids_equal_names || 0, ...(r.converted ? { converted: r.converted } : {}) },
     sets: r.sets,
+    unrecognized_gems: unknownGems,
     content,
     exporter: 'PoB2 Modules/BuildExportPoE2.lua (Path of Building Community PoE2), through the copilot engine',
     format: { name: 'Build', version: '1 (experimental)', doc: FORMAT_DOC },

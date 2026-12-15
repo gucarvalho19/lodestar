@@ -1,9 +1,11 @@
 'use strict';
+const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 // The mock keeps real player notes (same limits, errors and events as the app), in <dataDir>/mock-notes.
 const { createNotes, createPlayerNotesApi } = require('../notes/notes.cjs');
 const { CopilotError } = require('../errors.cjs');
+const { pobVersionInfo, parseVersion, compareVersions } = require('../../pob/pob-versions.cjs');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const initial = {
   dps: 48760,
@@ -35,15 +37,58 @@ const tools = [
   'restore_revision',
   'get_market_prices',
   'create_progression_plan',
+  'get_engine_status',
+  'list_skills',
+  'validate_build',
+  'export_build_planner',
   'list_notes',
   'add_note',
   'update_note',
   'remove_note',
 ];
 // Mock build ids are UUIDs; the notes want the app's id format (lower case, digits, dashes), which a UUID already is.
-function createCopilot({ dataDir } = {}) {
+//
+// PoB2 version (docs/copiloto/integracao-ui.md §2.3): the simulated PoB2 takes its version from the first version
+// number written in the folder path of the settings ("C:\\PoB2-0.27.0" is 0.27.0), then from
+// LODESTAR_COPILOT_MOCK_POB_VERSION, then 0.26.0. Saving a path with another number is a version change: the last
+// version seen is kept in <dataDir>/mock-pob.json, as the engine keeps it in config.json. While the version is not a
+// checked one, the build has one gem the PoB2 "does not know" (list_skills, validate_build, export_build_planner).
+const MOCK_GEM = { group: 1, gem_index: 2, name: 'Lightning Penetration', enabled: true, message: 'Unrecognised gem name' };
+function createCopilot({ dataDir, pobPath = '', env = process.env } = {}) {
   const builds = new Map();
   let active = '';
+  const root = dataDir || require('node:os').tmpdir();
+  const fromPath = /(\d+\.\d+(?:\.\d+)?)/.exec(String(pobPath || ''))?.[1];
+  const fromEnv = parseVersion(env.LODESTAR_COPILOT_MOCK_POB_VERSION) ? String(env.LODESTAR_COPILOT_MOCK_POB_VERSION).trim() : '';
+  const version = fromPath || fromEnv || '0.26.0';
+  const pob = { path: String(pobPath || '') || 'C:\\PoB2 (mock)', source: 'mock', version, layout: 'installed', ...pobVersionInfo(version) };
+  const seenFile = path.join(root, 'mock-pob.json');
+  const readSeen = () => {
+    try {
+      const seen = JSON.parse(fs.readFileSync(seenFile, 'utf8'));
+      return seen && typeof seen.version === 'string' ? seen : null;
+    } catch {
+      return null;
+    }
+  };
+  const writeSeen = (seen) => {
+    try {
+      fs.mkdirSync(root, { recursive: true });
+      fs.writeFileSync(seenFile, JSON.stringify(seen));
+    } catch {
+      /* the notice is a convenience: a folder that cannot be written only loses it */
+    }
+  };
+  const pobChange = () => {
+    let seen = readSeen();
+    if (!seen) writeSeen((seen = { version, previous: null, changed_at: null }));
+    else if (compareVersions(seen.version, version) !== 0) writeSeen((seen = { version, previous: seen.version, changed_at: new Date().toISOString() }));
+    return seen.previous ? { from: seen.previous, to: seen.version, at: seen.changed_at || null } : null;
+  };
+  const engineStatus = () => ({ pob, pob_error: null, pob_change: pobChange(), build_source: 'mock', build_count: builds.size });
+  const unknownGems = () => (pob.tested === 'yes' ? [] : [MOCK_GEM]);
+  const gemWarnings = () =>
+    unknownGems().map((g) => `UNRECOGNIZED_GEMS: PoB2 ${version} does not know this gem of the build: '${g.name}' (skill group ${g.group}, gem ${g.gem_index}). It counts for nothing in the numbers.`);
   const noteStore = createNotes({
     dir: path.join(dataDir || require('node:os').tmpdir(), 'mock-notes'),
     builds: {
@@ -94,6 +139,7 @@ function createCopilot({ dataDir } = {}) {
       }
       if (name === 'list_builds')
         return ok({ active, rows: [...builds.values()].map(({ id, name }) => ({ id, name })) });
+      if (name === 'get_engine_status') return ok({ ...engineStatus(), source: 'copilot engine · MOCK' });
       if (!b) return fail('NO_BUILD');
       const revision = (key) => b.revisions.find((r) => r.id === key);
       switch (name) {
@@ -145,12 +191,64 @@ function createCopilot({ dataDir } = {}) {
           });
         case 'create_progression_plan':
           return ok({ lines: ['planRes', 'planSkill'] });
+        // The three answers below have the shape of the real tools (docs/copiloto/ferramentas-referencia.md).
+        case 'list_skills':
+          return ok({
+            skill_set: { id: 1, title: 'Default' },
+            main_skill: 'Spark',
+            groups: [
+              {
+                index: 1,
+                label: null,
+                main: true,
+                enabled: true,
+                granted_by: null,
+                gems: [
+                  { gem_index: 1, name: 'Spark', support: false, level: 20, quality: 0, enabled: true },
+                  { gem_index: 2, name: MOCK_GEM.name, support: true, level: 1, quality: 0, enabled: true, ...(unknownGems().length ? { unrecognized: true } : {}) },
+                  { gem_index: 3, name: 'Pierce', support: true, level: 1, quality: 0, enabled: true },
+                ],
+              },
+            ],
+            warnings: gemWarnings(),
+          });
+        case 'validate_build':
+          return ok({
+            valid: true,
+            issues: unknownGems().map((g) => ({
+              severity: 'warning',
+              code: 'UNRECOGNIZED_GEM',
+              message: `'${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not a gem PoB2 ${version} knows: it counts for nothing.`,
+              data: g,
+            })),
+            warnings: gemWarnings(),
+          });
+        case 'export_build_planner':
+          if (pob.build_planner_export === false)
+            return { ok: false, code: 'EXPORTER_UNAVAILABLE', error: `PoB2 ${version} has no Build Planner exporter (it exists from ${pob.build_planner_export_since}).` };
+          return ok({
+            format: 'build',
+            unrecognized_gems: unknownGems(),
+            warnings: [...gemWarnings(), ...(unknownGems().length ? ['UNRECOGNIZED_GEMS_NOT_EXPORTED: the gems PoB2 does not know were left out of the exported file.'] : [])],
+          });
         default:
           return fail('UNAVAILABLE');
       }
     },
   };
-  return { toolbox, notes: createPlayerNotesApi(noteStore), shutdown() {} };
+  return {
+    toolbox,
+    notes: createPlayerNotesApi(noteStore),
+    /** The part of the host's status() the screen reads about the PoB2: { engine: { pob, pob_change } }. */
+    status: async () => ({ engine: engineStatus() }),
+    async dismissPobVersionChange() {
+      const seen = readSeen();
+      if (!seen?.previous) return { dismissed: false };
+      writeSeen({ version: seen.version, previous: null, changed_at: null });
+      return { dismissed: true, from: seen.previous, to: seen.version };
+    },
+    shutdown() {},
+  };
 }
 function createAgent({ toolbox, getConfig }) {
   const history = new Map(),

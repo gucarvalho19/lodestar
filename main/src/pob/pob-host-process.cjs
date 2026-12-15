@@ -10,6 +10,7 @@ const {
   discoverPobInstallations,
   validatePobPath,
 } = require('./pob-discovery.cjs');
+const { pobVersionInfo } = require('./pob-versions.cjs');
 const { importPobCode } = require('./pob-import.cjs');
 const { ItemEvaluationCache, evaluateItem, normalizeMetrics } = require('./pob-evaluator.cjs');
 const {
@@ -212,6 +213,8 @@ const HANDLERS = {
       version: res.version || ident.version,
       layout: res.layout || ident.layout,
       status: ident.status,
+      // How this version stands against the ones checked with the app (docs/decisoes.md D16); never a refusal.
+      ...pobVersionInfo(res.version || ident.version),
     };
   },
 

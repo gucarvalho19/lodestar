@@ -1,5 +1,9 @@
 # Relatório do PoC: PoB2 headless como motor do copiloto
 
+> Nota (2026-12-14): este relatório é o registro do PoC com o **PoB2 0.25.0** e fica como está. Com o PoB2 0.26.0 os
+> números das mesmas builds são outros (dados do jogo 1.0); a comparação está em `ferramentas.md` › "PoB2 0.25.0 →
+> 0.26.0".
+
 Data: 2026-12-14. Branch `gucarvalho19/copilot-core`. Pergunta do PoC: dá para usar o PoB2 headless herdado do Guia
 (`main/src/pob/`) como motor de números do copiloto, com paridade com o próprio PoB2 e tempo de resposta aceitável?
 

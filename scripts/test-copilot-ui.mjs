@@ -222,13 +222,25 @@ const from =
     handlers.get('copilot:' + method)({ sender: who, senderFrame: who.mainFrame }, ...args);
 const invoke = from(sender);
 const deps = { shared, ipcMain, safeStorage, dataDir };
-const stop = registerCopilot({ ...deps, mock: true });
+// The simulated PoB2 takes its version from the folder path: start from the default, whatever the environment says.
+const envPob = process.env.LODESTAR_POB_PATH;
+delete process.env.LODESTAR_POB_PATH;
+let stop = registerCopilot({ ...deps, mock: true });
+if (envPob !== undefined) process.env.LODESTAR_POB_PATH = envPob;
 try {
   await assert.rejects(from({ mainFrame: {} })('status'));
   await assert.rejects(handlers.get('copilot:status')({ sender, senderFrame: {} }));
   await assert.rejects(from(overlay)('save', {}));
   const { config } = await invoke('status');
   assert.equal(config.enabled, false);
+  assert.equal(config.wiki, true);
+  await assert.rejects(invoke('save', { ...config, wiki: 'false' }));
+  assert.equal((await invoke('save', { ...config, wiki: false })).config.wiki, false);
+  await stop();
+  stop = registerCopilot({ ...deps, mock: true });
+  assert.equal((await invoke('status')).config.wiki, false);
+  assert.equal((await invoke('save', config)).config.wiki, true);
+  console.log('OK IPC wiki (mock): default, validation, save, reopen and re-enable');
   await assert.rejects(invoke('send', 'one', 'hello', {}));
   await assert.rejects(invoke('save', { ...config, provider: 'invalid' }));
   await assert.rejects(
@@ -334,6 +346,61 @@ try {
   assert.deepEqual((await invoke('notes', { build: view.build.id })).build.notes, [onBuild.note]);
   assert.ok(fs.existsSync(path.join(dataDir, 'mock-notes', 'player.json')));
   console.log('OK IPC notes (mock): sender, arguments, list, add, edit, remove, restore, limits, change event from the model');
+  // PoB2 version (mock): the default is a checked version; a folder path with another number is another version.
+  let st = await invoke('status');
+  assert.deepEqual(
+    [st.pob.version, st.pob.tested, st.pob.tested_latest, st.pob.build_planner_export, st.pobChange],
+    ['0.26.0', 'yes', '0.26.0', true, null],
+    JSON.stringify(st.pob),
+  );
+  assert.ok(Array.isArray(st.tools) && ['get_engine_status', 'list_skills', 'validate_build', 'export_build_planner'].every((t) => st.tools.includes(t)));
+  assert.ok((await call('list_skills')).data.groups[0].gems.every((g) => !('unrecognized' in g)), 'the field exists only on a gem PoB2 does not know');
+  assert.deepEqual((await call('export_build_planner')).data.unrecognized_gems, []);
+  st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.27.0' });
+  assert.deepEqual([st.pob.version, st.pob.tested, st.pob.tested_latest], ['0.27.0', 'newer', '0.26.0']);
+  assert.deepEqual([st.pobChange.from, st.pobChange.to], ['0.26.0', '0.27.0']);
+  assert.ok(!Number.isNaN(Date.parse(st.pobChange.at)));
+  await call('import_build', { input: 'demo' }); // the mock restarts when the folder changes
+  const skills = (await call('list_skills')).data;
+  assert.deepEqual(skills.groups[0].gems.filter((g) => g.unrecognized).map((g) => [g.gem_index, g.name]), [[2, 'Lightning Penetration']]);
+  assert.match(skills.warnings[0], /^UNRECOGNIZED_GEMS: PoB2 0\.27\.0 /);
+  assert.equal((await call('validate_build')).data.issues[0].code, 'UNRECOGNIZED_GEM');
+  const exported = (await call('export_build_planner')).data;
+  assert.deepEqual(exported.unrecognized_gems.map((g) => [g.group, g.gem_index, g.name]), [[1, 2, 'Lightning Penetration']]);
+  assert.ok(exported.warnings.some((w) => w.startsWith('UNRECOGNIZED_GEMS_NOT_EXPORTED:')));
+  const validation = (await call('validate_build')).data;
+  const gem = validation.issues[0];
+  const diagnosis = { problems: [{ code: gem.code, evidence: gem.data, severity: 'high' }], warnings: skills.warnings };
+  for (const [lang, ignored, omitted] of [
+    [pt, /não conta nos números/, /fora do arquivo/],
+    [en, /does not count/, /left out of the file/],
+  ]) {
+    const summary = overview(skills, skills, skills, validation, lang, st.pob.version);
+    assert.equal(summary.warnings.length, 1);
+    assert.match(summary.warnings[0], ignored);
+    assert.match(summary.warnings[0], /0\.27\.0.*Lightning Penetration/);
+    const mockBuild = await tool({ call }, 'get_build_summary', {}, true, lang, st.pob.version);
+    assert.deepEqual(mockBuild.gemGroups[0].map((g) => g.unknown), [false, true, false]);
+    assert.ok(mockBuild.warnings.includes(summary.warnings[0]));
+    const diag = await tool({ call: async () => ({ ok: true, data: diagnosis }) }, 'diagnose_build', {}, false, lang, st.pob.version);
+    assert.deepEqual(diag.warnings, []);
+    assert.match(diag.lines[0], ignored);
+    const planner = await tool({ call }, 'export_build_planner', {}, true, lang, st.pob.version);
+    assert.equal(planner.warnings.length, 1);
+    assert.match(planner.warnings[0], omitted);
+  }
+  const engineTool = (await call('get_engine_status')).data;
+  assert.deepEqual([engineTool.pob.tested, engineTool.pob_change.from], ['newer', '0.26.0']);
+  await assert.rejects(from(overlay)('dismiss-pob-change'), 'the notice is closed from the main window only');
+  assert.equal((await invoke('status')).pobChange.from, '0.26.0', 'it stays until dismissed');
+  st = await invoke('dismiss-pob-change');
+  assert.deepEqual([st.pobChange, st.pob.tested], [null, 'newer'], 'closing the notice keeps the version warning');
+  assert.equal((await invoke('status')).pobChange, null);
+  st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.23.0' });
+  assert.deepEqual([st.pob.tested, st.pob.build_planner_export, st.pob.build_planner_export_since, st.pobChange.from], ['older', false, '0.24.0', '0.27.0']);
+  await call('import_build', { input: 'demo' });
+  assert.equal((await call('export_build_planner')).code, 'EXPORTER_UNAVAILABLE');
+  console.log('OK IPC PoB2 version (mock): status, newer, older, version change and dismiss, unrecognized gem');
 } finally {
   await stop();
   fs.rmSync(dataDir, { force: true, recursive: true });
@@ -353,12 +420,17 @@ try {
   const { config, tools } = await invoke('status');
   assert(tools.includes('simulate_item'));
   assert.equal(config.enabled, false);
+  assert.equal(config.wiki, true);
+  assert.equal((await invoke('save', { ...config, wiki: false })).config.wiki, false);
+  assert.equal(host.config.get().wiki, false);
+  assert.equal((await invoke('status')).config.wiki, false);
   const next = await invoke('save', {
     ...config,
     provider: 'claude-code',
     model: 'haiku',
     enabled: true,
   });
+  assert.equal(host.config.get().wiki, true);
   assert.equal(next.config.model, 'haiku');
   assert.equal(host.config.get().claudeCode.model, 'haiku');
   assert(next.providers.some((p) => p.id === 'claude-code'));
@@ -389,6 +461,38 @@ try {
   const { validatePobPath } = await import('../main/src/pob/pob-discovery.cjs');
   assert.equal(validatePobPath(evilDir).valid, false);
   fs.rmSync(evilDir, { recursive: true, force: true });
+  // PoB2 version on the real host: the folder's version against the checked ones, the change notice and its dismissal.
+  const pobFolder = (name, version) => {
+    const dir = path.join(userDataDir, name);
+    for (const rel of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), '');
+    }
+    fs.writeFileSync(
+      path.join(dir, 'manifest.xml'),
+      `<PoBVersion>\n<Version number="${version}"/>\n<Source part="default" url="https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/{branch}/"/>\n</PoBVersion>\n`,
+    );
+    return dir;
+  };
+  const before = await invoke('status');
+  assert.ok('pob' in before && 'pobChange' in before);
+  let pobState = await invoke('save', { ...before.config, pobPath: pobFolder('pob-new', '0.99.0') });
+  assert.deepEqual(
+    [pobState.pob.path, pobState.pob.version, pobState.pob.tested, pobState.pob.tested_latest, pobState.pob.build_planner_export],
+    [path.join(userDataDir, 'pob-new'), '0.99.0', 'newer', '0.26.0', true],
+    JSON.stringify(pobState.pob),
+  );
+  assert.deepEqual(Object.keys(pobState.pob).sort(), ['build_planner_export', 'build_planner_export_since', 'path', 'tested', 'tested_latest', 'version']);
+  await invoke('dismiss-pob-change'); // whatever version this machine had before
+  pobState = await invoke('save', { ...pobState.config, pobPath: pobFolder('pob-checked', '0.26.0') });
+  assert.deepEqual([pobState.pob.tested, pobState.pobChange.from, pobState.pobChange.to], ['yes', '0.99.0', '0.26.0']);
+  await assert.rejects(from(overlay)('dismiss-pob-change'));
+  assert.equal((await from(overlay)('status')).pobChange.from, '0.99.0', 'the item window reads the status too');
+  pobState = await invoke('dismiss-pob-change');
+  assert.deepEqual([pobState.pobChange, pobState.pob.version], [null, '0.26.0']);
+  assert.equal((await invoke('call', 'get_engine_status', {})).data.pob.tested, 'yes');
+  await invoke('save', { ...pobState.config, pobPath: evilDir }); // back to the state the checks below start from
+  console.log('OK IPC PoB2 version (host): status, newer, version change, dismiss');
   // Player notes on the real host: same channels, files in <userData>/copilot/notes, no provider involved.
   const realChanges = [];
   sender.on('copilot:notes-changed', (c) => realChanges.push(c));

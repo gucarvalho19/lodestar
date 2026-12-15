@@ -479,3 +479,92 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `historyMaxTurns`, notas por conversa, sincronizar notas entre máquinas, e apagar notas quando a build é excluída.
 - **Para o usuário decidir:** os valores dos limites; a política de confirmação acima; se o Copiloto pode alterar
   nota do jogador (hoje pode, com confirmação); se as notas da build ativa devem ir também no modo overlay (hoje vão).
+
+## D16: Avisar quando o PoB2 é mais novo do que o conferido (aceita, 2026-12-14; backend e tela feitos)
+- **Contexto:** o Copiloto foi feito com o PoB2 0.25.0. O 0.26.0 saiu no mesmo dia em que o dono atualizou a pasta, e
+  a conferência (`copiloto/ferramentas.md` › "PoB2 0.25.0 → 0.26.0") achou uma exportação que quebrava, uma gema que
+  deixou de contar sem aviso e números bem diferentes para a mesma build. Nada disso aparecia na tela.
+- **Observado antes da decisão:** `validatePobPath` (`main/src/pob/pob-discovery.cjs`) confere arquivos (`Launch.lua`,
+  `Modules/Main.lua`, `Modules/Build.lua`, `Data/ModItem.lua`, `lua51.dll`, `lua/xml.lua`) e lê a versão do
+  `manifest.xml`. Não há versão mínima nem máxima: qualquer versão com esses arquivos vale, e "Pasta válida <versão>"
+  só repete o número. O que depende de versão falha na hora do uso (ex.: `EXPORTER_UNAVAILABLE` sem o exportador do
+  0.24.0).
+- **Decisão (o dono aprovou a proposta em 2026-12-14):** o app diz como a versão do PoB2 da pasta está em relação às
+  versões conferidas e avisa uma vez quando a versão muda. **Nunca bloqueia:** o jogador atualiza o PoB2 antes de nós,
+  e os números continuam vindo do PoB2 dele.
+- **O que ficou feito (backend):**
+  - **Lista num lugar só:** `TESTED_POB_VERSIONS` em `main/src/pob/pob-versions.cjs` (hoje 0.25.0 e 0.26.0), com
+    `classifyPobVersion` e `pobVersionInfo`. A comparação é por número (0.9.0 é mais velho que 0.26.0). Fica em
+    `main/src/pob/` e sem dependências porque três lugares a usam: o motor do Copiloto, o processo do PoB2 que atende
+    o Validar e o backend simulado.
+  - **`tested`:** `yes` (é uma das conferidas), `newer` (mais nova que todas), `older` (não conferida e não mais nova
+    que a mais nova conferida: mais velha, ou uma versão entre duas conferidas) e `unknown` (versão ilegível). Junto
+    vêm `tested_latest` (a mais nova conferida), `build_planner_export` (`false` abaixo de 0.24.0, quando o PoB2
+    ainda não tinha `Modules/BuildExportPoE2.lua`; `null` com versão ilegível) e `build_planner_export_since`.
+  - **Onde aparece:** `status()` do host (`engine.pob`), `get_engine_status` (`pob`), `copilot:status` (`pob`) e a
+    validação da pasta (`pob:validate`, o que o botão Validar chama; `validate_pob` em
+    `main/src/pob/pob-host-process.cjs`). Essa validação é do app todo, não só do Copiloto, e ganhou só campos novos.
+  - **Linha para o modelo:** com `newer`, o motor dá uma frase (`engine.pobVersionNote()`) e o agente a põe no
+    `<app_context>` da mensagem que está sendo enviada (campo `pob_version_note`), pedindo para mencionar a versão só
+    quando um número ou um erro parecer estranho. Não fica guardada na conversa e não entra no prompt de sistema
+    (que continua estático). Vale no app e no chat da CLI.
+  - **Troca de versão:** o motor guarda a última versão vista em `config.json` da pasta de dados do Copiloto
+    (`pob_seen`). Quando a pasta mostra outra versão, `pob_change` (`{ from, to, at }`) vem em todo status até ser
+    dispensado: `host.dismissPobVersionChange()`, canal `copilot:dismiss-pob-change`
+    (`window.exilado.copilot.dismissPobChange()`). A primeira versão vista não é troca; versão ilegível não muda nada;
+    voltar para uma versão anterior conta. O registro acontece quando alguém pede o status (a tela pede ao abrir).
+  - **Backend simulado:** os mesmos campos, a gema não reconhecida e a versão tirada do caminho da pasta, para a tela
+    ser feita sem PoB2 (`copiloto/integracao-ui.md` §2.3).
+  - **Junto, da rodada anterior:** aviso `UNRECOGNIZED_GEMS` nas respostas quando a build tem gema que a versão do
+    PoB2 não conhece; a exportação do Build Planner não quebra mais com isso; os testes com o motor dizem com que
+    versão rodaram e têm os valores por versão.
+- **Tela (feita em seguida, só `renderer/`):** os avisos na tela, pelo contrato de `copiloto/integracao-ui.md` §2.3 (frase na
+  validação e na aba Copiloto com `newer`, frase de versão antiga e do Build Planner com `older`, aviso de troca que
+  o jogador fecha, e a marca na gema não reconhecida). Os textos da seção são sugestões; a redação final é da tela.
+- **Decidido nesta rodada:** a lista de versões conferidas fica no código do app (uma versão nova conferida chega
+  numa release). Um arquivo atualizável sem release ficou de fora: pediria rede ou um arquivo editável pelo jogador
+  para um aviso que não bloqueia nada.
+- **Não verificado:** o app aberto (dev ou empacotado); uma versão do PoB2 de fato mais nova que a 0.26.0 (não existe
+  ainda: `newer` foi conferido com pastas de teste que declaram 0.99.0 e com o backend simulado).
+
+## D17: Mecânica se responde por fonte consultada; wiki do PoE2 sob demanda (implementada na branch, 2026-12-14; tela e merge pendentes)
+- **Pedido do usuário:** o Copiloto explicou a interação de Cold Infusion com Ice Nova pela memória do modelo, e a
+  resposta estava errada para o jogo atual. "Eu quero que você faça o que for necessário para que ele me dê a
+  resposta mais precisa e atualizada possível."
+- **Diagnóstico (observado, `claude-code`/haiku, PoB2 0.26.0):** o prompt liberava "conhecimento geral de mecânica"
+  sem consulta; a busca local cortava a descrição em 160 caracteres, punha "Thaumaturgical Infusion" na frente de
+  "Cold Infusion", repetia passivas iguais e não enxergava as linhas de stat das gemas (onde está, por exemplo, o
+  conjunto "Cold-Infused" de Ice Nova); e não havia fonte nenhuma para regra geral ou mudança de patch. Em seis
+  perguntas de mecânica, três respostas caíram em "conhecimento geral" e uma estourou o limite de 8 chamadas.
+- **Decisão 1, dados locais primeiro:** as linhas de stat das gemas passam a ser montadas a partir das tabelas
+  `Data/StatDescriptions` do PoB2 do jogador (reimplementação de `Modules/StatDescriber.lua`, MIT; nenhum Lua é
+  executado) e entram no índice e na busca; a busca dá peso à frase inteira, devolve a frase em volta do termo e
+  agrupa resultados idênticos. `get_skill_gem` devolve `stat_sets` e `quality_at_20`.
+- **Decisão 2, wiki sob demanda:** duas ferramentas novas no grupo `knowledge`, `search_wiki` e `get_wiki_page`,
+  consultam a poe2wiki.net pela API MediaWiki. Só quando o modelo chama; só o termo ou o título saem da máquina, com
+  o User-Agent do app; um pedido por vez, 1 s entre pedidos, 24 por 10 min, timeout, `Retry-After` e `maxlag`
+  respeitados, recusa bloqueia o host por 10 min. O texto (CC BY-NC-SA 3.0) não é embutido nem commitado: fica só no
+  cache do jogador (`<dataDir>/copilot/wiki/cache/`, 6 h, por id de revisão) e toda resposta leva URL, data da última
+  revisão e licença. Texto da wiki é dado não confiável. Detalhes em `docs/copiloto/dados.md`, fonte 5.
+- **Decisão 3, regra de prompt:** mecânica se consulta antes de responder (dados locais, depois wiki), a resposta diz
+  a fonte e a idade, divergência entre wiki e PoB2 é mostrada com as duas versões (PoB2 é a referência para texto e
+  número de gema) e a memória do modelo só entra quando nenhuma fonte consultada cobriu, dito com todas as letras.
+  O toolbox passa de 49 para 51 ferramentas.
+- **Consentimento:** mesma regra do mercado (o Copiloto nasce desligado; nada roda antes de o jogador escolher um
+  provedor) mais a chave `wiki` da configuração do host, ligada por padrão. **Pendente:** o interruptor na tela e a
+  menção à wiki no texto de privacidade do Copiloto (a interface é de outra frente; `integracao-ui.md`).
+- **Por que a wiki e não outra fonte:** tem API documentada, licença publicada, data de revisão por página e uma
+  seção "Version history" por página. Notas de patch oficiais (fórum da GGG) e poe2db foram avaliados e não
+  implementados (`dados.md`, fonte 6): o fórum não tem API nem busca por termo, e o poe2db não publica termos.
+- **Limite conhecido (observado):** a wiki atrasa de forma desigual. Em 2026-12-14, com o jogo em 1.0, "Infusion"
+  tinha entrada 1.0.0 (revisão de 2026-12-09), mas "Ice Nova" parava em 0.5.0 (revisão de 2026-07-20), e o corpo de
+  "Armour Break" contradizia a entrada 1.0.0 da própria página. Por isso `get_wiki_page` destaca o começo da
+  "Version history" (`latest_patch_changes`) e a idade da revisão, e o prompt manda dizer quando a página é velha.
+- **Resultado medido (as mesmas seis perguntas, haiku):** todas terminaram dentro do limite de chamadas e citaram a
+  fonte consultada (versão do PoB2 e URL com data da revisão). Para Cold Infusion com Ice Nova, a resposta passou a
+  trazer os números do conjunto "Cold-Infused" do PoB2 e a entrada 1.0.0 da página "Infusion" da wiki.
+  **Desconhecido:** se isso bate com o jogo; ninguém conferiu em jogo. Com modelos maiores e com os outros
+  provedores não foi medido.
+- **Testes:** `test:copilot-knowledge` (24, rede simulada para a wiki), `test:copilot-wiki-live` (opcional, 3
+  pedidos reais), `test:copilot-agent` (a regra do prompt), `test:copilot-core` e `test:copilot-host` (contagem e a
+  chave `wiki`).

@@ -10,7 +10,7 @@ progressão e exportação para o planner do jogo) estão em [Ferramentas de pla
 
 | Arquivo | O que faz |
 |---|---|
-| `main/src/copilot/index.cjs` | `createCopilot({ dataDir, pobPath, log, extraServices, groups, engineOptions, knowledge, market, fetchImpl, league, cx })` devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Registra os serviços `engine`, `store`, `knowledge` e `market` (os dois últimos desligáveis com `false`); `cx` é a bolsa oficial (instância ou getter), que entra no mercado como segunda fonte. Node puro (sem `require('electron')`); `defaultDataDir()` para CLI e MCP. O app não chama isto direto: usa `app-host.cjs` ([`integracao-ui.md`](integracao-ui.md)). |
+| `main/src/copilot/index.cjs` | `createCopilot({ dataDir, pobPath, log, extraServices, groups, engineOptions, knowledge, wiki, market, fetchImpl, league, cx })` devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Registra os serviços `engine`, `store`, `knowledge`, `wiki` e `market` (os três últimos desligáveis com `false`; `wiki` é a consulta à poe2wiki.net do grupo `knowledge`, [`dados.md`](dados.md)); `cx` é a bolsa oficial (instância ou getter), que entra no mercado como segunda fonte. Node puro (sem `require('electron')`); `defaultDataDir()` para CLI e MCP. O app não chama isto direto: usa `app-host.cjs` ([`integracao-ui.md`](integracao-ui.md)). |
 | `main/src/copilot/errors.cjs` | `CopilotError(code, message, details)` e os códigos (`INVALID_ARGS`, `UNKNOWN_TOOL`, `UNAVAILABLE`, `NOT_FOUND`, `TIMEOUT`, `CANCELLED`, `POB_NOT_CONFIGURED`, `ENGINE_ERROR`, `NO_BUILD_LOADED`, `IMPORT_FAILED`, `ITEM_PARSE_FAILED`, `CONFLICT`, `INTERNAL`; mais os da voz e dos provedores: `DISABLED`, `INVALID_INPUT`, `AUTH`, `RATE_LIMITED`, `ABORTED`, `PROVIDER_ERROR`). É o único `CopilotError`: conhecimento, mercado, agente e voz usam este. |
 | `main/src/copilot/tools/registry.cjs` | `createToolbox({ groups, services, log })`: `list()`, `call(name, args, { timeoutMs, signal })`. Valida o JSON Schema de entrada, aplica timeout, nunca lança (devolve `{ ok, data, duration_ms }` ou `{ ok: false, code, error, details, duration_ms }`) e registra a duração. Grupos opcionais `knowledge`, `market`, `plan` são carregados de `tools/<nome>-tools.cjs` se existirem. |
 | `main/src/copilot/tools/build-tools.cjs` | As 22 ferramentas de build (tabela abaixo). |
@@ -229,7 +229,7 @@ Lê um snapshot do PoB2 (3–4 ms) e aplica regras. Base `engine` (o PoB2 calcul
 requisito (crítico), reserva acima do disponível (crítico), custo de mana acima do total (crítico), skill principal sem
 dano, resistência abaixo do teto (alta se faltam ≥ 30, média se ≥ 10, baixa abaixo disso), resistência ao caos negativa,
 regeneração + leech abaixo do gasto de mana por segundo, slot principal vazio (arma 1 e corpo: alta; mão secundária só sem
-arma de duas mãos). Base `heuristic` (regra de bolso, não do jogo): golpe máximo de um tipo abaixo de 0,6 × a mediana dos
+arma de duas mãos), gema que a versão do PoB2 não reconhece (alta; ver "PoB2 0.25.0 → 0.26.0"). Base `heuristic` (regra de bolso, não do jogo): golpe máximo de um tipo abaixo de 0,6 × a mediana dos
 tipos, vida+ES abaixo de 4000 no nível 85+, 3000 no 70+, 1800 no 50+, e EHP menor que 1,25 × vida+ES (pouca mitigação).
 
 ### Plano de progressão
@@ -256,27 +256,40 @@ experimental): arquivo JSON `.build` com `name`, `author?`, `description?`, `asc
 `BaseItemTypes`, `support_skills`) e `inventory_slots`. O jogo observa a pasta `Documents/My Games/Path of Exile 2/
 BuildPlanner`. Gemas meta não são suportadas.
 
-Exportador (observado no PoB2 0.25.0, `Modules/BuildExportPoE2.lua`, PR #2432): `M.Export(build, metadata, selection)` gera
+Exportador (observado no PoB2 0.25.0 e no 0.26.0, em que o arquivo é idêntico; `Modules/BuildExportPoE2.lua`, PR #2432):
+`M.Export(build, metadata, selection)` gera
 o JSON de um loadout (um tree set, um skill set, um item set); nível e qualidade das gemas vão em `additional_text`
 ("Level N, Q% Quality"); nome do arquivo `nome [versão da árvore].build`. O Lodestar chama esse módulo pelo motor
 (`export_build_planner` em `copilot_bridge.lua`) e só acrescenta `level_interval` às passivas quando recebe um plano
 (nível em que o checkpoint começa até 100).
 
-Versão da árvore: o exportador escreve `node.stringId` como id do jogo. No PoB2 0.25.0:
+Versão da árvore: o exportador escreve `node.stringId` como id do jogo. Observado nos dois PoB2:
 
-| Árvore no PoB2 | Ids no arquivo | Fixtures |
-|---|---|---|
-| 0_1, 0_2, 0_3 | nenhum (os nós não têm `stringId`; o arquivo sai sem passivas, aviso `TREE_WITHOUT_GAME_IDS`) | Titan, Minions |
-| 0_4, 0_5 | ids do jogo (`lightning14`, `being_surrounded7`) | Stormweaver, Deadeye, Witchhunter |
-| 1_0 (`latest`) | o nome do nó (`Attack Speed`), não o id: aviso `PASSIVE_IDS_ARE_NAMES` | — |
+| Árvore no PoB2 | Ids no arquivo (0.26.0) | No 0.25.0 | Fixtures |
+|---|---|---|---|
+| 0_1, 0_2, 0_3 | nenhum (os nós não têm `stringId`; o arquivo sai sem passivas, aviso `TREE_WITHOUT_GAME_IDS`) | igual | Titan, Minions |
+| 0_4, 0_5 | ids do jogo (`lightning14`, `being_surrounded7`) | igual | Stormweaver, Deadeye, Witchhunter |
+| 1_0 (`latest`) | ids do jogo (`lightning14`, `AscendancyRanger3Small6`) | o nome do nó (`Attack Speed`): aviso `PASSIVE_IDS_ARE_NAMES` | — |
 
-O caso 1_0 é a issue [PathOfBuilding-PoE2#2728](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues/2728)
-(observado: os 5422 nós de `TreeData/1_0/tree.lua` têm `stringId` igual ao nome). Inferido: o jogo não reconhece esses ids.
-Por isso `convert_tree` aceita uma versão: `convert_tree: "0_5"` converte uma árvore antiga com o `ConvertToVersion` do
-próprio PoB2 (nós que não existem mais saem; o aviso `TREE_CONVERTED` diz quantos ficaram, ex.: Titan 137 → 132) e só
-dentro da exportação: o host descarrega a build depois e a build salva não muda (o teste real confere).
-Desconhecido: se o jogo aceita um arquivo com ids da árvore 0_5 depois de uma mudança de árvore no jogo; não há cliente do
-jogo nesta máquina para testar a importação.
+O caso 1_0 do 0.25.0 é a issue
+[PathOfBuilding-PoE2#2728](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues/2728): os 5422 nós de
+`TreeData/1_0/tree.lua` tinham `stringId` igual ao nome. No 0.26.0 o mesmo arquivo traz os ids (observado: 5422 linhas
+`stringId=`, nenhuma igual ao nome nas builds de teste convertidas; o estado da issue no GitHub não foi consultado). O
+Copiloto continua contando os ids iguais ao nome e só avisa quando há algum, então o aviso some sozinho com o PoB2
+atualizado e volta se uma versão futura repetir o problema; o texto manda atualizar o PoB2.
+`convert_tree` aceita `latest` ou uma versão: converte a árvore com o `ConvertToVersion` do próprio PoB2 (nós que não
+existem mais saem; o aviso `TREE_CONVERTED` diz quantos ficaram, ex.: Titan 137 → 132 para a 0_5) e só dentro da
+exportação: o host descarrega a build depois e a build salva não muda (o teste real confere). Com o 0.26.0, `latest`
+(1_0) é a árvore do jogo atual e já sai com ids; a conversão de uma build antiga para a 1_0 perde muitos nós (na
+Deadeye, 15 de 120 ficaram), porque a árvore mudou.
+Desconhecido: se o jogo aceita o arquivo (ids da 1_0 ou da 0_5); não há cliente do jogo nesta máquina para testar a
+importação.
+
+Gemas que o PoB2 não reconhece: o exportador do PoB2 (igual no 0.25.0 e no 0.26.0) lê `gemData.grantedEffect` de toda
+gema que não é a habilidade ativa do grupo, e para com erro de Lua quando a gema não tem `gemData` (laço dos suportes em
+`buildSkills`). Isso acontece com uma build salva com uma gema que a versão do PoB2 não tem mais (ver "PoB2 0.25.0 →
+0.26.0"). O `copilot_bridge.lua` tira essas gemas da lista só durante a chamada, devolve a lista como estava e as
+informa em `unrecognized_gems`, com o aviso `UNRECOGNIZED_GEMS_NOT_EXPORTED`. Elas não teriam id para ir ao arquivo.
 
 Gravação: `save_build_planner_file` só grava com `confirm: true` (o agente pergunta ao jogador antes), nunca sobrescreve
 sem `overwrite: true` (devolve `CONFLICT` com o caminho) e guarda cópia do arquivo antigo. Pasta padrão: a de documentos
@@ -284,6 +297,68 @@ do usuário (também as variantes do OneDrive) onde já existe `My Games/Path of
 dentro dela e recusa (`UNAVAILABLE`) se a pasta do jogo não existe. `LODESTAR_BUILDPLANNER_DIR` troca a pasta (testes).
 Inferido: gravar ali não é "mexer em arquivos do jogo" (regra 2 do CLAUDE.md), porque é a pasta de importação que a GGG
 documenta e o arquivo é do jogador; a decisão formal fica para `docs/decisoes.md`.
+
+### PoB2 0.25.0 → 0.26.0
+
+Conferido em 2026-12-14 rodando as mesmas chamadas (as cinco fixtures, 19 chamadas por build) contra o 0.25.0
+(extraído do zip portátil) e o 0.26.0 (`changelog.txt`: `VERSION[0.26.0][2026/12/14]`), e comparando os Lua das duas
+pastas.
+
+Observado:
+
+- **Nenhuma ferramenta deixou de responder**, fora `export_build_planner` na Titan (erro de Lua do exportador do PoB2,
+  corrigido do nosso lado como descrito acima). Importar XML e código, `calc_stats`, `get_defenses`, simulações de item,
+  passiva e gema, `optimize_supports`, `suggest_passives`, `diagnose_build`, `create_progression_plan` e as exportações
+  funcionam nas cinco builds.
+- **Dados do jogo 1.0.** O 0.26.0 traz gemas, bases e modificadores novos (contagens em `dados.md`). Gemas mudaram de
+  nome ou de família (`Blind II` → `Blinding Potency`, `Remnant Potency I` → `Remnant Potency`, `Projectile Acceleration
+  III` → `Ballistics`; suportes de linhagem passam a ter a família do suporte comum, ex.: Rigwald's Ferocity na família
+  Rapid Attacks) e bases de item foram renomeadas (`Data/RenamedBases_1_0.lua`; `Armoured Vest` aparece como `Adorned
+  Coat`). O PoB2 resolve esses nomes ao carregar a build.
+- **Números** (preset MAP; DPS é a métrica principal de cada build):
+
+  | Fixture | DPS 0.25.0 → 0.26.0 | Vida / ES / EHP |
+  |---|---|---|
+  | Stormweaver | 64.845 → 115.937 | iguais |
+  | Deadeye | 2.529.885 → 974.002 | vida igual; ES 1.918 → 1.895; EHP 48.037 → 47.701; espírito livre −91 → −193 |
+  | Witchhunter | 106.137 → 240.179 (Full DPS; o DPS combinado foi de 102.517 para 107.552) | vida 1.833 → 1.821; EHP 32.210 → 32.147; nível 97 → 96 (a build usa nível automático) |
+  | Minions | igual | iguais |
+  | Titan | 87.104 → 85.940 | iguais |
+
+- **Deadeye, a maior diferença.** O suporte Rakiata's Flow contava +120% de dano no 0.25.0 e 0% no 0.26.0: o efeito
+  dele em `Data/Skills/sup_dex.lua` trocou o stat `treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance`
+  por `empowered_skills_treat_enemy_resistances_as_negated_...` (inferido pelo nome do stat: o efeito passou a valer só
+  para habilidades empoderadas). Além disso o nó 43082 (Acceleration,
+  notável sem ligação na árvore 0_5, presente na lista de nós da build) deixa de estar alocado depois de carregar: 131
+  nós em vez de 132. O mesmo acontece na Witchhunter com o nó 19722 (Thin Ice), e por isso o nível automático dela cai
+  de 97 para 96.
+- **Titan: uma gema que sumiu.** A build tem `Lightning Penetration` (`gemId` do jogo
+  `Metadata/Items/Gems/SupportGemLightningPenetration`, `variantId` `LightningPenetrationSupport`). No 0.26.0 esse id é
+  de `Elemental Penetration`, com outro `variantId`, e o PoB2 fica com a gema sem dados e a mensagem "Unrecognised gem
+  name 'Lightning Penetration'". Ela não conta nos números, e o Copiloto não dizia nada.
+- **Árvore.** `Classes/PassiveSpec.lua` ganhou as passivas com variante (`variantRequirement`, só na árvore 1_0, 16
+  ocorrências) e `TreeData/1_0/tree.lua` mudou (ids do jogo no lugar dos nomes). As árvores 0_1 a 0_5 são os mesmos
+  arquivos.
+
+Inferido: os nós 43082 e 19722 eram dados por um item da build (joia única com "Allocates ...") e a mudança está em
+como o 0.26.0 trata esse item; a causa exata no Lua do PoB2 não foi isolada.
+
+O que mudou no Copiloto por causa disso:
+
+- Gema que o PoB2 não reconhece (`unrecognized_gems` em `copilot_bridge.lua`: gema sem `gemData` e sem
+  `grantedEffect`): toda resposta que passa pelo `envelope` (as ferramentas de build e de plano) ganha o aviso
+  `UNRECOGNIZED_GEMS: ...` com nome, grupo e posição; `list_skills` marca a gema com `unrecognized: true`;
+  `validate_build` traz a issue `UNRECOGNIZED_GEM` (warning) e `diagnose_build` o problema `UNRECOGNIZED_GEM` (high).
+- `export_build_planner` não quebra mais com essas gemas e as lista.
+- Os testes com o motor deixaram de depender em silêncio da versão: `test:copilot-engine` tem os valores da Deadeye por
+  versão do PoB2 (0.25.0 e 0.26.0) e avisa quando roda com uma versão sem linha; `test:copilot-plan-engine` confere a
+  exportação pela relação entre as respostas (a gema fora do arquivo é a mesma que `list_skills` marca; aviso de ids
+  iguais ao nome só quando há algum).
+
+Desconhecido: se os números do 0.26.0 batem com o jogo 1.0 (não há cliente do jogo nesta máquina); o que uma versão
+do PoB2 mais nova que a 0.26.0 muda. O backend diz quando a versão da pasta é mais nova do que as conferidas
+(`get_engine_status`: `pob.tested`, `pob.tested_latest`, `pob.build_planner_export`, `pob_change`; lista em
+`main/src/pob/pob-versions.cjs`; `docs/decisoes.md` D16); os avisos na tela ainda não existem.
 
 ### Tempos medidos (PoB2 0.25.0, esta máquina, 2026-12-14)
 

@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { createCopilotHost, SECRET_NAMES } = require('../main/src/copilot/app-host.cjs');
 const { createScriptedProvider } = require('../main/src/copilot/agent/index.cjs');
+const { pobVersionInfo } = require('../main/src/pob/pob-versions.cjs');
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-host-'));
 let passed = 0;
@@ -74,6 +75,22 @@ function newHost(dir, opts = {}) {
     voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
   });
   return { host, logs };
+}
+
+// A folder the validation accepts, with the version the manifest states (no version: an unreadable one).
+function fakePobFolder(dir, version) {
+  for (const rel of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), '');
+  }
+  const manifest = path.join(dir, 'manifest.xml');
+  if (version) {
+    fs.writeFileSync(
+      manifest,
+      `<?xml version="1.0" encoding="UTF-8"?>\n<PoBVersion>\n\t<Version number="${version}" platform="win32"/>\n\t<Source part="default" url="https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/{branch}/"/>\n</PoBVersion>\n`,
+    );
+  } else fs.rmSync(manifest, { force: true });
+  return dir;
 }
 
 const KEY = 'sk-ant-api03-test-0123456789abcdefghijklmnopqrstuv';
@@ -158,6 +175,100 @@ await test('secrets: without encryption the key is refused and nothing is writte
   await none.shutdown();
 });
 
+await test('PoB2 version: checked, newer, older and unreadable in status(), in get_engine_status and for the model', async () => {
+  const dir = path.join(TMP, 'versions');
+  const pob = path.join(TMP, 'pob-versions');
+  const app = { pob: { pobPath: pob } };
+  const scripted = createScriptedProvider({ script: Array.from({ length: 6 }, () => [{ text: 'ok' }]) });
+  const { host } = newHost(dir, { getAppConfig: () => app, agentProviders: [scripted] });
+  host.config.set({ provider: 'scripted', enabled: true });
+  const latest = pobVersionInfo('').tested_latest;
+  const pobOf = async () => (await host.status()).engine.pob;
+  const turnText = async () => {
+    scripted.requests.length = 0;
+    await collect(host.agent.send({ text: 'oi' }));
+    return scripted.requests[0].userText;
+  };
+
+  fakePobFolder(pob, latest);
+  let p = await pobOf();
+  assert.deepEqual([p.version, p.tested, p.tested_latest, p.build_planner_export], [latest, 'yes', latest, true], JSON.stringify(p));
+  assert.ok(!(await turnText()).includes('pob_version_note'), 'a checked version says nothing to the model');
+  const viaTool = await host.toolbox.call('get_engine_status', {});
+  assert.deepEqual([viaTool.data.pob.tested, viaTool.data.pob.tested_latest], ['yes', latest]);
+
+  // Each folder below is another path: the engine caches the validation of a path it already read.
+  const use = (name, version) => {
+    app.pob.pobPath = fakePobFolder(path.join(TMP, name), version);
+  };
+  use('pob-newer', '0.99.0');
+  p = await pobOf();
+  assert.deepEqual([p.version, p.tested, p.tested_latest, p.build_planner_export], ['0.99.0', 'newer', latest, true]);
+  const text = await turnText();
+  const ctx = JSON.parse(text.slice(text.indexOf('<app_context>\n') + '<app_context>\n'.length, text.indexOf('\n</app_context>')));
+  assert.match(ctx.pob_version_note, /0\.99\.0/);
+  assert.ok(ctx.pob_version_note.includes(latest) && /newer/.test(ctx.pob_version_note), ctx.pob_version_note);
+  assert.equal(ctx.language, 'pt-BR', 'the rest of the context is untouched');
+  const stored = [];
+  for (const c of await host.agent.listConversations()) stored.push(await host.agent.getConversation(c.id));
+  assert.equal(stored.length, 2);
+  assert.ok(!JSON.stringify(stored).includes('pob_version_note'), 'the line is sent with the message, never stored');
+
+  use('pob-older', '0.23.1');
+  p = await pobOf();
+  assert.deepEqual([p.tested, p.build_planner_export, p.build_planner_export_since], ['older', false, '0.24.0'], 'older than the exporter: the status says the export does not exist');
+  assert.ok(!(await turnText()).includes('pob_version_note'));
+  use('pob-older-with-exporter', '0.24.0');
+  p = await pobOf();
+  assert.deepEqual([p.tested, p.build_planner_export], ['older', true]);
+
+  use('pob-unreadable', null);
+  p = await pobOf();
+  assert.deepEqual([p.tested, p.build_planner_export, p.tested_latest], ['unknown', null, latest], JSON.stringify(p));
+  assert.ok(!(await turnText()).includes('pob_version_note'));
+  await host.shutdown();
+});
+
+await test('PoB2 version change: remembered in the data dir, reported until dismissed, never blocks', async () => {
+  const dir = path.join(TMP, 'change');
+  const app = { pob: { pobPath: fakePobFolder(path.join(TMP, 'pob-a'), '0.25.0') } };
+  let { host } = newHost(dir, { getAppConfig: () => app });
+  assert.equal((await host.status()).engine.pob_change, null, 'the first version seen is not a change');
+  const cfgFile = path.join(dir, 'copilot', 'config.json');
+  assert.equal(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).pob_seen.version, '0.25.0');
+  assert.deepEqual(await host.dismissPobVersionChange(), { dismissed: false });
+
+  app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-b'), '0.26.0');
+  let st = await host.status();
+  assert.equal(st.engine.pob.version, '0.26.0', 'the new version is in use: nothing waits for the notice');
+  assert.equal(st.engine.pob_change.from, '0.25.0');
+  assert.equal(st.engine.pob_change.to, '0.26.0');
+  assert.ok(!Number.isNaN(Date.parse(st.engine.pob_change.at)));
+  assert.deepEqual((await host.status()).engine.pob_change, st.engine.pob_change, 'it stays until dismissed');
+  await host.shutdown();
+
+  // Another run of the app: the notice is still there, then the player closes it.
+  ({ host } = newHost(dir, { getAppConfig: () => app }));
+  assert.equal((await host.status()).engine.pob_change?.from, '0.25.0');
+  assert.equal((await host.toolbox.call('get_engine_status', {})).data.pob_change.to, '0.26.0');
+  assert.deepEqual(await host.dismissPobVersionChange(), { dismissed: true, from: '0.25.0', to: '0.26.0' });
+  assert.equal((await host.status()).engine.pob_change, null);
+  assert.equal(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).pob_seen.version, '0.26.0');
+
+  // A folder whose version cannot be read, or no folder at all, changes nothing; the same number written
+  // another way is the same version.
+  app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-c'), null);
+  assert.equal((await host.status()).engine.pob_change, null);
+  app.pob.pobPath = path.join(TMP, 'no-such-folder');
+  st = await host.status();
+  assert.equal(st.engine.pob, null);
+  assert.equal(st.engine.pob_change, null);
+  assert.equal(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).pob_seen.version, '0.26.0');
+  app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-d'), '0.25.0');
+  assert.deepEqual([(await host.status()).engine.pob_change.from, (await host.status()).engine.pob_change.to], ['0.26.0', '0.25.0'], 'going back is a change too');
+  await host.shutdown();
+});
+
 await test('enabled: a turn runs through the real toolbox (scripted model) and is saved', async () => {
   const dir = path.join(TMP, 'on');
   const scripted = createScriptedProvider({
@@ -205,6 +316,40 @@ await test('PoB2 folder and league: copilot setting, then the app setting', asyn
   assert.equal(await host.copilot.services.market.resolveLeague(), 'Liga do App');
   host.config.set({ league: 'Outra' });
   assert.equal(await host.copilot.services.market.resolveLeague(), 'Outra');
+  await host.shutdown();
+});
+
+await test('wiki lookup: on by default; the setting turns it off (no request at all) and back on', async () => {
+  const dir = path.join(TMP, 'wiki');
+  const calls = [];
+  const host = createCopilotHost({
+    userDataDir: dir,
+    safeStorage: fakeSafeStorage(),
+    env: {},
+    fetchImpl: async (url, init) => {
+      calls.push({ url, ua: init?.headers?.['User-Agent'] });
+      return new Response(JSON.stringify({ query: { searchinfo: { totalhits: 0 }, search: [] } }), { status: 200 });
+    },
+    copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
+    voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
+  });
+  assert.equal(host.config.get().wiki, true);
+  assert.equal(host.config.defaults().wiki, true);
+  assert.equal(calls.length, 0, 'nothing is asked until a tool is called');
+  host.config.set({ wiki: false });
+  assert.equal(JSON.parse(fs.readFileSync(host.config.file, 'utf8')).wiki, false);
+  const off = await host.copilot.toolbox.call('search_wiki', { query: 'Freeze' });
+  assert.deepEqual([off.ok, off.code], [false, 'UNAVAILABLE']);
+  assert.equal((await host.copilot.toolbox.call('get_wiki_page', { title: 'Freeze' })).code, 'UNAVAILABLE');
+  assert.equal(calls.length, 0);
+  assert.equal((await host.status()).wiki.enabled, false);
+  host.config.set({ wiki: true });
+  const on = await host.copilot.toolbox.call('search_wiki', { query: 'Freeze' });
+  assert.equal(on.ok, true, JSON.stringify(on));
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.startsWith('https://www.poe2wiki.net/api.php?'));
+  assert.match(calls[0].ua, /^Lodestar\//);
+  assert.equal(new URL(calls[0].url).searchParams.get('srsearch'), 'Freeze', 'only the term goes out');
   await host.shutdown();
 });
 
@@ -271,7 +416,7 @@ await test('player notes: local with the copilot off, sent only with a message t
   assert.deepEqual([edited.note.text, edited.previous.text], ['Jogo SSF', 'Jogo SSF; não gosto de minions']);
   assert.deepEqual((await host.notes.restore({ scope: 'player', note: removed.removed })).note, removed.removed);
   assert.deepEqual((await host.notes.list()).player.notes.map((n) => [n.text, n.origin]), [['Jogo SSF', 'player'], ['Orçamento por peça: até 5 divines', 'copilot']]);
-  assert.equal((await host.status()).tools.count, 49);
+  assert.equal((await host.status()).tools.count, 51);
   await host.shutdown();
 });
 

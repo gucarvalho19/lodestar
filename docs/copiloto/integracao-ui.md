@@ -93,7 +93,7 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
  "claudeCode": { "path": "", "model": "", "effort": "" },
  "anthropic": { "model": "", "effort": "", "baseUrl": "" },
  "openaiCompatible": { "baseUrl": "", "model": "" },
- "pobPath": "", "league": "", "language": "", "writeTools": null, "limits": null
+ "pobPath": "", "league": "", "language": "", "wiki": true, "writeTools": null, "limits": null
 }
 ```
 
@@ -105,6 +105,7 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
 | `anthropic.model/effort/baseUrl` | Vazio = padrão do agente (`claude-opus-5-5`, `medium`, `api.anthropic.com`). |
 | `openaiCompatible.baseUrl/model` | Ex.: `http://localhost:11434/v1` e `qwen3` (Ollama, sem chave), ou `https://api.openai.com/v1` com chave. |
 | `pobPath` | Pasta do PoB2 só do copiloto. Vazio = `pob.pobPath` do app, depois `LODESTAR_POB_PATH`, depois descoberta automática. Lido a cada chamada, sem reiniciar nada. |
+| `wiki` | `true` (padrão) deixa o Copiloto consultar a poe2wiki.net quando o modelo pede (`search_wiki`, `get_wiki_page`; `dados.md`, fonte 5). `false`: as duas ferramentas respondem `UNAVAILABLE` e nenhum pedido sai. Vale na chamada seguinte, sem reiniciar. Em Configurações → Copiloto, marque ou desmarque “Consultar a wiki do PoE2” e clique em Salvar. |
 | `league` | Liga do mercado. Vazio = `price.league` do app, depois a liga atual do trade (poe.ninja). |
 | `language` | Idioma das respostas (`pt-BR`, `en`…). Vai como `context.language` quando o turno não traz um. Vazio = pt-BR. |
 | `writeTools`, `limits` | `null` = padrões do agente (`agente.md`). |
@@ -165,16 +166,18 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
  "enabled": false, "reason": "NO_PROVIDER", "provider": null,
  "data_dir": "<userData>/copilot",
  "engine": {
-  "pob": { "path": "<pasta do PoB2>", "source": "argument", "version": "0.25.0", "layout": "installed" },
-  "pob_error": null, "active": null, "build_count": 0,
+  "pob": { "path": "<pasta do PoB2>", "source": "argument", "version": "0.26.0", "layout": "installed",
+           "tested": "yes", "tested_latest": "0.26.0", "build_planner_export": true, "build_planner_export_since": "0.24.0" },
+  "pob_error": null, "pob_change": null, "active": null, "build_count": 0,
   "worker": { "state": "idle", "running": false },
   "simulation": { "context": "MAP", "boss": null, "enemy_level": null, "enemy_resists": null, "pob_config": {} }
  },
- "tools": { "count": 49, "groups": [
-  { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 9 },
+ "tools": { "count": 51, "groups": [
+  { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 11 },
   { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "loaded", "tools": 9 },
   { "name": "notes", "status": "loaded", "tools": 4 } ] },
  "market": { "providers": [ { "provider": "poe.ninja", "categories": ["Currency", "…"] } ], "ttl_minutes": 20, "min_refresh_minutes": 5, "max_fetches_per_call": 4 },
+ "wiki": { "enabled": true, "host": "www.poe2wiki.net", "requests": 0, "last_error": null, "blocked_until": null },
  "voice": { "enabled": false },
  "secrets": [ { "name": "anthropic.apiKey", "present": false }, "…" ],
  "secure_storage": true
@@ -183,7 +186,7 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
 
 `reason`: `NO_PROVIDER` (nenhum escolhido), `DISABLED` (escolhido, mas desligado) ou `null` (ligado). Sem PoB2,
 `engine.pob` é `null` e `engine.pob_error` traz `{ code: 'POB_NOT_CONFIGURED', message, details: { attempts } }`
-(cada lugar tentado e o problema). `{ probeProviders: true }` acrescenta `providers` (o mesmo de `agent.providers()`).
+(cada lugar tentado e o problema). `engine.pob.tested` e `engine.pob_change` estão na seção 2.3. `{ probeProviders: true }` acrescenta `providers` (o mesmo de `agent.providers()`).
 A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchange`.
 
 ### Arquivos em `<userData>/copilot/`
@@ -192,12 +195,13 @@ A bolsa oficial aparece em `market.providers` quando o app passa `currencyExchan
 |---|---|---|
 | `copilot-settings.json` | host | Configuração acima, mais a seção `voice`. |
 | `copilot-secrets.json` | host | `{ v: 1, items: { <nome>: <base64 do safeStorage> } }`. |
-| `config.json` | motor | Pasta do PoB2 salva pelo motor (`set_pob`), cenário de simulação e, só fora do app, a build ativa. |
+| `config.json` | motor | Pasta do PoB2 salva pelo motor (`set_pob`), cenário de simulação, a última versão do PoB2 vista (`pob_seen`, seção 2.3) e, só fora do app, a build ativa. |
 | `builds/<id>/` | motor | `meta.json` e revisões `r<N>.xml`. No app, `<id>` é o id do perfil do Upgrader e as revisões são cópias de trabalho (seção 2.1). |
 | `upgrader-migration.json` | motor | Registro da migração das builds antigas do Copiloto para o Upgrader (uma vez). |
 | `conversations/<id>.json` | agente | Conversas. |
 | `notes/player.json`, `notes/builds/<id>.json` | notas | Notas do jogador e de cada build (seção 2.2). No backend simulado, `mock-notes/`. |
 | `knowledge/index.json` | conhecimento | Índice dos dados do PoB2 (refeito quando o PoB2 ou o app mudam). |
+| `wiki/cache/` | wiki | Buscas e páginas da poe2wiki.net que o jogador consultou (no máximo 200 arquivos; pode ser apagada). |
 | `plans/<id>.json` | plano | Planos de progressão (`create_progression_plan`, `update_progression_plan`). |
 | `planner-backups/` | plano | Cópia do `.build` que `save_build_planner_file` substituiu com `overwrite: true`. |
 | `market/` | mercado | Cache de cotações com idade e catálogo de nomes. |
@@ -419,15 +423,158 @@ de `add_note` com o resto da frase (escopo de build se a frase tiver a palavra "
 `copilot:notes-changed` com `by: "copilot"`. O mock não emite `confirm_request` para notas nem o campo `notes` do
 evento `start`.
 
+## 2.3 Versão do PoB2 e gema não reconhecida
+
+Esta seção basta para fazer a tela: não é preciso ler o resto. Decisão em `docs/decisoes.md` D16.
+
+**O problema.** O jogador atualiza o PoB2 antes de nós. Uma versão nova pode mudar números, renomear gemas ou quebrar
+uma exportação, e nada disso aparecia na tela. Agora o backend diz como a versão da pasta está em relação às versões
+que foram **conferidas** com o Lodestar (hoje 0.25.0 e 0.26.0; lista em `main/src/pob/pob-versions.cjs`). A tela só
+mostra avisos: **nada é bloqueado**, com qualquer versão o Copiloto funciona como antes.
+
+### Onde vêm os campos
+
+| Onde | Como a tela lê | Campos |
+|---|---|---|
+| Estado do Copiloto | `window.exilado.copilot.status()` → `Status` (`ipc/copilot.ts`) | `pob` (`PobStatus` ou `null`) e `pobChange` (`PobVersionChange` ou `null`) |
+| Botão **Validar** da pasta | `bridge.pob.validate(pasta)` → `PobValidationData` (`ipc/types.ts`), como já é hoje | com `valid: true`: `version`, `tested`, `tested_latest`, `build_planner_export`, `build_planner_export_since` |
+| Ferramenta | `copilot.call('get_engine_status', {})` | `data.pob` (os mesmos campos, mais `source` e `layout`) e `data.pob_change` |
+| Dispensar o aviso de troca | `window.exilado.copilot.dismissPobChange()` → `Status` novo | `pobChange` volta `null` |
+
+`status()` é o caminho da tela; a ferramenta existe para o modelo e para a CLI. `status()` também responde na janela
+de item; `dismissPobChange()` só na janela principal.
+
+```json
+{
+  "pob": { "path": "<pasta do PoB2>", "version": "0.27.0", "tested": "newer", "tested_latest": "0.26.0",
+           "build_planner_export": true, "build_planner_export_since": "0.24.0" },
+  "pobChange": { "from": "0.26.0", "to": "0.27.0", "at": "2026-12-15T12:00:00.000Z" }
+}
+```
+
+`pob` é `null` quando não há pasta do PoB2 válida (o estado "configure o PoB2", que já existe). `pob.version` é `null`
+ou `"unknown"` quando a pasta é válida mas o `manifest.xml` não diz a versão.
+
+### `tested`: os quatro valores
+
+A comparação é por número de versão (0.9.0 é mais velho que 0.26.0), nunca por texto.
+
+| `tested` | Quando | O que mostrar |
+|---|---|---|
+| `yes` | A versão é uma das conferidas. | Nada além do que já existe ("Pasta válida 0.26.0"). |
+| `newer` | Mais nova do que todas as conferidas. | Aviso discreto (texto abaixo), na validação e na aba Copiloto. |
+| `older` | Não foi conferida e não é mais nova que a mais nova conferida (mais velha, ou uma versão entre duas conferidas). | Aviso discreto de versão antiga (texto abaixo). Se `build_planner_export` for `false`, some também a frase do Build Planner. |
+| `unknown` | A versão da pasta não pôde ser lida. | "Pasta válida. Não foi possível ler a versão do PoB2." Sem tom de erro. |
+
+`tested_latest` é a versão mais nova conferida: entra na frase. Não escreva "0.26.0" fixo no texto da tela.
+
+Textos sugeridos (pt-BR; `{v}` = `pob.version`, `{latest}` = `pob.tested_latest`, `{since}` =
+`pob.build_planner_export_since`). A redação final é da frente da interface; o sentido é este:
+
+- `newer`, na validação: "Pasta válida {v}. Versão mais nova do que a conferida com o Lodestar ({latest}): os números
+  vêm do seu PoB2, mas algo pode não funcionar."
+- `newer`, na aba Copiloto: uma linha discreta com o mesmo sentido, perto de onde aparece a versão do PoB2. Não é
+  erro e não some sozinha: fica enquanto `tested` for `newer`.
+- `older`: "Pasta válida {v}. Versão mais antiga do que a conferida com o Lodestar ({latest}). Atualize o PoB2 para
+  ter os dados atuais do jogo."
+- `build_planner_export === false` (só acontece com `older`, abaixo de {since}): "Esta versão do PoB2 não exporta para
+  o Build Planner do jogo (existe a partir da {since})." Mostre junto do aviso de `older` e, se a tela tiver o botão
+  de exportar para o Planner, perto dele. Não esconda nem desative o botão: a ferramenta `export_build_planner`
+  responde `EXPORTER_UNAVAILABLE` com mensagem clara, como já fazia.
+- `build_planner_export === null` (versão ilegível): não diga nada sobre o Planner.
+
+### `pobChange`: a versão mudou desde a última vez
+
+O backend guarda a última versão do PoB2 vista (`config.json` da pasta de dados do Copiloto, campo `pob_seen`). Quando
+a pasta passa a mostrar outra versão (o jogador atualizou o PoB2, ou apontou para outra pasta), `pobChange` vem com
+`{ from, to, at }` em **todo** `status()` até a tela chamar `dismissPobChange()`. Voltar para uma versão anterior
+também conta. A primeira versão vista numa instalação não é troca, e uma versão ilegível não muda nada.
+
+O que a tela faz:
+
+1. Com `pobChange` diferente de `null`, mostre **uma vez** um aviso que o jogador possa fechar: "O PoB2 mudou da
+   {from} para a {to}. Os números das builds salvas podem mudar: eles são recalculados com a versão nova." (As
+   revisões guardam o arquivo da build, não os números; o motor recalcula tudo sozinho.)
+2. Ao fechar, chame `dismissPobChange()`. Ela devolve o `Status` novo, com `pobChange: null`. O aviso só volta se a
+   versão mudar de novo.
+3. `pobChange` e `tested` são independentes: depois de dispensar a troca, o aviso de `newer` continua.
+4. Nada espera pelo aviso: a versão nova já está em uso quando ele aparece.
+
+`from`, `to` e `at` são só para o texto. `at` pode ser `null`.
+
+### O que o modelo fica sabendo
+
+Com `newer`, o backend põe uma linha no `<app_context>` da mensagem que vai ao provedor (campo `pob_version_note`,
+em inglês), dizendo que o PoB2 do jogador é mais novo do que o conferido e pedindo para mencionar isso **só** quando um
+número ou um erro parecer estranho. A tela não envia nem mostra essa linha, ela não fica guardada na conversa, e com
+`yes`, `older` e `unknown` ela não existe. Vale para todo provedor e para o chat da CLI.
+
+### Gema que o PoB2 não reconhece
+
+Quando a build tem uma gema que a versão do PoB2 da pasta não conhece (nome que mudou ou saiu do jogo entre versões),
+o PoB2 mantém a gema na build mas ela **não conta para nada** nos números. Isso pode acontecer com qualquer `tested`,
+inclusive `yes` (exemplo real: "Lightning Penetration" na build de teste Titan, com o PoB2 0.26.0). Vem assim:
+
+| Onde | Campo | Forma |
+|---|---|---|
+| Toda resposta de ferramenta de build e de plano | `data.warnings[]` | uma string por gema, que começa com `UNRECOGNIZED_GEMS:` e traz nome, grupo e posição |
+| `list_skills` | `data.groups[].gems[].unrecognized` | `true` na gema; **o campo só existe nesse caso** (nunca vem `false`) |
+| `validate_build` | `data.issues[]` | `{ severity: "warning", code: "UNRECOGNIZED_GEM", message, data: { group, gem_index, name, enabled, message } }` |
+| `diagnose_build` | `data.problems[]` | problema de severidade `high`, código `UNRECOGNIZED_GEM` |
+| `export_build_planner` | `data.unrecognized_gems[]` e `data.warnings[]` | `{ group, gem_index, name, enabled, message }` por gema deixada de fora do arquivo; aviso `UNRECOGNIZED_GEMS_NOT_EXPORTED: ...` |
+
+`group` e `gem_index` começam em 1 e são os mesmos `index` e `gem_index` de `list_skills`.
+
+O que a tela mostra:
+
+1. **Na lista de habilidades:** marque a gema com `unrecognized: true` (ícone ou cor de aviso, não de erro) e um
+   texto de ajuda: "O PoB2 {v} não reconhece esta gema. Ela não conta nos números."
+2. **No resumo e na validação da build:** uma linha de aviso por gema: "Gema não reconhecida pelo PoB2 {v}: {name}
+   (grupo {group}). Ela não conta nos números; troque a gema no PoB2 ou atualize a build." Use o código
+   `UNRECOGNIZED_GEM` de `validate_build` para montar a frase traduzida; o texto em inglês de `warnings`/`message` é a
+   reserva para quando o código não for conhecido, como já é com os outros avisos.
+3. **Não repita:** a mesma gema chega por `warnings` (string `UNRECOGNIZED_GEMS:`) e por `issues` (código
+   `UNRECOGNIZED_GEM`). Mostre uma vez; a tela já tira de `warnings` o que tem código igual em `issues`
+   (`adapter.ts`), mas aqui os códigos diferem por um "S": trate `UNRECOGNIZED_GEMS` como o mesmo aviso.
+4. **Ao exportar para o Build Planner:** se `unrecognized_gems` não vier vazio, diga depois da exportação: "{n}
+   gema(s) ficaram fora do arquivo porque o PoB2 {v} não as reconhece: {nomes}." A exportação deu certo; é um aviso.
+5. **Com `tested: "newer"` e gema não reconhecida ao mesmo tempo**, os dois avisos aparecem: são coisas diferentes
+   (um é sobre a versão, o outro sobre esta build).
+
+### Backend simulado (`LODESTAR_COPILOT_MOCK=1`)
+
+O mock devolve `pob` e `pobChange` em `status()`, atende `dismissPobChange()` e tem as ferramentas
+`get_engine_status`, `list_skills`, `validate_build` e `export_build_planner` com a forma real dos campos desta seção.
+
+- **Versão do PoB2 simulado:** é o primeiro número de versão escrito no caminho da pasta do PoB2 nas configurações.
+  Salve a pasta como `C:\PoB2-0.27.0` para ver `newer`, `C:\PoB2-0.23.0` para `older` com
+  `build_planner_export: false`, `C:\PoB2-0.26.0` para `yes`. Sem número no caminho vale
+  `LODESTAR_COPILOT_MOCK_POB_VERSION`, e sem ela 0.26.0. O mock não lê a pasta: o Validar continua sendo o do app.
+- **Troca de versão:** salvar um caminho com outro número é uma troca: `pobChange` vem preenchido até
+  `dismissPobChange()`. A última versão vista fica em `<userData>/copilot/mock-pob.json` (apague o arquivo para
+  recomeçar).
+- **Gema não reconhecida:** enquanto a versão simulada não for uma das conferidas (`tested` diferente de `yes`), a
+  build tem a gema "Lightning Penetration" (grupo 1, gema 2) marcada em `list_skills`, em `validate_build` e em
+  `export_build_planner`. Com 0.23.0, `export_build_planner` responde `EXPORTER_UNAVAILABLE`.
+- Trocar a pasta reinicia o mock (as builds importadas na sessão somem): importe de novo antes de chamar as
+  ferramentas de build.
+
+### Quando sair uma versão nova do PoB2 (para quem mantém o backend)
+
+Rode os testes com o motor contra a versão nova (`como-testar.md` › "PoB2 0.25.0 e 0.26.0"), acerte o que mudou e
+acrescente a versão em `TESTED_POB_VERSIONS` (`main/src/pob/pob-versions.cjs`). É o único lugar; `test:copilot-core`
+tem a lista escrita e precisa mudar junto. A lista vai dentro do app: uma versão nova conferida chega ao jogador numa
+release do Lodestar.
+
 ## 3. Ferramentas
 
-49 ferramentas em cinco grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
+51 ferramentas em cinco grupos. A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
 `ferramentas-referencia.md` (gerado por `scripts/copilot-tools-doc.mjs`; rode de novo quando uma ferramenta mudar).
 
 | Grupo | Ferramentas | Serviço |
 |---|---|---|
 | build (22) | `import_build`, `list_builds`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `get_engine_status` | motor PoB2 (sobe no primeiro uso, ~5 s) |
-| knowledge (9) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~0,7 s) |
+| knowledge (11) | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `search_wiki`, `get_wiki_page`, `get_game_version_info` | arquivos de dados do PoB2 e guias do app (índice no primeiro uso, ~1,5 s); `search_wiki` e `get_wiki_page` consultam a poe2wiki.net, só quando chamadas |
 | market (5) | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` | poe.ninja e bolsa oficial da GGG (só quando chamadas) |
 | plan (9) | `diagnose_build`, `suggest_passives`, `optimize_supports`, `rank_upgrade_candidates`, `create_progression_plan`, `get_progression_plan`, `update_progression_plan`, `export_build_planner`, `save_build_planner_file` | motor PoB2, mais conhecimento (nomes e tags das gemas) e mercado (conversão de preços), ambos opcionais |
 | notes (4) | `list_notes`, `add_note`, `update_note`, `remove_note` | notas do jogador (arquivos locais; seção 2.2) |
@@ -441,6 +588,13 @@ Regras que valem para a UI:
 - Números do motor e do mercado vêm com `source` e `as_of` (ISO 8601) e, quando couber, `warnings` (strings
   `CÓDIGO: detalhe`, ex.: `RES_CAP_LOST: cold_res drops below cap (75 -> 66, cap 75)`) e `assumptions` (contexto MAP ou
   BOSS, inimigo). Mostre origem e idade de cada bloco.
+- Gema que a versão do PoB2 não reconhece (renomeada ou tirada por uma atualização do PoB2; ver `ferramentas.md` ›
+  "PoB2 0.25.0 → 0.26.0"): as respostas das ferramentas de build e de plano trazem em `warnings` uma string
+  `UNRECOGNIZED_GEMS: ...`; `list_skills` marca a gema com `unrecognized: true` (o campo só existe nesse caso);
+  `validate_build` traz a issue `UNRECOGNIZED_GEM`, `diagnose_build` o problema de mesmo código, e
+  `export_build_planner` devolve `unrecognized_gems[]` (`{ group, gem_index, name, enabled, message }`) e o aviso
+  `UNRECOGNIZED_GEMS_NOT_EXPORTED`. A tela pode mostrar a gema riscada ou com um aviso; hoje nada na interface usa
+  esses campos.
 - Argumentos com objeto, não string solta: `compare_builds({ a: { build, revision? }, b: { build, revision? } })`,
   `get_market_prices({ items: [{ name, rarity?, category? }] })`, `estimate_budget_options({ budget: { amount,
   currency? }, candidates: [{ name, gain?, gain_label?, ... }] })`.
@@ -672,10 +826,10 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 
 - **Ponto de entrada:** a UI chama `createCopilotHost`, não `createCopilot` + `createAgent`. Configuração e chaves
   ficam no host.
-- **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `market`, `groups`, `engineOptions` e
+- **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `wiki`, `market`, `groups`, `engineOptions` e
   devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
 - **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
-- **Ferramentas:** 49 (45 mais o grupo `notes`, seção 2.2). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+- **Ferramentas:** 51 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D17). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
   `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. No grupo `plan`,
   `get_upgrade_candidates` se chama `rank_upgrade_candidates`, e há também `diagnose_build`, `suggest_passives`,
   `get/update_progression_plan`, `export_build_planner` e `save_build_planner_file`. `optimize_runes` não existe.
@@ -696,7 +850,8 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 
 ## 9. Verificação desta branch
 
-Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODESTAR_POB_PATH`:
+Rodado em 2026-12-14 com o Node 24.21.0 sozinho no PATH e o PoB2 0.25.0 em `LODESTAR_POB_PATH` (registro daquela
+rodada; a conferência com o PoB2 0.26.0 está em `ferramentas.md` › "PoB2 0.25.0 → 0.26.0"):
 
 - Passam: `test:copilot-core` (26), `test:copilot-host` (8), `test:copilot-agent` (41), `test:copilot-knowledge` (12,
   com o PoB2 real), `test:copilot-market` (16), `test:copilot-voice` (47), `test:copilot-engine` (9),

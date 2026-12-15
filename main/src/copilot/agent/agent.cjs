@@ -211,6 +211,18 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       }
     }
 
+    // PoB2 newer than the checked versions: one line in <app_context> of this message (never stored), so the model
+    // can say so when a number or an error looks odd. The engine decides; without an engine there is no line.
+    let turnContext = context;
+    try {
+      const pobNote = toolbox?.services?.engine?.pobVersionNote?.();
+      if (typeof pobNote === 'string' && pobNote) {
+        turnContext = { ...(context && typeof context === 'object' && !Array.isArray(context) ? context : {}), pob_version_note: pobNote };
+      }
+    } catch (err) {
+      safeLog.warn(`[copilot] aviso de versão do PoB2 indisponível: ${err?.message || err}`);
+    }
+
     emit({ type: 'start', conversationId: convId, provider: provider.id, model: status.model || null, newConversation: createdNew, ...(notesInfo ? { notes: notesInfo } : {}) });
     safeLog.info(`[copilot] turno ${convId}: provedor ${provider.id}`);
 
@@ -239,7 +251,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
         cfg,
         system: systemPrompt(),
         selection: selectHistory(prior, limits),
-        userText: buildUserText(text, context, { maxContextChars: limits.contextChars, notesBlock }),
+        userText: buildUserText(text, turnContext, { maxContextChars: limits.contextChars, notesBlock }),
         gate,
         recorder,
         signal,

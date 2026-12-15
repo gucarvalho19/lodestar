@@ -154,7 +154,7 @@ function envelope(snap, data, warnings = []) {
   return {
     build: buildRef(snap),
     ...data,
-    warnings,
+    warnings: [...(snap.build_warnings || []), ...warnings],
     assumptions: snap.assumptions,
     source: snap.source,
     as_of: snap.as_of,

@@ -63,7 +63,7 @@ function envelope(snap, data, warnings = []) {
   return {
     build: buildRef(snap),
     ...data,
-    warnings,
+    warnings: [...(snap.build_warnings || []), ...warnings],
     assumptions: snap.assumptions,
     source: snap.source,
     as_of: snap.as_of,
@@ -473,7 +473,7 @@ function createTools() {
     },
     {
       name: 'list_skills',
-      description: 'Skill groups of a build (active skill set): index, label, whether it is the main skill, enabled, what grants it (item/passive), active skills and supports with level and quality. The index is the one simulate_gem_swap uses.',
+      description: 'Skill groups of a build (active skill set): index, label, whether it is the main skill, enabled, what grants it (item/passive), active skills and supports with level and quality. A gem with unrecognized: true is not in this PoB2 version (renamed, merged or removed in the game data) and counts for nothing. The index is the one simulate_gem_swap uses.',
       inputSchema: obj({ build: BUILD, revision: REVISION }),
       timeoutMs: 240_000,
       async handler(args, ctx) {
@@ -481,13 +481,14 @@ function createTools() {
         const snap = await engine.snapshot(args.build, { revision: args.revision });
         const facts = engine.xmlFacts(snap.build.id, { revision: snap.revision.id });
         const set = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { groups: [], id: null, title: '' };
+        const unknown = new Set((snap.unrecognized_gems || []).map((u) => `${u.group}:${u.gem_index}`));
         const groups = set.groups.map((g, i) => ({
           index: i + 1,
           label: cleanLabel(g.label) || null,
           main: i + 1 === snap.info.main_socket_group,
           enabled: g.enabled,
           granted_by: g.source || null,
-          gems: g.gems.map((x, j) => ({ gem_index: j + 1, name: x.name, support: x.support, level: x.level, quality: x.quality, enabled: x.enabled })),
+          gems: g.gems.map((x, j) => ({ gem_index: j + 1, name: x.name, support: x.support, level: x.level, quality: x.quality, enabled: x.enabled, ...(unknown.has(`${i + 1}:${j + 1}`) ? { unrecognized: true } : {}) })),
         }));
         return envelope(snap, { skill_set: { id: set.id, title: set.title }, main_skill: mainSkillName(snap.info), groups });
       },
@@ -510,7 +511,7 @@ function createTools() {
     {
       name: 'validate_build',
       description:
-        'Check a build for problems PoB2 can see: unmet attribute requirements, elemental resistances below cap, negative chaos resistance, empty main gear slots, negative unreserved life/mana/spirit, mana cost above regeneration, and a main skill that deals no damage. Returns issues with severity.',
+        'Check a build for problems PoB2 can see: unmet attribute requirements, elemental resistances below cap, negative chaos resistance, empty main gear slots, negative unreserved life/mana/spirit, mana cost above regeneration, a main skill that deals no damage, and gems this PoB2 version does not know (renamed, merged or removed in the game data). Returns issues with severity.',
       inputSchema: obj({ build: BUILD, revision: REVISION }),
       timeoutMs: 240_000,
       async handler(args, ctx) {
@@ -525,6 +526,7 @@ function createTools() {
           if (el !== 'chaos' && r.missing_to_cap > 0) issues.push({ severity: 'warning', code: 'RESIST_BELOW_CAP', message: `${el} resistance ${r.value}% (cap ${r.cap}%, missing ${r.missing_to_cap})`, data: { element: el, ...r } });
         }
         if (res.chaos.value !== null && res.chaos.value < 0) issues.push({ severity: 'info', code: 'NEGATIVE_CHAOS_RES', message: `chaos resistance ${res.chaos.value}%`, data: res.chaos });
+        for (const g of snap.unrecognized_gems || []) issues.push({ severity: 'warning', code: 'UNRECOGNIZED_GEM', message: `gem '${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not in this PoB2 version and counts for nothing`, data: g });
         const equipped = new Set(snap.equipment.filter((e) => e.equipped).map((e) => e.slot));
         const twoHanded = snap.equipment.some((e) => e.slot === 'Weapon 1' && e.equipped && /Bow|Crossbow|Staff|Two Hand|Quarterstaff/i.test(String(e.type)));
         for (const s of MAIN_SLOTS) if (!equipped.has(s)) issues.push({ severity: 'warning', code: 'EMPTY_SLOT', message: `${s} is empty`, data: { slot: s } });
@@ -663,7 +665,8 @@ function createTools() {
     },
     {
       name: 'get_engine_status',
-      description: 'State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state.',
+      description:
+        'State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state. pob.tested says how the version stands against the versions checked with the app (yes, newer, older, unknown; pob.tested_latest is the newest checked one); pob.build_planner_export is false when the version is older than the Build Planner exporter; pob_change is set when the PoB2 version changed since the last time (numbers of saved builds may differ).',
       inputSchema: obj(),
       async handler(_args, ctx) {
         const engine = engineOf(ctx);

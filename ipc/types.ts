@@ -93,6 +93,11 @@ export interface PobValidationData {
   version?: string;
   layout?: string;
   status?: string;
+  /** With `valid: true`: how the version stands against the checked ones (ipc/copilot.ts, `PobVersionInfo`). */
+  tested?: 'yes' | 'newer' | 'older' | 'unknown';
+  tested_latest?: string;
+  build_planner_export?: boolean | null;
+  build_planner_export_since?: string;
   code?: string;
   message?: string;
   details?: Record<string, unknown> | null;
@@ -757,6 +762,7 @@ export interface ExiladoBridge {
   };
   copilot?: {
     status: import('./copilot').CopilotApi['status'];
+    dismissPobChange: import('./copilot').CopilotApi['dismissPobChange'];
     providers: import('./copilot').CopilotApi['providers'];
     save: import('./copilot').CopilotApi['save'];
     test: import('./copilot').CopilotApi['test'];

@@ -173,6 +173,7 @@ function createHostHandlers() {
         build: info.build || {},
         metrics: info.metrics || {},
         equipment: equipment.equipment || [],
+        unrecognized_gems: dispatchCopilotLua(state.host, 'unrecognized_gems', {}).gems || [],
         slots: equipment.slots || [],
         presets,
         ...extra,

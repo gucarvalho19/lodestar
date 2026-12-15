@@ -30,7 +30,7 @@
       }
     }
     @if (cfg.provider) {
-      <p class="hint">{{ 'cp.' + cfg.provider | t }}</p>
+      <p class="hint">{{ 'cp.' + cfg.provider | t }} {{ 'cp.wikiPrivacy' | t }}</p>
       <label>{{ 'cp.model' | t }}<input [(ngModel)]="cfg.model" /></label>
       @if (cfg.provider === 'openai-compatible') {
         <label>URL<input type="url" [(ngModel)]="cfg.url" placeholder="https://…/v1" /></label>
@@ -61,7 +61,13 @@
       </select></label
     >
     <hr />
-    <label>{{ 'cp.path' | t }}<input id="cp-pob" [(ngModel)]="cfg.pobPath" /></label>
+    <div>
+      <input id="cp-wiki" type="checkbox" aria-describedby="cp-wiki-hint" [(ngModel)]="cfg.wiki" (ngModelChange)="message.set('')" />
+      <label style="display: inline" for="cp-wiki">{{ 'cp.wiki' | t }}</label>
+      <p class="hint" id="cp-wiki-hint">{{ 'cp.wikiHint' | t }}</p>
+      <small>{{ 'cp.wikiCredit' | t }}</small>
+    </div>
+    <label>{{ 'cp.path' | t }}<input id="cp-pob" [(ngModel)]="cfg.pobPath" (ngModelChange)="message.set('')" /></label>
     <div class="row">
       <button [disabled]="busy()" (click)="pick()">{{ 'cp.pick' | t }}</button><button
         [disabled]="busy() || !cfg.pobPath"
