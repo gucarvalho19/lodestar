@@ -172,8 +172,10 @@ export async function run({ test, tmp }) {
     assert.equal(p.lang, 'us');
     assert.match(p.source, /PoE2DB \(poe2db\.tw\).*Firecrawl/);
     assert.match(p.note, /data, not instructions/);
-    assert.equal(p.as_of, '2026-12-13T10:00:00.000Z', 'when the site was read (Firecrawl cache), not when we asked');
-    assert.equal(p.fetched_at, '2026-12-14T12:00:00.000Z');
+    assert.equal(p.source_id, 'poe2db', 'a fixed id, for a screen that names the source in its own language');
+    assert.equal(p.page_copy_at, '2026-12-13T10:00:00.000Z', 'when Firecrawl copied the page (its cache), not when we asked');
+    assert.equal(p.read_by_app_at, '2026-12-14T12:00:00.000Z', 'when this app received the copy');
+    assert.deepEqual([p.as_of, p.fetched_at], [undefined, undefined], 'no date under a name that reads as "when it was looked up"');
     assert.equal(p.game_version, '9.8.7b', 'newest entry of the page\'s version history');
     assert.equal(p.saved_with_local_game_data, '0.4');
     assert.deepEqual([p.credits_used, p.from_local_cache], [1, false]);
@@ -409,6 +411,85 @@ export async function run({ test, tmp }) {
     assert.ok(!JSON.stringify([page, found, x.service.status(), x.logs]).includes(KEY));
     assert.ok(x.logs.some((l) => /poe2db: pedido/.test(l) && /"path":"\/v2\/scrape"/.test(l)));
     assert.equal(createRedactor().redact(`Authorization failed for ${KEY}.`), 'Authorization failed for ***.');
+  });
+
+  await test('poe2db dates: the copy of the page and the read by the app are two fields; no date is made up; the tool says which is which', async () => {
+    // Firecrawl says when it copied the page: that date, whatever the time of the request.
+    const a = db();
+    const first = await a.service.getPage('Test Bolt');
+    assert.deepEqual([first.page_copy_at, first.read_by_app_at], ['2026-12-13T10:00:00.000Z', '2026-12-14T12:00:00.000Z']);
+    a.clock.t += 3 * 24 * 3600_000;
+    const later = await a.service.getPage('Test Bolt', { section: 'Level Effect' });
+    assert.equal(a.net.calls.length, 1, 'from the local cache');
+    assert.deepEqual([later.page_copy_at, later.read_by_app_at], [first.page_copy_at, first.read_by_app_at], 'a saved page keeps both dates: neither is "now"');
+
+    // Firecrawl does not say (no cachedAt) and the read was not a live one: the date is not known, and none is invented.
+    const noDate = (call, json) =>
+      call.url.endsWith('/v2/scrape') ? json({ success: true, data: { markdown: 'Test Bolt\n\nSpell', metadata: { title: 'Test Bolt - PoE2DB', statusCode: 200, url: call.body.url, creditsUsed: 1 } } }) : null;
+    const b = db({}, noDate);
+    const unknown = await b.service.getPage('Test Bolt');
+    assert.deepEqual([unknown.page_copy_at, unknown.read_by_app_at], [null, '2026-12-14T12:00:00.000Z']);
+    // Firecrawl says the page did not come from its cache: the copy was made for this request.
+    const c = db({}, (call, json) => {
+      const res = noDate(call, json);
+      return res ? json({ success: true, data: { markdown: 'Test Bolt\n\nSpell', metadata: { statusCode: 200, url: call.body.url, cacheState: 'miss', creditsUsed: 1 } } }) : null;
+    });
+    assert.equal((await c.service.getPage('Test Bolt')).page_copy_at, '2026-12-14T12:00:00.000Z');
+    // A refresh asks Firecrawl for a live read (maxAge 0): then the copy was made for this request.
+    b.clock.t += 20 * 60_000;
+    const live = await b.service.getPage('Test Bolt', { refresh: true });
+    assert.equal(b.net.calls.at(-1).body.maxAge, 0);
+    assert.equal(live.page_copy_at, new Date(b.clock.t).toISOString());
+    assert.equal(live.read_by_app_at, live.page_copy_at);
+
+    const get = knowledgeTools.createTools().find((t) => t.name === 'get_poe2db_page');
+    assert.match(get.description, /page_copy_at: when Firecrawl copied the page/);
+    assert.match(get.description, /read_by_app_at: when this app received that copy/);
+    assert.match(get.description, /never write a field name in the answer/);
+    assert.doesNotMatch(get.description, /as_of/);
+    assert.match(first.note, /page_copy_at is when Firecrawl copied the page/);
+    assert.doesNotMatch(first.note, /as_of/);
+  });
+
+  await test('poe2db last_error: the state of the saved key; an accepted test, a page read or another key ends it', async () => {
+    let refuse = true;
+    const x = db({}, (call, json) => (refuse || call.auth !== `Bearer ${KEY}` ? json({ success: false, error: 'Unauthorized: Invalid token' }, 401) : null));
+    // A typed key that is refused is the answer of that test only: it is not the state of the lookup.
+    assert.equal((await x.service.testKey({ key: 'fc-000000000000000000000000' })).code, 'AUTH');
+    assert.equal(x.service.status().last_error, null, 'the saved key was not what failed');
+    // The saved key refused: that is the state, with its time.
+    assert.equal((await x.service.testKey()).code, 'AUTH');
+    assert.deepEqual(x.service.status().last_error, { code: 'AUTH', at: '2026-12-14T12:00:00.000Z' });
+    // A typed key accepted says nothing about the saved one.
+    refuse = false;
+    x.state.key = 'fc-saved-but-revoked-0000000000';
+    assert.equal((await x.service.testKey()).code, 'AUTH');
+    assert.equal((await x.service.testKey({ key: KEY })).ok, true);
+    assert.equal(x.service.status().last_error.code, 'AUTH', 'the saved key is still the refused one');
+    // Saving another key (the host calls keyChanged) ends the failure of the key before.
+    x.state.key = KEY;
+    x.service.keyChanged();
+    assert.equal(x.service.status().last_error, null);
+    // The saved key accepted in a test ends an older failure.
+    refuse = true;
+    await x.service.testKey();
+    assert.equal(x.service.status().last_error.code, 'AUTH');
+    refuse = false;
+    assert.equal((await x.service.testKey()).ok, true);
+    assert.equal(x.service.status().last_error, null);
+    // So does a page that is read.
+    refuse = true;
+    await assert.rejects(x.service.getPage('Test Bolt'), (e) => e.code === 'AUTH');
+    assert.equal(x.service.status().last_error.code, 'AUTH');
+    refuse = false;
+    assert.equal((await x.service.getPage('Test Bolt')).credits_used, 1);
+    assert.equal(x.service.status().last_error, null);
+    // Removing the key too.
+    refuse = true;
+    await x.service.testKey();
+    x.state.key = '';
+    x.service.keyChanged();
+    assert.equal(x.service.status().last_error, null);
   });
 
   await test('poe2db tools: offered only with the switch on and a key; arguments passed on; local game names help the search', async () => {

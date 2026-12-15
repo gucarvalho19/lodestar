@@ -46,7 +46,8 @@ try {
   assert.match(gem.title, /Fireball/);
   assert.ok(gem.text.length > 200 && gem.total_chars > 1000, 'the page has text');
   assert.doesNotMatch(gem.text, /!\[|\]\(https?:|<\/?(?:div|span|table|a)\b/i, 'no markup left in the text');
-  assert.match(gem.as_of, /^\d{4}-\d{2}-\d{2}T/);
+  assert.match(gem.read_by_app_at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.ok(gem.page_copy_at === null || /^\d{4}-\d{2}-\d{2}T/.test(gem.page_copy_at), 'the date of Firecrawl\'s copy, or null when it gave none');
   // With a kept data folder (LODESTAR_POE2DB_LIVE_DIR) the page may already be saved: then it must be free.
   assert.ok(gem.from_local_cache ? gem.credits_used === 0 : gem.credits_used >= 1);
   assert.ok(gem.sections.some((s) => /Level Effect/i.test(s.title)), `sections: ${gem.sections.map((s) => s.title).join(', ')}`);
@@ -73,7 +74,7 @@ try {
   const files = fs.readdirSync(path.join(dir, 'copilot', 'poe2db'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
   for (const f of files) assert.ok(!fs.readFileSync(path.join(f.parentPath, f.name), 'utf8').includes(key), `key in ${f.name}`);
   assert.ok(!JSON.stringify([gem, again, boss, pt, db.status()]).includes(key));
-  console.log(`poe2db ao vivo OK: "${gem.title}" (${gem.total_chars} caracteres, ${gem.sections.length} seções, lido pelo Firecrawl em ${gem.as_of}), "${boss.title}" e "${pt.title}" (pt); ${requests} pedidos, ${u.session_credits} créditos gastos, ${files.length} arquivos no cache`);
+  console.log(`poe2db ao vivo OK: "${gem.title}" (${gem.total_chars} caracteres, ${gem.sections.length} seções, cópia do Firecrawl de ${gem.page_copy_at ?? 'data não informada'}), "${boss.title}" e "${pt.title}" (pt); ${requests} pedidos, ${u.session_credits} créditos gastos, ${files.length} arquivos no cache`);
 } catch (err) {
   if (['NETWORK', 'RATE_LIMITED', 'UPSTREAM_ERROR', 'TIMEOUT', 'AUTH', 'NO_CREDITS'].includes(err?.code)) {
     console.warn(`AVISO: poe2db ao vivo pulado, o serviço não atendeu (${err.code}: ${clean(err.message)}); ${requests} pedidos, ${db.status().usage.session_credits} créditos gastos`);
