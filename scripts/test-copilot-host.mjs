@@ -386,12 +386,12 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   assert.equal(host.config.defaults().poe2db, false);
   assert.equal(SECRET_NAMES.firecrawl, 'firecrawl.apiKey');
   let st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.switch, st.poe2db.key, st.poe2db.reason, st.tools.count], [false, false, false, 'OFF', 51]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.switch, st.poe2db.key, st.poe2db.reason, st.tools.count], [false, false, false, 'OFF', 54]);
   assert.deepEqual(await host.poe2db.testKey(), { ok: false, code: 'NO_KEY', error: 'No Firecrawl key is saved.' });
   // The switch alone is not enough.
   host.config.set({ poe2db: true });
   st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count], [false, 'NO_KEY', 51]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count], [false, 'NO_KEY', 54]);
   assert.equal((await host.copilot.toolbox.call('get_poe2db_page', { name: 'Test Page' })).details.reason, 'NO_KEY');
   // A typed key can be tested before it is saved; a bad one is told apart.
   assert.deepEqual(await host.poe2db.testKey({ key: KEY }), { ok: true, remaining_credits: 480, plan_credits: 500, period_end: null, credits_used: 0 });
@@ -399,7 +399,7 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   assert.deepEqual(host.poe2db.setKey(` ${KEY} `), { name: 'firecrawl.apiKey', present: true });
   assert.equal(host.poe2db.hasKey(), true);
   st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason, st.tools.count], [true, true, null, 53]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason, st.tools.count], [true, true, null, 56]);
   assert.ok(POE2DB.every((n) => names().includes(n)));
   assert.ok(st.secrets.some((s) => s.name === 'firecrawl.apiKey' && s.present));
   assert.equal((await host.poe2db.testKey()).ok, true);
@@ -413,7 +413,7 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   };
   let req = await turn();
   assert.ok(POE2DB.every((n) => req.tools.includes(n)), req.tools.join(','));
-  assert.equal(req.tools.length, 53);
+  assert.equal(req.tools.length, 56);
   const page = await host.copilot.toolbox.call('get_poe2db_page', { name: 'Test Page' });
   assert.deepEqual([page.ok, page.data.credits_used, page.data.from_local_cache], [true, 1, false], JSON.stringify(page));
   const scrape = calls.find((c) => c.url.endsWith('/v2/scrape'));
@@ -429,11 +429,11 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   host.config.set({ poe2db: false });
   req = await turn();
   assert.ok(!req.tools.some((n) => POE2DB.includes(n)));
-  assert.equal(req.tools.length, 51);
+  assert.equal(req.tools.length, 54);
   host.config.set({ poe2db: true });
   host.poe2db.setKey('');
   st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count, host.poe2db.hasKey()], [false, 'NO_KEY', 51, false]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count, host.poe2db.hasKey()], [false, 'NO_KEY', 54, false]);
   const n = calls.length;
   assert.equal((await host.copilot.toolbox.call('get_poe2db_page', { name: 'Another Page' })).code, 'UNAVAILABLE');
   assert.equal(calls.length, n);
@@ -472,7 +472,7 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   assert.equal((await host.status()).wiki.enabled, false);
   // Off: the model is not offered the two tools (status().tools and what the provider gets), and is told so.
   const names = () => host.toolbox.list().map((t) => t.name);
-  assert.equal((await host.status()).tools.count, 49);
+  assert.equal((await host.status()).tools.count, 52);
   assert.ok(!names().includes('search_wiki') && !names().includes('get_wiki_page'));
   host.config.set({ provider: 'scripted', enabled: true });
   const turn = async () => {
@@ -482,11 +482,11 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   };
   let req = await turn();
   assert.ok(!req.tools.some((n) => /wiki/.test(n)), req.tools.join(','));
-  assert.equal(req.tools.length, 49);
+  assert.equal(req.tools.length, 52);
   assert.match(req.userText, /"wiki_note":"The player turned the wiki lookup off/);
   host.config.set({ wiki: true });
   // Back on: offered again on the next turn, same host (no restart), and the line is gone.
-  assert.equal((await host.status()).tools.count, 51);
+  assert.equal((await host.status()).tools.count, 54);
   req = await turn();
   assert.ok(req.tools.includes('search_wiki') && req.tools.includes('get_wiki_page'));
   assert.ok(!req.userText.includes('wiki_note'));
