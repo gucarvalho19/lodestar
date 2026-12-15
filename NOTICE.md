@@ -206,6 +206,16 @@ embute nem baixa o PoB2. Duas regras do PoB2 (MIT) foram reimplementadas em Java
 compatibilidade de suportes (`Modules/CalcTools.lua`) e a que monta o texto de um stat a partir das tabelas de
 `Data/StatDescriptions` (`Modules/StatDescriber.lua`), em `main/src/copilot/knowledge/`.
 
+## poe2db.tw (dados de craft)
+
+Os dados da aba Craft e das ferramentas de craft do Copiloto (`renderer/public/data/craft/`: bases, modificadores por
+classe de item, tiers, essências, ossos e os nomes em português) foram coletados do [poe2db.tw](https://poe2db.tw) pelo
+projeto de origem (Guia do Exilado) e vieram com o fork; `dataParser/import-poe2db-craft.mjs` é o importador. O
+poe2db não publica licença nem termos de uso para esses dados, e o conteúdo de jogo neles pertence à Grinding Gear
+Games. Os pesos dos modificadores não são dados oficiais: o jogo não publica pesos, e os números do poe2db são uma
+estimativa da comunidade. Por isso toda chance e todo custo de craft mostrados pelo app são estimativas, e o Copiloto
+diz a fonte e a data dos dados em cada resposta (`docs/decisoes.md` D19).
+
 ## Copiloto: Path of Exile 2 Wiki
 
 Para perguntas de mecânica, o copiloto consulta a [Path of Exile 2 Wiki](https://www.poe2wiki.net) pela API pública

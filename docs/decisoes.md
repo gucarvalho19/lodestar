@@ -616,6 +616,48 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `test:copilot-poe2db-live` com rede real (7 créditos gastos no total, com a chave que o dono autorizou para os
   testes). O toolbox passa de 51 para 53 ferramentas registradas (51 em oferta por padrão).
 
+## D19: Chance e custo de craft no Copiloto, com os pesos do poe2db como estimativa declarada (implementada na branch, 2026-12-14; merge depende do usuário)
+- **Pedido do usuário:** depois da avaliação em `docs/pesquisa/crafting-custo-de-mercado.md`, o dono escolheu a
+  **opção A** para os pesos: manter a tabela herdada do poe2db, rotulada como estimativa da comunidade, com crédito, e
+  implementar a etapa 1 (chance e custo de um passo).
+- **Fato que obriga o rótulo (observado):** não existe peso oficial de modificador para o PoE2 1.0. No PoB2 0.26.0 e no
+  RePoE 1.0.0.4 o campo de peso só vale 0 ou 1 (pode ou não pode sair). Os pesos herdados vêm do poe2db.tw, que não
+  publica termos; 17 das 60 classes de item não têm estimativa (todos os pesos são 1).
+- **Decisão 1, crédito:** o `NOTICE.md` ganhou a seção "poe2db.tw (dados de craft)": origem dos dados e dos nomes em
+  português, ausência de termos publicados e o aviso de que os pesos são estimativa.
+- **Decisão 2, grupo `craft` no toolbox (54 ferramentas):** `get_craft_pool` (o que pode sair no próximo uso de uma
+  moeda e a chance de cada modificador), `list_craft_materials` (moedas, presságios, essências e ossos, com preço e
+  se a conta de chance cobre) e `estimate_craft_step` (chance de um alvo num uso; tentativas média, mediana e
+  percentil 90 de "repetir até acertar"; custo em Divine e Exalted pelo mercado que o Copiloto já tem). Tudo
+  analítico, local e sem rede além do preço. Detalhes em `docs/copiloto/ferramentas.md`, "Craft".
+- **Decisão 3, toda resposta declara a estimativa:** `weights_source` ("poe2db.tw, community estimate (data of
+  <data>)"), `weights_kind` e o aviso `WEIGHTS_ARE_ESTIMATES`. Onde a classe não tem peso estimado, a resposta diz
+  que a conta é uniforme (`weights_kind: "uniform"`, aviso `NO_WEIGHT_DATA`) em vez de omitir. Onde há peso, a
+  mesma conta com pesos iguais vai junto (`chance_uniform_pct`, `attempts_uniform`, `cost_uniform`) como medida
+  da incerteza.
+- **Decisão 4, uma fonte só para as regras:** o motor continua em `renderer/src/web/craft/craft-engine.ts` (a aba
+  Craft não muda). O main carrega `main/src/copilot/craft/craft-engine.generated.cjs`, cópia gerada por
+  `scripts/build-craft-core.mjs` (`npm run craft:core`; só tira os tipos, com o TypeScript que o projeto já usa) e
+  versionada. O cabeçalho leva o SHA-256 do fonte; `npm run build` regenera, `test:copilot-craft` e
+  `craft:core -- --check` falham se a cópia ficar velha, e o serviço avisa em tempo de execução
+  (`CRAFT_CORE_STALE`). **Por que assim:** `renderer/src` não entra no pacote do app, carregar `.ts` direto no
+  Electron empacotado não foi testado, e mover o arquivo mexeria na aba Craft enquanto outra frente traz o Guia 0.9.2.
+  Alternativas descartadas: reescrever a lógica no main (duas cópias que divergem) e carregar o `.ts` em runtime.
+- **Decisão 5, o que não é coberto falha em vez de chutar:** Vaal, desecrate, Orb of Chance, Recombinator, Orb of
+  Alchemy, Omen of Greater Exaltation e rotas de vários passos respondem `NOT_MODELED`. Repetir Exalted, Regal ou
+  Augmentation devolve só a chance de um uso (`supported: false` com o motivo); repetir Chaos é uma aproximação
+  declarada. Preço que o mercado não tem deixa o custo vazio (`UNPRICED`).
+- **Decisão 6, regra no prompt:** chance e custo de craft só saem dessas ferramentas, sempre ditos como estimativa e
+  com a fonte dos pesos; o que a ferramenta não cobre o modelo diz que o Lodestar não calcula.
+- **Diferença para o plano da avaliação:** a etapa 1 previa ler o pool do PoB2 do jogador. Com a opção A o pool e os
+  pesos vêm da mesma tabela herdada, e o PoB2 serve só para conferir os valores: quando um tier pedido tem outros
+  números no PoB2 do jogador, a resposta avisa (`TIER_VALUES_DIFFER_FROM_POB2`, com os dois textos).
+- **Regras:** D1 (nada do MultiTool nem do Craft of Exile; regras do motor herdado, MIT), D2 (só conta e conselho,
+  nenhuma ação no jogo), D6 (o Copiloto não busca no trade; preço de base só se o jogador informar).
+- **Pendente:** os dois defeitos herdados (valores de tier desatualizados e revelação do desecrate) continuam como
+  estão, descritos em `docs/pesquisa/crafting-custo-de-mercado.md`; nenhuma tela nova; nenhuma regra foi conferida em
+  jogo; o grupo não foi exercitado no app empacotado.
+
 ## D20: Sincronização com o Guia v0.9.2 (feita na branch, 2026-12-14; merge na `main` depende do usuário)
 - **Observado:** `upstream/main` em `2028215` (v0.9.2), 7 commits depois do último ponto trazido, `7505118` (v0.8.6;
   a D10 registra a v0.8.4, e a v0.8.6 entrou depois pelo merge `b9d9d56`, com conflito só de nome e versão). Diferença do

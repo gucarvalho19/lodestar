@@ -16,7 +16,12 @@ verificado.
 | PoE2DB | `createPoe2db({ dataDir, fetchImpl, log, enabled, getKey, gameVersion })` (`knowledge/poe2db.cjs`) | poe2db.tw, lido pelo Firecrawl com a chave do jogador; desligado por padrão, só quando o modelo chama | `<dataDir>/copilot/poe2db/` |
 | Mercado | `createMarket({ dataDir, fetchImpl, log, league })` | poe.ninja (API de economia); bolsa oficial da GGG quando a PR #4 entrar | `<dataDir>/copilot/market/` |
 
-`dataDir` é a pasta de dados do app (`app.getPath('userData')`; nos scripts, `--data-dir` ou `LODESTAR_COPILOT_DATA`). Os
+Há um quarto serviço de dados, o de craft (`createCraft`, `main/src/copilot/craft/`, D19): lê do disco os arquivos da
+aba Craft (`renderer/public/data/craft/`, coletados do poe2db.tw; os pesos são estimativa da comunidade) e não grava
+nada nem usa rede; os preços dos materiais ele pede ao serviço de mercado. Está descrito em
+[`ferramentas.md`](ferramentas.md), "Craft".
+
+`dataDir` é a pasta de dados do app (`app.getPath('userData')`; nos scripts, `--data-dir` ou `LODESTAR_COPILOT_DATA`). Os três
 serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo temporário e `rename`,
 `main/src/copilot/knowledge/json-store.cjs`).
 

@@ -158,6 +158,10 @@ await run('update_note', { id: buildNote.data?.note?.id, text: 'Objetivo: mapas 
 await run('list_notes', {});
 const spare = await tb.call('add_note', { scope: 'player', text: 'Nota de exemplo, apagada em seguida' });
 await run('remove_note', { id: spare.data?.note?.id });
+// Craft group: odds and cost of one step, from the Craft tab's data (prices from the market, live).
+await run('get_craft_pool', { item_class: 'Rings', item_level: 82, action: 'transmute', query: 'maximum life' });
+await run('list_craft_materials', { kind: 'omen', query: 'exaltation' });
+await run('estimate_craft_step', { item_class: 'Rings', item_level: 82, action: 'transmute', target: { mod: 'maximum life' }, repeat: 'until_hit' });
 await copilot.shutdown();
 
 // ---- markdown ----------------------------------------------------------------------------------------------------

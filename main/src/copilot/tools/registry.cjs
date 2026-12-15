@@ -16,7 +16,7 @@
 const path = require('node:path');
 const { CopilotError, CODES, toCopilotError } = require('../errors.cjs');
 
-const DEFAULT_GROUPS = Object.freeze(['build', 'knowledge', 'market', 'plan', 'notes']);
+const DEFAULT_GROUPS = Object.freeze(['build', 'knowledge', 'market', 'plan', 'notes', 'craft']);
 const DEFAULT_TIMEOUT_MS = 120_000;
 const TOOL_NAME_RE = /^[a-z][a-z0-9_]{0,63}$/;
 
@@ -190,8 +190,8 @@ function jsonSafe(data) {
 
 /**
  * @param {object} opts
- * @param {Array} [opts.groups] group entries, default ['build', 'knowledge', 'market', 'plan', 'notes']
- * @param {object} [opts.services] { engine, store, knowledge, market, ... }; passed to createTools and to every handler
+ * @param {Array} [opts.groups] group entries, default ['build', 'knowledge', 'market', 'plan', 'notes', 'craft']
+ * @param {object} [opts.services] { engine, store, knowledge, market, craft, ... }; passed to createTools and to every handler
  * @param {Function} [opts.log] (message, meta) => void
  * @param {number} [opts.defaultTimeoutMs] used when neither the call nor the tool sets one
  */

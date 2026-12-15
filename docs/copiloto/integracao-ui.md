@@ -178,10 +178,10 @@ Não sobe o PoB2 e não chama modelo. Saída real (copiloto desligado, PoB2 vind
   "worker": { "state": "idle", "running": false },
   "simulation": { "context": "MAP", "boss": null, "enemy_level": null, "enemy_resists": null, "pob_config": {} }
  },
- "tools": { "count": 51, "groups": [
+ "tools": { "count": 54, "groups": [
   { "name": "build", "status": "loaded", "tools": 22 }, { "name": "knowledge", "status": "loaded", "tools": 13 },
   { "name": "market", "status": "loaded", "tools": 5 }, { "name": "plan", "status": "loaded", "tools": 9 },
-  { "name": "notes", "status": "loaded", "tools": 4 } ] },
+  { "name": "notes", "status": "loaded", "tools": 4 }, { "name": "craft", "status": "loaded", "tools": 3 } ] },
  "market": { "providers": [ { "provider": "poe.ninja", "categories": ["Currency", "…"] } ], "ttl_minutes": 20, "min_refresh_minutes": 5, "max_fetches_per_call": 4 },
  "wiki": { "enabled": true, "host": "www.poe2wiki.net", "requests": 0, "last_error": null, "blocked_until": null },
  "poe2db": { "enabled": false, "switch": false, "key": false, "reason": "OFF", "host": "poe2db.tw", "via": "api.firecrawl.dev", "requests": 0,
@@ -644,7 +644,7 @@ simulado: `usage` fica em zero.
 
 ## 3. Ferramentas
 
-53 ferramentas em cinco grupos, 51 em oferta por padrão (as duas do PoE2DB só com o interruptor e a chave). A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
+56 ferramentas em seis grupos, 54 em oferta por padrão (as duas do PoE2DB só com o interruptor e a chave; o sexto grupo é `craft`, D19: chance e custo de um passo de craft; `ferramentas.md`, "Craft"). A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
 `ferramentas-referencia.md` (gerado por `scripts/copilot-tools-doc.mjs`; rode de novo quando uma ferramenta mudar).
 
 | Grupo | Ferramentas | Serviço |
@@ -905,7 +905,7 @@ Contrato comum das frentes e tarefa da UI (rodada com backend simulado):
 - **`createCopilot`** recebe também `fetchImpl`, `league`, `cx`, `knowledge`, `wiki`, `market`, `groups`, `engineOptions` e
   devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Conhecimento e mercado vêm registrados por padrão.
 - **Toolbox:** `call` devolve também `duration_ms`; `list({ group })` filtra por grupo; `groups()` diz o que carregou.
-- **Ferramentas:** 51 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D17). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
+- **Ferramentas:** 54 (45, mais o grupo `notes`, seção 2.2, mais `search_wiki` e `get_wiki_page`, D17, mais o grupo `craft`, D19). Existem além do previsto `get_engine_status`, `get_simulation_config`, `simulate_gem_swap`,
   `list_leagues`, `get_price_history`, `estimate_budget_options` e o grupo de conhecimento inteiro. No grupo `plan`,
   `get_upgrade_candidates` se chama `rank_upgrade_candidates`, e há também `diagnose_build`, `suggest_passives`,
   `get/update_progression_plan`, `export_build_planner` e `save_build_planner_file`. `optimize_runes` não existe.

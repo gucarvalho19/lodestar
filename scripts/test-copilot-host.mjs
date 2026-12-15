@@ -563,7 +563,7 @@ await test('player notes: local with the copilot off, sent only with a message t
   assert.deepEqual([edited.note.text, edited.previous.text], ['Jogo SSF', 'Jogo SSF; não gosto de minions']);
   assert.deepEqual((await host.notes.restore({ scope: 'player', note: removed.removed })).note, removed.removed);
   assert.deepEqual((await host.notes.list()).player.notes.map((n) => [n.text, n.origin]), [['Jogo SSF', 'player'], ['Orçamento por peça: até 5 divines', 'copilot']]);
-  assert.equal((await host.status()).tools.count, 51);
+  assert.equal((await host.status()).tools.count, 54);
   await host.shutdown();
 });
 
