@@ -792,13 +792,38 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     resultado. A descrição da ferramenta e a `note` dizem ao modelo qual é qual e que nome de campo não vai na resposta.
   - **`last_error` do PoE2DB é o estado da chave salva.** Um teste aceito da chave salva, uma página lida e salvar,
     trocar ou remover a chave limpam a falha anterior. Chave só digitada que o teste recusa não vira "última falha".
-- **Fica de fora (não decidido aqui):** o resumo que a própria ferramenta escreve em português (notas do jogador,
-  linha de build do `import_build`), o `summary` do `confirm_request`, o `reason`/`egress` de `providers()` e a
-  mensagem em inglês dos erros da própria ferramenta (a tela mostra `código: mensagem`). O caminho recomendado é o
-  mesmo: a ferramenta devolve um código e os valores, e a tela escreve a frase.
+- **Fica de fora (não decidido aqui):** o resumo que a própria ferramenta escreve em português (contagem do
+  `list_notes`, linha de build do `import_build`), o `summary` do `confirm_request`, o `reason`/`egress` de
+  `providers()` e a mensagem em inglês dos erros da própria ferramenta (a tela mostra `código: mensagem`). O caminho
+  recomendado é o mesmo: a ferramenta devolve um código e os valores, e a tela escreve a frase.
+- **Complemento (2026-12-15, branch `indice-empacotado`; merge depende do usuário):** três textos passaram para esse
+  desenho. `add_note`, `update_note` e `remove_note` devolvem `summary_id` e `summary_values`, que chegam à tela como
+  `info.text_id` e `info.values` (frases `cp.sum.*`). As ferramentas de craft devolvem `source_id` (`lodestar_craft`,
+  `lodestar_craft_materials`, `lodestar_craft_rules`; frases `cp.src.*`), só enquanto o dado vem do `poe2db.tw`. O
+  erro de modelo recusado do Claude Code sai com `details.reason: MODEL_UNAVAILABLE`, uma vez só (o CLI manda o mesmo
+  texto como mensagem e como resultado) e sem a instrução de terminal `--model`.
 - **Não verificado:** como um modelo real passa a apresentar as duas datas (só a descrição e o resultado foram
   mudados; nenhuma chamada a modelo nem ao Firecrawl nesta tarefa). Se o Firecrawl devolve `cacheState: "miss"` sem
   `cachedAt` numa leitura que não veio do cache dele (inferido da forma das respostas usadas nos testes).
 - **Verificado:** `test:copilot-core`, `-host`, `-agent`, `-knowledge`, `-ui`, `check:ipc`, `check:i18n` e `npm run
   build`; a tela aberta com o backend simulado nos dois idiomas. Nenhuma chave real foi lida ou usada. A contagem de
   ferramentas não mudou (56; 54 em oferta por padrão).
+
+## D22: A chave do cache do índice de conhecimento não usa data de arquivo de dentro do `app.asar` (implementada na branch, 2026-12-15; merge depende do usuário)
+- **Contexto (observado):** no portátil 0.9.2, com a pasta do PoB2 válida, o `debug.log` trazia `conhecimento: índice
+  fora do turno falhou` a cada consulta de estado da tela do Copiloto (38 vezes em cerca de dois minutos e meio, numa
+  reprodução com perfil descartável), cada uma depois de montar o índice numa thread (1 a 3 s) e regravar
+  `copilot\knowledge\index.json`; nunca `índice do cache`, nem ao reabrir o app.
+- **Causa (observada num experimento com o Electron 45.5.0 e um `.asar` de teste):** para arquivo dentro de um
+  `.asar`, o `fs.statSync` do Electron devolve como data o instante em que a camada asar iniciou naquele processo ou
+  thread. O valor difere entre o processo principal e a worker thread e muda a cada abertura. A chave do cache
+  (`knowledge.cjs`, `statKey`) usava tamanho e data dos guias (`content/guides`) e das tabelas de nomes em português,
+  que no empacotado ficam no `app.asar`. Em dev e na CLI esses arquivos estão no disco e o defeito não aparece.
+- **Decisão:**
+  - Para arquivo cujo caminho passa por um `.asar`, a chave usa só o tamanho; a versão do app já faz parte da chave.
+    Fora de um `.asar` (dev) continua tamanho e data. Os arquivos do PoB2 do jogador não mudam de regra.
+  - A falha do aquecimento fica lembrada para a mesma chave: `warm()` responde `{ status: 'failed', repeated: true }`
+    sem subir outra thread, até os arquivos mudarem. O host espera os mesmos 60 s de um aquecimento bem-sucedido
+    antes de perguntar de novo. O índice continua sendo montado no turno quando uma ferramenta precisa.
+- **Limite aceito:** dois pacotes da mesma versão com guias de mesmo tamanho e conteúdo diferente dividiriam o cache
+  (só acontece em builds locais de teste; uma versão publicada tem um conteúdo só).
