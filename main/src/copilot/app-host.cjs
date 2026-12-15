@@ -22,6 +22,9 @@
  *   market tool asks, and the voice sidecar loads only when the player records (or its warmup() is called). One
  *   exception, asked by the screen through warmup(): with the copilot on and a valid PoB2 folder, the knowledge index
  *   is built in a worker thread before the first question (it only reads the player's PoB2 folder; no network).
+ * - PoE2DB lookups (host.poe2db; knowledge/poe2db.cjs) are off by default and use the player's own Firecrawl key, kept
+ *   like the AI keys. Without the switch or without the key, the two tools are not offered to the model and no request
+ *   is made (docs/decisoes.md D18).
  * - Player notes (host.notes, <userData>/copilot/notes/) are local files: they work with the copilot off, and they
  *   leave the computer only inside a message the player sends to the AI provider they chose (docs/decisoes.md D15).
  */
@@ -45,6 +48,7 @@ const SECRET_NAMES = Object.freeze({
   openaiCompatible: 'openai-compatible.apiKey',
   voiceOpenai: 'copilot.voice.openai',
   voiceElevenlabs: 'copilot.voice.elevenlabs',
+  firecrawl: 'firecrawl.apiKey', // the player's Firecrawl key, for the PoE2DB lookup
 });
 const ALLOWED_SECRETS = new Set(Object.values(SECRET_NAMES));
 
@@ -59,6 +63,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   pobPath: '', // PoB2 folder for the copilot; empty = the app's PoB2 setting, then LODESTAR_POB_PATH, then discovery
   league: '', // market league; empty = the app's price league, then the current trade league
   wiki: true, // look mechanics up in poe2wiki.net when the model asks (only the search term goes out); false = never
+  poe2db: false, // read poe2db.tw pages through Firecrawl when the model asks (the page URL goes to Firecrawl, with the player's key; each page costs the player credits); off until the player turns it on
   language: '', // answer language sent as context.language when a turn names none ('' = the agent's default, pt-BR)
   writeTools: null, // null = the agent's default list (tools that change saved state ask for confirmation)
   limits: null, // null = the agent's defaults (steps, timeouts, history)
@@ -103,6 +108,7 @@ function normalizeSettings(raw, extraProviders = []) {
     pobPath: str(r.pobPath, 1000),
     league: str(r.league, 80),
     wiki: r.wiki !== false,
+    poe2db: r.poe2db === true,
     language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
     writeTools: Array.isArray(r.writeTools) ? r.writeTools.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 64)).slice(0, 50) : null,
     limits: isObj(r.limits) ? { ...r.limits } : null, // the agent clamps every limit itself
@@ -343,6 +349,7 @@ function createCopilotHost({
     fetchImpl,
     cx: currencyExchange,
     wiki: () => settings.wiki !== false,
+    poe2db: { enabled: () => settings.poe2db === true, getKey: () => secrets.get(SECRET_NAMES.firecrawl) },
     ...copilotOptions,
     engineOptions: { env, ...(importer ? { importer } : {}), ...(buildSource ? { buildSource } : {}), ...(copilotOptions.engineOptions || {}) },
   });
@@ -456,6 +463,8 @@ function createCopilotHost({
       tools: { count: copilot.toolbox.list().length, groups: copilot.toolbox.groups() },
       market: copilot.services.market?.status?.() ?? null,
       wiki: copilot.services.wiki?.status?.() ?? null,
+      // PoE2DB through Firecrawl: { enabled, switch, key (only whether one is saved), reason, usage, ... }.
+      poe2db: copilot.services.poe2db?.status?.() ?? null,
       voice: { enabled: voice.isEnabled() },
       secrets: secrets.list(),
       secure_storage: secrets.available(),
@@ -463,6 +472,24 @@ function createCopilotHost({
     if (probeProviders) out.providers = await agentInner.providers();
     return out;
   }
+
+  // ---- PoE2DB through Firecrawl ----------------------------------------------------------------------------------
+  const poe2db = {
+    status: () => copilot.services.poe2db?.status?.() ?? null,
+    /** Saves (or, with an empty value, deletes) the player's Firecrawl key. Returns { name, present }. */
+    setKey: (value) => secrets.set(SECRET_NAMES.firecrawl, value),
+    hasKey: () => secrets.has(SECRET_NAMES.firecrawl),
+    /**
+     * Asks Firecrawl how many credits the account has: checks the key, reads no page and costs no credits. The screen
+     * calls it only on the player's click; `key` tests a key that is not saved yet. Resolves, never rejects:
+     * { ok, remaining_credits?, plan_credits?, period_end?, code?, error? }.
+     */
+    testKey: async ({ key } = {}) => {
+      const service = copilot.services.poe2db;
+      if (!service?.testKey) return { ok: false, code: 'UNAVAILABLE', error: 'PoE2DB lookup is not available.' };
+      return service.testKey({ key });
+    },
+  };
 
   /**
    * Gets ready what the first question would otherwise wait for: the knowledge index (game data read from the
@@ -536,6 +563,7 @@ function createCopilotHost({
     toolbox: copilot.toolbox,
     agent,
     notes,
+    poe2db,
     voice,
     status,
     warmup,

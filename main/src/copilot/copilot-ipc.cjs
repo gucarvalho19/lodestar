@@ -26,6 +26,7 @@ exports.registerCopilot = ({
   let config = {
     enabled: false,
     wiki: true,
+    poe2db: false,
     provider: '',
     url: '',
     language: 'pt-BR',
@@ -33,6 +34,7 @@ exports.registerCopilot = ({
     pobPath: process.env.LODESTAR_POB_PATH || shared.config?.pob?.pobPath || '',
   };
   let keys = {},
+    firecrawl = '', // mock only: the Firecrawl key, encrypted like the provider keys
     error = '',
     core,
     agent,
@@ -49,8 +51,9 @@ exports.registerCopilot = ({
           typeof saved.config.enabled === 'boolean' &&
           ['', ...providers].includes(saved.config.provider),
       );
-      config = { ...saved.config, wiki: saved.config.wiki !== false };
+      config = { ...saved.config, wiki: saved.config.wiki !== false, poe2db: saved.config.poe2db === true };
       keys = saved.keys;
+      firecrawl = typeof saved.firecrawl === 'string' ? saved.firecrawl : '';
     }
   } catch {
     error = 'SETTINGS';
@@ -123,6 +126,7 @@ exports.registerCopilot = ({
       config = {
         enabled: state.enabled,
         wiki: c.wiki,
+        poe2db: c.poe2db === true,
         provider: c.provider || '',
         model: models[c.provider] || '',
         url: c.openaiCompatible.baseUrl,
@@ -134,7 +138,20 @@ exports.registerCopilot = ({
       );
       available = state.providers;
     } else if (core?.status) engine = (await core.status()).engine;
+    // PoE2DB through Firecrawl (docs/copiloto/integracao-ui.md §2.4): only whether a key is saved, never the key.
+    const fc = host ? host.poe2db?.status?.() : null;
+    const poe2db = fc
+      ? { enabled: fc.enabled, key: fc.key, reason: fc.reason, usage: fc.usage, last_error: fc.last_error, blocked_until: fc.blocked_until }
+      : {
+          enabled: config.poe2db === true && !!firecrawl,
+          key: !!firecrawl,
+          reason: config.poe2db !== true ? 'OFF' : firecrawl ? null : 'NO_KEY',
+          usage: { session_credits: 0, month: new Date().toISOString().slice(0, 7), month_credits: 0, month_pages: 0 },
+          last_error: null,
+          blocked_until: null,
+        };
     return {
+      poe2db,
       pob: pobOf(engine),
       pobChange: engine?.pob_change ?? null,
       models,
@@ -185,6 +202,7 @@ exports.registerCopilot = ({
       record(c) &&
         typeof c.enabled === 'boolean' &&
         typeof c.wiki === 'boolean' &&
+        (c.poe2db === undefined || typeof c.poe2db === 'boolean') &&
         ['pt-BR', 'en'].includes(c.language) &&
         ['', ...providers].includes(c.provider) &&
         string(c.model) &&
@@ -219,6 +237,7 @@ exports.registerCopilot = ({
         provider,
         enabled: c.enabled,
         wiki: c.wiki,
+        ...(typeof c.poe2db === 'boolean' ? { poe2db: c.poe2db } : {}),
         language: c.language,
         pobPath: c.pobPath,
         ...(provider
@@ -257,6 +276,7 @@ exports.registerCopilot = ({
     const clean = {
       enabled: c.enabled,
       wiki: c.wiki,
+      poe2db: typeof c.poe2db === 'boolean' ? c.poe2db : config.poe2db === true,
       provider: c.provider,
       model: c.model,
       url: c.url,
@@ -264,7 +284,7 @@ exports.registerCopilot = ({
       pobPath: c.pobPath,
     };
     fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file + '.tmp', JSON.stringify({ config: clean, keys: next }));
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ config: clean, keys: next, firecrawl }));
     fs.renameSync(file + '.tmp', file);
     const restart = config.pobPath !== clean.pobPath || error;
     config = clean;
@@ -279,6 +299,38 @@ exports.registerCopilot = ({
       await starting;
     }
     return status();
+  });
+  // PoE2DB through Firecrawl. The key is the player's own; it is saved encrypted and never comes back to the screen.
+  // 'poe2db-key': a string saves it, null deletes it. Answers with the new status.
+  handle('poe2db-key', async (_, key) => {
+    check(key === null || (string(key, 512) && key.trim() && !/\s/.test(key.trim())));
+    check(!runs.size);
+    if (host) {
+      check(host.poe2db);
+      host.poe2db.setKey(key === null ? '' : key.trim());
+      return status();
+    }
+    if (key !== null) check(await safeStorage.isAsyncEncryptionAvailable());
+    firecrawl = key === null ? '' : (await safeStorage.encryptStringAsync(key.trim())).toString('base64');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(file + '.tmp', JSON.stringify({ config, keys, firecrawl }));
+    fs.renameSync(file + '.tmp', file);
+    return status();
+  });
+  // The player clicked "test": asks Firecrawl for the account's credits (no page read, no credits spent). With a
+  // string, tests that key before it is saved; without, the saved one.
+  handle('poe2db-test', async (_, key) => {
+    check(key === undefined || key === null || (string(key, 512) && key.trim() && !/\s/.test(key.trim())));
+    const candidate = typeof key === 'string' ? key.trim() : undefined;
+    if (host) {
+      if (!host.poe2db) return { ok: false, code: 'UNAVAILABLE' };
+      const r = await host.poe2db.testKey({ key: candidate });
+      return r.ok
+        ? { ok: true, remaining_credits: r.remaining_credits ?? null, plan_credits: r.plan_credits ?? null, period_end: r.period_end ?? null }
+        : { ok: false, code: r.code, error: r.error };
+    }
+    // Simulated backend: any key "works"; nothing leaves the computer.
+    return candidate || firecrawl ? { ok: true, remaining_credits: 500, plan_credits: 1000, period_end: null } : { ok: false, code: 'NO_KEY' };
   });
   handle('test', async () => {
     check(agent && config.enabled);
@@ -441,6 +493,8 @@ exports.registerCopilot = ({
   ipcMain.handle('copilot:providers', handlers.providers);
   ipcMain.handle('copilot:save', handlers.save);
   ipcMain.handle('copilot:test', handlers.test);
+  ipcMain.handle('copilot:poe2db-key', handlers['poe2db-key']);
+  ipcMain.handle('copilot:poe2db-test', handlers['poe2db-test']);
   ipcMain.handle('copilot:lastItem', handlers.lastItem);
   ipcMain.handle('copilot:call', handlers.call);
   ipcMain.handle('copilot:list', handlers.list);
