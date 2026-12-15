@@ -15,19 +15,37 @@ export function externalUrl(value: string) {
     return '';
   }
 }
+// A bare address ends before the punctuation of the sentence around it: "(see https://example.org/a)." keeps "/a".
+function bareUrl(raw: string) {
+  const count = (s: string, c: string) => s.split(c).length - 1;
+  let url = raw;
+  while (
+    /[.,;:!?*_'"]$/.test(url) ||
+    (url.endsWith(')') && count(url, ')') > count(url, '(')) ||
+    (url.endsWith(']') && count(url, ']') > count(url, '['))
+  )
+    url = url.slice(0, -1);
+  return url;
+}
 export function inline(s: string): Token[] {
   const out: Token[] = [];
   let start = 0;
+  // Bold, code, [text](url) (the url may hold one level of parentheses, as wiki titles do), <url> and a bare https url.
   for (const match of s.matchAll(
-    /\*\*([^*\n]+)\*\*|__([^_\n]+)__|\x60([^\x60\n]+)\x60|\[([^\[\]\n]+)\]\(([^()\s]+)\)/g,
+    /\*\*([^*\n]+)\*\*|__([^_\n]+)__|\x60([^\x60\n]+)\x60|\[([^\[\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|<(https:\/\/[^\s<>]+)>|https:\/\/[^\s<>"\x60]+/gi,
   )) {
     if (match.index > start) out.push({ kind: 'text', text: s.slice(start, match.index) });
-    const url = match[5] && externalUrl(match[5]);
+    start = match.index + match[0].length;
+    const marked = match[1] || match[2] || match[3] || match[4] || match[6];
+    const address = marked ? match[5] || match[6] : bareUrl(match[0]);
+    const url = address && externalUrl(address);
     if (match[1] || match[2]) out.push({ kind: 'bold', text: match[1] || match[2] });
     else if (match[3]) out.push({ kind: 'code', text: match[3] });
-    else if (url) out.push({ kind: 'link', text: match[4], url });
-    else out.push({ kind: 'text', text: match[0] });
-    start = match.index + match[0].length;
+    else if (url && marked) out.push({ kind: 'link', text: match[4] || match[6], url });
+    else if (url) {
+      out.push({ kind: 'link', text: address, url });
+      start = match.index + address.length;
+    } else out.push({ kind: 'text', text: match[0] });
   }
   if (start < s.length) out.push({ kind: 'text', text: s.slice(start) });
   return out;

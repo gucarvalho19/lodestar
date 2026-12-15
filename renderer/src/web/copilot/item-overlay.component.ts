@@ -3,7 +3,7 @@ import { ItemInfoComponent } from '../item-check/item-info.component';
 import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
-import { displayNumber, engineText, tool, type Block } from './adapter';
+import { displayNumber, engineText, tool, when, type Block } from './adapter';
 @Component({
   imports: [MarkdownComponent, ItemInfoComponent, TPipe],
   selector: 'app-item-wrapper',
@@ -40,7 +40,7 @@ import { displayNumber, engineText, tool, type Block } from './adapter';
             }
           }
         </div>
-        <small>{{ r.source }} · {{ r.at }}</small>
+        <small>{{ r.source }} · {{ at(r.at) }}</small>
         @if (message()) {
           <app-copilot-markdown [text]="message()" />
         }
@@ -64,6 +64,9 @@ export class ItemOverlayComponent {
   interactive = bridge.item.interactive;
   delta(n: number) {
     return displayNumber(n, this.i.locale(), true);
+  }
+  at(value: string) {
+    return when(value, this.i.locale());
   }
   slot(s: string) {
     return engineText(this.i, s);

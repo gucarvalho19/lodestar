@@ -558,6 +558,41 @@ export async function tool(
   }
   return adapt(d);
 }
+/**
+ * The short result of a tool call in the chat. The backend writes it in Portuguese; its fixed parts (the refusal, the
+ * count, "fonte:", "de <date>") follow the interface language here. Anything else stays as it came.
+ */
+export function resultSummary(i: Translator, e: { ok: boolean; summary?: string; code?: string }) {
+  const s = e.summary || '';
+  if (!e.ok) {
+    if (e.code === 'DENIED_BY_USER' || s === 'recusado pelo jogador') return i.t('cp.denied');
+    const unknown = /^ferramenta desconhecida: (.*)$/s.exec(s);
+    if (unknown) return i.t('cp.unknownTool', { name: unknown[1] });
+    const invalid = /^argumentos inválidos: (.*)$/s.exec(s);
+    return invalid ? i.t('cp.invalidArgs', { detail: invalid[1] }) : s;
+  }
+  return s
+    .split(' · ')
+    .map((part) => {
+      const items = /^(\d+) itens$/.exec(part);
+      if (items) return i.t('cp.sumItems', { n: items[1] });
+      const source = /^fonte: (.+)$/.exec(part);
+      if (source) return i.t('cp.sumSource', { source: source[1] });
+      const asOf = /^de (\d{4}-\d\d-\d\d\S*)$/.exec(part);
+      if (asOf) return i.t('cp.sumAsOf', { date: when(asOf[1], i.locale()) });
+      return part;
+    })
+    .join(' · ');
+}
+/** A date and time in the interface language; a date without time stays a date; unreadable text comes back as it is. */
+export function when(value: string, locale: string, options?: Intl.DateTimeFormatOptions) {
+  const date = new Date(value);
+  if (!value || !Number.isFinite(date.getTime())) return value || '';
+  if (options) return date.toLocaleString(locale, options);
+  return /^\d{4}-\d\d-\d\d$/.test(value)
+    ? date.toLocaleDateString(locale, { timeZone: 'UTC' })
+    : date.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
+}
 export function answer(turn: Turn) {
   let text = '';
   for (const e of turn.events) {

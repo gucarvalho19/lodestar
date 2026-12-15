@@ -579,7 +579,9 @@ release do Lodestar.
 ## 2.4 PoE2DB pelo Firecrawl: chave do jogador, interruptor e teste
 
 Esta seção basta para fazer a tela. Decisão em `docs/decisoes.md` D18; o que sai da máquina, custo e cache em
-`dados.md`, fonte 6. **A tela ainda não existe**: o backend, a ponte e o backend simulado estão prontos.
+`dados.md`, fonte 6. A tela está em
+`renderer/src/web/copilot/settings.component.{ts,html}` (bloco "PoE2DB pelo Firecrawl", textos `cp.fc.*`); o interruptor
+é gravado pelo botão Salvar da página, como o da wiki, e a chave tem os botões dela.
 
 **O que é.** Uma fonte opcional: com ela o Copiloto lê páginas do poe2db.tw (vida e resistências de chefes, tabelas
 de gema por nível, palavras-chave) por um serviço pago, o Firecrawl, usando a **chave do próprio jogador**. Começa
