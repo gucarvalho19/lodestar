@@ -184,14 +184,14 @@ function mapError(err, redactor) {
   if (isCopilotError(err)) return err;
   const msg = redactor.redact(clip(err?.message || String(err), 400));
   if (err instanceof sdk.APIUserAbortError) return new CopilotError('CANCELLED', 'Cancelado.');
-  if (err instanceof sdk.AuthenticationError) return new CopilotError('AUTH_FAILED', `A Anthropic recusou a chave: ${msg}`);
-  if (err instanceof sdk.PermissionDeniedError) return new CopilotError('AUTH_FAILED', `Sem permissão na Anthropic: ${msg}`);
-  if (err instanceof sdk.RateLimitError) return new CopilotError('RATE_LIMITED', `Limite de uso da Anthropic atingido: ${msg}`);
-  if (err instanceof sdk.NotFoundError) return new CopilotError('BAD_REQUEST', `Modelo ou endpoint não encontrado: ${msg}`);
-  if (err instanceof sdk.BadRequestError) return new CopilotError('BAD_REQUEST', `Pedido recusado pela Anthropic: ${msg}`);
-  if (err instanceof sdk.APIConnectionError) return new CopilotError('NETWORK', `Sem conexão com a Anthropic: ${msg}`);
-  if (err instanceof sdk.APIError) return new CopilotError('PROVIDER_ERROR', `Erro da Anthropic: ${msg}`);
-  return new CopilotError('PROVIDER_ERROR', msg);
+  if (err instanceof sdk.AuthenticationError) return new CopilotError('AUTH_FAILED', `A Anthropic recusou a chave: ${msg}`, { detail: msg });
+  if (err instanceof sdk.PermissionDeniedError) return new CopilotError('AUTH_FAILED', `Sem permissão na Anthropic: ${msg}`, { detail: msg });
+  if (err instanceof sdk.RateLimitError) return new CopilotError('RATE_LIMITED', `Limite de uso da Anthropic atingido: ${msg}`, { detail: msg });
+  if (err instanceof sdk.NotFoundError) return new CopilotError('BAD_REQUEST', `Modelo ou endpoint não encontrado: ${msg}`, { detail: msg });
+  if (err instanceof sdk.BadRequestError) return new CopilotError('BAD_REQUEST', `Pedido recusado pela Anthropic: ${msg}`, { detail: msg });
+  if (err instanceof sdk.APIConnectionError) return new CopilotError('NETWORK', `Sem conexão com a Anthropic: ${msg}`, { detail: msg });
+  if (err instanceof sdk.APIError) return new CopilotError('PROVIDER_ERROR', `Erro da Anthropic: ${msg}`, { detail: msg });
+  return new CopilotError('PROVIDER_ERROR', msg, { detail: msg });
 }
 
 function hostOf(url) {

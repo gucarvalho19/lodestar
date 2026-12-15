@@ -1,4 +1,4 @@
-import type { Args, CopilotApi, Turn } from '../../../../ipc/copilot';
+import type { Args, CopilotApi, ErrorDetails, ToolResultInfo, Turn } from '../../../../ipc/copilot';
 type Data = Record<string, unknown>;
 export interface Translator {
   locale: () => string;
@@ -558,11 +558,47 @@ export async function tool(
   }
   return adapt(d);
 }
+type ResultEvent = { ok: boolean; name?: string; summary?: string; code?: string; info?: ToolResultInfo };
+function known(i: Translator, key: string, params?: Record<string, string | number>) {
+  const text = i.t(key, params);
+  return text === key ? '' : text;
+}
+/** One thing or several: `<key>One` for exactly 1, `<key>` (with {n}) for the rest, in both languages. */
+export function counted(i: Translator, key: string, n: number) {
+  return n === 1 ? i.t(key + 'One') : i.t(key, { n: n.toLocaleString(i.locale()) });
+}
 /**
- * The short result of a tool call in the chat. The backend writes it in Portuguese; its fixed parts (the refusal, the
- * count, "fonte:", "de <date>") follow the interface language here. Anything else stays as it came.
+ * The short result of a tool call in the chat, written here in the interface language from what the backend sends as
+ * fields (`code`, `info`). A conversation saved before those fields existed only has the backend's pt-BR line: see
+ * `savedSummary`.
  */
-export function resultSummary(i: Translator, e: { ok: boolean; summary?: string; code?: string }) {
+export function resultSummary(i: Translator, e: ResultEvent) {
+  const info = e.info;
+  if (!info) return savedSummary(i, e);
+  if (!e.ok) {
+    const detail = info.detail || '';
+    if (e.code === 'DENIED_BY_USER') return i.t('cp.denied');
+    if (e.code === 'UNKNOWN_TOOL') return i.t('cp.unknownTool', { name: detail });
+    if (e.code === 'INVALID_ARGS') return i.t('cp.invalidArgs', { detail });
+    // The tool's own failure: its code, and its message as the tool wrote it (English, the text the model saw).
+    return known(i, 'cp.toolErr.' + e.code) || [e.code, detail].filter(Boolean).join(': ');
+  }
+  if (info.kind === 'text') return info.text || '';
+  if (info.kind === 'list') return counted(i, 'cp.sumItems', info.count ?? 0);
+  const parts: string[] = [];
+  if (info.keys?.length) parts.push(info.keys.join(', '));
+  const source = (info.source_id && known(i, 'cp.src.' + info.source_id)) || info.source;
+  if (source) parts.push(i.t('cp.sumSource', { source }));
+  if (info.as_of) parts.push(i.t('cp.sumAsOf', { date: when(info.as_of, i.locale()) }));
+  if (info.page_copy_at) parts.push(i.t('cp.sumPageCopy', { date: when(info.page_copy_at, i.locale()) }));
+  if (info.read_by_app_at) parts.push(i.t('cp.sumAppRead', { date: when(info.read_by_app_at, i.locale()) }));
+  return parts.join(' · ') || 'ok';
+}
+/**
+ * Only for conversations saved before the backend sent `info`: its pt-BR line, with the fixed parts (the refusal, the
+ * count, "fonte:", "de <date>") put in the interface language. Anything else stays as it was saved.
+ */
+function savedSummary(i: Translator, e: ResultEvent) {
   const s = e.summary || '';
   if (!e.ok) {
     if (e.code === 'DENIED_BY_USER' || s === 'recusado pelo jogador') return i.t('cp.denied');
@@ -571,18 +607,37 @@ export function resultSummary(i: Translator, e: { ok: boolean; summary?: string;
     const invalid = /^argumentos inválidos: (.*)$/s.exec(s);
     return invalid ? i.t('cp.invalidArgs', { detail: invalid[1] }) : s;
   }
+  const poe2db = e.name === 'get_poe2db_page' || e.name === 'search_poe2db';
   return s
     .split(' · ')
     .map((part) => {
       const items = /^(\d+) itens$/.exec(part);
-      if (items) return i.t('cp.sumItems', { n: items[1] });
+      if (items) return counted(i, 'cp.sumItems', Number(items[1]));
       const source = /^fonte: (.+)$/.exec(part);
-      if (source) return i.t('cp.sumSource', { source: source[1] });
+      // The saved line cut the source at 40 characters; for the PoE2DB tools the whole name is known.
+      if (source) return i.t('cp.sumSource', { source: (poe2db && known(i, 'cp.src.poe2db')) || source[1] });
       const asOf = /^de (\d{4}-\d\d-\d\d\S*)$/.exec(part);
-      if (asOf) return i.t('cp.sumAsOf', { date: when(asOf[1], i.locale()) });
+      // What get_poe2db_page called as_of then was the date of Firecrawl's copy of the page.
+      if (asOf) return i.t(poe2db ? 'cp.sumPageCopy' : 'cp.sumAsOf', { date: when(asOf[1], i.locale()) });
       return part;
     })
     .join(' · ');
+}
+/**
+ * An error of the agent (the turn ended with it, or the provider test failed), in the interface language: the screen's
+ * own sentence for `code` (a finer `details.reason` first), then the provider's own words when there are any. The
+ * backend's `message` is pt-BR and is used as it is only when the code has no sentence here, or when the error was
+ * saved before `details` existed (the detail is inside that message then).
+ */
+export function errorText(i: Translator, e: { code?: string; message?: string; details?: ErrorDetails }) {
+  const d = e.details;
+  if (!e.code || !d) return e.message || '';
+  const params = { limit: d.limit ?? '', seconds: d.seconds ?? '', provider: d.provider ?? '' };
+  const text =
+    (d.reason && (known(i, `cp.err.${e.code}.${d.reason}`, params) || known(i, 'cp.err.' + d.reason, params))) ||
+    known(i, 'cp.err.' + e.code, params);
+  if (!text) return e.message || '';
+  return d.detail ? text + ' ' + i.t('cp.err.detail', { detail: d.detail }) : text;
 }
 /** A date and time in the interface language; a date without time stays a date; unreadable text comes back as it is. */
 export function when(value: string, locale: string, options?: Intl.DateTimeFormatOptions) {
@@ -593,12 +648,13 @@ export function when(value: string, locale: string, options?: Intl.DateTimeForma
     ? date.toLocaleDateString(locale, { timeZone: 'UTC' })
     : date.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
 }
-export function answer(turn: Turn) {
+/** The text of the answer; with a translator, an error at the end is written in the interface language. */
+export function answer(turn: Turn, i?: Translator) {
   let text = '';
   for (const e of turn.events) {
     if (e.type === 'text_delta') text += e.text;
     if (e.type === 'done' && typeof e.message === 'string' && e.message) text = e.message;
-    if (e.type === 'error') text += ' ' + e.message;
+    if (e.type === 'error') text += ' ' + (i ? errorText(i, e) : e.message);
   }
   return text;
 }

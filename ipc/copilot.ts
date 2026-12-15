@@ -91,12 +91,61 @@ export type EventData =
       ok: boolean;
       summary: string;
       durationMs: number;
+      /** The whole result, only in the live turn; a conversation read back from disk has `info` instead. */
       data?: unknown;
-      /** Only when `ok` is false and the turn is live (a conversation read back from disk has no code). */
+      /** Only when `ok` is false. */
       code?: string;
+      /**
+       * The short result as fields, live and read back from disk alike: the screen writes the line in its own
+       * language from it. Missing only in conversations saved before it existed (then `summary` is all there is).
+       */
+      info?: ToolResultInfo;
     }
   | { type: 'done'; message: string; usage?: unknown }
-  | { type: 'error'; code: string; message: string };
+  | {
+      type: 'error';
+      code: string;
+      /** pt-BR, for whoever has no screen; the screen writes its own sentence from `code` and `details`. */
+      message: string;
+      /** Missing only in errors saved before it existed. */
+      details?: ErrorDetails;
+    };
+/**
+ * `tool_result.info` (main/src/copilot/agent/tool-gate.cjs, `resultInfo`). When the call failed it only has `detail`.
+ * Never the content of the result.
+ */
+export interface ToolResultInfo {
+  kind?: 'empty' | 'text' | 'list' | 'fields';
+  /** kind 'text': the tool's own one-line summary, as the tool wrote it. */
+  text?: string;
+  /** kind 'list': how many entries. */
+  count?: number;
+  /** kind 'fields': the first field names of the result. */
+  keys?: string[];
+  source?: string;
+  /** A fixed id when the source has one (`poe2db`): the screen has the name of that source in its languages. */
+  source_id?: string;
+  /** The date of the data. */
+  as_of?: string;
+  /** PoE2DB: when Firecrawl copied the page from the site (it can be up to two days before the request). */
+  page_copy_at?: string;
+  /** PoE2DB: when this app received that copy. */
+  read_by_app_at?: string;
+  /** The https page the result came from. */
+  url?: string;
+  /** What the call cost the player (Firecrawl credits); absent when nothing. */
+  credits_used?: number;
+  /** Failed call: the tool name (`UNKNOWN_TOOL`), what is wrong (`INVALID_ARGS`) or the tool's own message. */
+  detail?: string;
+}
+/** An agent error as fields: a finer code, the provider's own words, and the numbers of the sentence. */
+export interface ErrorDetails {
+  reason?: string;
+  detail?: string;
+  provider?: string;
+  seconds?: number;
+  limit?: number;
+}
 export interface Turn {
   text: string;
   events: EventData[];
@@ -175,7 +224,8 @@ export interface CopilotApi {
   dismissPobChange(): Promise<Status>;
   save(config: Config, key?: string | null): Promise<Status>;
   providers(): Promise<string[]>;
-  test(): Promise<{ ok: boolean; error?: string }>;
+  /** Tests the provider. When it fails: `error` is pt-BR; `code` and `details` are for the screen's own sentence. */
+  test(): Promise<{ ok: boolean; error?: string; code?: string; details?: ErrorDetails }>;
   /** Saves the player's Firecrawl key (encrypted), or deletes it with `null`. Answers with the new status. */
   poe2dbKey(key: string | null): Promise<Status>;
   /**

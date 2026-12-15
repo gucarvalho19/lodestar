@@ -41,9 +41,9 @@ em `limits.contextChars`. O prompt de sistema fica fixo, o que mantém o cache d
 | `text_delta` | `text` | Pedaço da resposta. Juntando todos os pedaços dá `message.text`. |
 | `tool_call` | `id, name, args` | O modelo pediu uma ferramenta. |
 | `confirm_request` | `id, name, args, summary` | Ferramenta de escrita esperando `agent.confirm(id, true/false)`. Também vem de `update_note`/`remove_note` sobre uma nota escrita pelo jogador. |
-| `tool_result` | `id, name, ok, summary, durationMs`, e `data` (o que a ferramenta devolveu) quando `ok`, ou `code` quando falhou | Resultado (ou erro) da ferramenta. `data` serve para a UI desenhar tabelas e cartões; o modelo vê o mesmo conteúdo, encolhido se passar de `limits.maxToolResultChars`. |
+| `tool_result` | `id, name, ok, summary, info, durationMs`, e `data` (o que a ferramenta devolveu) quando `ok`, ou `code` quando falhou. `summary` é a frase em pt-BR para quem não tem tela; `info` são os mesmos dados em campos (`integracao-ui.md` §4.1) | Resultado (ou erro) da ferramenta. `data` serve para a UI desenhar tabelas e cartões; o modelo vê o mesmo conteúdo, encolhido se passar de `limits.maxToolResultChars`. |
 | `done` | `message, usage` | Fim normal. `message.status`: `complete` ou `step_limit`. |
-| `error` | `code, message` | Fim com erro ou cancelamento (`CANCELLED`). A mensagem nunca traz chave nem token. |
+| `error` | `code, message, details` | Fim com erro ou cancelamento (`CANCELLED`). `message` é a frase em pt-BR; `details` (`reason`, `detail`, `provider`, `seconds`, `limit`) são os campos para a tela escrever a frase no idioma dela (`integracao-ui.md` §4.1). Nenhum dos dois traz chave nem token. |
 
 Todo turno termina com exatamente um `done` ou um `error`. Quebrar o `for await` (ou chamar `turn.return()`) cancela o
 turno.

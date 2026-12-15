@@ -216,14 +216,14 @@ function createSecretStore({ file, safeStorage, log }) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** An async iterator with a single error event, shaped like the agent's own immediate errors. */
-function singleErrorIterator(conversationId, code, message) {
+function singleErrorIterator(conversationId, code, message, details = {}) {
   let sent = false;
   const it = {
     conversationId: conversationId || null,
     next: async () => {
       if (sent) return { done: true, value: undefined };
       sent = true;
-      return { done: false, value: { type: 'error', code, message } };
+      return { done: false, value: { type: 'error', code, message, details } };
     },
     return: async () => {
       sent = true;
@@ -393,7 +393,7 @@ function createCopilotHost({
     /** Same as the agent's send(); refuses with COPILOT_DISABLED until the player picks a provider and turns it on. */
     send(req = {}) {
       if (!settings.provider) {
-        return singleErrorIterator(req.conversationId, 'COPILOT_DISABLED', 'O copiloto está desligado: escolha um provedor de IA nas configurações.');
+        return singleErrorIterator(req.conversationId, 'COPILOT_DISABLED', 'O copiloto está desligado: escolha um provedor de IA nas configurações.', { reason: 'NO_PROVIDER' });
       }
       if (!settings.enabled) {
         return singleErrorIterator(req.conversationId, 'COPILOT_DISABLED', 'O copiloto está desligado nas configurações.');
@@ -477,7 +477,12 @@ function createCopilotHost({
   const poe2db = {
     status: () => copilot.services.poe2db?.status?.() ?? null,
     /** Saves (or, with an empty value, deletes) the player's Firecrawl key. Returns { name, present }. */
-    setKey: (value) => secrets.set(SECRET_NAMES.firecrawl, value),
+    setKey: (value) => {
+      const saved = secrets.set(SECRET_NAMES.firecrawl, value);
+      // Another key (or none): the last failure was about the one before, so it stops being shown as the current state.
+      copilot.services.poe2db?.keyChanged?.();
+      return saved;
+    },
     hasKey: () => secrets.has(SECRET_NAMES.firecrawl),
     /**
      * Asks Firecrawl how many credits the account has: checks the key, reads no page and costs no credits. The screen

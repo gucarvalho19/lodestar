@@ -50,7 +50,7 @@ const POE2DB_PAGE = [
 const fetchImpl = (url, init) => {
   if (new URL(String(url)).hostname !== 'api.firecrawl.dev') return fetch(url, init);
   const page = JSON.parse(init.body).url;
-  return Promise.resolve(new Response(JSON.stringify({ success: true, data: { markdown: POE2DB_PAGE, metadata: { ogTitle: 'Example Boss', statusCode: 200, url: page, cacheState: 'miss', creditsUsed: 1 } } }), { status: 200 }));
+  return Promise.resolve(new Response(JSON.stringify({ success: true, data: { markdown: POE2DB_PAGE, metadata: { ogTitle: 'Example Boss', statusCode: 200, url: page, cacheState: 'hit', cachedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), creditsUsed: 1 } } }), { status: 200 }));
 };
 const copilot = createCopilot({ dataDir: dir, fetchImpl, poe2db: { enabled: true, getKey: () => 'fc-exemplo-sem-valor' }, cx: () => (cx ??= createCurrencyExchange({ userDataDir: dir })), engineOptions: { discover: false } });
 const tb = copilot.toolbox;

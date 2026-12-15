@@ -15,8 +15,8 @@ import { MarkdownComponent } from './markdown.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChatSession } from './chat-session';
 import { I18n, TPipe } from '../i18n/i18n';
-import type { Turn, NotesOverview } from '../../../../ipc/copilot';
-import { answer, engineText, resultSummary, when } from './adapter';
+import type { EventData, Turn, NotesOverview } from '../../../../ipc/copilot';
+import { answer, counted, engineText, resultSummary, when } from './adapter';
 import { externalUrl } from './markdown';
 import { bridge } from '../background/bridge';
 @Component({
@@ -128,16 +128,18 @@ export class ChatComponent {
   sentAt(at: string) {
     return when(at, this.i.locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
-  summary(res: { ok: boolean; summary?: string; code?: string }) {
+  summary(res: Extract<EventData, { type: 'tool_result' }>) {
     return resultSummary(this.i, res);
   }
-  /** The page a lookup read (wiki, PoE2DB), when the tool says which, and what it cost. */
-  source(data: unknown) {
-    const d = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
-    const credits = Number(d['credits_used']);
+  /**
+   * The page a lookup read (wiki, PoE2DB) and what it cost, from the result's `info`: the same in the live turn and
+   * in a conversation read back from disk.
+   */
+  source(res: Extract<EventData, { type: 'tool_result' }>) {
+    const credits = Number(res.info?.credits_used);
     return {
-      url: typeof d['url'] === 'string' ? externalUrl(d['url']) : '',
-      credits: Number.isFinite(credits) && credits > 0 ? credits : 0,
+      url: typeof res.info?.url === 'string' ? externalUrl(res.info.url) : '',
+      credits: Number.isFinite(credits) && credits > 0 ? counted(this.i, 'cp.creditUsed', credits) : '',
     };
   }
   // Out to the system browser; the main process accepts https only and the app window never navigates.
@@ -165,7 +167,7 @@ export class ChatComponent {
   updated = output<void>();
   i = inject(I18n);
   log = viewChild<ElementRef>('log');
-  answer = answer;
+  answer = (turn: Turn) => answer(turn, this.i);
   draft = '';
   session = inject(ChatSession);
   busy = this.session.busy;

@@ -17,6 +17,7 @@ const { createAgent, createFakeToolbox, createScriptedProvider, startMcpBridge, 
 const { createClaudeCodeProvider } = require('../main/src/copilot/agent/providers/claude-code.cjs');
 const { selectHistory, toAnthropicMessages, toOpenAIMessages } = require('../main/src/copilot/agent/history.cjs');
 const { fitJson } = require('../main/src/copilot/agent/truncate.cjs');
+const { resultInfo, summarizeData } = require('../main/src/copilot/agent/tool-gate.cjs');
 const { validate } = require('../main/src/copilot/agent/schema-lite.cjs');
 const { matchesToolPattern, isWriteTool, DEFAULTS: AGENT_DEFAULTS } = require('../main/src/copilot/agent/config.cjs');
 const { createRedactor } = require('../main/src/copilot/agent/redact.cjs');
@@ -218,6 +219,11 @@ await test('tool call: events in order, result reaches the model, part saved', a
   assert.equal(res.id, 't1');
   assert.ok(Number.isFinite(res.durationMs));
   assert.match(res.summary, /fonte: fake-engine/);
+  // The same result as fields, for a screen that writes the line in its own language; saved with the conversation.
+  assert.equal(res.info.kind, 'fields');
+  assert.match(res.info.source, /^fake-engine/);
+  assert.ok(res.info.keys.length && !res.info.keys.includes('source') && !res.info.keys.includes('as_of'));
+  assert.equal(res.info.as_of, res.data.as_of);
   const seen = JSON.parse(provider.observed[0].text);
   assert.equal(seen.stats.dps, 39120.4);
   assert.deepEqual(res.data, seen, 'the event carries the data the tool returned');
@@ -227,6 +233,49 @@ await test('tool call: events in order, result reaches the model, part saved', a
   assert.deepEqual(parts.map((p) => p.type), ['text', 'tool_call', 'text']);
   assert.equal(parts[1].ok, true);
   assert.match(parts[1].result, /39120.4/);
+  assert.deepEqual(parts[1].info, res.info, 'the saved tool call keeps the fields');
+});
+
+await test('tool result info: fields for the screen, never the content; the pt-BR summary is the reserve', () => {
+  const page = {
+    title: 'The Test Warden',
+    url: 'https://poe2db.tw/us/The_Test_Warden',
+    lang: 'us',
+    text: 'x'.repeat(5000),
+    total_chars: 5000,
+    source: 'PoE2DB (poe2db.tw), read through Firecrawl',
+    source_id: 'poe2db',
+    note: 'n'.repeat(400),
+    page_copy_at: '2026-12-13T10:00:00.000Z',
+    read_by_app_at: '2026-12-14T12:00:00.000Z',
+    credits_used: 1,
+  };
+  const info = resultInfo(page);
+  assert.deepEqual(info, {
+    kind: 'fields',
+    keys: ['title', 'url', 'lang', 'text', 'total_chars', 'note'],
+    source: 'PoE2DB (poe2db.tw), read through Firecrawl',
+    source_id: 'poe2db',
+    page_copy_at: '2026-12-13T10:00:00.000Z',
+    read_by_app_at: '2026-12-14T12:00:00.000Z',
+    url: 'https://poe2db.tw/us/The_Test_Warden',
+    credits_used: 1,
+  });
+  assert.ok(JSON.stringify(info).length < 500, 'small: it is saved with the conversation');
+  assert.equal(
+    summarizeData(page),
+    'title, url, lang, text, total_chars, note · fonte: PoE2DB (poe2db.tw), read through Firecrawl · cópia da página de 2026-12-13T10:00:00.000Z · lida pelo app em 2026-12-14T12:00:00.000Z',
+    'the source is whole and the two dates say what they are',
+  );
+  // A long source is cut at the end of a word in the reserve line; the fields carry it whole.
+  const long = { a: 1, source: 'PoB2 headless 0.25.0 (Path of Building Community, the tree data and the gem data of this folder)', as_of: '2026-12-14' };
+  assert.equal(summarizeData(long), 'a · fonte: PoB2 headless 0.25.0 (Path of Building Community, the tree… · de 2026-12-14');
+  assert.equal(resultInfo(long).source, long.source);
+  assert.deepEqual(resultInfo([1, 2, 3]), { kind: 'list', count: 3 });
+  assert.deepEqual([summarizeData([1]), summarizeData([1, 2]), summarizeData(null)], ['1 item', '2 itens', 'ok']);
+  assert.deepEqual(resultInfo({ summary: 'nota salva', source: 's', note: {} }), { kind: 'text', text: 'nota salva', source: 's' });
+  // Only an https address is a page to open; a free cost is not shown.
+  assert.deepEqual(resultInfo({ url: 'javascript:alert(1)', credits_used: 0, source_id: 'Not An Id' }), { kind: 'fields', keys: ['url', 'credits_used'] });
 });
 
 await test('tool error goes back to the model and the turn goes on', async () => {
@@ -243,6 +292,7 @@ await test('tool error goes back to the model and the turn goes on', async () =>
   const results = events.filter((e) => e.type === 'tool_result');
   assert.deepEqual(results.map((r) => r.ok), [false, false]);
   assert.match(results[0].summary, /UNAVAILABLE: engine missing/);
+  assert.deepEqual([results[0].code, results[0].info], ['UNAVAILABLE', { detail: 'engine missing' }], 'the code and the tool\'s message apart');
   assert.equal(provider.observed[0].isError, true);
   assert.equal(JSON.parse(provider.observed[0].text).error.code, 'UNAVAILABLE');
   assert.equal(JSON.parse(provider.observed[1].text).error.code, 'TOOL_FAILED');
@@ -259,17 +309,51 @@ await test('bad arguments and unknown tools are refused before the toolbox runs'
   assert.equal(tb.calls.length, 0);
   assert.deepEqual(provider.observed.map((o) => JSON.parse(o.text).error.code), ['INVALID_ARGS', 'UNKNOWN_TOOL', 'INVALID_ARGS']);
   assert.match(provider.observed[0].text, /item_text: required/);
+  // The screen gets the code and the detail as fields; the pt-BR sentence stays as the reserve.
+  const refused = events.filter((e) => e.type === 'tool_result');
+  assert.deepEqual(refused.map((r) => r.code), ['INVALID_ARGS', 'UNKNOWN_TOOL', 'INVALID_ARGS']);
+  assert.match(refused[0].info.detail, /item_text: required/);
+  assert.deepEqual([refused[1].info, refused[1].summary], [{ detail: 'nope' }, 'ferramenta desconhecida: nope']);
+  assert.match(refused[2].summary, /^argumentos inválidos: /);
+  assert.deepEqual(last(events).message.parts.filter((p) => p.type === 'tool_call').map((p) => [p.code, p.info.detail]), refused.map((r) => [r.code, r.info.detail]), 'saved with the conversation');
 });
 
 await test('provider error ends the turn with an error event; the turn is saved', async () => {
   const { agent } = makeAgent({ script: [[{ text: 'parcial' }, { error: { code: 'RATE_LIMITED', message: 'devagar' } }]] });
   const it = agent.send({ text: 'x' });
   const events = await collect(it);
-  assert.deepEqual(last(events), { type: 'error', code: 'RATE_LIMITED', message: 'devagar' });
+  assert.deepEqual(last(events), { type: 'error', code: 'RATE_LIMITED', message: 'devagar', details: {} });
   const conv = await agent.getConversation(it.conversationId);
   assert.equal(conv.messages[1].status, 'error');
   assert.equal(conv.messages[1].text, 'parcial');
   assert.equal(conv.messages[1].error.code, 'RATE_LIMITED');
+  assert.deepEqual(conv.messages[1].error.details, {}, 'saved with the fields, so the screen writes the same sentence later');
+});
+
+await test('agent errors carry the code and the fields of the sentence; the pt-BR message is the reserve', async () => {
+  const { agent } = makeAgent({ script: [] });
+  const only = async (it) => last(await collect(it));
+  assert.deepEqual(await only(agent.send({ text: '   ' })), { type: 'error', code: 'BAD_INPUT', message: 'A mensagem está vazia.', details: { reason: 'EMPTY' } });
+  const long = await only(agent.send({ text: 'x'.repeat(20_001) }));
+  assert.deepEqual([long.code, long.details], ['BAD_INPUT', { reason: 'TOO_LONG', limit: 20_000 }]);
+  assert.deepEqual((await only(agent.send({ text: 'x', conversationId: 'bad id!' }))).details, {});
+  const unknown = await only(agent.send({ text: 'x', provider: 'nope' }));
+  assert.deepEqual([unknown.code, unknown.details, unknown.message], ['UNKNOWN_PROVIDER', { provider: 'nope' }, 'Provedor desconhecido: nope']);
+  // A provider that is not ready: its own code goes as the reason.
+  const off = makeAgent({ script: [], config: { provider: 'off' }, extraProviders: [createScriptedProvider({ id: 'off', ready: false })] });
+  const notReady = await only(off.agent.send({ text: 'x' }));
+  assert.deepEqual([notReady.code, notReady.details], ['PROVIDER_NOT_READY', { reason: 'NOT_READY' }]);
+  const tested = await off.agent.testProvider('off');
+  assert.deepEqual([tested.ok, tested.code, tested.details], [false, 'NOT_READY', { reason: 'NOT_READY' }]);
+  // The provider's own words go apart from the app's sentence, and a secret in them is hidden as in the message.
+  const secret = 'sk-ant-api03-AbCdEf123456789';
+  const failing = makeAgent({
+    script: [[{ error: { code: 'AUTH_FAILED', message: `A Anthropic recusou a chave: 401 ${secret}`, details: { detail: `401 ${secret}`, other: 'dropped' } } }]],
+  });
+  const refused = await only(failing.agent.send({ text: 'x' }));
+  assert.equal(refused.code, 'AUTH_FAILED');
+  assert.deepEqual(Object.keys(refused.details), ['detail']);
+  assert.ok(!JSON.stringify(refused).includes(secret), 'no secret in the error');
 });
 
 await test('cancel stops a running turn; a second send while busy is refused', async () => {

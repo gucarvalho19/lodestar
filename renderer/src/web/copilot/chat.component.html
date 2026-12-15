@@ -36,14 +36,14 @@
               <pre>{{ e.name }} {{ e.args | json }}</pre>
               @if (res) {
                 <p>{{ summary(res) }}</p>
-                @let src = source(res.data);
+                @let src = source(res);
                 @if (src.url) {
                   <p>
                     <button type="button" role="link" class="link" [title]="src.url" (click)="open(src.url)">
                       {{ 'cp.openSource' | t }} ↗
                     </button>
                     @if (src.credits) {
-                      · {{ 'cp.creditUsed' | t: { n: src.credits } }}
+                      · {{ src.credits }}
                     }
                   </p>
                 }

@@ -772,3 +772,33 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   Guide", `guia-do-exilado`); User-Agent em código novo de rede; função nova do `win32.cjs` que mande tecla ou foco
   (`test:rec`); o fim de linha de `help-content.*` e `en.ts` (CRLF); os campos `libc` do `package-lock.json`; o teste
   do updater e os avisos de versão do PoB2 (D16).
+
+## D21: No Copiloto, o backend manda código e campos e a tela escreve o texto (implementada na branch, 2026-12-15; merge depende do usuário)
+- **Contexto (observado):** o teste da tela do PoE2DB no app empacotado (2026-12-15) passou e deixou seis pontos:
+  aviso de falha antiga na tela, plurais ("1 páginas novas", "crédito(s)"), fonte em inglês e cortada no chat em
+  português, data da cópia da página lida como hora da consulta, conversa reaberta sem endereço da fonte nem crédito,
+  e resumos e erros que nasciam em português no backend e eram traduzidos na tela por padrão de texto.
+- **Decisão:**
+  - **Resultado de ferramenta e erro do agente saem em campos.** `tool_result` ganha `info` (tipo do resumo, nomes de
+    campo, fonte e `source_id`, datas, `url`, `credits_used`; na falha, `detail`) e `error` ganha `details` (`reason`,
+    `detail`, `provider`, `seconds`, `limit`). A tela escreve a frase no idioma da interface a partir de `code` e
+    desses campos. O texto em pt-BR (`summary`, `message`) continua em todo evento, como reserva para a CLI, o MCP e os
+    logs. Contrato em `docs/copiloto/integracao-ui.md` §4.1 e `ipc/copilot.ts`.
+  - **A conversa salva guarda `code` e `info` de cada chamada e `details` do erro**, e o histórico os devolve: a
+    conversa reaberta mostra o mesmo que o turno ao vivo. O texto da página não entra em `info`. Arquivos antigos
+    abrem como antes, com o texto salvo.
+  - **PoE2DB, duas datas com nome próprio:** `page_copy_at` (data da cópia da página no Firecrawl; `null` quando o
+    Firecrawl não informa, sem inventar) e `read_by_app_at` (quando o app leu). Saem `as_of` e `fetched_at` desse
+    resultado. A descrição da ferramenta e a `note` dizem ao modelo qual é qual e que nome de campo não vai na resposta.
+  - **`last_error` do PoE2DB é o estado da chave salva.** Um teste aceito da chave salva, uma página lida e salvar,
+    trocar ou remover a chave limpam a falha anterior. Chave só digitada que o teste recusa não vira "última falha".
+- **Fica de fora (não decidido aqui):** o resumo que a própria ferramenta escreve em português (notas do jogador,
+  linha de build do `import_build`), o `summary` do `confirm_request`, o `reason`/`egress` de `providers()` e a
+  mensagem em inglês dos erros da própria ferramenta (a tela mostra `código: mensagem`). O caminho recomendado é o
+  mesmo: a ferramenta devolve um código e os valores, e a tela escreve a frase.
+- **Não verificado:** como um modelo real passa a apresentar as duas datas (só a descrição e o resultado foram
+  mudados; nenhuma chamada a modelo nem ao Firecrawl nesta tarefa). Se o Firecrawl devolve `cacheState: "miss"` sem
+  `cachedAt` numa leitura que não veio do cache dele (inferido da forma das respostas usadas nos testes).
+- **Verificado:** `test:copilot-core`, `-host`, `-agent`, `-knowledge`, `-ui`, `check:ipc`, `check:i18n` e `npm run
+  build`; a tela aberta com o backend simulado nos dois idiomas. Nenhuma chave real foi lida ou usada. A contagem de
+  ferramentas não mudou (56; 54 em oferta por padrão).

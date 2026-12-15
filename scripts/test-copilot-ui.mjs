@@ -17,9 +17,11 @@ import {
   displayNumber,
   passiveSteps,
   resultSummary,
+  errorText,
+  counted,
   when,
 } from '../renderer/src/web/copilot/adapter.ts';
-import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
+import { registerCopilot, rememberItem, history } from '../main/src/copilot/copilot-ipc.cjs';
 import { safeExternalUrl } from '../main/src/app/external-url.cjs';
 
 import { inverse, noteLength } from '../renderer/src/web/copilot/notes.ts';
@@ -83,6 +85,65 @@ const pt = language(PT_BR, 'pt-BR'),
 for (const name of ['search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page', 'get_craft_pool', 'list_craft_materials', 'estimate_craft_step'])
   for (const dict of [PT_BR, EN]) assert.ok(dict['cp.' + name] && !dict['cp.' + name].includes('_'), name);
 assert.notEqual(PT_BR['cp.get_poe2db_page'], EN['cp.get_poe2db_page']);
+// The short result is written here from the fields the backend sends (`code`, `info`); its pt-BR `summary` is not read.
+const page = {
+  kind: 'fields',
+  keys: ['title', 'url', 'lang', 'found_at', 'text', 'total_chars'],
+  source: 'PoE2DB (poe2db.tw), read through Firecrawl',
+  source_id: 'poe2db',
+  page_copy_at: '2026-12-10T12:00:00.000Z',
+  read_by_app_at: '2026-12-10T14:05:00.000Z',
+  url: 'https://poe2db.tw/us/Test_Page',
+  credits_used: 1,
+};
+const pagePt = resultSummary(pt, { ok: true, name: 'get_poe2db_page', summary: 'em português, ignorado', info: page });
+const pageEn = resultSummary(en, { ok: true, name: 'get_poe2db_page', summary: 'em português, ignorado', info: page });
+assert.match(pagePt, /^title, url, lang, found_at, text, total_chars · fonte: PoE2DB \(poe2db\.tw\), lido pelo Firecrawl · cópia da página de 10\/12\/2026,? \d\d:00 · lida pelo app em 10\/12\/2026,? \d\d:05$/);
+assert.match(pageEn, /^title, url, lang, found_at, text, total_chars · source: PoE2DB \(poe2db\.tw\), read through Firecrawl · page copy from 12\/10\/26, \d\d?:00 [AP]M · read by the app on 12\/10\/26, \d\d?:05 [AP]M$/);
+assert.ok(!pagePt.includes('read through') && !pagePt.includes('…'), 'the source in the interface language, not cut');
+assert.ok(!/ · de \d|as of/.test(pagePt + pageEn), 'the date of the copy is not shown as a bare "de <date>"');
+// A source without a fixed id is a proper name: shown whole, as the backend gave it.
+assert.equal(resultSummary(pt, { ok: true, info: { kind: 'fields', keys: ['stats'], source: 'PoB2 headless 0.25.0 (Path of Building Community)', as_of: '2026-12-10' } }), 'stats · fonte: PoB2 headless 0.25.0 (Path of Building Community) · de 10/12/2026');
+assert.equal(resultSummary(en, { ok: true, info: { kind: 'fields', keys: ['a'], source_id: 'unknown-id', source: 'Some Source' } }), 'a · source: Some Source');
+assert.deepEqual([1, 3, 0].map((count) => resultSummary(pt, { ok: true, info: { kind: 'list', count } })), ['1 item', '3 itens', '0 itens']);
+assert.deepEqual([1, 3].map((count) => resultSummary(en, { ok: true, info: { kind: 'list', count } })), ['1 item', '3 items']);
+assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'DPS 1 · EHP 2 · MOCK' } }), 'DPS 1 · EHP 2 · MOCK');
+assert.equal(resultSummary(en, { ok: true, info: { kind: 'empty' } }), 'ok');
+// Refusals and failures: the code decides the sentence, in both languages; the backend's pt-BR text is not parsed.
+for (const [lang, dict] of [[pt, PT_BR], [en, EN]]) {
+  assert.equal(resultSummary(lang, { ok: false, code: 'DENIED_BY_USER', summary: 'qualquer texto', info: { detail: '' } }), dict['cp.denied']);
+  assert.equal(resultSummary(lang, { ok: false, code: 'UNKNOWN_TOOL', summary: 'qualquer texto', info: { detail: 'foo' } }), dict['cp.unknownTool'].replace('{name}', 'foo'));
+  assert.equal(resultSummary(lang, { ok: false, code: 'INVALID_ARGS', summary: 'qualquer texto', info: { detail: '/name: required' } }), dict['cp.invalidArgs'].replace('{detail}', '/name: required'));
+  assert.equal(resultSummary(lang, { ok: false, code: 'TIMEOUT', summary: 'TIMEOUT: The tool did not answer within 30 s.', info: { detail: 'The tool did not answer within 30 s.' } }), dict['cp.toolErr.TIMEOUT']);
+}
+assert.notEqual(PT_BR['cp.toolErr.TIMEOUT'], EN['cp.toolErr.TIMEOUT']);
+assert.equal(resultSummary(en, { ok: false, code: 'NOT_FOUND', summary: 'x', info: { detail: 'PoE2DB has no page named "X".' } }), 'NOT_FOUND: PoE2DB has no page named "X".', 'a tool\'s own failure: its code and its message');
+// One thing or several, in both languages (the credit of a page read, the pages of the month).
+assert.deepEqual([1, 2, 0].map((n) => counted(pt, 'cp.creditUsed', n)), ['1 crédito do Firecrawl', '2 créditos do Firecrawl', '0 créditos do Firecrawl']);
+assert.deepEqual([1, 2].map((n) => counted(en, 'cp.creditUsed', n)), ['1 Firecrawl credit', '2 Firecrawl credits']);
+assert.deepEqual([1, 2, 0, 1500].map((n) => counted(pt, 'cp.fc.pages', n)), ['1 página nova', '2 páginas novas', '0 páginas novas', '1.500 páginas novas']);
+assert.deepEqual([1, 2, 0, 1500].map((n) => counted(en, 'cp.fc.pages', n)), ['1 new page', '2 new pages', '0 new pages', '1,500 new pages']);
+const usage = (lang, pages) => lang.t('cp.fc.usage', { month: 'M', credits: pages, pages: counted(lang, 'cp.fc.pages', pages), session: pages });
+assert.equal(usage(pt, 1), 'Créditos gastos por este app em M: 1 (1 página nova). Desde que o app abriu: 1.');
+assert.equal(usage(en, 1), 'Credits spent by this app in M: 1 (1 new page). Since the app opened: 1.');
+assert.equal(usage(pt, 3), 'Créditos gastos por este app em M: 3 (3 páginas novas). Desde que o app abriu: 3.');
+for (const dict of [PT_BR, EN]) for (const [k, v] of Object.entries(dict)) if (k.startsWith('cp.fc.') || k.startsWith('cp.creditUsed') || k.startsWith('cp.sum')) assert.ok(!/\(s\)/.test(v), 'no "(s)" plural: ' + k);
+// Agent errors: the screen's sentence for the code (a finer reason first), then the provider's own words.
+assert.equal(errorText(en, { code: 'PROVIDER_NOT_READY', message: 'Provedor não está pronto.', details: {} }), EN['cp.err.PROVIDER_NOT_READY']);
+assert.equal(errorText(en, { code: 'PROVIDER_NOT_READY', message: 'Falta a chave da API.', details: { reason: 'NO_API_KEY' } }), EN['cp.err.NO_API_KEY']);
+assert.equal(errorText(pt, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'A mensagem passa de 20000 caracteres.');
+assert.equal(errorText(en, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'The message is longer than 20000 characters.');
+assert.equal(errorText(en, { code: 'INTERNAL', message: 'Erro interno: boom', details: { detail: 'boom' } }), 'Copilot internal error. Details: boom');
+assert.equal(errorText(pt, { code: 'AUTH_FAILED', message: 'A Anthropic recusou a chave: 401', details: { detail: '401' } }), 'O provedor de IA recusou a chave ou o login. Detalhe: 401');
+assert.equal(errorText(en, { code: 'COPILOT_DISABLED', message: 'x', details: { reason: 'NO_PROVIDER' } }), EN['cp.err.COPILOT_DISABLED.NO_PROVIDER']);
+assert.equal(errorText(en, { code: 'SOMETHING_NEW', message: 'Texto do backend.', details: {} }), 'Texto do backend.', 'a code without a sentence here: the backend\'s text');
+assert.equal(errorText(en, { code: 'INTERNAL', message: 'Erro interno: boom' }), 'Erro interno: boom', 'saved before the fields existed: the saved text, with its detail');
+for (const code of ['BAD_ID', 'BAD_INPUT', 'BUSY', 'INTERNAL', 'COPILOT_DISABLED', 'PROVIDER_NOT_READY', 'NO_PROVIDER_READY', 'UNKNOWN_PROVIDER', 'AUTH_FAILED', 'RATE_LIMITED', 'BAD_REQUEST', 'NETWORK', 'PROVIDER_ERROR', 'MAX_TOKENS', 'TIMEOUT', 'CANCELLED', 'CLI_NOT_FOUND', 'CLI_UNSUPPORTED', 'CLI_FAILED', 'ISOLATION_FAILED', 'NO_API_KEY', 'NO_BASE_URL', 'NO_MODEL', 'BAD_MODEL'])
+  for (const dict of [PT_BR, EN]) assert.ok(dict['cp.err.' + code], 'a sentence for ' + code);
+assert.equal(answer({ text: 'q', at: '', events: [{ type: 'done', message: 'parcial' }, { type: 'error', code: 'RATE_LIMITED', message: 'devagar', details: {} }] }, en), 'parcial ' + EN['cp.err.RATE_LIMITED']);
+assert.equal(answer({ text: 'q', at: '', events: [{ type: 'error', code: 'RATE_LIMITED', message: 'devagar', details: {} }] }), ' devagar', 'without a translator: the backend\'s text');
+console.log('OK chat texts from fields: result summary, source and the two dates by language, plurals, refusals, agent errors');
+// Conversations saved before `info` existed only have the pt-BR line: its fixed parts still follow the language.
 assert.equal(resultSummary(en, { ok: false, summary: 'recusado pelo jogador' }), EN['cp.denied'], 'read back from disk, without the code');
 assert.equal(resultSummary(en, { ok: false, summary: 'x', code: 'DENIED_BY_USER' }), EN['cp.denied']);
 assert.equal(resultSummary(pt, { ok: false, summary: 'recusado pelo jogador', code: 'DENIED_BY_USER' }), PT_BR['cp.denied']);
@@ -92,6 +153,12 @@ assert.equal(resultSummary(en, { ok: false, summary: 'TIMEOUT: The tool did not 
 assert.equal(resultSummary(en, { ok: true, summary: '3 itens' }), '3 items');
 assert.match(resultSummary(en, { ok: true, summary: 'results, next · fonte: PoE2 Wiki · de 2026-12-10T12:00:00.000Z' }), /^results, next · source: PoE2 Wiki · as of 12\/10\/26, /);
 assert.equal(resultSummary(pt, { ok: true, summary: 'title, text · fonte: PoE2DB · de 2026-12-10' }), 'title, text · fonte: PoE2DB · de 10/12/2026');
+assert.equal(resultSummary(pt, { ok: true, summary: '1 itens' }), '1 item');
+assert.equal(
+  resultSummary(pt, { ok: true, name: 'get_poe2db_page', summary: 'title, url · fonte: PoE2DB (poe2db.tw), read through Firecr… · de 2026-12-10' }),
+  'title, url · fonte: PoE2DB (poe2db.tw), lido pelo Firecrawl · cópia da página de 10/12/2026',
+  'an old PoE2DB line: the source whole and in the language, the date named as the copy of the page',
+);
 assert.equal(resultSummary(en, { ok: true, summary: 'DPS 1 · EHP 2 · MOCK' }), 'DPS 1 · EHP 2 · MOCK');
 assert.equal(when('', 'en-US'), '');
 assert.equal(when('soon', 'en-US'), 'soon');
@@ -257,7 +324,9 @@ const overlay = Object.assign(new EventEmitter(), { mainFrame: {}, isDestroyed: 
 const shared = { mainWin: { webContents: sender }, itemWin: { webContents: overlay } };
 const safeStorage = {
   isAsyncEncryptionAvailable: async () => true,
-  encryptStringAsync: async () => Buffer.from('encrypted-fixture'),
+  // Reversible, so the simulated backend can read the Firecrawl key back after a restart; never the plain text.
+  encryptStringAsync: async (text) => Buffer.from('enc:' + Buffer.from(text, 'utf8').toString('hex')),
+  decryptStringAsync: async (buffer) => ({ result: Buffer.from(Buffer.from(buffer).toString('utf8').slice(4), 'hex').toString('utf8') }),
 };
 const from =
   (who) =>
@@ -292,7 +361,7 @@ try {
     await assert.rejects(from(overlay)('poe2db-key', 'fc-mock'), 'the key is set from the main window only');
     await assert.rejects(from(overlay)('poe2db-test'));
     for (const bad of ['', '   ', 'fc mock', 7, undefined, 'x'.repeat(513)]) await assert.rejects(invoke('poe2db-key', bad), String(bad).slice(0, 20));
-    assert.deepEqual(await invoke('poe2db-test'), { ok: false, code: 'NO_KEY' });
+    assert.deepEqual(await invoke('poe2db-test'), { ok: false, code: 'NO_KEY', error: 'No Firecrawl key is saved.' });
     st = await invoke('save', { ...config, poe2db: true });
     assert.deepEqual([st.config.poe2db, st.poe2db.enabled, st.poe2db.reason], [true, false, 'NO_KEY']);
     st = await invoke('poe2db-key', 'fc-mock-key-000000');
@@ -306,10 +375,21 @@ try {
     stop = registerCopilot({ ...deps, mock: true });
     st = await invoke('status');
     assert.deepEqual([st.config.poe2db, st.poe2db.enabled, st.poe2db.key], [true, true, true], 'kept after reopening');
+    // The simulated lookup is the real service over a network that does not exist: last_error behaves as in the app.
+    assert.equal((await invoke('poe2db-test', 'fc-invalid-typed-key')).code, 'AUTH', 'a key with "invalid" is refused by the simulated Firecrawl');
+    assert.equal((await invoke('status')).poe2db.last_error, null, 'a typed key that is refused is not the state of the saved one');
+    st = await invoke('poe2db-key', 'fc-invalid-saved-key');
+    assert.equal((await invoke('poe2db-test')).code, 'AUTH');
+    st = await invoke('status');
+    assert.equal(st.poe2db.last_error.code, 'AUTH', 'the saved key was refused: shown as the last failure');
+    st = await invoke('poe2db-key', 'fc-mock-key-000000');
+    assert.deepEqual([st.poe2db.key, st.poe2db.last_error], [true, null], 'saving another key ends the failure of the one before');
+    await invoke('poe2db-key', 'fc-invalid-saved-key');
+    await invoke('poe2db-test');
     st = await invoke('poe2db-key', null);
-    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [false, false, 'NO_KEY']);
+    assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason, st.poe2db.last_error], [false, false, 'NO_KEY', null], 'removing the key ends it too');
     assert.equal((await invoke('save', config)).config.poe2db, false);
-    console.log('OK IPC poe2db (mock): default off, validation, key saved encrypted, test, reopen, removal');
+    console.log('OK IPC poe2db (mock): default off, validation, key saved encrypted, test, reopen, removal, last failure ends with the key');
   }
   await assert.rejects(invoke('send', 'one', 'hello', {}));
   await assert.rejects(invoke('save', { ...config, provider: 'invalid' }));
@@ -357,6 +437,29 @@ try {
   await invoke('send', 'two', 'save', {});
   assert.equal((await call('list_revisions')).data.rows.length, 3);
   console.log('OK IPC: tools, overlay, stream, approve, reject, cancel, history');
+  {
+    // A page read in the simulated chat: the events have the real shape, the usage counts, the history keeps `info`.
+    let st = await invoke('save', { ...(await invoke('status')).config, poe2db: true });
+    st = await invoke('poe2db-key', 'fc-mock-key-000000');
+    assert.ok(st.tools.includes('get_poe2db_page'));
+    const seen = [];
+    const listen = (e) => seen.push(e);
+    sender.on('event', listen);
+    await invoke('send', 'fc', 'consulte o poe2db', {});
+    sender.off('event', listen);
+    const live = seen.find((e) => e.type === 'tool_result');
+    assert.deepEqual([live.name, live.ok, live.info.source_id, live.info.url, live.info.credits_used], ['get_poe2db_page', true, 'poe2db', 'https://poe2db.tw/us/The_Mock_Warden', 1]);
+    assert.ok(Date.parse(live.info.read_by_app_at) - Date.parse(live.info.page_copy_at) > 3600_000, 'the copy is older than the read');
+    assert.match(resultSummary(pt, live), /fonte: PoE2DB \(poe2db\.tw\), lido pelo Firecrawl · cópia da página de .+ · lida pelo app em /);
+    st = await invoke('status');
+    assert.deepEqual([st.poe2db.usage.session_credits, st.poe2db.usage.month_credits, st.poe2db.usage.month_pages], [1, 1, 1]);
+    const saved = (await invoke('get', 'fc'))[0].events.find((e) => e.type === 'tool_result');
+    assert.deepEqual(saved.info, live.info);
+    await invoke('delete', 'fc');
+    await invoke('poe2db-key', null);
+    await invoke('save', { ...(await invoke('status')).config, poe2db: false });
+    console.log('OK IPC poe2db (mock): a page read in the chat, with source, dates, credit and usage');
+  }
 
   // Player notes over IPC (mock backend: the real notes service over <dataDir>/mock-notes).
   const noteChanges = [];
@@ -692,6 +795,116 @@ try {
     assert.ok(!st.tools.includes('get_poe2db_page'));
     assert.equal((await invoke('call', 'get_poe2db_page', { name: 'Test Page' })).code, 'UNAVAILABLE');
     console.log('OK IPC poe2db (host): off by default, key test and save, switch, tools offered, read with cost, key never returned, removal');
+  } finally {
+    await close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A conversation read back from disk shows what the live turn showed: the code of a refusal, the page address, the
+// credit and the dates of a PoE2DB read, and the error of a turn that failed. Never the text of the page.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-history-ui-'));
+  const KEY = 'fc-uitestkey0123456789abcdef';
+  const PAGE_TEXT = 'Invented text of a test page. ' + 'lorem '.repeat(900);
+  const provider = createScriptedProvider({
+    script: [
+      [{ text: 'Vou ler.', tools: [{ name: 'get_poe2db_page', args: { name: 'Test Page' }, id: 't1' }, { name: 'nope', args: {}, id: 't2' }, { name: 'get_poe2db_page', args: {}, id: 't3' }] }, { text: 'Pronto.' }],
+      [{ text: 'parcial' }, { error: { code: 'AUTH_FAILED', message: 'A Anthropic recusou a chave: 401 invalid x-api-key', details: { detail: '401 invalid x-api-key' } } }],
+    ],
+  });
+  const make = () =>
+    createCopilotHost({
+      userDataDir: dir,
+      env: {},
+      agentProviders: [provider],
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (t) => Buffer.from('ENC:' + Buffer.from(t, 'utf8').toString('hex')),
+        decryptString: (b) => Buffer.from(Buffer.from(b).toString('utf8').slice(4), 'hex').toString('utf8'),
+      },
+      fetchImpl: async (url, init) =>
+        new Response(JSON.stringify({ success: true, data: { markdown: PAGE_TEXT, metadata: { statusCode: 200, url: JSON.parse(init.body).url, cachedAt: '2026-12-10T12:00:00.000Z', creditsUsed: 1 } } }), { status: 200 }),
+    });
+  let h = make();
+  h.config.set({ provider: 'scripted', enabled: true, poe2db: true });
+  h.poe2db.setKey(KEY);
+  let close = registerCopilot({ ...deps, host: h, mock: false });
+  try {
+    const seen = [];
+    const listen = (e) => seen.push(e);
+    sender.on('event', listen);
+    await invoke('send', 'chat_page', 'Leia a página', { mode: 'chat' });
+    await invoke('send', 'chat_page', 'De novo', { mode: 'chat' });
+    sender.off('event', listen);
+    const live = seen.filter((e) => e.type === 'tool_result');
+    assert.deepEqual(live.map((e) => [e.name, e.ok, e.code]), [['get_poe2db_page', true, undefined], ['nope', false, 'UNKNOWN_TOOL'], ['get_poe2db_page', false, 'INVALID_ARGS']]);
+    assert.deepEqual([live[0].info.url, live[0].info.credits_used, live[0].info.page_copy_at, live[0].info.source_id], ['https://poe2db.tw/us/Test_Page', 1, '2026-12-10T12:00:00.000Z', 'poe2db']);
+    const liveError = seen.find((e) => e.type === 'error');
+    assert.deepEqual([liveError.code, liveError.details], ['AUTH_FAILED', { detail: '401 invalid x-api-key' }]);
+
+    // Close the app and open the conversation from the history.
+    await close();
+    h = make();
+    close = registerCopilot({ ...deps, host: h, mock: false });
+    const turns = await invoke('get', 'chat_page');
+    assert.equal(turns.length, 2);
+    const back = turns[0].events.filter((e) => e.type === 'tool_result');
+    assert.deepEqual(back.map((e) => [e.name, e.ok, e.code, e.info]), live.map((e) => [e.name, e.ok, e.code, e.info]), 'the same code and fields as the live turn');
+    assert.ok(back.every((e) => e.data === undefined), 'the full result is not kept for the screen');
+    for (const lang of [pt, en]) assert.deepEqual(back.map((e) => resultSummary(lang, e)), live.map((e) => resultSummary(lang, e)), 'the same line as live');
+    assert.equal(resultSummary(en, back[1]), 'Unknown tool: nope');
+    assert.match(resultSummary(en, back[2]), /^Invalid arguments: .*name/);
+    assert.equal(turns[0].events.at(-1).message, 'Vou ler.\n\nPronto.');
+    assert.deepEqual(turns[1].events.map((e) => e.type), ['done', 'error']);
+    assert.deepEqual(turns[1].events[1], liveError, 'the error of the turn comes back with its code and fields');
+    assert.equal(answer(turns[1], en), 'parcial The AI provider refused the key or the login. Details: 401 invalid x-api-key');
+    assert.equal(answer(turns[1], pt), 'parcial O provedor de IA recusou a chave ou o login. Detalhe: 401 invalid x-api-key');
+    // The file does not grow with the page: what the screen needs is a few hundred characters per call.
+    const file = path.join(dir, 'copilot', 'conversations', 'chat_page.json');
+    const conv = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const part = conv.messages[1].parts.find((p) => p.type === 'tool_call');
+    assert.ok(JSON.stringify(part.info).length < 500 && !JSON.stringify(part.info).includes('lorem'));
+    assert.ok(JSON.stringify(turns).length < 4000 && !JSON.stringify(turns).includes('lorem lorem'), 'the history sent to the screen has no page text');
+    assert.ok(!fs.readFileSync(file, 'utf8').includes(KEY) && !JSON.stringify(turns).includes(KEY));
+
+    // A conversation saved before these fields existed opens the same, with what it has.
+    fs.writeFileSync(
+      path.join(dir, 'copilot', 'conversations', 'chat_old.json'),
+      JSON.stringify({
+        id: 'chat_old',
+        title: 'Antiga',
+        createdAt: '2026-12-01T10:00:00.000Z',
+        updatedAt: '2026-12-01T10:00:05.000Z',
+        messages: [
+          { id: 'm1', role: 'user', text: 'Antiga', createdAt: '2026-12-01T10:00:00.000Z', context: { mode: 'chat' } },
+          {
+            id: 'm2',
+            role: 'assistant',
+            text: 'Li.',
+            parts: [
+              { type: 'tool_call', id: 'a', name: 'get_poe2db_page', args: { name: 'X' }, ok: true, summary: 'title, url · fonte: PoE2DB (poe2db.tw), read through Firecr… · de 2026-12-01T08:00:00.000Z', result: '{}', durationMs: 5 },
+              { type: 'tool_call', id: 'b', name: 'save_revision', args: {}, ok: false, code: 'DENIED_BY_USER', summary: 'recusado pelo jogador', result: '{}', durationMs: 1 },
+              { type: 'text', text: 'Li.' },
+            ],
+            status: 'complete',
+          },
+          { id: 'm3', role: 'user', text: 'E agora?', createdAt: '2026-12-01T10:00:06.000Z' },
+          { id: 'm4', role: 'assistant', text: '', parts: [], status: 'error', error: { code: 'INTERNAL', message: 'Erro interno: boom' } },
+        ],
+      }),
+    );
+    const old = await invoke('get', 'chat_old');
+    assert.equal(old.length, 2);
+    const oldResults = old[0].events.filter((e) => e.type === 'tool_result');
+    assert.deepEqual(oldResults.map((e) => [e.code, e.info]), [[undefined, undefined], ['DENIED_BY_USER', undefined]]);
+    assert.match(resultSummary(en, oldResults[0]), /^title, url · source: PoE2DB \(poe2db\.tw\), read through Firecrawl · page copy from 12\/1\/26, /);
+    assert.equal(resultSummary(en, oldResults[1]), EN['cp.denied']);
+    assert.equal(old[0].events.at(-1).message, 'Li.');
+    assert.deepEqual(old[1].events, [{ type: 'error', code: 'INTERNAL', message: 'Erro interno: boom' }]);
+    assert.equal(answer(old[1], en), ' Erro interno: boom', 'the saved text, as before');
+    assert.deepEqual(await history(null), [], 'a conversation that is gone is an empty one');
+    console.log('OK history: tool results come back with code and info (source, dates, address, credit), errors with their fields, old files still open');
   } finally {
     await close();
     fs.rmSync(dir, { recursive: true, force: true });

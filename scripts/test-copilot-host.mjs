@@ -403,6 +403,13 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   assert.ok(POE2DB.every((n) => names().includes(n)));
   assert.ok(st.secrets.some((s) => s.name === 'firecrawl.apiKey' && s.present));
   assert.equal((await host.poe2db.testKey()).ok, true);
+  // The last failure is about the saved key: a typed key refused above left none, and saving another key ends it.
+  assert.equal((await host.status()).poe2db.last_error, null, 'the refused key was only typed, never saved');
+  host.poe2db.setKey('fc-wrongkey000000000000');
+  assert.equal((await host.poe2db.testKey()).code, 'AUTH');
+  assert.equal((await host.status()).poe2db.last_error.code, 'AUTH');
+  host.poe2db.setKey(KEY);
+  assert.equal((await host.status()).poe2db.last_error, null, 'a failure of the key before is not shown for the new one');
   assert.equal(calls.filter((c) => c.url.endsWith('/v2/scrape')).length, 0, 'nothing was read so far');
   // The model gets the two tools on the next turn, same host.
   host.config.set({ provider: 'scripted', enabled: true });

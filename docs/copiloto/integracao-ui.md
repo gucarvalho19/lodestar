@@ -148,7 +148,7 @@ Mesma API de `createAgent` (`agente.md`), com uma trava:
 | `deleteConversation(id)` | Cancela se estiver rodando e apaga. |
 | `providers()` | `[{ id, label, ready, reasonCode?, reason?, model, modelConfigured, modelEffective, modelSource, egress, details?, needsSecret, default }]` (os três `model*` são os de `modelInfo()`, abaixo). Não chama modelo (procura o CLI, olha se há chave). Funciona desligado: é o que a tela de configurações mostra para o jogador escolher. |
 | `modelInfo(id?)` | Que modelo responde pelo provedor escolhido (ou por `id`), sem I/O: `{ provider, configured, effective, source }`. `configured` vazio = o jogador não escolheu. `source`: `settings`; `agent-default` (anthropic: `claude-opus-5-5`); `cli-default` (claude-code sem modelo: roda sem `--model`, e `effective` fica `null` até o CLI rodar uma vez nesta sessão e dizer o modelo, por exemplo `claude-haiku-5-5`); `missing` (openai-compatible não tem padrão: fica `NO_MODEL`). O mesmo objeto vem em `status().model`. |
-| `testProvider(id)` | Manda "Reply with exactly: OK" ao provedor. `{ ok: true, provider, model, latencyMs, text }` ou `{ ok: false, provider, code, error }`. Só no clique do jogador. |
+| `testProvider(id)` | Manda "Reply with exactly: OK" ao provedor. `{ ok: true, provider, model, latencyMs, text }` ou `{ ok: false, provider, code, error, details }` (`error` em pt-BR; `code` e `details` para a tela, seção 4.1). Só no clique do jogador. |
 
 **Modo da conversa (`mode` na lista).** É o `context.mode` da primeira mensagem do jogador: `chat` na aba Copiloto,
 `overlay` nas avaliações da janela de item. O agente grava o valor em `mode` no arquivo da conversa quando ela é
@@ -615,7 +615,7 @@ dela a partir do `code`.
 | `key` | Há chave salva. A chave nunca vem para a tela. |
 | `reason` | `OFF` (interruptor desligado), `NO_KEY` (ligado, sem chave) ou `null`. |
 | `usage` | `{ session_credits, month, month_credits, month_pages }`: créditos que **este app** gastou desde que abriu e no mês (`YYYY-MM`). A conta do jogador pode ter outros usos. |
-| `last_error` | `{ code, at }` da última falha, ou `null`. |
+| `last_error` | `{ code, at }` da última falha **da chave salva** (teste dela ou leitura de página), ou `null`. Não é gravado entre sessões. Volta a `null` quando o teste da chave salva é aceito, quando uma página é lida e quando a chave é salva, trocada ou removida (`host.poe2db.setKey`). Uma chave só digitada que o teste recusa não entra aqui: a resposta do `poe2dbTest` já diz. Depois de um teste a tela pede o `status()` de novo. |
 | `blocked_until` | Data ISO até quando a consulta está em pausa (limite ou recusa), ou `null`. |
 
 ### O que a tela precisa ter (Configurações → Copiloto)
@@ -634,15 +634,25 @@ dela a partir do `code`.
      também vê o IP; nada da build nem da conversa. O Firecrawl guarda a página e o registro do pedido na conta do jogador;
    - o PoE2DB é um site de terceiros sem ligação com o Lodestar nem com a GGG; o texto dele pode divergir do PoB2.
 5. **Gasto**: mostrar `usage.month_credits` ("N créditos gastos por este app em <mês>") e, depois de um teste, o saldo.
-6. No chat nada muda: `get_poe2db_page` aparece como qualquer ferramenta; o `tool_result.data` traz `url`,
-   `as_of` e `credits_used`, se a tela quiser mostrar "1 crédito" ao lado.
+6. No chat, `get_poe2db_page` aparece como qualquer ferramenta. O `tool_result.info` (seção 4.1) traz `url`,
+   `credits_used`, `source_id: "poe2db"` e as duas datas: `page_copy_at` (data da cópia da página no Firecrawl, que
+   pode ser até 2 dias mais velha que o pedido, ou ausente quando o Firecrawl não informou) e `read_by_app_at` (quando
+   o app leu). A tela rotula as duas ("cópia da página de …", "lida pelo app em …"), mostra "Abrir a fonte" e o
+   crédito ("1 crédito", "2 créditos"), ao vivo e na conversa reaberta do histórico.
 
 ### Backend simulado (`LODESTAR_COPILOT_MOCK=1`)
 
-O interruptor e a chave são gravados em `mock-settings.json` (a chave cifrada, como as outras). `poe2dbTest`
-responde `{ ok: true, remaining_credits: 500, plan_credits: 1000, period_end: null }` quando há chave salva ou
-digitada, e `{ ok: false, code: "NO_KEY" }` sem. Nada sai do computador e as duas ferramentas não existem no
-simulado: `usage` fica em zero.
+O interruptor e a chave são gravados em `mock-settings.json` (a chave cifrada, como as outras). A consulta do
+simulado é o serviço de verdade (`knowledge/poe2db.cjs`: cache, `usage`, `last_error`, as duas datas) sobre uma rede
+que não existe (`createMockPoe2db` em `mock/index.cjs`); os dados ficam em `<dataDir>/mock-poe2db`. Nada sai do
+computador e nenhuma chave real é conferida:
+
+- `poe2dbTest` responde `{ ok: true, remaining_credits: 500, plan_credits: 1000, period_end: null }` para qualquer
+  chave, menos as que têm `invalid` no texto ou são `fc-` seguido só de zeros: essas são recusadas com `AUTH`, como
+  uma chave revogada. Sem chave, `{ ok: false, code: "NO_KEY", error }`.
+- Com o interruptor ligado e chave salva, as duas ferramentas existem. Uma mensagem com "poe2db" no chat faz o modelo
+  simulado chamar `get_poe2db_page`: a página é sempre a mesma, inventada (nada do poe2db.tw), "copiada" duas horas
+  antes do pedido, e custa 1 crédito na primeira leitura (`usage` conta).
 
 ## 3. Ferramentas
 
@@ -728,9 +738,9 @@ Regras que valem para a UI:
 | `text_delta` | `text` (juntando todos dá `message.text`) |
 | `tool_call` | `id, name, args` |
 | `confirm_request` | `id, name, args, summary`: espera `agent.confirm(id, true/false)` (5 min, depois recusa). Para nota do jogador, `summary` é uma frase em pt-BR (seção 2.2) |
-| `tool_result` | `id, name, ok, summary, durationMs`, mais `data` (o que a ferramenta devolveu, inteiro) quando `ok`, ou `code` quando falhou |
+| `tool_result` | `id, name, ok, summary, info, durationMs`, mais `data` (o que a ferramenta devolveu, inteiro) quando `ok`, ou `code` quando falhou. `summary` é a frase em pt-BR, de reserva; `info` são os campos para a tela escrever a frase (seção 4.1) |
 | `done` | `message, usage`: `message` é o objeto salvo na conversa (abaixo), `message.status` é `complete` ou `step_limit` |
-| `error` | `code, message` (pt-BR, sem chave nem token) |
+| `error` | `code, message, details`: `message` em pt-BR, de reserva, sem chave nem token; `details` são os campos para a tela escrever a frase (seção 4.1) |
 
 Sequência real (provedor roteirizado sobre o toolbox real, `calc_stats` da Deadeye; `data` encurtado aqui):
 
@@ -756,6 +766,53 @@ Erros de turno (`error.code`): `COPILOT_DISABLED` (host), `PROVIDER_NOT_READY`, 
 Para ligar a resposta à chamada que a sustenta: o `message.parts` guarda texto e chamadas na ordem em que
 aconteceram; o resultado salvo em `parts[].result` é cortado em 2.000 caracteres, por isso a UI deve guardar o
 `data` do evento `tool_result` se quiser redesenhar a tabela depois.
+
+### 4.1 Código e campos: a tela escreve o texto (`info` e `details`)
+
+O backend manda **código e campos**; a tela escreve a frase no idioma da interface (`resultSummary` e `errorText` em
+`renderer/src/web/copilot/adapter.ts`, textos `cp.sum*`, `cp.src.*`, `cp.toolErr.*` e `cp.err.*`). O texto em pt-BR
+(`tool_result.summary`, `error.message`) continua em todo evento, como reserva para quem não tem tela (CLI
+`copilot:chat`, MCP, logs). Tipos em `ipc/copilot.ts`: `ToolResultInfo` e `ErrorDetails`.
+
+`tool_result.info` (`resultInfo` em `agent/tool-gate.cjs`), quando `ok`:
+
+| Campo | Significado |
+|---|---|
+| `kind` | `empty` (sem dados), `text` (a ferramenta escreveu o resumo dela; vem em `text`, como ela escreveu), `list` (`count` entradas) ou `fields` |
+| `keys` | Com `fields`: os primeiros 6 nomes de campo do resultado (sem `source`, `source_id`, datas, `warnings`, `assumptions`) |
+| `source`, `source_id` | A fonte por extenso (até 200 caracteres, sem corte no meio) e, quando a fonte tem um id fixo, o id (`poe2db`): com ele a tela usa o nome dela para a fonte (`cp.src.<id>`) |
+| `as_of` | Data do dado |
+| `page_copy_at`, `read_by_app_at` | PoE2DB: data da cópia da página no Firecrawl e quando o app leu (seção 2.4) |
+| `url` | Endereço `https` da página lida (wiki, PoE2DB), para "Abrir a fonte" |
+| `credits_used` | O que a chamada custou ao jogador; ausente quando não custou |
+
+Quando a chamada falhou, `info` só tem `detail`, e o `code` decide a frase: `DENIED_BY_USER` (o jogador recusou),
+`UNKNOWN_TOOL` (`detail` é o nome pedido), `INVALID_ARGS` (`detail` é o que está errado), `TIMEOUT`, `CANCELLED`; para
+qualquer outro código a tela mostra `código: detail`, e `detail` é a mensagem da ferramenta, em inglês, a mesma que o
+modelo recebeu. `info` nunca traz o conteúdo do resultado: o texto de uma página não entra nele.
+
+`error.details` (e `details` do `testProvider`), sempre um objeto nos eventos novos:
+
+| Campo | Significado |
+|---|---|
+| `reason` | Um código mais fino: `EMPTY` ou `TOO_LONG` em `BAD_INPUT`; o `reasonCode` do provedor em `PROVIDER_NOT_READY` (`NO_API_KEY`, `CLI_NOT_FOUND`…); `NO_PROVIDER` em `COPILOT_DISABLED` |
+| `detail` | As palavras do provedor ou da exceção (o que vinha depois dos dois-pontos na mensagem), já sem chave nem token |
+| `provider`, `seconds`, `limit` | Os valores da frase (`UNKNOWN_PROVIDER`, `TIMEOUT`, `BAD_INPUT`/`TOO_LONG`) |
+
+A tela procura a frase em `cp.err.<code>.<reason>`, depois `cp.err.<reason>`, depois `cp.err.<code>`, e põe
+"Detalhe: <detail>" no fim quando há; código sem frase na tela mostra o `message` do backend.
+
+**Conversa salva.** Cada chamada de ferramenta é gravada com `code` e `info`, e o erro do turno com `details`
+(`<userData>/copilot/conversations/<id>.json`; `info` tem poucas centenas de caracteres). O canal `copilot:get`
+(`history()` em `copilot-ipc.cjs`) devolve os dois em cada `tool_result` e devolve o erro do turno como evento
+`error` (antes vinha como texto de um `done`, e o texto parcial se perdia): a conversa reaberta mostra o mesmo que o
+turno ao vivo (endereço da fonte, crédito, código da recusa), sem o `data`. Conversas gravadas antes desses campos
+abrem igual, sem eles: a tela cai no `summary` salvo e troca só as partes fixas dele (`savedSummary`), e mostra o
+`message` salvo do erro.
+
+**Fica em pt-BR no backend, de propósito ou por enquanto:** o resumo que a própria ferramenta escreve (`kind: text`:
+notas do jogador, linha de build no `import_build`), o `summary` do `confirm_request` e o `reason`/`egress` de
+`providers()`.
 
 `context` do `send`: `{ mode: 'chat' | 'overlay', language?, ...dados }`. `mode: 'overlay'` pede resposta de até 4
 linhas. O resto (tela de origem, item em foco) vai ao modelo como dado num bloco `<app_context>`. Antes dele o
@@ -794,10 +851,10 @@ Diferenças entre o que o código da UI espera hoje e o backend real:
 | Reinicia o core quando muda o `pobPath`. | Não precisa: o caminho do PoB2 é lido a cada chamada. |
 | `simulate_item` com `args.item` (overlay confere `args.item === lastItem`). | O argumento é `item_text`. |
 | `providers()` → `string[]`. | `[{ id, label, ready, reasonCode, reason, model, egress, needsSecret, default }]`. |
-| `test()` → `{ ok }`. | `testProvider(id)` → `{ ok, provider, model, latencyMs, text }` ou `{ ok: false, code, error }`. |
+| `test()` → `{ ok }`. | `testProvider(id)` → `{ ok, provider, model, latencyMs, text }` ou `{ ok: false, code, error, details }`; o canal `copilot:test` repassa `{ ok, error, code, details }`. |
 | `done.message: string`. | `done.message` é objeto; o texto está em `message.text`. |
 | `get(id)` → `Turn[]`. | `getConversation(id)` → `{ id, title, ..., messages: [{ role: 'user', text, context? } \| { role: 'assistant', parts, text, status, provider, model, usage, error? }] }`. |
-| `tool_result` sem dados. | `tool_result.data` traz o resultado inteiro (para cartões e tabelas no chat). |
+| `tool_result` sem dados. | `tool_result.data` traz o resultado inteiro (para cartões e tabelas no chat) e `tool_result.info` os campos do resumo (seção 4.1). |
 | Evento `start` não previsto. | Primeiro evento de todo turno. |
 | `send` exige `enabled` no IPC. | O host já recusa com `COPILOT_DISABLED`; a checagem no IPC pode ficar, mas a mensagem certa vem do host. |
 
