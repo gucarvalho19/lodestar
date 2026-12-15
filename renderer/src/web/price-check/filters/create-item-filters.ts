@@ -1,5 +1,5 @@
-import type { PricePlan } from './interfaces';
-import { CLASS_TO_CATEGORY, augCategoryOf, baseRuneSockets } from './item-classes';
+import type { NumFilter, PricePlan } from './interfaces';
+import { CLASS_TO_CATEGORY, augCategoryOf, baseRuneSockets, ilvlCap, ilvlIrrelevant } from './item-classes';
 import { nf } from './util';
 import type { ParsedItem } from '../../../parser/item-parser';
 import type { PriceDataService } from '../trade/price-data.service';
@@ -7,7 +7,8 @@ import type { PriceDataService } from '../trade/price-data.service';
 export function createBasePlan(item: ParsedItem): PricePlan {
   const rarity = item.rarity;
   const cls = item.itemClass.replace(/s$/, '');
-  const socketCount = (item.sockets?.match(/S/g) ?? []).length;
+  // Gems show their sockets as "G", equipment as "S".
+  const socketCount = (item.sockets?.match(/[A-Z]/g) ?? []).length;
   const base: PricePlan = {
     mode: 'search',
     title: item.name || item.base,
@@ -25,7 +26,7 @@ export function createBasePlan(item: ParsedItem): PricePlan {
     bulk: null,
     filters: {
       byBase: false,
-      rarity: { enabled: false, value: rarity === 'Normal' ? 'normal' : rarity === 'Magic' ? 'magic' : 'nonunique' },
+      rarity: { enabled: false, value: rarity === 'Normal' ? 'normal' : rarity === 'Magic' ? 'magic' : rarity === 'Rare' ? 'rare' : 'nonunique' },
       ilvl: nf(item.itemLevel),
       quality: nf(item.quality),
       gemLevel: nf(null),
@@ -33,9 +34,12 @@ export function createBasePlan(item: ParsedItem): PricePlan {
       // On if the item has more sockets than normal for the class, or is corrupted (can no longer change).
       sockets: nf(socketCount || null, socketCount > baseRuneSockets(item.itemClass) || (item.corrupted && socketCount > 0)),
       gemSockets: nf(null),
-      reqLevel: { enabled: false, min: null, max: item.levelReq ?? null },
+      unidTier: nf(null),
+      areaLevel: areaLevelFilter(item),
+      // Like EE2: only rare leveling items (level and item level up to 75) offer it, off by default.
+      reqLevel: { enabled: false, min: null, max: rarity === 'Rare' && (item.levelReq ?? 99) <= 75 && (item.itemLevel ?? 99) <= 75 ? (item.levelReq ?? null) : null },
       corrupted: 'any',
-      twiceCorrupted: 'any',
+      twiceCorrupted: twiceCorruptedOf(item),
       mirrored: 'any',
       sanctified: 'any',
       foil: 'any',
@@ -56,6 +60,19 @@ export function createBasePlan(item: ParsedItem): PricePlan {
   return base;
 }
 
+// Area level where each ascendancy point starts (Barya and Ultimatum give points by the area level).
+const TRIAL_POINT_LEVELS: Record<string, number[]> = { 'Djinn Barya': [1, 45, 60, 75], 'Inscribed Ultimatum': [1, 60, 75] };
+
+// Like EE2: trials search the same points up to the item's area level; a logbook from its area level up.
+function areaLevelFilter(item: ParsedItem): NumFilter {
+  const lvl = item.areaLevel;
+  if (!lvl) return nf(null);
+  const steps = TRIAL_POINT_LEVELS[item.base || item.name];
+  if (steps) return { enabled: true, min: [...steps].reverse().find((s) => lvl >= s) ?? 1, max: lvl };
+  if ((item.base || item.name) === 'Expedition Logbook') return { enabled: true, min: lvl, max: null };
+  return nf(null);
+}
+
 // Mode "unsupported" when the site cannot search the item.
 export function createItemPlan(item: ParsedItem, data: PriceDataService, base: PricePlan): PricePlan {
   const rarity = item.rarity;
@@ -68,14 +85,27 @@ export function createItemPlan(item: ParsedItem, data: PriceDataService, base: P
   const plan: PricePlan = { ...base };
   if (item.unidentified) {
     plan.filters.byBase = true;
+    // Like EE2: the unidentified tier counts from tier 5 up.
+    if (item.unidTier) plan.filters.unidTier = { enabled: item.unidTier >= 5, min: item.unidTier, max: null };
     plan.reason = 'price.r.unidentified';
-    if (rarity === 'Unique') plan.candidates = data.uniquesOf(item.base || item.name);
+    if (rarity === 'Unique') {
+      plan.candidates = data.uniquesOf(item.base || item.name);
+      // Like EE2: other unidentified uniques of the base, never rares or magic ones.
+      plan.filters.rarity = { enabled: true, value: 'unique' };
+      plan.filters.unidentified = true;
+    }
   } else if (isUnique) {
     plan.unique = { name: item.name, type: item.base };
     plan.category = null;
   } else if (rarity === 'Normal') {
     plan.filters.byBase = true;
+  } else if (/^(Charms|Relics|Tablets)$/.test(item.itemClass) || /Flasks$/.test(item.itemClass)) {
+    // Like EE2: charm, flask and tablet bases have their own implicit and relic bases differ in shape, so the base is the default.
+    plan.filters.byBase = true;
   }
+  // Like EE2's exact preset: normal, unidentified and relics compare by item level (flasks and charms do not).
+  const ilvlCounts = (rarity === 'Normal' || item.unidentified || item.itemClass === 'Relics') && !isUnique && !/^(Charms)$|Flasks$/.test(item.itemClass) && !ilvlIrrelevant(item.itemClass);
+  if (ilvlCounts && item.itemLevel) plan.filters.ilvl = { enabled: true, min: Math.min(item.itemLevel, ilvlCap(item.itemClass)), max: null };
   if (isWaystone) {
     plan.isWaystone = true;
     plan.title = tier ? `Waystone (Tier ${tier})` : 'Waystone';
@@ -83,6 +113,7 @@ export function createItemPlan(item: ParsedItem, data: PriceDataService, base: P
     plan.fixedLabel = `${plan.categoryLabel}`;
   }
   if (isWaystone && tier) {
+    // Like EE2: this exact tier.
     plan.filters.tier = { enabled: true, min: tier, max: tier };
     plan.filters.byBase = false;
     plan.filters.mirrored = 'any';
@@ -95,17 +126,21 @@ export function createItemPlan(item: ParsedItem, data: PriceDataService, base: P
   }
   // Magic jewel: only magic ones enter the comparison.
   if (item.itemClass === 'Jewels' && rarity === 'Magic') plan.filters.rarity = { enabled: true, value: 'magic' };
-  // Normal: exact rarity on (only normal accepts a Chance Orb).
-  if (rarity === 'Normal' && !isWaystone) plan.filters.rarity.enabled = true;
+  // The author asked for the item's own rarity selected by default (normal, magic or rare).
+  if (/^(Normal|Magic|Rare)$/.test(rarity) && !isWaystone) plan.filters.rarity.enabled = true;
   plan.canToggleBase = !!plan.baseType && !!plan.category && !isUnique && !isWaystone && !item.unidentified;
   if (isUnique) plan.fixedLabel = plan.baseType ?? '';
   if (!plan.canToggleBase && !plan.fixedLabel) plan.fixedLabel = plan.baseType ?? plan.categoryLabel;
-  // "Corrupted" already includes twice corrupted: there is no separate filter.
-  plan.filters.corrupted = 'any';
-  plan.filters.twiceCorrupted = 'any';
+  // One "Corrupted" choice; set to yes it searches the item's own kind (twice or once, like EE2).
+  // Like EE2 (waystones aside): a clean item only compares with clean ones; mirrored and sanctified copies stay out of rare, magic and normal.
+  plan.filters.corrupted = !isWaystone && !item.corrupted && !item.sanctified ? 'no' : 'any';
+  if (/^(Normal|Magic|Rare)$/.test(rarity) && !isWaystone) {
+    plan.filters.mirrored = item.mirrored ? 'any' : 'no';
+    plan.filters.sanctified = item.sanctified ? 'any' : 'no';
+  }
 
   // No category of its own in the app, but the site sells this base: searches by type (covers any item in the game).
-  const typeName = item.base || item.name;
+  const typeName = knownType(item, data);
   if (!plan.category && !plan.unique && !plan.filters.byBase && !plan.gem && typeName && data.hasType(typeName)) {
     plan.filters.byBase = true;
     plan.baseType = typeName;
@@ -115,4 +150,25 @@ export function createItemPlan(item: ParsedItem, data: PriceDataService, base: P
     return { ...plan, mode: 'unsupported', reason: 'price.r.unsupported', reasonArg: item.itemClass || '?' };
   }
   return plan;
+}
+
+// Like EE2: corrupted once leaves twice corrupted copies out; an unmodifiable item has no corruption filter.
+function twiceCorruptedOf(item: ParsedItem): PricePlan['filters']['twiceCorrupted'] {
+  if (item.twiceCorrupted) return 'yes';
+  return item.corrupted && !item.unmodifiable ? 'no' : 'any';
+}
+
+// Magic name whose affix is not a mod name ("Prospero's Coin - Price of Power"): the longest run of words the site knows as a base.
+function knownType(item: ParsedItem, data: PriceDataService): string {
+  const typeName = item.base || item.name;
+  if (item.rarity !== 'Magic' || !typeName || data.hasType(typeName)) return typeName;
+  const words = item.name.split(' ');
+  // Two words at least: a single word ("Coin", "Ring") could be any base.
+  for (let len = words.length - 1; len >= 2; len--) {
+    for (let i = 0; i + len <= words.length; i++) {
+      const t = words.slice(i, i + len).join(' ');
+      if (data.hasType(t)) return t;
+    }
+  }
+  return typeName;
 }

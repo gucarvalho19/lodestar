@@ -1,8 +1,8 @@
 @if (svc.bulk().length) {
   <div class="cx-chips">
     <span class="cx-lbl">{{ 'price.cx.payWith' | t }}</span>
-    @for (c of bulkChips(); track c.id) {
-      <button class="cx-chip" [class.on]="c.id === bulkHave()" (click)="bulkSel.set(c.id)">
+    @for (c of svc.bulkChips(); track c.id) {
+      <button class="cx-chip" [class.on]="c.id === svc.bulkHave()" [attr.aria-pressed]="c.id === svc.bulkHave()" (click)="svc.bulkPick.set(c.id)">
         @if (c.image) {
           <img [src]="c.image" alt="" class="ico s" />
         }
@@ -10,12 +10,16 @@
       </button>
     }
   </div>
-  <div class="tbl bulk">
+  <div class="tbl bulk" [class.seller]="showSeller()">
     <div class="th">
       <span>{{ 'price.cx.price' | t }}</span>
       <span [title]="'price.cx.lotHint' | t">{{ 'price.cx.lot' | t }}</span>
       <span>{{ 'price.stock' | t }}</span>
+      <span [title]="'price.cx.fulfilHint' | t">{{ 'price.cx.fulfil' | t }}</span>
       <span>{{ 'price.th.listed' | t }}</span>
+      @if (showSeller()) {
+        <span>{{ 'price.th.seller' | t }}</span>
+      }
     </div>
     @for (r of bulkRows(); track $index) {
       <div class="tr">
@@ -32,10 +36,37 @@
         </span>
         <span class="c-m" [title]="'price.cx.lotHint' | t">{{ rate(r.lotPay) }} / {{ rate(r.lot) }}</span>
         <span class="c-m">{{ rate(r.stock) }}</span>
-        <span class="c-m">{{ r.ago }}</span>
+        <span class="c-m" [title]="'price.cx.fulfilHint' | t">
+          @if (r.stock < r.lot) {
+            <span class="short" [title]="'price.cx.shortHint' | t">⚠</span>
+          }
+          {{ fulfil(r) }}
+        </span>
+        <span class="c-m" [title]="r.agoFull">
+          {{ r.ago }}
+          @if (r.mine && !showSeller()) {
+            <small class="you">{{ 'price.you' | t }}</small>
+          }
+        </span>
+        @if (showSeller()) {
+          <span class="c-m who" [title]="r.ign ? r.ign + ' (' + r.account + ')' : r.account">
+            @if (r.mine) {
+              <small class="you">{{ 'price.you' | t }}</small>
+            } @else {
+              {{ r.ign || r.account }}
+            }
+          </span>
+        }
       </div>
     }
   </div>
-} @else if (svc.searched() && !svc.busy() && !svc.error()) {
+} @else if (svc.busy()) {
+  <div class="skel" role="status">
+    <div class="skel-h">{{ 'price.loadingOffers' | t }}</div>
+    @for (i of skelRows; track i) {
+      <div class="skel-r"><span></span></div>
+    }
+  </div>
+} @else if (svc.searched() && !svc.error()) {
   <p class="note">{{ 'price.noResults' | t }}</p>
 }

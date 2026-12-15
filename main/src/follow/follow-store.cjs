@@ -4,12 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { FOLLOW_FORMAT, treeSets } = require('./follow-model.cjs');
+const { MAX_STAGES } = require('./follow-payloads.cjs');
 
 const BUILDS_KEPT = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_LEVEL = 100;
 // Caps so a huge build cannot grow past what loadBuild accepts.
-const MAX = { stages: 60, groups: 40, gems: 12, nodes: 3000, items: 40, mods: 40, text: 300, notes: 8000 };
+const MAX = { stages: MAX_STAGES, groups: 40, gems: 12, nodes: 3000, items: 40, mods: 40, text: 300, notes: 8000 };
 const RE_ID = /^[a-z0-9-]{1,64}$/;
 const SOURCE_KINDS = new Set(['pob', 'pobbin', 'paste', 'ninja', 'maxroll', 'mobalytics', 'poevault']);
 const LEVEL_FROM = new Set(['source', 'title']);

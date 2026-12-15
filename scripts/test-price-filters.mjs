@@ -6,6 +6,7 @@ import { EMPTY_DATA, loadFixtures, loadTradeData, makePriceData, ptTranslator, r
 
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 const { buildPlan } = await import('../renderer/src/web/price-check/filters/create-plan.ts');
+const { createStatFilters } = await import('../renderer/src/web/price-check/filters/create-stat-filters.ts');
 const { createBasePlan } = await import('../renderer/src/web/price-check/filters/create-item-filters.ts');
 const { applyRange } = await import('../renderer/src/web/price-check/filters/adjust-filters.ts');
 const { withRange, propRange, value, bounds, num, avgRange, nf, typesFor } = await import('../renderer/src/web/price-check/filters/util.ts');
@@ -14,6 +15,7 @@ const { emptyModifierFilter } = await import('../renderer/src/web/price-check/fi
 const { propertyFilters, applyQuality } = await import('../renderer/src/web/price-check/filters/pseudo/item-property.ts');
 const { mapFilters } = await import('../renderer/src/web/price-check/filters/pseudo/map-property.ts');
 const { canonicalClass } = await import('../renderer/src/web/price-check/filters/item-classes.ts');
+const { buildSearchQuery } = await import('../renderer/src/web/price-check/trade/pathofexile-trade.ts');
 
 const { test, note, done } = runner('filtros do price check');
 const fixtures = loadFixtures();
@@ -172,7 +174,7 @@ test('applyQuality: simular qualidade igual à atual não muda nada; 0% sobe par
 
 test('createBasePlan: raridade, ilvl, qualidade e encaixes do anel e do arco', () => {
   const r = createBasePlan(ring);
-  assert.deepEqual([r.mode, r.category, r.baseType, r.title, r.subtitle, r.filters.ilvl.min, r.filters.rarity.value], ['search', 'accessory.ring', 'Breach Ring', 'Golem Finger', 'Breach Ring', 79, 'nonunique']);
+  assert.deepEqual([r.mode, r.category, r.baseType, r.title, r.subtitle, r.filters.ilvl.min, r.filters.rarity.value], ['search', 'accessory.ring', 'Breach Ring', 'Golem Finger', 'Breach Ring', 79, 'rare']);
   const b = createBasePlan(bow);
   assert.deepEqual([b.sockets.total, b.sockets.empty, b.filters.sockets.enabled, b.filters.quality.min], [2, 0, false, 20]);
   const normal = createBasePlan(parseItem(byName('EXEMPLOS_ITENS#1')));
@@ -193,12 +195,42 @@ test('sem as listas do site: nenhuma linha reconhecida, todas em "não reconheci
   assert.equal(p.unmatched.length, 6);
 });
 
+test('gemas: encaixes "G" contados; ligado de 3 para cima como no EE2', () => {
+  for (const [file, n, on] of [['items/gem-ethereal-knives-dagger.txt', 4, true], ['items/gem-shroud-dagger.txt', 3, true], ['gemas-emocoes-reliquias#1', 2, false]]) {
+    assert.deepEqual(buildPlan(parseItem(byName(file)), EMPTY_DATA, BROAD).filters.gemSockets, { enabled: on, min: n, max: null }, file);
+  }
+});
+
+test('único não identificado (texto sintético): raridade única e "não identificado" ligados', () => {
+  const p = buildPlan(parseItem('Item Class: Gloves\nRarity: Unique\nTorn Gloves\n--------\nItem Level: 40\n--------\nUnidentified'), EMPTY_DATA, BROAD);
+  assert.deepEqual([p.filters.rarity, p.filters.unidentified, p.filters.byBase, p.filters.ilvl.enabled], [{ enabled: true, value: 'unique' }, true, true, false]);
+});
+
 test('gemas: nível 21 e qualidade 20 ligados; 2 encaixes não', () => {
   const plan = buildPlan(parseItem(byName('gemas-emocoes-reliquias#1')), EMPTY_DATA, BROAD);
   assert.deepEqual([plan.gem, plan.baseType, plan.subtitleLevel], ['Ball Lightning', null, 21]);
   assert.deepEqual([plan.filters.gemLevel, plan.filters.quality.enabled, plan.filters.gemSockets.enabled], [{ enabled: true, min: 21, max: null }, true, false]);
   const sup = buildPlan(parseItem(byName('gemas-emocoes-reliquias#2')), EMPTY_DATA, BROAD);
   assert.deepEqual([sup.gem, sup.filters.gemLevel.enabled, sup.filters.quality.enabled], ['Shock Conduction', false, false]);
+});
+
+test('raridade do item já vem marcada: raro, mágico e normal (anel real; mágico e normal trocando a raridade)', () => {
+  const ring = byName('items/breach-ring.txt');
+  for (const [rarity, want] of [['Rare', 'rare'], ['Magic', 'magic'], ['Normal', 'normal']]) {
+    const plan = buildPlan(parseItem(ring.replace('Rarity: Rare', 'Rarity: ' + rarity)), EMPTY_DATA, BROAD);
+    assert.deepEqual(plan.filters.rarity, { enabled: true, value: want }, rarity);
+  }
+});
+
+test('gemas de adaga com níveis do equipamento: busca o nível da própria gema (23 com +5 do equipamento = 18)', () => {
+  for (const [file, gem, quality] of [
+    ['items/gem-shroud-dagger.txt', 'Shroud', false],
+    ['items/gem-viper-strike-dagger.txt', 'Viper Strike', true],
+    ['items/gem-ethereal-knives-dagger.txt', 'Ethereal Knives', true],
+  ]) {
+    const plan = buildPlan(parseItem(byName(file)), EMPTY_DATA, BROAD);
+    assert.deepEqual([plan.mode, plan.gem, plan.subtitleLevel, plan.filters.gemLevel, plan.filters.quality.enabled], ['search', gem, 18, { enabled: false, min: 18, max: null }, quality], file);
+  }
 });
 
 test('applyRange: exato e amplo refazem só os mínimos; tábua (faixa fixa) não muda', () => {
@@ -289,13 +321,83 @@ if (!trade) {
     assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.propKey), ['dps', 'edps']);
   });
 
-  test('Headhunter: único sem pseudo; mods com faixa ligados, o sem número não', () => {
+  test('Headhunter: único sem pseudo; 5 mods com faixa (mais de 3) ficam todos desligados como no EE2', () => {
     const p = plan('items/headhunter.txt');
     assert.deepEqual(p.unique, { name: 'Headhunter', type: 'Heavy Belt' });
     assert.equal(p.category, null);
     assert.ok(!p.stats.some((s) => s.tag === 'pseudo'));
-    assert.deepEqual(p.stats.filter((s) => !s.enabled).map((s) => s.text), ['When you kill a Rare monster, you gain its Modifiers for 60 seconds']);
+    assert.deepEqual(p.stats.filter((s) => s.enabled), []);
     assert.deepEqual(plan('items/headhunter.txt', BROAD, 'base').preset, 'pseudo');
+  });
+
+  test('faixa dos únicos como no EE2: % da faixa do roll, nunca abaixo do mínimo; exato = valor; cargas exatas', () => {
+    const by = (p, t) => p.stats.find((s) => s.text === t).min;
+    const broad = plan('items/headhunter.txt');
+    // Life 55 (40-60): 55 - 10% of 20 = 53; Stun Threshold 21 (20-30): 21 - 1 = 20; charm slots exact.
+    assert.deepEqual([by(broad, '+55 to maximum Life'), by(broad, '21% increased Stun Threshold'), by(broad, 'Has 2 Charm Slots')], [53, 20, 2]);
+    assert.equal(by(plan('items/headhunter.txt', EXACT), '+55 to maximum Life'), 55);
+    assert.equal(by(applyRange(plan('items/headhunter.txt', EXACT), BROAD), '+55 to maximum Life'), 53, 'trocar exato/amplo usa a mesma regra');
+    // Variations of the real text: perfect roll searched exactly; a roll near the bottom stops at the minimum.
+    const hh = byName('items/headhunter.txt');
+    assert.equal(by(buildPlan(parseItem(hh.replace('+55(40-60)', '+60(40-60)')), data, BROAD), '+60 to maximum Life'), 60);
+    assert.equal(by(buildPlan(parseItem(hh.replace('+55(40-60)', '+41(40-60)')), data, BROAD), '+41 to maximum Life'), 40);
+  });
+
+  test('Pilar (único com DPS): sem filtros de propriedade como no EE2; só o mod com faixa (corrupção) ligado', () => {
+    const p = plan('items/pillar-of-the-caged-god.txt');
+    assert.deepEqual(p.stats.filter((s) => s.kind === 'prop'), []);
+    assert.deepEqual(p.stats.filter((s) => s.enabled).map((s) => s.tag), ['enchant']);
+  });
+
+  test('relíquias como no EE2: mods exatos (mesmo no amplo) e nível do item ligado até 80', () => {
+    for (const n of ['gemas-emocoes-reliquias#9', 'gemas-emocoes-reliquias#10', 'gemas-emocoes-reliquias#11']) {
+      const p = plan(n, BROAD);
+      assert.ok(p.stats.filter((s) => s.kind === 'stat').every((s) => s.enabled && s.min === s.value), n);
+      assert.equal(p.filters.ilvl.enabled, true, n);
+      assert.ok(applyRange(p, BROAD).stats.every((s) => s.min === s.value), n);
+    }
+    const high = buildPlan(parseItem(byName('gemas-emocoes-reliquias#9').replace('Item Level: 62', 'Item Level: 84')), data, BROAD);
+    assert.deepEqual(high.filters.ilvl, { enabled: true, min: 80, max: null });
+  });
+
+  test('preset base como no EE2: faixa de no máximo 2% mesmo no amplo', () => {
+    const b = plan('items/breach-ring.txt', BROAD, 'base');
+    assert.equal(b.maxRange, 2);
+    const mana = b.stats.find((s) => s.text === '+92 to maximum Mana');
+    assert.equal(mana.min, 90);
+    assert.equal(applyRange(b, BROAD).stats.find((s) => s.text === '+92 to maximum Mana').min, 90);
+    assert.equal(b.stats.find((s) => s.tradeId === 'pseudo.pseudo_number_of_empty_prefix_mods').min, 1, 'contagem fica exata');
+  });
+
+  // No flask, charm or anointed jewellery was copied from the game yet: the texts below are synthetic.
+  const FLASK = 'Item Class: Life Flasks\nRarity: Magic\nConcentrated Ultimate Life Flask of the Surgeon\n--------\nQuality: +20% (augmented)\nRecovers 1800 Life over 3 Seconds\n--------\nRequires: Level 60\n--------\nItem Level: 81\n--------\n{ Prefix Modifier "Concentrated" (Tier: 1) }\n25(21-25)% reduced Charges per use\n{ Suffix Modifier "of the Surgeon" (Tier: 4) }\nGains 0.12(0.1-0.15) Charges per Second';
+  const CHARM = 'Item Class: Charms\nRarity: Magic\nThawing Charm of the Hare\n--------\nLasts 3 Seconds\n--------\nRequires: Level 15\n--------\nItem Level: 66\n--------\n{ Implicit Modifier }\nUsed when you become Frozen\n--------\n{ Suffix Modifier "of the Hare" (Tier: 1) }\n20(16-20)% increased Charges gained';
+
+  test('frasco (texto sintético): pela base, mods de tier 1-2 ligados, nível do item desligado, faixa até 2%', () => {
+    const p = buildPlan(parseItem(FLASK), data, BROAD);
+    assert.deepEqual([p.filters.byBase, p.baseType, p.filters.ilvl.enabled, p.maxRange], [true, 'Ultimate Life Flask', false, 2]);
+    assert.deepEqual(p.stats.filter((s) => s.kind === 'stat').map((s) => [s.tier, s.enabled]), [[1, true], [4, false]]);
+  });
+
+  test('charm (texto sintético): pela base, mods desligados, nível do item desligado', () => {
+    const p = buildPlan(parseItem(CHARM), data, BROAD);
+    assert.deepEqual([p.filters.byBase, p.baseType, p.filters.ilvl.enabled], [true, 'Thawing Charm', false]);
+    assert.ok(p.stats.length && p.stats.every((s) => !s.enabled));
+  });
+
+  test('anoint no anel (linha sintética no anel real): barato desligado e oculto; Isolation/Ferocity/Contempt ligado; corrompido não muda', () => {
+    const anointed = (name, extra = '') => buildPlan(parseItem(byName('items/breach-ring.txt').replace('--------\n{ Implicit', `--------\nAllocates ${name} (enchant)\n--------\n{ Implicit`) + extra), data, BROAD);
+    const a = (p) => p.stats.find((s) => /^Allocates/.test(s.text));
+    assert.deepEqual([a(anointed('Grit')).enabled, a(anointed('Grit')).hidden], [false, true]);
+    assert.deepEqual([a(anointed('Sniper')).enabled, !!a(anointed('Sniper')).hidden], [true, false]);
+    assert.ok(!a(anointed('Grit', '\n--------\nCorrupted')).hidden, 'item que não muda mais: anoint fica visível');
+  });
+
+  test('item normal e não identificado: nível do item ligado com o teto da classe (EE2); tábua não', () => {
+    const normal = buildPlan(parseItem(byName('items/breach-ring.txt').replace('Rarity: Rare\nGolem Finger\nBreach Ring', 'Rarity: Normal\nBreach Ring').replace(/--------\n\{ Prefix[\s\S]*$/, '')), data, BROAD);
+    assert.deepEqual(normal.filters.ilvl, { enabled: true, min: 79, max: null });
+    assert.deepEqual(plan('items/cryptic-helm-unidentified-tier.txt').filters.ilvl, { enabled: true, min: 71, max: null });
+    assert.equal(plan('EXEMPLOS_ITENS#1').filters.ilvl.enabled, false);
   });
 
   test('Pillar: melhoria de corrupção ligada e marcada como corrompida', () => {
@@ -348,10 +450,17 @@ if (!trade) {
     assert.ok(!p.stats.some((s) => /Empty/.test(s.text)));
   });
 
-  test('tábua normal (inglês): busca pela base, raridade normal, usos como pseudo', () => {
+  test('tábua normal (inglês): busca pela base, raridade normal, usos como pseudo ligado e o implícito desligado (EE2)', () => {
     const p = plan('EXEMPLOS_ITENS#1');
     assert.deepEqual([p.mode, p.filters.byBase, p.baseType, p.filters.rarity, p.fixedRange], ['search', true, 'Delirium Tablet', { enabled: true, value: 'normal' }, true]);
-    assert.deepEqual(p.stats.map((s) => [s.tradeId, s.min, s.enabled]), [['pseudo.pseudo_number_of_uses_remaining', 10, true]]);
+    assert.deepEqual(p.stats.map((s) => [s.tradeId, s.min, s.enabled, !!s.hidden]), [['pseudo.pseudo_number_of_uses_remaining', 10, true, false], ['implicit.stat_3879011313', 10, false, false]]);
+  });
+
+  test('tábua rara (inglês): pela base, implícito mantido e desligado, mods ligados', () => {
+    const p = plan('EXEMPLOS_ITENS#2');
+    assert.deepEqual([p.filters.byBase, p.baseType], [true, 'Irradiated Tablet']);
+    assert.deepEqual(p.stats.filter((s) => s.tag === 'implicit').map((s) => [s.tradeId, s.enabled]), [['implicit.stat_4041853756', false]]);
+    assert.ok(p.stats.filter((s) => s.tag === 'explicit').every((s) => s.enabled));
   });
 
   // Tablet implicits ("Adds a Mirror of Delirium to a Map") come with the base and must not go to debug.log.
@@ -370,13 +479,13 @@ if (!trade) {
       }
     });
 
-    test('pedra-guia: propriedades do mapa (raridade e raridade de monstros ligadas), mods ocultos', () => {
+    test('pedra-guia: propriedades do mapa todas desligadas (EE2), mods ocultos', () => {
       const p = plan('itens-pt#2');
       assert.equal(p.isWaystone, true);
       assert.deepEqual(p.stats.filter((s) => s.kind === 'map').map((s) => [s.propKey, s.value, s.enabled]), [
-        ['map_iir', 15, true],
+        ['map_iir', 15, false],
         ['map_packsize', 16, false],
-        ['map_rare_monsters', 36, true],
+        ['map_rare_monsters', 36, false],
         ['map_magic_monsters', 13, false],
         ['map_bonus', 75, false],
       ]);
@@ -385,15 +494,16 @@ if (!trade) {
     });
 
     // The game text has the tier only in the base ("Waystone (Tier 16)").
-    test('pedra-guia T16: filtro de tier ligado em 16', () => {
+    test('pedra-guia T16: tier mínimo e máximo 16 (EE2)', () => {
       const p = plan('itens-pt#2');
       assert.deepEqual(p.filters.tier, { enabled: true, min: 16, max: 16 });
       assert.equal(p.title, 'Waystone (Tier 16)');
     });
 
-    test('botas (português): pseudo de resistência e movimento ligados; mods somados ocultos', () => {
+    test('botas (português): pseudo de resistência e movimento e as duas defesas (EE2) ligados; mods somados ocultos', () => {
       const p = plan('itens-pt#1');
-      const on = p.stats.filter((s) => s.enabled).map((s) => [s.tradeId, s.value]);
+      assert.deepEqual(p.stats.filter((s) => s.kind === 'prop' && s.enabled).map((s) => s.propKey), ['ar', 'ev']);
+      const on = p.stats.filter((s) => s.enabled && s.kind !== 'prop').map((s) => [s.tradeId, s.value]);
       assert.deepEqual(on, [
         ['pseudo.pseudo_total_elemental_resistance', 38],
         ['pseudo.pseudo_increased_movement_speed', 35],
@@ -447,6 +557,54 @@ if (!trade) {
         for (const range of [EXACT, BROAD]) checkRanges(`${f.name} variação ${i}`, buildPlan(it, data, range), range);
       }
     }
+  });
+
+  // No real text with these mods yet: lines built from the exact wording of the saved trade stats.
+  test('sintético: mods de várias linhas do site viram um filtro só (EE2 linesToStatStrings)', () => {
+    const head = 'Item Class: Body Armours\nRarity: Unique\nTest Unique\nVaal Cuirass\n--------\nItem Level: 80\n--------\n';
+    const mods = [
+      ['Alternating every 5 seconds:', '30(20-40)% increased Armour', '25(20-40)% increased Evasion Rating'],
+      ['Allies in your Presence gain added Attack Damage equal', "to 12(10-15)% of your main hand Weapon's damage"],
+      ['40(30-50)% increased Rarity of Items found', 'Your other Modifiers to Rarity of Items found do not apply'],
+      ['10(8-12)% chance to gain Onslaught for 3 seconds when you kill an', 'enemy affected by Abyssal Wasting'],
+      ['+20(15-25) to Strength'],
+    ];
+    const adv = parseItem(head + mods.map((m) => '{ Unique Modifier }\n' + m.join('\n')).join('\n'));
+    const { stats, unmatched } = createStatFilters(adv, data, BROAD, false);
+    assert.deepEqual(unmatched, []);
+    assert.deepEqual(stats.map((s) => [s.tradeId, s.value]), [
+      ['explicit.stat_3686924792', 27.5],
+      ['explicit.stat_3868419741', 12],
+      ['explicit.stat_1602191394', 40],
+      ['explicit.stat_3451259830', 10],
+      ['explicit.stat_4080418644', 20],
+    ]);
+    const alt = stats[0];
+    assert.deepEqual([alt.lo, alt.hi, alt.text.split('\n').length], [20, 40, 3]);
+    // Plain Ctrl+C text: one mod per line, joined while the kind is the same (a section with a line without numbers is still not read there).
+    const plain = parseItem(head + [...mods[0], ...mods[4]].map((l) => l.replace(/\(\d+-\d+\)/, '')).join('\n'));
+    assert.deepEqual(createStatFilters(plain, data, BROAD, false).stats.map((s) => s.tradeId), ['explicit.stat_3686924792', 'explicit.stat_4080418644']);
+    // Lines of different mods are never joined in the advanced text.
+    const split = parseItem(head + '{ Unique Modifier }\nAlternating every 5 seconds:\n{ Unique Modifier }\n30(20-40)% increased Armour\n25(20-40)% increased Evasion Rating');
+    assert.notDeepEqual(createStatFilters(split, data, BROAD, false).stats.map((s) => s.tradeId), ['explicit.stat_3686924792']);
+  });
+
+
+  test('textos reais de 14/12: Barya, Ultimatum, Kulemak, Knight-errant, frasco, charm, moeda e escudo não identificado', () => {
+    const q = (n) => buildSearchQuery(buildPlan(read('items/' + n), data, BROAD), 'online').query;
+    assert.deepEqual(q('djinn-barya.txt').filters.misc_filters.filters.area_level, { min: 1, max: 36 });
+    assert.deepEqual(q('inscribed-ultimatum.txt').filters.misc_filters.filters.area_level, { min: 60, max: 72 });
+    const kul = buildPlan(read('items/grip-of-kulemak.txt'), data, BROAD);
+    assert.equal(kul.stats.filter((s) => s.enabled).length, 0, 'Kulemak: 4 mods com faixa (uma ao contrário, 30-20) = todos desligados');
+    assert.ok(kul.stats.find((s) => /Presence Area/.test(s.text)).ranged);
+    const ke = buildPlan(read('items/knight-errant.txt'), data, BROAD);
+    assert.ok(!ke.unmatched.length && ke.stats.some((s) => /^Alternating every 5 seconds/.test(s.text)), 'Alternating de várias linhas casa');
+    assert.equal(q('flask-life-magic.txt').type, 'Ultimate Life Flask');
+    assert.equal(q('charm-thawing-magic.txt').type, 'Thawing Charm');
+    const coin = buildPlan(read('items/prosperos-coin-watch-how.txt'), data, BROAD);
+    assert.ok(!coin.unmatched.length && coin.stats.filter((s) => s.enabled).length === 2);
+    const shield = q('tower-shield-unique-unidentified.txt');
+    assert.deepEqual([shield.type, shield.filters.misc_filters.filters.identified, shield.filters.type_filters.filters.rarity], ['Braced Tower Shield', { option: 'false' }, { option: 'unique' }]);
   });
 
   done();

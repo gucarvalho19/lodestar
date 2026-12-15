@@ -30,7 +30,8 @@ export function bounds(parts: ModPart[]): { lo: number; hi: number } | null {
   if (!ranged.length) return null;
   const avg = (f: (p: ModPart) => number) =>
     ranged.slice(0, 2).reduce((a, p) => a + f(p), 0) / Math.min(2, ranged.length);
-  return { lo: avg((p) => p.min!), hi: avg((p) => p.max!) };
+  // Some uniques print the range backwards, e.g. 23(30-20)% reduced.
+  return { lo: avg((p) => Math.min(p.min!, p.max!)), hi: avg((p) => Math.max(p.min!, p.max!)) };
 }
 
 // The game shows at most two.
@@ -44,11 +45,22 @@ export function withRange(
   _b?: { lo: number; hi: number } | null,
 ): { min: number; max: number | null } {
   const f = percent / 100;
+  const reduced = v >= 0 ? v * (1 - f) : v * (1 + f);
+  return { min: floorLike(v, reduced), max: null };
+}
+
+// Rounds `x` down to the precision the game shows for `v`.
+function floorLike(v: number, x: number): number {
   const decimals = Number.isInteger(v) ? 0 : Math.min(MAX_DECIMALS, String(v).split('.')[1]?.length ?? 0);
   const scale = 10 ** decimals;
-  const reduced = v >= 0 ? v * (1 - f) : v * (1 + f);
   // The tiny epsilon keeps float noise (0.15 × 3 = 0.44999…) from rounding a step down.
-  return { min: Math.floor(reduced * scale + 1e-9) / scale, max: null };
+  return Math.floor(x * scale + 1e-9) / scale;
+}
+
+// Like EE2 for uniques: the percentage is of the roll spread, never below the worst roll; a perfect roll is searched exactly.
+export function uniqueRange(v: number, percent: number, b: { lo: number; hi: number }): { min: number; max: number | null } {
+  if (v >= b.hi) return { min: v, max: null };
+  return { min: Math.max(b.lo, floorLike(v, v - ((b.hi - b.lo) * percent) / 100)), max: null };
 }
 
 export const num = (v: string | undefined): number | null => {

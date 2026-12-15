@@ -8,6 +8,7 @@ const { TradeClient } = require('../main/src/trade/trade.cjs');
 function fakeClient(loggedIn = true) {
   const c = Object.create(TradeClient.prototype);
   c.log = () => {};
+  c.spentTokens = new Set();
   c.hasLogin = async () => loggedIn;
   c.calls = [];
   c.http = async (url, init) => {

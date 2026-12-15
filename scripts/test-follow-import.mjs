@@ -990,8 +990,8 @@ try {
     'arquivo editado à mão é limpo',
   );
   ok(!store.saveBuild({ ...saved, id: '../fora' }), 'não salva com id inválido');
-  const huge = store.cleanBuild({ ...saved, notes: 'x'.repeat(50000), stages: Array.from({ length: 100 }, () => saved.stages[0]) });
-  same([huge.notes.length, huge.stages.length], [8000, 60], 'build enorme é cortada no limite');
+  const huge = store.cleanBuild({ ...saved, notes: 'x'.repeat(50000), stages: Array.from({ length: 250 }, () => saved.stages[0]) });
+  same([huge.notes.length, huge.stages.length], [8000, 200], 'build enorme é cortada no limite');
   const skippedBack = store.cleanBuild(store.withStageSkip(saved, saved.stages[0].id, true));
   same([skippedBack.stages[0].skipped, store.cleanBuild(saved).stages[0].skipped], [true, false], 'etapa pulada fica guardada');
   for (const f of ['quebrada', 'antiga', 'editada']) store.removeBuild(f);

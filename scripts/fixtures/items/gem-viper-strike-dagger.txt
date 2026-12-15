@@ -1,0 +1,41 @@
+Item Class: Skill Gems
+Rarity: Gem
+Viper Strike
+--------
+Attack, Trigger, Melee, Strike, AoE, Chaos
+Level: 23 (augmented)
+18 Levels from Gem
++5 Levels from Global Modifiers (augmented)
+Quality: +20% (augmented)
+Cost: 50 Mana
+Attack Speed: 85% of base
+Attack Damage: 264%
+--------
+Requires: Level 78, 75 Dex, 75 Int
+Requires: Dagger
+--------
+Sockets: G G G G 
+--------
+Perform a noxious stab that Poisons enemies. If the target is further away, dash to them and Trigger Virulent Burst in addition to the stab. Ambushing a target Empowers your next few Melee Attacks to also Trigger Virulent Burst the first time they Hit a target.
+--------
+Viper Strike
+--------
++0.3 metres to Melee Strike Range
+Hits inflict Poison
+170% more Magnitude of Poison inflicted
+While Dual Wielding, both weapons Hit separately with 30%
+less damage
+Targets can be affected by +1 Poison from this Skill at the same time while you are Dual Wielding
+Ambushing an enemy Empowers your next 5 Melee Attacks to Trigger Virulent Burst on Hit
+--------
+Virulent Burst
+--------
+Attack Damage: 92%
+--------
+Explodes in an area, applying Poison on Hit.
+--------
+Hits inflict Poison
+200% more Magnitude of Poison inflicted
+Explosion radius is 1.5 metres
+--------
+Skills can be managed in the Skills Panel.

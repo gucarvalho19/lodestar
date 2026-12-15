@@ -146,6 +146,8 @@ export interface FollowPobLink {
   xmlPath: string;
   // File time when the stages were read: a newer file (edited in PoB2) rebuilds them.
   mtimeMs: number;
+  // Set once the stages were rebuilt from an edited PoB2 file.
+  edited?: boolean;
 }
 
 export interface PobConfig {
@@ -184,6 +186,9 @@ export interface AppConfig {
     next: string;
     pause: string;
     toggleHud: string;
+    // Held: opens the Guide over the game; a quick tap goes on to the game.
+    guideHold: string;
+    openGuide: string;
     omnikey: string;
     hideout: string;
     macroMenu: string;
@@ -237,11 +242,11 @@ export interface AppConfig {
   // card = show new listings over the game (off: only the Windows notification); pos/pinned are changed by the main process.
   live: { card: boolean; sound: boolean; volume: number; pos?: { x: number; y: number } | null; pinned?: boolean };
 
-  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean };
+  price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean; restoreClipboard: boolean };
   pob: PobConfig;
   macros: { items: ChatMacro[] };
   updates: { autoCheck: boolean };
-  ui: { lang: UiLang; gameNames: GameNamesMode; /** Set by hand: automatic detection no longer changes it. */ gameNamesManual?: boolean; /** 1 = original; default 1.1. */ appScale?: number; };
+  ui: { lang: UiLang; gameNames: GameNamesMode; /** Set by hand: automatic detection no longer changes it. */ gameNamesManual?: boolean; /** 1 = original; default 1.1. */ appScale?: number; /** The first-run welcome on the Help page was closed. */ welcomed?: boolean; };
   window: { escMenu: boolean; startMinimized: boolean; disableGpu?: boolean; gameTitle?: string; /** Saves every item read to debug-itens.log. */ debugItems?: boolean };
   obs?: { enabled: boolean; port: number; key: string };
   itemInfo: { enabled: boolean; omnikey: boolean };

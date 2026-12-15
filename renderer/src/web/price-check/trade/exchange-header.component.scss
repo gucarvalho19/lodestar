@@ -123,3 +123,36 @@
   cursor: default;
   text-decoration: none;
 }
+
+.min-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 2px 10px 2px 6px;
+  border: 1px solid #3a3027;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.min-stock i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+}
+
+.min-stock.on {
+  border-color: var(--copper);
+  background: rgba(194, 122, 67, 0.18);
+  color: #f4ebde;
+}
+
+.min-stock.on i {
+  border-color: var(--copper);
+  background: var(--copper);
+}

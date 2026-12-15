@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 // Removes `@Name(...)` decorators (Node's type stripping cannot run them); strings and templates inside are skipped.
-export function stripDecorators(src) {
+function stripDecorators(src) {
   let out = '';
   let i = 0;
   while (i < src.length) {
@@ -100,7 +100,7 @@ export function installTsHarness({ virtual = {}, only = {} } = {}) {
 }
 
 // Records every call; any property is a no-op function (a few return what the caller iterates).
-export function stubModule(name, calls, overrides = {}) {
+function stubModule(name, calls, overrides = {}) {
   const target = { ...overrides };
   return new Proxy(target, {
     get(t, k) {

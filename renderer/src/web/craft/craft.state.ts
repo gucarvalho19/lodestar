@@ -249,6 +249,8 @@ export class CraftState {
   }
 
   fmt(n: number): string {
+    // Tiny prices keep two significant digits so they never show as 0 (same as the Economy tab).
+    if (n > 0 && n < 0.01) return n.toLocaleString(this.i18n.locale(), { maximumSignificantDigits: 2 });
     const r = n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
     return r.toLocaleString(this.i18n.locale());
   }

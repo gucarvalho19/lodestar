@@ -6,10 +6,20 @@ const { DRAG_MS, PRELOAD } = require('../app/constants.cjs');
 const { dlog } = require('../app/debug-log.cjs');
 const { priceWidth, applyZoom, priceZoom } = require('./zoom.cjs');
 const clipboardWatch = require('../shortcuts/clipboard-watch.cjs');
+const clipRestore = require('../shortcuts/clip-restore.cjs');
 const itemWindow = require('./item-window.cjs');
 const overlays = require('./overlays.cjs');
 const priceTipWindow = require('./price-tip.cjs');
-const { dropFocusable } = require('./overlay-show.cjs');
+const { dropFocusable, showOverlay } = require('./overlay-show.cjs');
+const { prepareBackdrop, showBackdrop, hideBackdrop, backdropCatchesClicks } = require('./price-backdrop.cjs');
+
+// The window shows once the item is read (offers still loading); if that is slow (first download of the site data) it
+// shows anyway after this wait, with its loading message.
+const REVEAL_MAX_MS = 300;
+let revealTimer = null;
+let showToken = 0;
+let revealedToken = 0;
+let backdropAway = false;
 
 const priceState = { visible: false, locked: false, engaged: false, holdMods: [], anchor: { x: 0, y: 0 }, shownAt: 0, height: 400, pending: null, lastKey: 0, prevFg: null, gameHwnd: null, guardUntil: 0, pinned: false, moved: null };
 let priceWatch = null;
@@ -36,12 +46,16 @@ function createPriceWindow() {
     dropFocusable(shared.priceWin);
   });
   shared.priceWin.loadURL(overlays.overlayUrl('price', 'price'));
+  // Loaded ahead, so the first check already finds it painted.
+  prepareBackdrop();
   shared.priceWin.webContents.on('did-finish-load', () => applyZoom(shared.priceWin));
   shared.priceWin.on('closed', () => (shared.priceWin = null));
   // A crashed page leaves an invisible window that never shows a price: drop it so the next check builds a new one.
   shared.priceWin.webContents.on('render-process-gone', (_e, details) => {
     dlog('preço: janela travou, será recriada', { motivo: String(details?.reason || '') });
     priceState.visible = false;
+    clearReveal();
+    hideBackdrop();
     stopPriceWatch();
     if (shared.priceWin && !shared.priceWin.isDestroyed()) shared.priceWin.destroy();
   });
@@ -101,6 +115,12 @@ function doShowPrice(text, locked) {
   if (!shared.priceWin) return;
   if (!shared.priceTipWin) priceTipWindow.createPriceTipWindow();
   itemWindow.hideItem();
+  // A new check while one is on screen: the old one leaves and the new one comes back complete.
+  if (shared.priceWin.isVisible() && !shared.priceWin.isFocused()) {
+    priceTipWindow.hidePriceTip();
+    hideBackdrop();
+    shared.priceWin.hide();
+  }
   priceState.anchor = screen.getCursorScreenPoint();
   priceState.shownAt = Date.now();
   priceState.visible = true;
@@ -112,15 +132,43 @@ function doShowPrice(text, locked) {
   endPriceDrag();
   priceState.holdMods = modifiersOf(locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck);
   startPriceWatch();
-  overlays.send(shared.priceWin, 'price:show', { text, locked: !!locked });
+  const token = ++showToken;
+  // Hidden pages are throttled and skip rendering: off until shown, so the results lay out before the window appears.
+  shared.priceWin.webContents.setBackgroundThrottling(false);
+  // Tallest the card may be on this screen; past it the listings scroll inside the window.
+  const maxHeight = screen.getDisplayNearestPoint(priceState.anchor).bounds.height - 12 - 8;
+  overlays.send(shared.priceWin, 'price:show', { text, locked: !!locked, token, maxHeight });
+  clearReveal();
+  revealTimer = setTimeout(() => revealPrice(token), REVEAL_MAX_MS);
+}
+
+function clearReveal() {
+  if (revealTimer) clearTimeout(revealTimer);
+  revealTimer = null;
+}
+
+// Backdrop first, then the window above it, both at once.
+function revealPrice(token) {
+  if (token !== showToken || token === revealedToken || !priceState.visible || !shared.priceWin || shared.priceWin.isDestroyed()) return;
+  revealedToken = token;
+  clearReveal();
+  priceState.shownAt = Date.now();
+  priceState.guardUntil = Date.now() + 1500;
   placePriceWindow();
-  shared.priceWin.showInactive();
+  backdropAway = false;
+  if (!priceState.pinned) showBackdrop(priceState.anchor, priceState.locked);
+  showOverlay(shared.priceWin);
+  shared.priceWin.moveTop();
 }
 
 function hidePrice() {
   endPriceDrag();
   if (!shared.priceWin || !priceState.visible) return;
   priceState.visible = false;
+  clearReveal();
+  hideBackdrop();
+  // Back to normal once hidden: full speed is only needed while a check lays out before showing.
+  shared.priceWin.webContents.setBackgroundThrottling(true);
   stopPriceWatch();
   priceTipWindow.hidePriceTip();
   // Hiding a focused window does not hand focus back to the game, and hotkeys only work with the game in front.
@@ -160,6 +208,7 @@ function startPriceCheck(locked) {
   priceState.gameHwnd = foregroundHandle();
   const accel = locked ? shared.config?.hotkeys?.priceLocked : shared.config?.hotkeys?.priceCheck;
   priceState.pending = { locked, since: now, until: now + COPY_WAIT_MS };
+  clipRestore.beforeCopy();
   // With Shift in the hotkey the game only copies once the chord is let go (same as compare).
   if (modifiersOf(accel).includes('shift')) {
     priceState.copyId = copyItemAfterRelease(
@@ -171,7 +220,7 @@ function startPriceCheck(locked) {
     );
   } else {
     priceState.copyId = -1;
-    copyItemForPrice(accel || '');
+    copyItemForPrice(accel || '', !locked, (r) => dlog('preço: cópia enviada', { segurando: r.held, apertouCtrl: r.pressedCtrl }));
   }
   if (pricePoll) clearInterval(pricePoll);
   pricePoll = setInterval(() => {
@@ -183,6 +232,7 @@ function startPriceCheck(locked) {
       clearInterval(pricePoll);
       pricePoll = null;
       priceState.pending = null;
+      clipboardWatch.copyWaitEnded();
       return;
     }
     void clipboardWatch.clipboardTick();
@@ -215,7 +265,18 @@ function priceTick() {
     priceKeyWasDown = click;
     return;
   }
-  if (click && !priceKeyWasDown && !inside && age > 500 && !shared.priceWin.isFocused()) {
+  // Another program in front: the dim, and its click catching, step aside until the game is back.
+  const away = !shared.priceWin.isFocused() && !foregroundInfo().poeFocused;
+  if (away !== backdropAway && shared.priceWin.isVisible()) {
+    backdropAway = away;
+    if (away) hideBackdrop();
+    else {
+      showBackdrop(priceState.anchor, priceState.locked);
+      shared.priceWin.moveTop();
+    }
+  }
+  // A click on the backdrop closes even while a number field has the keyboard (the backdrop never takes focus).
+  if (click && !priceKeyWasDown && !inside && age > 500 && (!shared.priceWin.isFocused() || backdropCatchesClicks())) {
     priceKeyWasDown = true;
     return hidePrice();
   }
@@ -275,7 +336,15 @@ function registerPriceIpc() {
   ipcMain.on('price:drag-end', () => endPriceDrag());
   ipcMain.on('price:pin', (_e, on) => {
     priceState.pinned = !!on;
+    // Pinned stays on screen while the player keeps playing: no backdrop in the way.
+    if (priceState.pinned) hideBackdrop();
+    else if (priceState.visible && shared.priceWin?.isVisible()) {
+      showBackdrop(priceState.anchor, priceState.locked);
+      shared.priceWin.moveTop();
+      if (shared.priceTipWin?.isVisible()) shared.priceTipWin.moveTop();
+    }
   });
+  ipcMain.on('price:ready', (_e, token) => revealPrice(Number(token)));
   ipcMain.on('price:focus', () => {
     // Only when the player clicks a number field: the window becomes focusable to receive the keyboard.
     if (!shared.priceWin || shared.priceWin.isDestroyed() || !priceState.visible) return;

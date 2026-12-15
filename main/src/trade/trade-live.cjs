@@ -17,7 +17,7 @@ const MAX_PUSH_IDS = 30;
 // Failed fetches in a row before the search pauses (the site restricts access after many errors).
 const MAX_FETCH_FAILS = 3;
 const NAME_MAX = 60;
-const LINK_RE = /^https:\/\/(?:www\.)?pathofexile\.com\/trade2\/search\/poe2\/([^/?#]{1,80})(?:\/([A-Za-z0-9_-]{4,16000}={0,2}))?(?:\/live)?\/?(?:\?([^#]*))?(?:#.*)?$/i;
+const LINK_RE = /^https:\/\/(?:www\.|br\.)?pathofexile\.com\/trade2\/search\/poe2\/([^/?#]{1,80})(?:\/([A-Za-z0-9_-]{4,16000}={0,2}))?(?:\/live)?\/?(?:\?([^#]*))?(?:#.*)?$/i;
 // The site's search ids are now the gzipped query itself, so big searches give ids of thousands of characters.
 const SEARCH_ID_RE = /^[A-Za-z0-9_-]{4,16000}$/;
 // Links made by PoB and the site's share button carry the whole query, gzipped and base64url-encoded ("H4sI" is the gzip header).

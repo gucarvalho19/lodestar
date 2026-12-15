@@ -67,6 +67,7 @@ export function toListingRows(items: FetchedItem[], ctx: ListingContext): Listin
       quality: num(prop('Quality')),
       corrupted: !!r.item.corrupted,
       count: 1,
+      stack: typeof r.item.stackSize === 'number' ? r.item.stackSize : null,
       dps: typeof r.item.extended?.dps === 'number' ? r.item.extended.dps : null,
       tip: toTip(r.item),
       mine: !!mine && r.listing.account.name.toLowerCase() === mine,
@@ -78,12 +79,35 @@ export function toListingRows(items: FetchedItem[], ctx: ListingContext): Listin
   });
 }
 
+// Same seller with the same price anywhere, or any price in one of the last two rows, is one row; stackable items add up the stock.
 export function groupListings(rows: ListingRow[]): ListingRow[] {
   const out: ListingRow[] = [];
   for (const r of rows) {
-    const same = out.find((o) => o.account === r.account && o.currency === r.currency && o.amount === r.amount);
-    if (same) same.count++;
-    else out.push({ ...r });
+    const at = out.findIndex((o, i) => o.account === r.account && ((o.currency === r.currency && o.amount === r.amount) || out.length - i <= 2));
+    if (at < 0) out.push({ ...r });
+    else if (out[at].stack != null) out[at] = { ...out[at], stack: out[at].stack! + (r.stack ?? 0) };
+    else out[at] = { ...out[at], count: out[at].count + 1 };
   }
   return out;
+}
+
+export const PAGE_SIZE = 10;
+const MIN_GROUPED = 10;
+const MIN_NOT_GROUPED = 7;
+const FETCH_LIMIT = 100;
+
+// Keeps fetching pages while few rows show (one seller listing many copies) and the site still has more.
+export function needMorePages(grouped: Pick<ListingRow, 'count'>[], fetched: number, total: number): boolean {
+  const notGrouped = grouped.filter((r) => r.count <= 2).length;
+  return (notGrouped < MIN_NOT_GROUPED || grouped.length < MIN_GROUPED) && fetched < total && fetched < FETCH_LIMIT;
+}
+
+// Below this many divine the price shows in the chosen low-price currency.
+export const DIV_FROM = 0.8;
+
+// Like EE2's autoCurrency: the value in the low-price currency (or in divine when worth more); null when it would repeat the listing currency.
+export function normalizedPrice(row: Pick<ListingRow, 'currency' | 'div'>, core: string, perDiv: number | undefined): { n: number; id: string } | null {
+  if (row.div == null || !row.currency || row.currency === 'divine') return null;
+  const target = row.div >= DIV_FROM || !perDiv ? { n: row.div, id: 'divine' } : { n: row.div * perDiv, id: core };
+  return target.id === row.currency ? null : target;
 }

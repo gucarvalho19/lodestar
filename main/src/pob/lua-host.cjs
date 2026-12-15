@@ -280,6 +280,11 @@ class LuaHost {
       throw new PobError('POB_BOOT_FAILED', 'Lua state is not initialized.');
     }
 
+    // PoB2 never opened: its Launch.lua would delete first.run and run its installer update inside the player's folder.
+    if (fs.existsSync(path.join(this.config.programPath, 'first.run'))) {
+      throw new PobError('POB_FIRST_RUN', 'Path of Building 2 was never opened on this PC.');
+    }
+
     this.api.luaL_openlibs(this.L);
 
     const src = toPosix(this.config.programPath);

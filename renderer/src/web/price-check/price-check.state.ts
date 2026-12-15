@@ -7,7 +7,7 @@ import { I18n } from '../i18n/i18n';
 import { ItemLangService } from '../item-check/item-lang.service';
 import { buildPlan } from './filters/create-plan';
 import { GameTextService } from './game-text.service';
-import type { ItemFilterState, Listing, PricePlan } from './filters/interfaces';
+import type { ItemFilterState, ListedOption, Listing, PricePlan } from './filters/interfaces';
 import { CATALYSTS, applyCatalyst, catalystAmounts, type CatalystType } from './item-editor/price-catalyst';
 import { socketedAugments } from './item-editor/price-extraction';
 import { PriceDataService, type AnointData, type Augment } from './trade/price-data.service';
@@ -155,6 +155,7 @@ export class PriceCheckState {
     }
     const parsed = parseItem(this.itemLang.translate(text));
     this.item.set(parsed);
+    this.rarityPicked.set(false);
     if (!parsed) {
       this.problem.set(this.i18n.t('price.notItem'));
       return;
@@ -192,19 +193,26 @@ export class PriceCheckState {
     return { ...plan, stats: plan.stats.map((s) => (s.kind === 'stat' && !s.hidden && s.tradeId ? { ...s, enabled: true } : s)) };
   }
 
-  // The chosen rune is dropped.
+  // The chosen rune is dropped; the rarity, currency and date the player picked stay.
   rebuild(preset: 'pseudo' | 'base'): void {
     const it = this.item();
     if (!it) return;
     this.augPicked.set('');
-    this.plan.set(this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset)));
+    const prev = this.plan()?.filters;
+    const next = this.withDefaults(buildPlan(this.withCatalyst(it), this.data, this.rangePct(), preset));
+    const picked = prev && this.rarityPicked() ? { rarity: prev.rarity } : {};
+    this.plan.set(prev ? { ...next, filters: { ...next.filters, ...picked, currency: prev.currency, listed: prev.listed } } : next);
   }
 
-  async search(): Promise<void> {
+  // Set by the rarity selector, cleared for each new item.
+  readonly rarityPicked = signal(false);
+
+  // `force`: a result option changed; it runs at once and the search still running is dropped.
+  async search(force = false): Promise<void> {
     const plan = this.plan();
     if (!plan) return;
     // A search is still running: what changed now is not in it, so the "search again" state stays on.
-    if (this.svc.busy()) {
+    if (this.svc.busy() && !force) {
       this.dirty.set(true);
       return;
     }
@@ -231,6 +239,29 @@ export class PriceCheckState {
   setCurrency(v: string): void {
     this.setFilter('currency', v);
     this.dd.set('');
+    void this.search(true);
+  }
+
+  setListed(v: ListedOption): void {
+    this.setFilter('listed', v);
+    this.dd.set('');
+    void this.search(true);
+  }
+
+  setListing(l: Listing): void {
+    this.listing.set(l);
+    this.dd.set('');
+    void this.search(true);
+  }
+
+  toggleMinStock(): void {
+    this.plan.update((p) => (p?.bulk ? { ...p, bulk: { ...p.bulk, minStock: !p.bulk.minStock } } : p));
+    void this.search(true);
+  }
+
+  // The site's protection wants a check in the browser before searches work again.
+  openCheck(): void {
+    bridge.price.openCheck();
   }
 
   openTrade(): void {

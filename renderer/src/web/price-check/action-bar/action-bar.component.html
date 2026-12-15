@@ -41,7 +41,7 @@
       }
     </span>
     <span class="grow"></span>
-    @if (p.mode === 'search' && svc.tradeUrl()) {
+    @if (p.mode === 'search' && svc.queryId()) {
       <button class="trade" [class.on]="watchOpen()" (click)="toggleWatch()" [title]="'live.watchHint' | t">{{ 'live.watch' | t }}</button>
     }
     @if (svc.tradeUrl()) {

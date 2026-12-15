@@ -13,6 +13,14 @@
   <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().price.enabled" (change)="state.patchBool('price', 'enabled', $event)" /></div>
 </label>
 
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'set.price.restoreClip' | t }}</span>
+    <span class="d">{{ 'set.price.restoreClip.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().price.restoreClipboard" (change)="state.patchBool('price', 'restoreClipboard', $event)" /></div>
+</label>
+
 <div class="set-row">
   <div class="set-label">
     <span class="t">{{ 'set.price.login' | t }}</span>

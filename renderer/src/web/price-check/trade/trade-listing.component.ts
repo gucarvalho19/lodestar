@@ -18,6 +18,7 @@ const COLUMN = {
   preview: '22px',
   // The price keeps room for amount and icon; seller and listed shrink first.
   price: 'minmax(6rem,1fr)',
+  stock: '52px',
   gemLevel: '34px',
   quality: '34px',
   dps: '46px',
@@ -28,7 +29,8 @@ const COLUMN = {
   actions: '50px',
 };
 
-const MAX_ROWS = 10;
+const MAX_ROWS = 20;
+const SKELETON_ROWS = 10;
 
 export interface Extraction {
   total: number;
@@ -56,7 +58,11 @@ export class TradeListingComponent {
   readonly openSite = output<void>();
 
   protected readonly rows = computed(() => this.svc.listings().slice(0, MAX_ROWS));
+  // Placeholder rows while searching: the window opens at once at about its final height.
+  protected readonly skelRows = Array.from({ length: SKELETON_ROWS }, (_, i) => i);
   protected readonly moreOnSite = computed(() => this.svc.total() > this.rows().length);
+  // Stackable items: the seller's stock instead of a repeat count.
+  protected readonly hasStock = computed(() => this.rows().some((r) => r.stack != null));
   protected readonly hasGemCols = computed(() => !!this.plan().gem);
   /** Support gems have no level: the column only shows when some listing has one. */
   protected readonly hasGemLevel = computed(() => this.hasGemCols() && this.rows().some((r) => r.level != null));
@@ -71,6 +77,7 @@ export class TradeListingComponent {
     [
       COLUMN.preview,
       COLUMN.price,
+      ...(this.hasStock() ? [COLUMN.stock] : []),
       ...(this.hasGemLevel() ? [COLUMN.gemLevel] : []),
       ...(this.hasQuality() ? [COLUMN.quality] : []),
       ...(this.hasDps() ? [COLUMN.dps] : []),

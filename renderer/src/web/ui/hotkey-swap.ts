@@ -8,6 +8,15 @@ export function hotkeyGroup(name: string): string {
   return 'global';
 }
 
+// Same rules as the key capture: the Guide's hold key ends in a key main can read held; other global actions need a modifier unless F1-F24 or a nav key.
+const HOLD_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|Capslock|Escape|=|-)$/i;
+const BARE_OK = /^(F([1-9]|1\d|2[0-4])|PageUp|PageDown|Home|End|Insert|Capslock)$/i;
+function fitsAction(name: string, key: string): boolean {
+  if (!key || hotkeyGroup(name) !== 'global') return true;
+  if (name === 'guideHold') return HOLD_KEY.test(key.split('+').pop() ?? '');
+  return key.includes('+') || BARE_OK.test(key);
+}
+
 // Giving a key that another action of the group already has swaps them: that action takes the old key of this one.
 export function assignHotkey(hotkeys: HotkeyMap, name: string, key: string): Record<string, string> {
   const group = hotkeyGroup(name);
@@ -16,6 +25,7 @@ export function assignHotkey(hotkeys: HotkeyMap, name: string, key: string): Rec
   const swapped = Object.entries(hotkeys)
     .filter(([k, v]) => k !== name && hotkeyGroup(k) === group && same(v))
     // Old configs may already repeat a key: only the first holder takes the old one, so no new repeat is made.
-    .map(([k], i) => [k, i === 0 && !same(old) ? old : '']);
+    // A key the other action could not take (the hold key's bare Escape, a combo for the hold key) leaves it empty.
+    .map(([k], i) => [k, i === 0 && !same(old) && fitsAction(k, old) ? old : '']);
   return { ...Object.fromEntries(swapped), [name]: key };
 }

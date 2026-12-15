@@ -15,9 +15,15 @@ export class PriceEstimateComponent {
   protected svc = inject(PriceService);
 
   // Computed only from listings the site already returned; no item data goes to third parties.
-  protected readonly estimate = computed(() => {
+  private readonly rare = computed(() => {
     const p = this.state.plan();
-    if (!p || p.mode !== 'search' || p.rarity !== 'Rare' || p.unique) return null;
+    return !!p && p.mode === 'search' && p.rarity === 'Rare' && !p.unique;
+  });
+  // The box shows "loading" while the first search runs, so the window does not grow when the price arrives.
+  protected readonly loading = computed(() => this.rare() && this.svc.busy() && !this.svc.listings().length);
+
+  protected readonly estimate = computed(() => {
+    if (!this.rare()) return null;
     const divs = this.svc
       .listings()
       .slice(0, 10)

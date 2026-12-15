@@ -71,7 +71,9 @@ export class MapTrackerService {
   private load(): MapRun[] {
     try {
       const raw = localStorage.getItem(KEY);
-      return raw ? (JSON.parse(raw) as MapRun[]) : [];
+      const list: unknown = raw ? JSON.parse(raw) : [];
+      // A damaged value must not stop the Atlas tab from opening.
+      return Array.isArray(list) ? list.filter((r): r is MapRun => !!r && typeof r === 'object' && typeof r.mapId === 'string' && typeof r.secs === 'number') : [];
     } catch {
       return [];
     }

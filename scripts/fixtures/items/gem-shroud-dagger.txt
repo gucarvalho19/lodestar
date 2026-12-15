@@ -1,0 +1,29 @@
+Item Class: Skill Gems
+Rarity: Gem
+Shroud
+--------
+Attack, Melee, AoE, Duration, Travel
+Level: 23 (augmented)
+18 Levels from Gem
++5 Levels from Global Modifiers (augmented)
+Cost: 101 Mana
+Cooldown Time: 9.00s
+Attack Speed: 80% of base
+Attack Damage: 108%
+--------
+Requires: Level 78, 75 Dex, 75 Int
+Requires: Dagger
+--------
+Sockets: G G G 
+--------
+Cloak yourself in shadow, dash in the target direction and enter Stealth, creating a Shade at your previous location. Targets near the Shade take minor damage and are Blinded, and Unique monsters are Blinded in a much larger radius. This Skill can be used while using other Skills to interrupt them.
+--------
+Can't be Evaded
+300% more Stun buildup
+Shades have 2284 maximum Life
+Hits and Blinds targets within 2.5 metre radius
+Blinds Unique monsters within 8 metre radius
+Killing an enemy resets this Skill's Cooldown if it has no
+uses available and you are not in Stealth
+--------
+Skills can be managed in the Skills Panel.

@@ -15,6 +15,37 @@
       }
     </div>
   }
+  @if (rate(); as r) {
+    <button class="rate" [class.on]="rateOpen()" (click)="toggleRate()" [title]="'price.rate.title' | t" [attr.aria-label]="'price.rate.title' | t" [attr.aria-expanded]="rateOpen()" aria-haspopup="dialog">
+      <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M2 5h9.5L9 2.5 10 1.5 14.2 5.7 10 9.9 9 8.9 11.5 6.4H2zM14 11H4.5L7 8.5 6 7.5 1.8 11.7 6 15.9l1-1-2.5-2.5H14z" fill="currentColor"/></svg>
+      {{ rateInt() }}
+    </button>
+    @if (rateOpen()) {
+      <div class="rate-pop" role="dialog" [attr.aria-label]="'price.rate.title' | t">
+        <div class="rp-head">
+          @if (svc.image('divine'); as d) {
+            <img [src]="d" alt="" />
+          }
+          <span class="rp-eq">⇒</span>
+          <b>{{ rateInt() }}</b>
+          @if (svc.image(r.currency); as c) {
+            <img [src]="c" alt="" />
+          } @else {
+            <span>{{ rateAbbr() | t }}</span>
+          }
+        </div>
+        <div class="rp-lines">
+          @for (l of rateLines(); track l.div) {
+            <div class="rp-line">
+              <span>{{ fmtDiv(l.div) }} {{ 'price.rate.div' | t }}</span>
+              <span class="rp-arrow">⇒</span>
+              <span><b>{{ l.amount }}</b> {{ rateAbbr() | t }}</span>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  }
   <button class="pin" [class.on]="state.pinned()" (click)="togglePin()" [title]="(state.pinned() ? 'price.unpin' : 'price.pin') | t" [attr.aria-label]="'compare.pin' | t">
     <svg viewBox="0 0 16 16" width="13" height="13"><path d="M9.5 1.5l5 5-1.4 1.4-1-.3-2.6 2.6.3 2.2-1.2 1.2-2.7-2.7L2 14.2 1.8 14l3.3-3.4L2.4 7.9l1.2-1.2 2.2.3 2.6-2.6-.3-1z" fill="currentColor"/></svg>
   </button>

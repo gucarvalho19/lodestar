@@ -20,5 +20,5 @@ export function buildPlan(rawItem: ParsedItem, data: PriceDataService, range: nu
   if (plan.mode === 'unsupported') return plan;
   // No mod comes checked: only the pseudo mods and important properties.
   const { stats, unmatched } = createStatFilters(item, data, range, plan.isWaystone);
-  return applyPreset(item, plan, stats, unmatched, range, preset);
+  return applyPreset(item, plan, stats, unmatched, range, preset, data);
 }

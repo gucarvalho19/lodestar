@@ -2,62 +2,19 @@
 // Queries from the real items need the trade lists the app saved (open one price check before running); without them that part is skipped.
 // Usage: node --no-warnings scripts/test-trade-query.mjs
 import assert from 'node:assert/strict';
-import { EMPTY_DATA, loadFixtures, loadTradeData, makePriceData, ptTranslator, runner } from './item-fixtures.mjs';
+import { EMPTY_DATA, LISTINGS, checkQuery, loadFixtures, loadTradeData, makePriceData, ptTranslator, runner } from './item-fixtures.mjs';
 
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 const { buildPlan } = await import('../renderer/src/web/price-check/filters/create-plan.ts');
-const { buildSearchQuery, statIds } = await import('../renderer/src/web/price-check/trade/pathofexile-trade.ts');
-const { buildExchangeQuery } = await import('../renderer/src/web/price-check/trade/pathofexile-bulk.ts');
-const { toListingRows, groupListings, timeAgo, sellerStatus } = await import('../renderer/src/web/price-check/trade/listing-rows.ts');
+const { buildSearchQuery, statIds, impliedRarity, searchSiteUrl } = await import('../renderer/src/web/price-check/trade/pathofexile-trade.ts');
+const { buildExchangeQuery, exchangeMinimum, exchangeSiteUrl } = await import('../renderer/src/web/price-check/trade/pathofexile-bulk.ts');
+const { toListingRows, groupListings, needMorePages, timeAgo, sellerStatus, normalizedPrice } = await import('../renderer/src/web/price-check/trade/listing-rows.ts');
 const { cleanMarkup, toTip } = await import('../renderer/src/web/price-check/trade/price-tip.ts');
 
 const { test, note, done } = runner('busca no trade');
 const fixtures = loadFixtures();
 const byName = (n) => fixtures.find((f) => f.name === n).text;
-const LISTINGS = ['securable', 'available', 'online', 'any'];
-const GROUPS = new Set(['type_filters', 'equipment_filters', 'req_filters', 'misc_filters', 'map_filters', 'trade_filters']);
 const clone = (o) => JSON.parse(JSON.stringify(o));
-
-// Shape every query must have to be accepted by the site.
-function checkQuery(label, q, simple) {
-  const json = JSON.stringify(q);
-  assert.deepEqual(JSON.parse(json), q, `${label}: valor que não vira JSON (undefined/NaN/função)`);
-  assert.ok(!/null|NaN|Infinity/.test(json), `${label}: null ou NaN na busca`);
-  assert.deepEqual(q.sort, { price: 'asc' });
-  const { query } = q;
-  assert.ok(LISTINGS.includes(query.status.option), label);
-  for (const g of Object.keys(query.filters)) assert.ok(GROUPS.has(g), `${label}: grupo desconhecido ${g}`);
-  assert.deepEqual(query.filters.trade_filters.filters.collapse, { option: 'true' });
-  assert.equal(query.stats[0].type, 'and');
-  const seen = [];
-  for (const [i, group] of query.stats.entries()) {
-    assert.ok(['and', 'count'].includes(group.type), `${label}: grupo ${group.type}`);
-    if (group.type === 'count') {
-      assert.ok(i > 0 && !simple, `${label}: grupo count na busca simples`);
-      assert.deepEqual(group.value, { min: 1 });
-      assert.ok(group.filters.length >= 2 && group.filters.length <= 4, `${label}: count com ${group.filters.length} ids`);
-    }
-    for (const f of group.filters) {
-      assert.match(f.id, /^[a-z]+\.[\w|]+$/, `${label}: id ${f.id}`);
-      assert.equal(typeof f.disabled, 'boolean');
-      if (simple) assert.equal(f.disabled, false, `${label}: filtro desligado na busca simples`);
-      for (const [k, v] of Object.entries(f.value)) {
-        assert.ok(['min', 'max', 'option'].includes(k), `${label}: chave ${k}`);
-        if (k !== 'option') assert.ok(Number.isFinite(v) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, `${label}: ${f.id}.${k} = ${v}`);
-      }
-      if (f.value.min !== undefined && f.value.max !== undefined) assert.ok(f.value.min <= f.value.max);
-      if (group.type === 'and') seen.push(f.id);
-    }
-  }
-  assert.deepEqual(seen.filter((id, i) => seen.indexOf(id) !== i), [], `${label}: id repetido no grupo and`);
-  for (const [g, { filters }] of Object.entries(query.filters)) {
-    for (const [k, v] of Object.entries(filters)) {
-      assert.equal(typeof v, 'object', `${label}: ${g}.${k}`);
-      for (const n of ['min', 'max']) if (v[n] !== undefined) assert.ok(Number.isFinite(v[n]), `${label}: ${g}.${k}.${n}`);
-    }
-  }
-  assert.ok(json.length < 8000, `${label}: busca enorme (${json.length})`);
-}
 
 // ---------- query from plans without the site lists ----------
 
@@ -72,7 +29,8 @@ test('busca básica: categoria, status escolhido, collapse e ordenação', () =>
     assert.equal(q.query.status.option, l);
   }
   const q = buildSearchQuery(basePlan(), 'online');
-  assert.deepEqual(q.query.filters.type_filters.filters, { category: { option: 'accessory.ring' } });
+  // Rarity choice off: still no uniques (like EE2).
+  assert.deepEqual(q.query.filters.type_filters.filters, { category: { option: 'accessory.ring' }, rarity: { option: 'rare' } });
   assert.equal(q.query.type, undefined);
 });
 
@@ -81,7 +39,7 @@ test('pela base: "type" no lugar da categoria; único: nome, tipo e raridade; fo
   p.filters.byBase = true;
   const q = buildSearchQuery(p, 'online');
   assert.equal(q.query.type, 'Breach Ring');
-  assert.equal(q.query.filters.type_filters, undefined);
+  assert.deepEqual(q.query.filters.type_filters.filters, { rarity: { option: 'rare' } });
   const hh = buildPlan(parseItem(byName('items/headhunter.txt')), EMPTY_DATA, 10);
   const u = buildSearchQuery(hh, 'online');
   assert.deepEqual([u.query.name, u.query.type, u.query.filters.type_filters.filters.rarity], ['Headhunter', 'Heavy Belt', { option: 'unique' }]);
@@ -107,18 +65,127 @@ test('filtros do item: ilvl, qualidade, encaixes, nível exigido (só máximo), 
   assert.deepEqual(f.equipment_filters.filters.rune_sockets, { min: 2 });
   assert.deepEqual(f.req_filters.filters.lvl, { max: 59 });
   assert.equal(f.map_filters, undefined, 'tier desligado não entra');
+  p.filters.tier.enabled = true;
+  assert.deepEqual(buildSearchQuery(p, 'online').query.filters.map_filters.filters.map_tier, { min: 16, max: 16 }, 'tier exato como o EE2');
+});
+
+test('relíquia e charm começam pela base (como o EE2); a troca para categoria continua', () => {
+  const relic = fixtures.find((f) => /^Item Class: Relics\nRarity: Magic/m.test(f.text));
+  const p = buildPlan(parseItem(relic.text), EMPTY_DATA, 10);
+  assert.equal(p.filters.byBase, true);
+  assert.equal(buildSearchQuery(p, 'online').query.type, p.baseType);
+});
+
+test('mágico no preset da base: raridade "mágico" fica desligada e a busca não traz únicos', () => {
+  const magic = byName('items/breach-ring.txt').replace('Rarity: Rare\nGolem Finger\nBreach Ring', 'Rarity: Magic\nHumming Breach Ring of the Titan').replace(/\{ Prefix Modifier "Gentian"[^\n]*\n[^\n]*\n/, '').replace(/\{ Suffix Modifier "of the Philosopher"[^\n]*\n[^\n]*\n?/, '');
+  const p = buildPlan(parseItem(magic), EMPTY_DATA, 10, 'base');
+  assert.equal(p.preset, 'base');
+  assert.deepEqual(p.filters.rarity, { enabled: false, value: 'magic' });
+  assert.deepEqual(buildSearchQuery(p, 'online').query.filters.type_filters.filters.rarity, { option: 'nonunique' });
+});
+
+test('item corrompido duas vezes com "Corrompido = sim": busca os de duas vezes, nunca o contrário', () => {
+  const twice = byName('items/breach-ring.txt') + '\n--------\nTwice Corrupted';
+  const p = buildPlan(parseItem(twice), EMPTY_DATA, 10);
+  p.filters.corrupted = 'yes';
+  assert.deepEqual(buildSearchQuery(p, 'online').query.filters.misc_filters.filters.twice_corrupted, { option: 'true' });
+  const once = buildPlan(parseItem(byName('items/breach-ring.txt') + '\n--------\nCorrupted'), EMPTY_DATA, 10);
+  once.filters.corrupted = 'yes';
+  assert.deepEqual(buildSearchQuery(once, 'online').query.filters.misc_filters.filters.twice_corrupted, { option: 'false' });
+});
+
+test('não identificado da 1.0: tier vai em misc_filters.unidentified_tier, ligado só do tier 5 para cima (EE2)', () => {
+  const p = buildPlan(parseItem(byName('items/cryptic-helm-unidentified-tier.txt')), EMPTY_DATA, 10);
+  assert.deepEqual(p.filters.unidTier, { enabled: false, min: 2, max: null });
+  assert.equal(buildSearchQuery(p, 'online').query.filters.misc_filters?.filters.unidentified_tier, undefined);
+  const t6 = buildPlan(parseItem(byName('items/cryptic-helm-unidentified-tier.txt').replace('Tier 2', 'Tier 6')), EMPTY_DATA, 10);
+  assert.deepEqual(buildSearchQuery(t6, 'online').query.filters.misc_filters.filters.unidentified_tier, { min: 6 });
+});
+
+test('seletor de raridade: vem com a raridade do item; cada escolha vai para o site; "qualquer" não manda filtro', () => {
+  const rar = (r) => {
+    const p = basePlan();
+    if (r) p.filters.rarity = { enabled: true, value: r };
+    return buildSearchQuery(p, 'online').query.filters.type_filters.filters.rarity;
+  };
+  assert.deepEqual(rar(null), { option: 'rare' });
+  for (const r of ['normal', 'magic', 'rare', 'unique', 'nonunique']) assert.deepEqual(rar(r), { option: r });
+  assert.equal(rar('any'), undefined);
+});
+
+test('nível exigido como no EE2: só raro de campanha (nível e ilvl até 75), desligado; nunca na busca pela base', () => {
+  const ring = byName('items/breach-ring.txt');
+  assert.equal(buildPlan(parseItem(ring), EMPTY_DATA, 10).filters.reqLevel.max, null, 'ilvl 79: sem nível exigido');
+  const low = buildPlan(parseItem(ring.replace('Item Level: 79', 'Item Level: 60')), EMPTY_DATA, 10);
+  assert.deepEqual(low.filters.reqLevel, { enabled: false, min: null, max: 59 });
+  const magic = buildPlan(parseItem(ring.replace('Item Level: 79', 'Item Level: 60').replace('Rarity: Rare\nGolem Finger\nBreach Ring', 'Rarity: Magic\nHumming Breach Ring')), EMPTY_DATA, 10);
+  assert.equal(magic.filters.reqLevel.max, null, 'mágico: sem nível exigido');
+});
+
+test('único não identificado (texto sintético): raridade única e identified=false como no EE2; continua depois de escolher o nome', () => {
+  const p = buildPlan(parseItem('Item Class: Gloves\nRarity: Unique\nTorn Gloves\n--------\nItem Level: 40\n--------\nUnidentified'), EMPTY_DATA, 10);
+  const q = buildSearchQuery(p, 'online').query;
+  assert.deepEqual([q.type, q.filters.type_filters.filters.rarity, q.filters.misc_filters.filters.identified], ['Torn Gloves', { option: 'unique' }, { option: 'false' }]);
+  assert.equal(impliedRarity(basePlan()), 'nonunique');
+  // Same plan change as ItemFiltersComponent.pickUnique.
+  const picked = { ...p, unique: { name: 'Painter\'s Servant', type: 'Torn Gloves' }, filters: { ...p.filters, byBase: false, mirrored: 'any', sanctified: 'any' } };
+  const q2 = buildSearchQuery(picked, 'online').query;
+  assert.deepEqual([q2.name, q2.filters.type_filters.filters.rarity, q2.filters.misc_filters.filters.identified], ['Painter\'s Servant', { option: 'unique' }, { option: 'false' }]);
+});
+
+test('gema com 4 encaixes "G": gem_sockets mínimo 4', () => {
+  const g = buildPlan(parseItem(byName('items/gem-ethereal-knives-dagger.txt')), EMPTY_DATA, 10);
+  assert.deepEqual(buildSearchQuery(g, 'online').query.filters.misc_filters.filters.gem_sockets, { min: 4 });
+});
+
+test('corrompido uma vez (Pilar, real): manda twice_corrupted=false sem "corrompido" (EE2); unmodifiable não manda nada', () => {
+  const pillar = byName('items/pillar-of-the-caged-god.txt');
+  const misc = (t) => buildSearchQuery(buildPlan(parseItem(t), EMPTY_DATA, 10), 'online').query.filters.misc_filters?.filters;
+  assert.deepEqual(misc(pillar), { twice_corrupted: { option: 'false' } });
+  assert.equal(misc(pillar.replace(/\nCorrupted\n/, '\nUnmodifiable\n')), undefined, 'texto sintético: unmodifiable sem filtro de corrupção');
+  const p = buildPlan(parseItem(pillar), EMPTY_DATA, 10);
+  p.filters.corrupted = 'no';
+  assert.deepEqual(buildSearchQuery(p, 'online').query.filters.misc_filters.filters, { corrupted: { option: 'false' } });
+});
+
+test('duas vezes corrompido com santificado: não manda twice_corrupted (EE2)', () => {
+  const p = basePlan();
+  p.filters.corrupted = 'yes';
+  p.filters.twiceCorrupted = 'yes';
+  p.filters.sanctified = 'yes';
+  assert.equal(buildSearchQuery(p, 'online').query.filters.misc_filters.filters.twice_corrupted, undefined);
+  p.filters.sanctified = 'any';
+  assert.deepEqual(buildSearchQuery(p, 'online').query.filters.misc_filters.filters.twice_corrupted, { option: 'true' });
+});
+
+test('estados padrão como o EE2: item limpo exclui, item corrompido/espelhado/santificado não exclui o próprio tipo', () => {
+  const states = (patch) => buildPlan({ ...ring, ...patch }, EMPTY_DATA, 10).filters;
+  const pick = (f) => [f.corrupted, f.mirrored, f.sanctified];
+  assert.deepEqual(pick(states({})), ['no', 'no', 'no']);
+  assert.deepEqual(pick(states({ corrupted: true })), ['any', 'no', 'no']);
+  assert.deepEqual(pick(states({ mirrored: true })), ['no', 'any', 'no']);
+  assert.deepEqual(pick(states({ sanctified: true, corrupted: true })), ['any', 'no', 'any']);
+  assert.deepEqual(pick(states({ sanctified: true })), ['any', 'no', 'any'], 'santificado não manda "não corrompido" (EE2)');
+  const p = basePlan();
+  Object.assign(p.filters, { corrupted: 'no', mirrored: 'any', sanctified: 'yes' });
+  assert.deepEqual(buildSearchQuery(p, 'online').query.filters.misc_filters.filters, { sanctified: { option: 'true' } }, 'santificado tira o "não corrompido"');
 });
 
 test('corrompido, duas vezes, espelhado, santificado, sem fraturado', () => {
   const p = basePlan();
   const misc = () => buildSearchQuery(p, 'online').query.filters.misc_filters?.filters;
+  // Clean rare ring, like EE2: no corrupted, mirrored or sanctified copies.
+  assert.deepEqual(misc(), { corrupted: { option: 'false' }, mirrored: { option: 'false' }, sanctified: { option: 'false' } });
+  Object.assign(p.filters, { corrupted: 'any', mirrored: 'any', sanctified: 'any' });
   assert.equal(misc(), undefined);
   Object.assign(p.filters, { corrupted: 'yes', twiceCorrupted: 'yes' });
   assert.deepEqual(misc(), { corrupted: { option: 'true' }, twice_corrupted: { option: 'true' } });
   Object.assign(p.filters, { corrupted: 'no', twiceCorrupted: 'yes' });
   assert.deepEqual(misc(), { corrupted: { option: 'false' } }, 'duas vezes só junto com corrompido');
   Object.assign(p.filters, { corrupted: 'yes', twiceCorrupted: 'any', sanctified: 'no' });
-  assert.deepEqual(misc(), { corrupted: { option: 'true' } }, 'não santificado some quando corrompido = sim');
+  assert.deepEqual(misc(), { corrupted: { option: 'true' }, twice_corrupted: { option: 'false' } }, 'não santificado some quando corrompido = sim; corrompido uma vez exclui duas vezes');
+  Object.assign(p.filters, { corrupted: 'yes', twiceCorrupted: 'any', sanctified: 'yes' });
+  assert.deepEqual(misc(), { corrupted: { option: 'true' }, sanctified: { option: 'true' } }, 'santificado: sem filtro de duas vezes (EE2)');
   Object.assign(p.filters, { corrupted: 'any', sanctified: 'no', mirrored: 'no', noFractured: true });
   assert.deepEqual(misc(), { mirrored: { option: 'false' }, fractured_item: { option: 'false' }, sanctified: { option: 'false' } });
   Object.assign(p.filters, { sanctified: 'yes', mirrored: 'yes', noFractured: false });
@@ -193,6 +260,24 @@ test('troca em massa: status online (ou qualquer), mínimo só quando há', () =
   assert.equal(buildExchangeQuery('chaos', ['divine'], 'online', 5).query.minimum, 5);
 });
 
+test('câmbio: estoque mínimo só ligado e com pilha maior que 1', () => {
+  assert.equal(exchangeMinimum({ stack: 20, minStock: false }), undefined);
+  assert.equal(exchangeMinimum({ stack: 20, minStock: true }), 20);
+  assert.equal(exchangeMinimum({ stack: 1, minStock: true }), undefined);
+});
+
+test('links do site: busca com id, busca sem id (falhou) e câmbio com a moeda escolhida', () => {
+  assert.equal(searchSiteUrl('Rise of the Abyssal', 'AbC123', {}), 'https://www.pathofexile.com/trade2/search/poe2/Rise%20of%20the%20Abyssal/AbC123');
+  const body = { query: { status: { option: 'online' }, type: 'Breach Ring' }, sort: { price: 'asc' } };
+  const failed = new URL(searchSiteUrl('Standard', '', body));
+  assert.equal(failed.pathname, '/trade2/search/poe2/Standard');
+  assert.deepEqual(JSON.parse(failed.searchParams.get('q')), body);
+  const x = new URL(exchangeSiteUrl('Standard', 'chaos', 'exalted', 'securable', 10));
+  assert.equal(x.pathname, '/trade2/exchange/poe2/Standard');
+  assert.deepEqual(JSON.parse(x.searchParams.get('q')), { exchange: { status: { option: 'online' }, have: ['exalted'], want: ['chaos'], minimum: 10 } });
+  assert.equal(JSON.parse(new URL(exchangeSiteUrl('Standard', 'chaos', 'divine', 'any')).searchParams.get('q')).exchange.minimum, undefined);
+});
+
 // ---------- every real item, with the site lists ----------
 
 const trade = loadTradeData();
@@ -214,10 +299,11 @@ if (!trade) {
           const full = buildSearchQuery(all, 'securable');
           const simple = buildSearchQuery(all, 'securable', 'divine', true);
           checkQuery(`${preset}/${range} tudo ligado`, full, false);
-          checkQuery(`${preset}/${range} simples`, simple, true);
+          checkQuery(`${preset}/${range} simples`, simple, true, all);
           const count = (q) => q.query.stats.reduce((n, g) => n + g.filters.length, 0);
           assert.ok(count(simple) <= count(full), 'a busca simples tem mais filtros que a normal');
-          assert.equal(simple.query.stats.length, 1);
+          const twinGroups = all.stats.filter((s) => s.enabled && s.kind === 'stat' && ((s.anyOrigin && s.alt ? s.altTwins : s.twins) ?? []).length).length;
+          assert.equal(simple.query.stats.length, 1 + twinGroups);
         }
       }
     });
@@ -235,12 +321,24 @@ if (!trade) {
     assert.deepEqual(q.query.filters.type_filters.filters.category, { option: 'weapon.bow' });
   });
 
-  test('Headhunter: nome + tipo, raridade única, só os mods ligados ativos', () => {
+  test('crítico de arma: "increased Critical Hit Chance" busca o global OU o local (mesmo texto no site); simples usa o local', () => {
+    const plan = buildPlan(parseItem(byName('items/snare-trap-cannot-use.txt')), data, 10);
+    const crit = plan.stats.find((s) => s.key === '#% increased critical hit chance');
+    assert.deepEqual([crit.tradeId, crit.localId], ['explicit.stat_587431675', 'explicit.stat_2375316951']);
+    const on = { ...plan, stats: plan.stats.map((s) => ({ ...s, enabled: s === crit })) };
+    const groups = buildSearchQuery(on, 'securable').query.stats;
+    assert.deepEqual(groups.find((g) => g.type === 'count')?.filters.map((f) => f.id), ['explicit.stat_587431675', 'explicit.stat_2375316951']);
+    const simple = buildSearchQuery(on, 'securable', 'divine', true).query.stats[0].filters.filter((f) => !f.disabled);
+    assert.deepEqual(simple.map((f) => f.id), ['explicit.stat_2375316951']);
+  });
+
+  test('Headhunter: nome + tipo, raridade única, mods desligados (mais de 3, EE2)', () => {
     const q = buildSearchQuery(buildPlan(parseItem(byName('items/headhunter.txt')), data, 10), 'online');
     assert.deepEqual([q.query.name, q.query.type], ['Headhunter', 'Heavy Belt']);
     const f = q.query.stats[0].filters;
-    assert.deepEqual(f.filter((x) => x.disabled).map((x) => x.id), ['explicit.stat_2913235441']);
-    assert.deepEqual(f.find((x) => x.id === 'explicit.stat_3299347043').value, { min: 49 });
+    // More than 3 variable mods: all go disabled (EE2); life 55 (40-60) at 10% of the roll spread.
+    assert.ok(f.every((x) => x.disabled));
+    assert.deepEqual(f.find((x) => x.id === 'explicit.stat_3299347043').value, { min: 53 });
   });
 }
 
@@ -341,13 +439,43 @@ test('sellerStatus: online, afk e offline', () => {
   assert.equal(sellerStatus({}), 'offline');
 });
 
+const acc = (name, amount = 2, extra = {}) => ({ account: { name }, price: { amount, currency: 'divine' }, ...extra });
+
 test('groupListings: junta mesma conta, moeda e valor; não altera as linhas recebidas', () => {
-  const rows = toListingRows([listing({ id: '1' }), listing({ id: '2' }), listing({ id: '3', listing: { price: { amount: 3, currency: 'divine' } } }), listing({ id: '4', listing: { account: { name: 'Other' } } })], ctx());
+  const rows = toListingRows([listing({ id: '1' }), listing({ id: '2' }), listing({ id: '4', listing: { account: { name: 'Other' } } })], ctx());
   const before = clone(rows);
   const g = groupListings(rows);
-  assert.deepEqual(g.map((r) => [r.id, r.count]), [['1', 2], ['3', 1], ['4', 1]]);
+  assert.deepEqual(g.map((r) => [r.id, r.count]), [['1', 2], ['4', 1]]);
   assert.deepEqual(clone(rows), before);
   assert.deepEqual(groupListings([]), []);
+});
+
+test('groupListings: mesma conta com outro preço junta só nas duas últimas linhas', () => {
+  const ids = [['1', 'A', 2], ['2', 'A', 3], ['3', 'B', 4], ['4', 'C', 5], ['5', 'A', 6], ['6', 'C', 7], ['7', 'A', 2]];
+  const rows = toListingRows(ids.map(([id, name, amount]) => listing({ id, listing: acc(name, amount) })), ctx());
+  const g = groupListings(rows);
+  // 2: A is the last row; 5: A is no longer among the last two; 6: C is the second to last; 7: same price as row 1.
+  assert.deepEqual(g.map((r) => [r.id, r.count]), [['1', 3], ['3', 1], ['4', 2], ['5', 1]]);
+});
+
+test('groupListings: item empilhável soma o estoque em vez de contar', () => {
+  const rows = toListingRows([listing({ id: '1' }, { stackSize: 20 }), listing({ id: '2' }, { stackSize: 15 }), listing({ id: '3', listing: acc('Other') }, { stackSize: 7 })], ctx());
+  assert.deepEqual(rows.map((r) => r.stack), [20, 15, 7]);
+  const g = groupListings(rows);
+  assert.deepEqual(g.map((r) => [r.id, r.count, r.stack]), [['1', 1, 35], ['3', 1, 7]]);
+  assert.equal(toListingRows([listing()], ctx())[0].stack, null);
+});
+
+test('needMorePages: busca mais enquanto há poucas linhas ou muitas repetidas, até 100 e até o fim', () => {
+  const rows = (n, count = 1) => Array.from({ length: n }, () => ({ count }));
+  assert.equal(needMorePages(rows(10), 20, 200), false);
+  assert.equal(needMorePages(rows(9), 20, 200), true);
+  // 10 rows but only 6 listed up to twice.
+  assert.equal(needMorePages([...rows(6), ...rows(4, 3)], 20, 200), true);
+  assert.equal(needMorePages([...rows(7), ...rows(3, 3)], 20, 200), false);
+  assert.equal(needMorePages(rows(3), 20, 20), false);
+  assert.equal(needMorePages(rows(3), 100, 300), false);
+  assert.equal(needMorePages(rows(3), 90, 300), true);
 });
 
 // ---------- item tooltip ----------
@@ -399,5 +527,55 @@ test('toTip: propriedades, requisitos, mods com tier, pilha e estados', () => {
   assert.deepEqual(tip.sections.at(-1).map((l) => l.text), ['Corrupted', 'Unidentified']);
   assert.ok(tip.sections.every((s) => s.length && s.every((l) => l.text)), 'seção ou linha vazia');
 });
+
+// ---------- low-price currency (EE2 autoCurrency) ----------
+
+test('preço convertido: abaixo de 0,8 div vai para a moeda escolhida; acima, para divine; sem repetir a moeda do anúncio', () => {
+  // 1 div = 100 ex = 20 c.
+  assert.deepEqual(normalizedPrice({ currency: 'chaos', div: 0.1 }, 'exalted', 100), { n: 10, id: 'exalted' });
+  assert.deepEqual(normalizedPrice({ currency: 'alch', div: 0.05 }, 'chaos', 20), { n: 1, id: 'chaos' });
+  assert.deepEqual(normalizedPrice({ currency: 'chaos', div: 3 }, 'exalted', 100), { n: 3, id: 'divine' });
+  assert.equal(normalizedPrice({ currency: 'exalted', div: 0.1 }, 'exalted', 100), null, 'já está na moeda escolhida');
+  assert.equal(normalizedPrice({ currency: 'divine', div: 0.5 }, 'exalted', 100), null, 'anúncio em divine fica como está');
+  assert.equal(normalizedPrice({ currency: 'chaos', div: null }, 'exalted', 100), null, 'sem valor do poe.ninja');
+  assert.equal(normalizedPrice({ currency: '', div: 0 }, 'exalted', 100), null, 'sem preço');
+  assert.deepEqual(normalizedPrice({ currency: 'chaos', div: 0.1 }, 'exalted', undefined), { n: 0.1, id: 'divine' }, 'sem a cotação da moeda escolhida');
+});
+
+if (trade) {
+  const data = await makePriceData(trade.en);
+  test('pilha com separador de milhar (EE2): 1,234 e 1.234 viram 1234', () => {
+    const f = fixtures.find((x) => /Stack Size: 134\/10/.test(x.text));
+    for (const n of ['1,234', '1.234']) {
+      const plan = buildPlan(parseItem(f.text.replace('Stack Size: 134/10', `Stack Size: ${n}/10`)), data, 10);
+      assert.equal(plan.bulk?.stack, 1234, n);
+    }
+  });
+  test('espaço de patuá buscado no valor exato (EE2), mesmo na busca ampla', () => {
+    const plan = buildPlan(parseItem(byName('items/headhunter.txt')), data, 10);
+    const slot = plan.stats.find((x) => /charm slot/i.test(x.text));
+    assert.ok(slot, 'Headhunter tem o espaço de patuá');
+    assert.equal(slot.min, slot.value);
+  });
+  test('armadilha (Traps): categoria weapon.trap e troca base/categoria', () => {
+    const plan = buildPlan(parseItem(byName('items/snare-trap-cannot-use.txt')), data, 10);
+    assert.deepEqual([plan.category, plan.canToggleBase, plan.filters.byBase, plan.baseType], ['weapon.trap', true, false, 'Snare Trap']);
+    assert.deepEqual(buildSearchQuery(plan, 'online').query.filters.type_filters.filters.category, { option: 'weapon.trap' });
+    assert.equal(buildSearchQuery({ ...plan, filters: { ...plan.filters, byBase: true } }, 'online').query.type, 'Snare Trap');
+  });
+  test('moeda de Prospero mágica: busca pelo tipo "Prospero\'s Coin" com os mods ligados', () => {
+    for (const f of ['items/prosperos-coin-price-of-power.txt', 'items/prosperos-coin-azmeri-brew.txt']) {
+      const plan = buildPlan(parseItem(byName(f)), data, 10);
+      assert.equal(buildSearchQuery(plan, 'online').query.type, "Prospero's Coin", f);
+      assert.ok(plan.stats.filter((s) => s.kind === 'stat').every((s) => s.enabled), f);
+    }
+  });
+  test('"Ambushing Hits with this weapon inflict Bleeding" = implícito com 100%', () => {
+    const plan = buildPlan(parseItem(byName('items/obsidian-dagger-ambush-bleed.txt')), data, 10);
+    assert.deepEqual(plan.unmatched, []);
+    const s = plan.stats.find((x) => x.tradeId === 'implicit.stat_1811733220');
+    assert.equal(s?.value, 100);
+  });
+}
 
 done();

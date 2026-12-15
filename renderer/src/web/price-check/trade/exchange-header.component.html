@@ -37,6 +37,11 @@
         }
       </div>
     }
+    @if (bulk.stack > 1) {
+      <button class="min-stock" [class.on]="bulk.minStock" [attr.aria-pressed]="bulk.minStock" (click)="state.toggleMinStock()" [title]="'price.cx.minStockHint' | t">
+        <i></i>{{ 'price.cx.minStock' | t: { n: bulk.stack } }}
+      </button>
+    }
   </div>
   @if (svc.reference(); as ref) {
     @if (ref.related.length) {

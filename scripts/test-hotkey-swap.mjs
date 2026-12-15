@@ -23,6 +23,10 @@ same(assignHotkey(keys, 'treePrev', 'E'), { treeNext: 'Q', treePrev: 'E' }, 'tec
 same(assignHotkey(keys, 'treePrev', 'E').gemSetNext, undefined, 'teclas das gemas não mexem nas da árvore');
 same(assignHotkey(keys, 'passiveTree', ''), { passiveTree: '' }, 'apagar o atalho não mexe nos outros');
 same(assignHotkey({ a: 'F5', b: 'F5', c: 'F6' }, 'c', 'F5'), { a: 'F6', b: '', c: 'F5' }, 'dois já repetidos: só o primeiro recebe a tecla antiga');
+same(assignHotkey({ guideHold: 'Escape', hideout: 'F5' }, 'guideHold', 'F5'), { hideout: '', guideHold: 'F5' }, 'ESC solto do guia não vai para outra ação');
+same(assignHotkey({ guideHold: 'F5', hideout: 'Ctrl+H' }, 'hideout', 'F5'), { guideHold: 'Ctrl+H', hideout: 'F5' }, 'combinação também serve para a tecla de segurar');
+same(assignHotkey({ guideHold: 'F5', hideout: 'Ctrl+/' }, 'hideout', 'F5'), { guideHold: '', hideout: 'F5' }, 'tecla que não dá para segurar não vai para o guia');
+same(assignHotkey({ guideHold: 'F6', hideout: 'F5' }, 'hideout', 'F6'), { guideHold: 'F5', hideout: 'F6' }, 'tecla F troca com a de segurar');
 same([hotkeyGroup('passiveTree'), hotkeyGroup('treeZoomIn'), hotkeyGroup('gemSetPrev')], ['global', 'tree', 'gem'], 'grupos');
 
 console.log(errors ? `\n${errors} de ${checked} conferências falharam.` : `atalhos: ${checked} conferências OK`);

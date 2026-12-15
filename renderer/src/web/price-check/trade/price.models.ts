@@ -18,6 +18,8 @@ export interface ListingRow {
   quality: number | null;
   corrupted: boolean;
   count: number;
+  // Stackable items: the seller's stock (summed when rows merge); null otherwise.
+  stack: number | null;
   dps: number | null;
   tip: TipItem | null;
   mine: boolean;
@@ -42,6 +44,7 @@ export interface BulkRow {
   status: 'online' | 'afk' | 'offline';
   account: string;
   ign: string;
+  mine: boolean;
   div: number | null;
 }
 
@@ -59,7 +62,7 @@ export interface FetchedItem {
   id: string;
   gone?: boolean;
   listing: { whisper?: string; hideout_token?: string; in_demand?: boolean; indexed: string; price?: { amount: number; currency: string }; fee?: number; account: { name: string; lastCharacterName?: string; online?: { status?: string } | null } };
-  item: TradeItem & { properties?: { name: string; values: [string, number][] }[] };
+  item: TradeItem & { stackSize?: number; properties?: { name: string; values: [string, number][] }[] };
 }
 
 export interface ExchangeResult {

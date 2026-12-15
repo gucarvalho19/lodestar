@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TPipe } from '../../i18n/i18n';
-import { CURRENCY_OPTIONS, LISTED_OPTIONS, type ListedOption, type Listing } from '../filters/interfaces';
+import { CURRENCY_OPTIONS, LISTED_OPTIONS, type Listing } from '../filters/interfaces';
 import { PriceCheckState } from '../price-check.state';
 
 @Component({
@@ -19,16 +19,5 @@ export class ResultOptionsComponent {
 
   protected toggleDd(which: 'listing' | 'listed' | 'currency'): void {
     this.state.dd.set(this.state.dd() === which ? '' : which);
-  }
-
-  protected setListed(v: ListedOption): void {
-    this.state.setFilter('listed', v);
-    this.state.dd.set('');
-  }
-
-  protected setListing(l: Listing): void {
-    this.state.listing.set(l);
-    this.state.dirty.set(true);
-    this.state.dd.set('');
   }
 }

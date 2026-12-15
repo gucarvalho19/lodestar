@@ -10,7 +10,25 @@
 }
 
 .tbl.bulk {
-  --cols: minmax(0, 1fr) 74px 62px 74px;
+  --cols: minmax(0, 1fr) 74px 56px 50px 74px;
+}
+
+.tbl.bulk.seller {
+  --cols: minmax(0, 1fr) 74px 56px 50px 64px minmax(0, 88px);
+}
+
+.c-m .short {
+  margin-right: 3px;
+  color: var(--muted);
+}
+
+.c-m .you {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(194, 122, 67, 0.22);
+  color: #f4ebde;
+  font-size: var(--fs-xs);
 }
 
 .c-price .norm {

@@ -362,4 +362,61 @@ if (!translate) {
   });
 }
 
+test('item que o personagem não pode usar: o aviso não vira o nome', () => {
+  const it = parseItem(byName('items/snare-trap-cannot-use.txt'));
+  assert.deepEqual([it.itemClass, it.rarity, it.name, it.base, it.itemLevel], ['Traps', 'Rare', 'Dread Tool', 'Snare Trap', 53]);
+  const pt = parseItem('Item Class: Traps\nRarity: Rare\nVocê não pode usar este item. Os efeitos serão ignorados.\n--------\nDread Tool\nSnare Trap\n--------\nItem Level: 53');
+  assert.deepEqual([pt.name, pt.base, pt.itemLevel], ['Dread Tool', 'Snare Trap', 53]);
+});
+
+test('1.0: "Unidentified (Tier 2)" marca não identificado com o tier, e a base vem da linha única', () => {
+  const it = parseItem(byName('items/cryptic-helm-unidentified-tier.txt'));
+  assert.deepEqual([it.unidentified, it.unidTier, it.base, it.itemLevel], [true, 2, 'Cryptic Helm', 71]);
+  const old = parseItem('Item Class: Helmets\nRarity: Rare\nCryptic Helm\n--------\nItem Level: 71\n--------\nUnidentified');
+  assert.deepEqual([old.unidentified, old.unidTier], [true, null]);
+});
+
+test('requisitos com "(augmented)" entre o número e o atributo: lê Dex e Int (texto real)', () => {
+  const it = parseItem(byName('items/snare-trap-cannot-use.txt'));
+  assert.equal(it.levelReq, 45);
+  assert.deepEqual(it.attrs, [{ label: 'Dex', value: '33' }, { label: 'Int', value: '33' }]);
+});
+
+test('caractere invisível U+200B (ícone de gema) some do texto copiado, como no EE2', () => {
+  for (const n of ['items/snare-trap-cannot-use.txt', 'items/breach-ring.txt']) {
+    const text = byName(n);
+    assert.deepEqual(parseItem(text.replace(/\n/g, '\u200b\n').replace(/ /g, ' \u200b')), parseItem(text), n);
+  }
+});
+
+test('sintético: "Unmodifiable" marca não modificável e corrompido, como no EE2', () => {
+  const text = byName('items/breach-ring.txt');
+  const it = parseItem(text + '\n--------\nUnmodifiable');
+  assert.deepEqual([it.unmodifiable, it.corrupted, it.twiceCorrupted], [true, true, false]);
+  const plain = parseItem(text);
+  assert.deepEqual([plain.unmodifiable, plain.corrupted], [false, false]);
+});
+
+test('sintético: "Unscalable Value" não escala com a qualidade (EE2 applyIncr), as outras linhas escalam', () => {
+  const it = parseItem([
+    'Item Class: Charms', 'Rarity: Magic', 'Thawing Charm', '--------', 'Quality: +20% (augmented)', '--------', 'Item Level: 80', '--------',
+    '{ Implicit Modifier — 20% Increased }',
+    'Used when you become Frozen',
+    '{ Prefix Modifier "Test" (Tier: 1) — 20% Increased }',
+    '10(8-12)% increased Duration',
+    'Recover 5(4-6) Life when Used — Unscalable Value',
+  ].join('\n'));
+  const mod = it.mods.find((m) => m.kind === 'prefix');
+  assert.deepEqual(mod.lines.map(lineOf), ['12% increased Duration', 'Recover 5 Life when Used']);
+  assert.deepEqual(mod.lines[1].find((p) => p.value !== undefined), { value: 5, min: 4, max: 6, shown: '5' });
+});
+
+test('sintético: lembrete entre parênteses em várias linhas não vira mod (EE2 linesToStatStrings)', () => {
+  const head = 'Item Class: Rings\nRarity: Rare\nTest Loop\nGold Ring\n--------\nItem Level: 80\n--------\n';
+  const adv = parseItem(head + '{ Suffix Modifier "of Test" (Tier: 1) }\n+20(18-22) to Strength\n(Strength gives more Life\nand 5 more Damage)\n+10(8-12) to Dexterity');
+  assert.deepEqual(modTexts(adv), [['+20 to Strength', '+10 to Dexterity']]);
+  const plain = parseItem(head + '+20 to Strength\n(Strength gives 5 more Life\nand more Damage)\n+10 to Dexterity');
+  assert.deepEqual(modTexts(plain), [['+20 to Strength'], ['+10 to Dexterity']]);
+});
+
 done();

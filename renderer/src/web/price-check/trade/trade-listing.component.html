@@ -3,6 +3,9 @@
     <div class="th">
       <span></span>
       <span>{{ 'price.th.price' | t }}</span>
+      @if (hasStock()) {
+        <span>{{ 'price.th.stock' | t }}</span>
+      }
       @if (hasGemLevel()) {
         <span>{{ 'price.lvl' | t }}</span>
       }
@@ -33,10 +36,13 @@
             <img [src]="r.image" alt="" class="ico s" />
           }
           <small>{{ r.currencyText | game }}</small>
+          @if (svc.normalized(r); as nv) {
+            <small class="norm">({{ nv }})</small>
+          }
           @if (r.instant) {
             <span class="inst" [title]="'price.instant' | t">⚡</span>
           }
-          @if (r.count > 1) {
+          @if (r.count > 2) {
             <small class="x2">×{{ r.count }}</small>
           }
           @if (r.mine) {
@@ -49,6 +55,9 @@
             <small class="x2 bad">{{ 'price.gone' | t }}</small>
           }
         </span>
+        @if (hasStock()) {
+          <span class="c-m">{{ r.stack != null ? rate(r.stack) : '' }}</span>
+        }
         @if (hasGemLevel()) {
           <span class="c-m" [class.bad]="r.corrupted">{{ r.level ?? '' }}{{ r.corrupted ? '*' : '' }}</span>
         }
@@ -108,6 +117,13 @@
   @if (moreOnSite() && svc.tradeUrl()) {
     <button class="more-site" (click)="openSite.emit()">{{ 'price.moreOnSite' | t: { n: rate(svc.total()) } }} ↗</button>
   }
-} @else if (!svc.busy() && !svc.error()) {
+} @else if (svc.busy()) {
+  <div class="skel" role="status">
+    <div class="skel-h">{{ 'price.loadingOffers' | t }}</div>
+    @for (i of skelRows; track i) {
+      <div class="skel-r"><span></span></div>
+    }
+  </div>
+} @else if (!svc.error()) {
   <p class="note">{{ 'price.noResults' | t }}</p>
 }
