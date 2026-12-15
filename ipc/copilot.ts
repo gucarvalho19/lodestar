@@ -1,6 +1,7 @@
 export type Provider = '' | 'claude-code' | 'anthropic' | 'openai-compatible';
 export interface Config {
   enabled: boolean;
+  wiki: boolean;
   provider: Provider;
   model: string;
   url: string;

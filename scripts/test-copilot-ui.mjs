@@ -225,7 +225,7 @@ const deps = { shared, ipcMain, safeStorage, dataDir };
 // The simulated PoB2 takes its version from the folder path: start from the default, whatever the environment says.
 const envPob = process.env.LODESTAR_POB_PATH;
 delete process.env.LODESTAR_POB_PATH;
-const stop = registerCopilot({ ...deps, mock: true });
+let stop = registerCopilot({ ...deps, mock: true });
 if (envPob !== undefined) process.env.LODESTAR_POB_PATH = envPob;
 try {
   await assert.rejects(from({ mainFrame: {} })('status'));
@@ -233,6 +233,14 @@ try {
   await assert.rejects(from(overlay)('save', {}));
   const { config } = await invoke('status');
   assert.equal(config.enabled, false);
+  assert.equal(config.wiki, true);
+  await assert.rejects(invoke('save', { ...config, wiki: 'false' }));
+  assert.equal((await invoke('save', { ...config, wiki: false })).config.wiki, false);
+  await stop();
+  stop = registerCopilot({ ...deps, mock: true });
+  assert.equal((await invoke('status')).config.wiki, false);
+  assert.equal((await invoke('save', config)).config.wiki, true);
+  console.log('OK IPC wiki (mock): default, validation, save, reopen and re-enable');
   await assert.rejects(invoke('send', 'one', 'hello', {}));
   await assert.rejects(invoke('save', { ...config, provider: 'invalid' }));
   await assert.rejects(
@@ -412,12 +420,17 @@ try {
   const { config, tools } = await invoke('status');
   assert(tools.includes('simulate_item'));
   assert.equal(config.enabled, false);
+  assert.equal(config.wiki, true);
+  assert.equal((await invoke('save', { ...config, wiki: false })).config.wiki, false);
+  assert.equal(host.config.get().wiki, false);
+  assert.equal((await invoke('status')).config.wiki, false);
   const next = await invoke('save', {
     ...config,
     provider: 'claude-code',
     model: 'haiku',
     enabled: true,
   });
+  assert.equal(host.config.get().wiki, true);
   assert.equal(next.config.model, 'haiku');
   assert.equal(host.config.get().claudeCode.model, 'haiku');
   assert(next.providers.some((p) => p.id === 'claude-code'));

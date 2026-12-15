@@ -25,6 +25,7 @@ exports.registerCopilot = ({
   const file = path.join(dataDir, mock ? 'mock-settings.json' : 'settings.json');
   let config = {
     enabled: false,
+    wiki: true,
     provider: '',
     url: '',
     language: 'pt-BR',
@@ -48,7 +49,7 @@ exports.registerCopilot = ({
           typeof saved.config.enabled === 'boolean' &&
           ['', ...providers].includes(saved.config.provider),
       );
-      config = saved.config;
+      config = { ...saved.config, wiki: saved.config.wiki !== false };
       keys = saved.keys;
     }
   } catch {
@@ -121,6 +122,7 @@ exports.registerCopilot = ({
       models = Object.fromEntries(providers.map((id) => [id, c[section[id]].model]));
       config = {
         enabled: state.enabled,
+        wiki: c.wiki,
         provider: c.provider || '',
         model: models[c.provider] || '',
         url: c.openaiCompatible.baseUrl,
@@ -173,6 +175,7 @@ exports.registerCopilot = ({
     check(
       record(c) &&
         typeof c.enabled === 'boolean' &&
+        typeof c.wiki === 'boolean' &&
         ['pt-BR', 'en'].includes(c.language) &&
         ['', ...providers].includes(c.provider) &&
         string(c.model) &&
@@ -206,6 +209,7 @@ exports.registerCopilot = ({
       host.config.set({
         provider,
         enabled: c.enabled,
+        wiki: c.wiki,
         language: c.language,
         pobPath: c.pobPath,
         ...(provider
@@ -241,6 +245,7 @@ exports.registerCopilot = ({
     check(config === previous && !runs.size);
     const clean = {
       enabled: c.enabled,
+      wiki: c.wiki,
       provider: c.provider,
       model: c.model,
       url: c.url,

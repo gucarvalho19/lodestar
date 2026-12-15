@@ -93,7 +93,7 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
  "claudeCode": { "path": "", "model": "", "effort": "" },
  "anthropic": { "model": "", "effort": "", "baseUrl": "" },
  "openaiCompatible": { "baseUrl": "", "model": "" },
- "pobPath": "", "league": "", "language": "", "writeTools": null, "limits": null
+ "pobPath": "", "league": "", "language": "", "wiki": true, "writeTools": null, "limits": null
 }
 ```
 
@@ -105,7 +105,7 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
 | `anthropic.model/effort/baseUrl` | Vazio = padrão do agente (`claude-opus-5-5`, `medium`, `api.anthropic.com`). |
 | `openaiCompatible.baseUrl/model` | Ex.: `http://localhost:11434/v1` e `qwen3` (Ollama, sem chave), ou `https://api.openai.com/v1` com chave. |
 | `pobPath` | Pasta do PoB2 só do copiloto. Vazio = `pob.pobPath` do app, depois `LODESTAR_POB_PATH`, depois descoberta automática. Lido a cada chamada, sem reiniciar nada. |
-| `wiki` | `true` (padrão) deixa o Copiloto consultar a poe2wiki.net quando o modelo pede (`search_wiki`, `get_wiki_page`; `dados.md`, fonte 5). `false`: as duas ferramentas respondem `UNAVAILABLE` e nenhum pedido sai. Vale na chamada seguinte, sem reiniciar. **Falta o interruptor na tela.** |
+| `wiki` | `true` (padrão) deixa o Copiloto consultar a poe2wiki.net quando o modelo pede (`search_wiki`, `get_wiki_page`; `dados.md`, fonte 5). `false`: as duas ferramentas respondem `UNAVAILABLE` e nenhum pedido sai. Vale na chamada seguinte, sem reiniciar. Em Configurações → Copiloto, marque ou desmarque “Consultar a wiki do PoE2” e clique em Salvar. |
 | `league` | Liga do mercado. Vazio = `price.league` do app, depois a liga atual do trade (poe.ninja). |
 | `language` | Idioma das respostas (`pt-BR`, `en`…). Vai como `context.language` quando o turno não traz um. Vazio = pt-BR. |
 | `writeTools`, `limits` | `null` = padrões do agente (`agente.md`). |
