@@ -10,7 +10,7 @@ Rumo desde 2026-12-14: **copiloto de IA para PoE2** (build, simulação e assist
 "Copiloto" abaixo).
 
 Status: **fork do Guia do Exilado** (MIT, Electron 45 + Angular 22), feito na v0.8.0 e sincronizado até a **v0.9.2**
-(`docs/decisoes.md` D10 e D18; a versão do `package.json` acompanha a do Guia). Mantemos o login no site de trade e o price
+(`docs/decisoes.md` D10 e D20; a versão do `package.json` acompanha a do Guia). Mantemos o login no site de trade e o price
 check do Guia; OCR só por tecla (ver `docs/decisoes.md` D2/D3/D6). Nome e distribuição decididos em D8.
 
 Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o usuário:
@@ -53,7 +53,7 @@ Pendências do fork (ver `docs/decisoes.md` D7/D8), não mexa sem combinar com o
 - Git: branch `main`; `origin` = https://github.com/gucarvalho19/lodestar; `upstream` =
   https://github.com/zahduk/guia-do-exilado, só leitura (push bloqueado). Para trazer novidades do Guia:
   `git fetch --no-tags upstream && git merge upstream/main` (o upstream reescreveu o histórico em 2026-12; ver
-  `docs/decisoes.md` D10; a lista do que conferir a cada sincronização está em D18). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
+  `docs/decisoes.md` D10; a lista do que conferir a cada sincronização está em D20). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
   nos workflows. Trabalho que altera código: uma branch e um worktree do Orca por tarefa, merge na `main` só com aprovação.
   O workflow agendado "Twitch status" herdado do Guia fica desligado no GitHub (`gh workflow enable` reativa).
 - Dev: o Angular CLI exige **Node >= 24.15** (ou 22.22.3). Se o Node padrão for mais velho, use um Node novo (ex.: o 24.21.0

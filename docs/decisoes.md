@@ -570,7 +570,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   pedidos reais), `test:copilot-agent` (a regra do prompt), `test:copilot-core` e `test:copilot-host` (contagem e a
   chave `wiki`).
 
-## D18: Sincronização com o Guia v0.9.2 (feita na branch, 2026-12-14; merge na `main` depende do usuário)
+## D20: Sincronização com o Guia v0.9.2 (feita na branch, 2026-12-14; merge na `main` depende do usuário)
 - **Observado:** `upstream/main` em `2028215` (v0.9.2), 7 commits depois do último ponto trazido, `7505118` (v0.8.6;
   a D10 registra a v0.8.4, e a v0.8.6 entrou depois pelo merge `b9d9d56`, com conflito só de nome e versão). Diferença do
   upstream: 181 arquivos, +7,1 mil/−1,15 mil linhas. O que chegou está em `referencias/guia-do-exilado.md`, "Novidades da

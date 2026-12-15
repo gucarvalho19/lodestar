@@ -5,7 +5,7 @@
   Criado em 2026-11-27, 1 mantenedor. **Escolhido como base do projeto** (`../decisoes.md` D3).
 - Clone local para consulta: `F:\IA\Trabalhos\guia-do-exilado-src\repo` (sem `npm install`). O que mudou de uma versão para
   outra está em "Novidades da v0.8.0" e "Novidades da v0.9.x", abaixo. O Lodestar está sincronizado até a v0.9.2
-  (`../decisoes.md` D18).
+  (`../decisoes.md` D20).
 - Descrição: app gratuito para PoE2 em pt-BR/en: campanha, price check, regex, checagem de mapas, simulador de craft (beta),
   guias/builds, economia (poe.ninja), alarmes, notas, macros.
 - Origem: fork reescrito do Exile-UI; incorpora/credita Exiled Exchange 2, poe.re, ExileLens e Path of Building Community
@@ -84,7 +84,7 @@ O que isso muda em relação às regras da GGG (observado no código):
 - Dados de terceiros a conferir antes de redistribuir no fork: runas do poe2db e as tabelas de layout da stash.
 
 ## Novidades da v0.9.x (v0.9.0 a v0.9.2, 7 commits, `7505118..2028215`; 181 arquivos, +7,1 mil/−1,15 mil linhas)
-Trazidas para o Lodestar em 2026-12-14 (`../decisoes.md` D18). Das mensagens de commit, conferidas no código:
+Trazidas para o Lodestar em 2026-12-14 (`../decisoes.md` D20). Das mensagens de commit, conferidas no código:
 - **Price check igual ao Exiled Exchange 2 em mais itens:** a busca padrão, os filtros e a escolha do mod certo seguem o
   EE2 em charms, relíquias, únicos, corrompidos, nível exigido, armadilhas, moedas de Prospero, item que não dá para usar e
   item não identificado. Textos que o jogo escreve diferente do site e mods com o mesmo texto em vários ids são resolvidos
@@ -118,7 +118,7 @@ Trazidas para o Lodestar em 2026-12-14 (`../decisoes.md` D18). Das mensagens de 
 - **Testes novos:** `test:rate-gate`, `test:clip-restore`, `test:debug-items`, `test:div-rate`. Nenhuma dependência nova
   no `package.json` e nenhuma mudança em `.github/workflows/`.
 
-O que isso muda em relação às regras da GGG (observado no código; avaliação completa em `../decisoes.md` D18):
+O que isso muda em relação às regras da GGG (observado no código; avaliação completa em `../decisoes.md` D20):
 - **Cópia do item:** continua uma cópia por tecla, só com o PoE2 na frente. Agora é um Ctrl+C simples.
 - **Área de transferência:** com a opção ligada, o app lê o que estava copiado antes de pedir a cópia do item (texto, HTML,
   RTF e imagem), guarda em memória por no máximo 15 s e escreve de volta. É uma leitura a mais por tecla, de conteúdo que
