@@ -35,6 +35,8 @@ exports.registerCopilot = ({
   };
   let keys = {},
     firecrawl = '', // mock only: the Firecrawl key, encrypted like the provider keys
+    firecrawlPlain = '', // mock only: the same key in memory, for the simulated lookup (it never reaches a network)
+    mockPoe2db, // mock only: the real PoE2DB service over a network that does not exist
     error = '',
     core,
     agent,
@@ -72,9 +74,18 @@ exports.registerCopilot = ({
       }
       const backend = require('./mock/index.cjs');
       const agents = backend;
+      if (firecrawl && !firecrawlPlain) {
+        try {
+          firecrawlPlain = (await safeStorage.decryptStringAsync(Buffer.from(firecrawl, 'base64'))).result || '';
+        } catch {
+          firecrawlPlain = '';
+        }
+      }
+      mockPoe2db ??= backend.createMockPoe2db({ dataDir, enabled: () => config.poe2db === true, getKey: () => firecrawlPlain });
       core = await backend.createCopilot({
         dataDir,
         pobPath: config.pobPath,
+        poe2db: mockPoe2db,
         log: () => {},
         extraServices: {},
       });
@@ -139,7 +150,7 @@ exports.registerCopilot = ({
       available = state.providers;
     } else if (core?.status) engine = (await core.status()).engine;
     // PoE2DB through Firecrawl (docs/copiloto/integracao-ui.md §2.4): only whether a key is saved, never the key.
-    const fc = host ? host.poe2db?.status?.() : null;
+    const fc = host ? host.poe2db?.status?.() : mockPoe2db?.status();
     const poe2db = fc
       ? { enabled: fc.enabled, key: fc.key, reason: fc.reason, usage: fc.usage, last_error: fc.last_error, blocked_until: fc.blocked_until }
       : {
@@ -312,6 +323,8 @@ exports.registerCopilot = ({
     }
     if (key !== null) check(await safeStorage.isAsyncEncryptionAvailable());
     firecrawl = key === null ? '' : (await safeStorage.encryptStringAsync(key.trim())).toString('base64');
+    firecrawlPlain = key === null ? '' : key.trim();
+    mockPoe2db?.keyChanged();
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(file + '.tmp', JSON.stringify({ config, keys, firecrawl }));
     fs.renameSync(file + '.tmp', file);
@@ -329,14 +342,20 @@ exports.registerCopilot = ({
         ? { ok: true, remaining_credits: r.remaining_credits ?? null, plan_credits: r.plan_credits ?? null, period_end: r.period_end ?? null }
         : { ok: false, code: r.code, error: r.error };
     }
-    // Simulated backend: any key "works"; nothing leaves the computer.
-    return candidate || firecrawl ? { ok: true, remaining_credits: 500, plan_credits: 1000, period_end: null } : { ok: false, code: 'NO_KEY' };
+    // Simulated backend: the real service over a network that does not exist (mock/index.cjs, createMockPoe2db).
+    // A key with "invalid" in it is refused; any other "works". Nothing leaves the computer.
+    if (!mockPoe2db) return { ok: false, code: 'UNAVAILABLE' };
+    const r = await mockPoe2db.testKey({ key: candidate });
+    return r.ok
+      ? { ok: true, remaining_credits: r.remaining_credits ?? null, plan_credits: r.plan_credits ?? null, period_end: r.period_end ?? null }
+      : { ok: false, code: r.code, error: r.error };
   });
   handle('test', async () => {
     check(agent && config.enabled);
     try {
       const r = await agent.testProvider(config.provider);
-      return { ok: r?.ok === true, error: r?.error };
+      // error: the pt-BR sentence (reserve). code and details: for the screen to write it in its own language.
+      return { ok: r?.ok === true, error: r?.error, ...(r?.ok !== true && r?.code ? { code: r.code, details: r.details || {} } : {}) };
     } catch {
       return { ok: false };
     }
@@ -516,6 +535,12 @@ exports.registerCopilot = ({
   };
 };
 
+/**
+ * A saved conversation as the turns the chat draws. Each tool call comes back with what the live turn showed: `code`
+ * when it failed and `info` (the short result as fields: source, dates, the page address, credits spent), never the
+ * full result. A turn that ended in an error comes back with the `error` event. Conversations saved before these
+ * fields existed open the same, without them: the screen falls back to the saved text.
+ */
 async function history(conversation) {
   const rows = [];
   for (const m of (await conversation)?.messages || []) {
@@ -532,10 +557,21 @@ async function history(conversation) {
             summary: p.summary,
             durationMs: p.durationMs,
             ok: p.ok,
+            ...(typeof p.code === 'string' ? { code: p.code } : {}),
+            ...(record(p.info) ? { info: p.info } : {}),
           });
         }
-      events.push({ type: 'done', message: m.text || m.error?.message || '' });
+      const failed = record(m.error) && typeof m.error.code === 'string';
+      if (m.text || !failed) events.push({ type: 'done', message: m.text || '' });
+      if (failed)
+        events.push({
+          type: 'error',
+          code: m.error.code,
+          message: String(m.error.message || ''),
+          ...(record(m.error.details) ? { details: m.error.details } : {}),
+        });
     }
   }
   return rows;
 }
+exports.history = history;

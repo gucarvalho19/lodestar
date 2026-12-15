@@ -6,7 +6,30 @@ const { randomUUID } = require('node:crypto');
 const { createNotes, createPlayerNotesApi } = require('../notes/notes.cjs');
 const { CopilotError } = require('../errors.cjs');
 const { pobVersionInfo, parseVersion, compareVersions } = require('../../pob/pob-versions.cjs');
+const { createPoe2db } = require('../knowledge/poe2db.cjs');
+const { resultInfo, summarizeData } = require('../agent/tool-gate.cjs');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The PoE2DB lookup of the simulated backend: the real service (knowledge/poe2db.cjs: cache, usage, last_error, the
+ * two dates) over a network that does not exist. Nothing leaves the computer and no real key is ever checked:
+ * - a key that has "invalid" in it, or is "fc-" followed only by zeros, is refused like a revoked one (401);
+ * - any other key is accepted, with a made-up balance;
+ * - every page is the same invented text (nothing from poe2db.tw), "copied" two hours before the request, 1 credit.
+ */
+function createMockPoe2db({ dataDir, enabled, getKey }) {
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const fetchImpl = async (url, init = {}) => {
+    const key = String(init.headers?.Authorization || '').replace(/^Bearer\s+/, '');
+    if (/invalid/i.test(key) || /^fc-0+$/.test(key)) return json({ success: false, error: 'Unauthorized: Invalid token' }, 401);
+    if (String(url).endsWith('/v2/team/credit-usage')) return json({ success: true, data: { remainingCredits: 500, planCredits: 1000 } });
+    const page = JSON.parse(init.body).url;
+    const name = decodeURIComponent(page.split('/').pop()).replace(/_/g, ' ');
+    const markdown = `${name}\n\nMOCK page, invented by the simulated backend.\n\nLife\n\n321%\n\nResistance\n\n![IconEnemyResistanceFire](https://cdn.poe2db.tw/image/x/f.webp)12%![IconEnemyResistanceCold](https://cdn.poe2db.tw/image/x/c.webp)34%\n`;
+    return json({ success: true, data: { markdown, metadata: { title: `${name} - PoE2DB`, statusCode: 200, url: page, cacheState: 'hit', cachedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), creditsUsed: 1 } } });
+  };
+  return createPoe2db({ dataDir: path.join(dataDir || require('node:os').tmpdir(), 'mock-poe2db'), fetchImpl, enabled, getKey, sleep: async () => {} });
+}
 const initial = {
   dps: 48760,
   ehp: 14320,
@@ -65,7 +88,7 @@ const tools = [
 // version seen is kept in <dataDir>/mock-pob.json, as the engine keeps it in config.json. While the version is not a
 // checked one, the build has one gem the PoB2 "does not know" (list_skills, validate_build, export_build_planner).
 const MOCK_GEM = { group: 1, gem_index: 2, name: 'Lightning Penetration', enabled: true, message: 'Unrecognised gem name' };
-function createCopilot({ dataDir, pobPath = '', env = process.env } = {}) {
+function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null } = {}) {
   const builds = new Map();
   let active = '';
   const root = dataDir || require('node:os').tmpdir();
@@ -112,9 +135,18 @@ function createCopilot({ dataDir, pobPath = '', env = process.env } = {}) {
     },
   });
   const toolbox = {
-    list: () => tools.map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
+    // The two PoE2DB tools exist only with the switch on and a key saved, as in the app.
+    list: () => [...tools, ...(poe2db?.isEnabled() ? ['search_poe2db', 'get_poe2db_page'] : [])].map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
     async call(name, args = {}) {
       await wait(280);
+      if (name === 'search_poe2db' || name === 'get_poe2db_page') {
+        try {
+          if (!poe2db) throw new CopilotError('UNAVAILABLE', 'PoE2DB lookup is not available in this session.');
+          return { ok: true, data: name === 'search_poe2db' ? poe2db.search(args.query, { lang: args.lang }) : await poe2db.getPage(args.name, { lang: args.lang, find: args.find, section: args.section }) };
+        } catch (e) {
+          return { ok: false, code: e.code || 'INVALID', error: e.message, details: e.details ?? null };
+        }
+      }
       const id = args.buildId || active;
       const b = builds.get(id);
       const ok = (data) => ({
@@ -359,9 +391,33 @@ function createAgent({ toolbox, getConfig }) {
             name: 'add_note',
             ok: r.ok,
             summary: said + ' · MOCK',
+            info: r.ok ? { kind: 'text', text: said + ' · MOCK' } : { detail: String(r.error || '') },
             durationMs: Date.now() - started,
             ...(r.ok ? { data: r.data } : { code: r.code }),
           });
+          yield emit({ type: 'text_delta', text: said });
+          yield emit({ type: 'done', message: said });
+          return;
+        }
+        // "... poe2db ...": the mock model reads a page, as the real one does with get_poe2db_page (only with the
+        // switch on and a key saved). The page is the invented one of createMockPoe2db; the events have the real shape.
+        if (context.mode !== 'overlay' && /poe2db/i.test(text) && toolbox.list().some((t) => t.name === 'get_poe2db_page')) {
+          const pageArgs = { name: 'The Mock Warden', find: 'Resistance' };
+          yield emit({ type: 'tool_call', id, name: 'get_poe2db_page', args: pageArgs });
+          const started = Date.now();
+          const r = await toolbox.call('get_poe2db_page', pageArgs);
+          if (stopped) return;
+          yield emit({
+            type: 'tool_result',
+            id,
+            name: 'get_poe2db_page',
+            ok: r.ok,
+            summary: r.ok ? summarizeData(r.data) : `${r.code}: ${r.error}`,
+            info: r.ok ? resultInfo(r.data) : { detail: String(r.error || '') },
+            durationMs: Date.now() - started,
+            ...(r.ok ? { data: r.data } : { code: r.code }),
+          });
+          const said = r.ok ? (pt ? 'MOCK · Página lida: ' : 'MOCK · Page read: ') + r.data.url : `${r.code} · MOCK`;
           yield emit({ type: 'text_delta', text: said });
           yield emit({ type: 'done', message: said });
           return;
@@ -408,7 +464,9 @@ function createAgent({ toolbox, getConfig }) {
           name,
           ok: result.ok,
           summary: summary + ' · MOCK',
+          info: result.ok ? { kind: 'text', text: summary + ' · MOCK' } : { detail: String(result.error || '') },
           durationMs: Date.now() - start,
+          ...(result.ok ? {} : { code: result.code }),
         });
         const message =
           summary +
@@ -434,4 +492,4 @@ function createAgent({ toolbox, getConfig }) {
     },
   };
 }
-module.exports = { createAgent, createCopilot };
+module.exports = { createAgent, createCopilot, createMockPoe2db };
