@@ -81,7 +81,7 @@ receber `copilotHost` e repassar as chamadas (seção 5).
 | `copilot` | O objeto de `createCopilot`: `engine`, `toolbox`, `services` (`engine`, `store`, `notes`, `knowledge`, `wiki`, `poe2db`, `market`), `dataDir`, `shutdown`. |
 | `status({ probeProviders })` | Retrato para a tela de configurações e o cabeçalho do chat (abaixo). |
 | `isActive()` | `true` quando há provedor escolhido e o copiloto está ligado. |
-| `warmup()` | Deixa pronto o índice de conhecimento (dados lidos da pasta do PoB2 do jogador) **fora do turno**: quando precisa montar, monta numa thread de trabalho (`knowledge/index-worker.cjs`) e o processo principal só lê o cache em disco (cerca de 0,2 s). Só age com o copiloto ligado e pasta do PoB2 válida; lê arquivos locais, nada de rede nem de jogo; não sobe o PoB2. Resolve sempre: `{ status: 'ready', from: 'worker' \| 'cache' \| 'memory', entries, ms }`, `{ status: 'skipped', reason: 'DISABLED' \| 'NO_POB' \| 'RECENT' \| 'CLOSING' \| 'NO_KNOWLEDGE' }` ou `{ status: 'failed', error }` (nesse caso a primeira ferramenta de conhecimento monta como antes). O `copilot-ipc.cjs` já chama sem esperar a cada `status` pedido pela janela principal e depois de `save`; chamadas repetidas custam nada (a verificação é espaçada em 60 s). A tela não precisa fazer nada. |
+| `warmup()` | Deixa pronto o índice de conhecimento (dados lidos da pasta do PoB2 do jogador) **fora do turno**: quando precisa montar, monta numa thread de trabalho (`knowledge/index-worker.cjs`) e o processo principal só lê o cache em disco (cerca de 0,2 s). Só age com o copiloto ligado e pasta do PoB2 válida; lê arquivos locais, nada de rede nem de jogo; não sobe o PoB2. Resolve sempre: `{ status: 'ready', from: 'worker' \| 'cache' \| 'memory', entries, ms }`, `{ status: 'skipped', reason: 'DISABLED' \| 'NO_POB' \| 'RECENT' \| 'CLOSING' \| 'NO_KNOWLEDGE' }` ou `{ status: 'failed', error, repeated? }` (nesse caso a primeira ferramenta de conhecimento monta como antes; a falha fica lembrada para os mesmos arquivos e não sobe outra thread: as chamadas seguintes respondem `repeated: true`). O `copilot-ipc.cjs` já chama sem esperar a cada `status` pedido pela janela principal e depois de `save`; chamadas repetidas custam nada (a verificação é espaçada em 60 s, também depois de uma falha). A tela não precisa fazer nada. |
 | `shutdown()` | Cancela turnos, para a voz e o processo do PoB2. Chame no `before-quit`. |
 | `dataDir` | `<userData>/copilot`. |
 
@@ -779,8 +779,9 @@ O backend manda **código e campos**; a tela escreve a frase no idioma da interf
 | Campo | Significado |
 |---|---|
 | `kind` | `empty` (sem dados), `text` (a ferramenta escreveu o resumo dela; vem em `text`, como ela escreveu), `list` (`count` entradas) ou `fields` |
+| `text_id`, `values` | Com `text`, quando a ferramenta também manda o resumo em campos (`summary_id` e `summary_values` no resultado): a tela escreve a frase `cp.sum.<text_id>` com `values` (até 6 textos curtos ou números) e usa `text` quando não conhece o id. Hoje: as notas (`note_saved`, `note_duplicate`, `note_updated`, `note_unchanged`, `note_removed`; `values`: `scope` `player` ou `build`, `build` com o nome, `text` com a nota cortada em 90 caracteres) |
 | `keys` | Com `fields`: os primeiros 6 nomes de campo do resultado (sem `source`, `source_id`, datas, `warnings`, `assumptions`) |
-| `source`, `source_id` | A fonte por extenso (até 200 caracteres, sem corte no meio) e, quando a fonte tem um id fixo, o id (`poe2db`): com ele a tela usa o nome dela para a fonte (`cp.src.<id>`) |
+| `source`, `source_id` | A fonte por extenso (até 200 caracteres, sem corte no meio) e, quando a fonte tem um id fixo, o id (`poe2db`; no craft, `lodestar_craft`, `lodestar_craft_materials` e `lodestar_craft_rules`): com ele a tela usa o nome dela para a fonte (`cp.src.<id>`) |
 | `as_of` | Data do dado |
 | `page_copy_at`, `read_by_app_at` | PoE2DB: data da cópia da página no Firecrawl e quando o app leu (seção 2.4) |
 | `url` | Endereço `https` da página lida (wiki, PoE2DB), para "Abrir a fonte" |
@@ -795,7 +796,7 @@ modelo recebeu. `info` nunca traz o conteúdo do resultado: o texto de uma pági
 
 | Campo | Significado |
 |---|---|
-| `reason` | Um código mais fino: `EMPTY` ou `TOO_LONG` em `BAD_INPUT`; o `reasonCode` do provedor em `PROVIDER_NOT_READY` (`NO_API_KEY`, `CLI_NOT_FOUND`…); `NO_PROVIDER` em `COPILOT_DISABLED` |
+| `reason` | Um código mais fino: `EMPTY` ou `TOO_LONG` em `BAD_INPUT`; o `reasonCode` do provedor em `PROVIDER_NOT_READY` (`NO_API_KEY`, `CLI_NOT_FOUND`…); `NO_PROVIDER` em `COPILOT_DISABLED`; `MODEL_UNAVAILABLE` em `PROVIDER_ERROR` (o provedor não aceitou o modelo escolhido: a frase manda trocar o modelo nas configurações, e `detail` traz as palavras do provedor sem a instrução de terminal `--model`) |
 | `detail` | As palavras do provedor ou da exceção (o que vinha depois dos dois-pontos na mensagem), já sem chave nem token |
 | `provider`, `seconds`, `limit` | Os valores da frase (`UNKNOWN_PROVIDER`, `TIMEOUT`, `BAD_INPUT`/`TOO_LONG`) |
 
@@ -810,9 +811,9 @@ turno ao vivo (endereço da fonte, crédito, código da recusa), sem o `data`. C
 abrem igual, sem eles: a tela cai no `summary` salvo e troca só as partes fixas dele (`savedSummary`), e mostra o
 `message` salvo do erro.
 
-**Fica em pt-BR no backend, de propósito ou por enquanto:** o resumo que a própria ferramenta escreve (`kind: text`:
-notas do jogador, linha de build no `import_build`), o `summary` do `confirm_request` e o `reason`/`egress` de
-`providers()`.
+**Fica em pt-BR no backend, de propósito ou por enquanto:** o resumo que a própria ferramenta escreve sem `text_id`
+(`kind: text`: contagem do `list_notes`, linha de build no `import_build`), o `summary` do `confirm_request` e o
+`reason`/`egress` de `providers()`.
 
 `context` do `send`: `{ mode: 'chat' | 'overlay', language?, ...dados }`. `mode: 'overlay'` pede resposta de até 4
 linhas. O resto (tela de origem, item em foco) vai ao modelo como dado num bloco `<app_context>`. Antes dele o
