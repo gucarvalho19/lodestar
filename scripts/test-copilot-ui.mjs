@@ -931,3 +931,73 @@ try {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// One PoB2 folder for the Copilot and the Upgrader (docs/decisoes.md D23): the folder saved on the Copilot screen is
+// also written to the app settings when the app has none and the folder is a valid PoB2; never over another one.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-pob-share-'));
+  const pobFolder = (name) => {
+    const folder = path.join(dir, name);
+    for (const rel of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) {
+      fs.mkdirSync(path.dirname(path.join(folder, rel)), { recursive: true });
+      fs.writeFileSync(path.join(folder, rel), '');
+    }
+    fs.writeFileSync(path.join(folder, 'manifest.xml'), '<PoBVersion>\n<Version number="0.26.0"/>\n</PoBVersion>\n');
+    return folder;
+  };
+  const notPob = path.join(dir, 'not-pob');
+  fs.mkdirSync(notPob);
+  fs.writeFileSync(path.join(notPob, 'lua51.dll'), 'MZ');
+  const first = pobFolder('pob-a'),
+    second = pobFolder('pob-b');
+  const writes = [];
+  const setAppConfig = (next) => {
+    writes.push(next);
+    shared.config = next;
+  };
+  const h = createCopilotHost({
+    userDataDir: path.join(dir, 'user'),
+    getAppConfig: () => shared.config,
+    safeStorage: { isEncryptionAvailable: () => true, encryptString: () => Buffer.from('fixture'), decryptString: () => '' },
+  });
+  shared.config = { price: { league: 'Standard' }, pob: { enabled: true, pobPath: '', profiles: [{ id: 'p1' }] } };
+  const close = registerCopilot({ ...deps, host: h, mock: false, setAppConfig });
+  try {
+    const start = (await invoke('status')).config;
+    // Not a PoB2 folder: the Copilot keeps what the player typed, the app settings are not written.
+    let r = await invoke('save', { ...start, pobPath: notPob });
+    assert.deepEqual([writes.length, 'pobShared' in r, shared.config.pob.pobPath], [0, false, '']);
+    // No folder at all: nothing to share.
+    r = await invoke('save', { ...start, pobPath: '' });
+    assert.deepEqual([writes.length, 'pobShared' in r], [0, false]);
+    // App without a folder and a valid one saved here: written once, the rest of the settings untouched.
+    r = await invoke('save', { ...start, pobPath: first });
+    assert.equal(r.pobShared, true);
+    assert.equal(writes.length, 1);
+    assert.deepEqual(shared.config, { price: { league: 'Standard' }, pob: { enabled: true, pobPath: first, profiles: [{ id: 'p1' }] } });
+    assert.equal(h.config.get().pobPath, first, 'the Copilot keeps its own setting too');
+    assert.equal(r.pob.path, first);
+    // Saved again: the app already has it, so no write and no notice.
+    r = await invoke('save', { ...r.config });
+    assert.deepEqual([writes.length, 'pobShared' in r], [1, false]);
+    // The app has a folder (chosen in the Upgrader): another valid folder saved here never replaces it.
+    r = await invoke('save', { ...r.config, pobPath: second });
+    assert.deepEqual([writes.length, 'pobShared' in r, shared.config.pob.pobPath, h.config.get().pobPath], [1, false, first, second]);
+    // Settings without the pob section yet (a new profile): the section is created with the folder only.
+    shared.config = { ui: { lang: 'en' } };
+    r = await invoke('save', { ...r.config, pobPath: ' ' + second + ' ' });
+    assert.equal(r.pobShared, true);
+    assert.deepEqual(shared.config, { ui: { lang: 'en' }, pob: { pobPath: second } });
+    // Settings not read yet, or no way to write them (tests, the simulated backend): nothing happens.
+    shared.config = undefined;
+    r = await invoke('save', { ...r.config, pobPath: first });
+    assert.deepEqual([writes.length, 'pobShared' in r], [2, false]);
+    for (const dict of [PT_BR, EN]) assert.ok(dict['cp.pobShared']?.includes('Upgrader'));
+    assert.notEqual(PT_BR['cp.pobShared'], EN['cp.pobShared']);
+    console.log('OK PoB2 folder shared with the Upgrader: app empty writes, app set untouched, invalid folder writes nothing');
+  } finally {
+    await close();
+    delete shared.config;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}

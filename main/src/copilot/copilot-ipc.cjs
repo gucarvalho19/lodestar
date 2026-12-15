@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { validatePobPath } = require('../pob/pob-discovery.cjs');
 const providers = ['claude-code', 'anthropic', 'openai-compatible'];
 const check = (condition) => {
   if (!condition) throw Error('Invalid copilot request');
@@ -20,8 +21,21 @@ exports.registerCopilot = ({
   dataDir,
   host,
   startupError,
+  setAppConfig,
   mock = process.env.LODESTAR_COPILOT_MOCK === '1',
 }) => {
+  // One PoB2 folder for the Copilot and the Upgrader (docs/decisoes.md D23): a folder saved here also becomes the
+  // app's (config.pob.pobPath, the one the Upgrader reads) when the app has none and the folder is a valid PoB2.
+  // A folder the player already chose in the Upgrader is never replaced. Answers whether the app setting was written.
+  const sharePobFolder = (folder) => {
+    const app = shared.config;
+    if (!setAppConfig || !app || typeof app !== 'object' || !folder.trim()) return false;
+    if (String(app.pob?.pobPath || '').trim()) return false;
+    const checked = validatePobPath(folder);
+    if (!checked.valid) return false;
+    setAppConfig({ ...app, pob: { ...app.pob, pobPath: checked.path || folder.trim() } });
+    return true;
+  };
   const file = path.join(dataDir, mock ? 'mock-settings.json' : 'settings.json');
   let config = {
     enabled: false,
@@ -261,9 +275,10 @@ exports.registerCopilot = ({
           : {}),
       });
       if (key !== undefined) host.secrets.set(provider + '.apiKey', key || '');
+      const pobShared = sharePobFolder(c.pobPath);
       const state = await status(true);
       warm(shared.mainWin?.webContents); // turned on, or another PoB2 folder
-      return state;
+      return pobShared ? { ...state, pobShared: true } : state;
     }
     const previous = config;
     const next = { ...keys };

@@ -106,7 +106,7 @@ Saída real (`scripts/test-copilot-host.mjs`, depois de `config.set({ provider, 
 | `claudeCode.path/model/effort` | Caminho do `claude.exe` (vazio = PATH e `~/.local/bin`), modelo (`haiku`, `sonnet`, `opus` ou vazio = padrão do CLI), esforço (`low`…`max`). |
 | `anthropic.model/effort/baseUrl` | Vazio = padrão do agente (`claude-opus-5-5`, `medium`, `api.anthropic.com`). |
 | `openaiCompatible.baseUrl/model` | Ex.: `http://localhost:11434/v1` e `qwen3` (Ollama, sem chave), ou `https://api.openai.com/v1` com chave. |
-| `pobPath` | Pasta do PoB2 só do copiloto. Vazio = `pob.pobPath` do app, depois `LODESTAR_POB_PATH`, depois descoberta automática. Lido a cada chamada, sem reiniciar nada. |
+| `pobPath` | Pasta do PoB2 só do copiloto. Vazio = `pob.pobPath` do app, depois `LODESTAR_POB_PATH`, depois descoberta automática. Lido a cada chamada, sem reiniciar nada. No app, salvar pela tela também grava a pasta em `pob.pobPath` quando o app não tem pasta (seção 5, "Pasta do PoB2 também no Upgrader"). |
 | `wiki` | `true` (padrão) deixa o Copiloto consultar a poe2wiki.net quando o modelo pede (`search_wiki`, `get_wiki_page`; `dados.md`, fonte 5). `false`: as duas ferramentas saem da lista oferecida ao modelo nos três provedores (`toolbox.list()`, `status().tools.count` passa de 51 a 49; `groups[].tools` continua contando as registradas) e a mensagem leva uma linha `wiki_note` no `<app_context>` dizendo que a consulta está desligada; chamadas diretas pelo nome ainda respondem `UNAVAILABLE` (`details.setting: "wiki"`) e nenhum pedido sai. Vale no turno seguinte, sem reiniciar. Em Configurações → Copiloto, marque ou desmarque “Consultar a wiki do PoE2” e clique em Salvar. |
 | `poe2db` | `false` (padrão). `true` deixa o Copiloto ler páginas do poe2db.tw pelo Firecrawl quando o modelo pede, **se houver chave do Firecrawl salva** (seção 2.4; `dados.md`, fonte 6). Sem as duas coisas, `search_poe2db` e `get_poe2db_page` não são oferecidas ao modelo (`status().tools.count` fica em 51; com elas, 53) e nenhum pedido sai. Vale no turno seguinte, sem reiniciar. |
 | `league` | Liga do mercado. Vazio = `price.league` do app, depois a liga atual do trade (poe.ninja). |
@@ -861,6 +861,25 @@ Diferenças entre o que o código da UI espera hoje e o backend real:
 
 O overlay continua com a regra atual: só `simulate_item` com o último item lido pela tecla e confirmação sempre
 recusada no overlay (o código da UI já faz isso).
+
+### Pasta do PoB2 também no Upgrader (D23)
+
+O Upgrader lê só `config.pob.pobPath`, do app. Para quem configura o PoB2 pela tela do Copiloto não ficar com o
+Upgrader sem pasta, o `copilot:save` grava a mesma pasta na configuração do app quando as três coisas valem:
+
+- o app não tem pasta (`config.pob.pobPath` vazio);
+- a pasta salva passa no `validatePobPath` (`main/src/pob/pob-discovery.cjs`), conferido no processo principal;
+- o `registerCopilot` recebeu `setAppConfig` (o `main.cjs` passa a função que grava o `config.json` e manda
+  `config:changed` a todas as janelas).
+
+```js
+registerCopilot({ ipcMain, safeStorage, shared, host, dataDir, setAppConfig: (next) => { /* grava e avisa as janelas */ } });
+```
+
+A resposta do `save()` traz `pobShared: true` só quando a configuração do app foi gravada (`Status.pobShared` em
+`ipc/copilot.ts`); nas outras respostas o campo não existe. A tela mostra então a frase `cp.pobShared`, no idioma da
+interface, numa linha própria (`#cp-pob-shared`), até a próxima ação. Uma pasta que o app já tem nunca é trocada.
+Com o backend simulado nada é gravado no app.
 
 ## 6. Voz: o que entra nos arquivos da UI
 

@@ -115,16 +115,18 @@ function registerIpc() {
   const { ipcMain, safeStorage, net } = require('electron');
   const mock = process.env.LODESTAR_COPILOT_MOCK === '1';
   let host, startupError;
+  // Settings changed by the main process: stored and told to every window (an old copy in a window would undo it).
+  const setAppConfig = (next) => {
+    shared.config = next;
+    shared.configStore.write(next);
+    overlays.broadcastConfig();
+  };
   if (!mock) {
     try {
       // The copilot has no build list of its own in the app: it uses the Upgrader's (docs/decisoes.md D13).
       const buildSource = require('./copilot/upgrader-source.cjs').createUpgraderBuildSource({
         getConfig: () => shared.config,
-        setConfig: (next) => {
-          shared.config = next;
-          shared.configStore.write(next);
-          overlays.broadcastConfig();
-        },
+        setConfig: setAppConfig,
         isReady: () => !!shared.configStore,
         buildsDir: path.join(app.getPath('userData'), 'pob-builds'),
         importCode: (input, profileId) => shared.pobWorker.importCode(input, profileId),
@@ -162,6 +164,8 @@ function registerIpc() {
   }
   stopCopilot = require('./copilot/copilot-ipc.cjs').registerCopilot({
     ipcMain, safeStorage, shared, host, startupError, mock,
+    // The PoB2 folder saved in the Copilot also serves the Upgrader when the app has none (docs/decisoes.md D23).
+    setAppConfig: (next) => { if (shared.configStore) setAppConfig(next); },
     dataDir: path.join(app.getPath('userData'), 'copilot'),
   });
   macroMenu.registerMacroIpc();

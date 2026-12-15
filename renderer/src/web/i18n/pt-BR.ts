@@ -2301,6 +2301,7 @@ export const PT_BR: Record<string, string> = {
   'cp.failed': 'Falha na operação. Confira a configuração e tente novamente.',
   'cp.tested': 'Provedor respondeu',
   'cp.saved': 'Configurações salvas',
+  'cp.pobShared': 'O Upgrader não tinha pasta do PoB2 e passou a usar esta também.',
   'cp.new': 'Nova',
   'cp.history': 'Histórico de conversas',
   'cp.delete': 'Excluir',
