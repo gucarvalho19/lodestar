@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { Status, Config, Poe2dbTest } from '../../../../ipc/copilot';
-import { when } from './adapter';
+import { counted, errorText, when } from './adapter';
 @Component({
   selector: 'app-copilot-settings',
   imports: [FormsModule, TPipe, CopilotVoiceSettingsComponent],
@@ -96,7 +96,13 @@ export class CopilotSettingsComponent {
   fcCheck() {
     const key = this.fcTyped();
     if (key === null) return;
-    void this.fcRun(async () => this.fcTest.set(await this.api.poe2dbTest(key || undefined)));
+    void this.fcRun(async () => {
+      const result = await this.api.poe2dbTest(key || undefined);
+      // The test can change what the status says about the saved key (a failure that ended, or a new one).
+      const next = await this.api.status();
+      this.state.update((s) => (s ? { ...s, poe2db: next.poe2db } : s));
+      this.fcTest.set(result);
+    });
   }
   fcTestText(r: Poe2dbTest) {
     if (!r.ok) return this.fcReason(r.code);
@@ -126,7 +132,7 @@ export class CopilotSettingsComponent {
         ? new Date(year, month - 1, 1).toLocaleDateString(this.i.locale(), { month: 'long', year: 'numeric' })
         : String(u.month),
       credits: n(u.month_credits),
-      pages: n(u.month_pages),
+      pages: counted(this.i, 'cp.fc.pages', Number(u.month_pages) || 0),
       session: n(u.session_credits),
     });
   }
@@ -196,7 +202,7 @@ export class CopilotSettingsComponent {
       this.apply(await this.api.save(next, remove ? null : this.key.trim() || undefined));
       if (action === 'test') {
         const result = await this.api.test();
-        this.detail.set(result.error || '');
+        this.detail.set(errorText(this.i, { ...result, message: result.error }));
         return result.ok ? 'tested' : 'failed';
       }
       return 'saved';

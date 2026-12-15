@@ -3,7 +3,7 @@ import { ItemInfoComponent } from '../item-check/item-info.component';
 import { MarkdownComponent } from './markdown.component';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
-import { displayNumber, engineText, tool, when, type Block } from './adapter';
+import { displayNumber, engineText, errorText, tool, when, type Block } from './adapter';
 @Component({
   imports: [MarkdownComponent, ItemInfoComponent, TPipe],
   selector: 'app-item-wrapper',
@@ -84,10 +84,8 @@ export class ItemOverlayComponent {
     const events = this.api?.listen(({ conversationId, event }) => {
       if (this.session !== conversationId) return;
       if (event.type === 'text_delta') this.message.update((t) => t + event.text);
-      if (
-        event.type === 'error' ||
-        (event.type === 'done' && typeof event.message === 'string' && event.message)
-      )
+      if (event.type === 'error') this.message.set(errorText(this.i, event));
+      if (event.type === 'done' && typeof event.message === 'string' && event.message)
         this.message.set(event.message);
     });
     inject(DestroyRef).onDestroy(() => {
