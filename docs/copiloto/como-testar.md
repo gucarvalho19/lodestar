@@ -66,7 +66,7 @@ Copiloto ainda não diz isso (frente da interface); o comportamento já é esse.
 1. Aba **Copiloto** › **Build** › **Importar build**.
 2. Escolha um arquivo `.xml` do PoB2 no botão de arquivo (ou cole um código ou link do PoB2 na caixa de texto) e
    clique em **Importar build**.
-3. Build de teste: `scripts\fixtures\copilot\builds\ranger-deadeye.xml`. Leva de 5 a 7 s na primeira vez (o PoB2 sobe).
+3. Build de teste: `scripts\fixtures\copilot\builds\ranger-deadeye.xml`. A primeira vez espera o PoB2 subir: de 6 a 17 s pela CLI e 36 s num teste do app empacotado (veja "Tempo de subida do motor", abaixo).
    Esperado:
 
    | Métrica | Valor |
@@ -271,6 +271,35 @@ o app. Detalhes e causas em `ferramentas.md` › "PoB2 0.25.0 → 0.26.0".
 
 Com o 0.26.0 também passou o `test:copilot-e2e` (chat pelo CLI `claude`, modelo haiku: a resposta cita "PoB2 (0.26.0,
 calculado agora"). Não conferido com o 0.26.0: o app aberto (dev ou empacotado), a voz e os links de site.
+
+## Tempo de subida do motor (medido em 2026-12-14)
+
+A primeira chamada que precisa do motor (importar, abrir a aba com uma build) paga duas coisas: o PoB2 subir (ler os
+módulos Lua e os dados do jogo) e a primeira carga de uma build. Depois disso, carregar outra build leva de 0,03 a
+1,5 s e as consultas, milissegundos. O processo fecha sozinho após 5 minutos parado e paga de novo na volta.
+
+**Observado** nesta máquina (16 núcleos; durante as medições a CPU esteve entre 45% e 100% com outras tarefas e a
+memória comprometida em 57 de 63 GB, então os números variam bastante), build `sorceress-stormweaver.xml`:
+
+| Onde | PoB2 | Subida + primeira carga |
+|---|---|---|
+| Processo do motor sozinho, Node 24.21 | 0.26.0 | 5,5 a 8,6 s (5 medidas) |
+| Idem | 0.25.0, pasta recém-extraída | 11,2 s, depois 9,5 s e 6,7 s |
+| Idem, Electron 45.5 como Node | 0.26.0 | 9,4 a 9,9 s (3 medidas) |
+| Idem, Electron 45.5 em `utilityProcess` (como no app) | 0.26.0 | 7,7 a 11,7 s (3 medidas) |
+| Dois motores subindo ao mesmo tempo | 0.26.0 | cerca de 9 s cada |
+| `npm run copilot -- import` (CLI inteira) | 0.26.0 | 6,5 a 17 s (6 medidas) |
+| App empacotado portátil, perfil novo (teste de 2026-12-14) | 0.26.0 | 36,2 s na importação; 19,1 s ao reabrir |
+
+- O 0.26.0 não é mais lento que o 0.25.0.
+- A linha `copiloto: motor do PoB2 subiu {boot_ms, load_ms, spawn_ms, total_ms}` no `debug.log` (e na CLI com
+  `--verbose`) separa as partes. Na CLI: `boot_ms` de 5,1 a 7,0 s, `load_ms` (primeira carga) de 4,7 a 5,5 s,
+  `spawn_ms` de 0,1 a 0,4 s.
+- **Não reproduzido fora do app**: os 36 s e os 19 s. **Inferido** (não medido): a pasta do PoB2 tinha sido regravada
+  15 minutos antes do teste (arquivos recém-gravados custaram de 40% a 70% a mais na primeira leitura aqui, e o
+  antivírus em tempo real estava ligado), o executável portátil roda de uma pasta temporária, a máquina estava com
+  outras tarefas, e ao reabrir o app o Upgrader também sobe o motor dele. No próximo teste no app, a linha acima diz
+  qual parte demorou.
 
 ## O que foi conferido no app empacotado (2026-12-14)
 

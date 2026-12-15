@@ -141,6 +141,13 @@ function ensureSession(state, session = {}) {
   // A different config on the same build: start from the file again, so removed overrides fall back to the build's.
   if (prev && prev.sig !== sig && state.buildPath === buildPath) invalidate(state);
 
+  // PoB2 starting (its Lua modules and game data being read) is timed apart from the build load, so a slow start
+  // shows in the app log (the engine logs it). loadBuild() below finds the host already up.
+  const hostBefore = state.host;
+  const tBoot = Date.now();
+  state.ensureHost(session.pob_path);
+  const bootMs = state.host !== hostBefore ? Date.now() - tBoot : 0;
+
   const res = state.loadBuild({ pob_path: session.pob_path, build_path: buildPath, context, item_set: '', tree_set: '', loadout: '' });
   const hasConfig = Object.keys(config.set || {}).length > 0 || (config.unset || []).length > 0;
   // bridge.lua re-applies its context keys on reload and on a context change: overrides go on top every time.
@@ -148,7 +155,7 @@ function ensureSession(state, session = {}) {
     dispatchCopilotLua(state.host, 'apply_config', { set: config.set || {}, unset: config.unset || [] });
   }
   state.copilot = { sig, context, buildPath };
-  return { reloaded: !!res.reloaded, cached: false, presets: res.presets };
+  return { reloaded: !!res.reloaded, cached: false, presets: res.presets, boot_ms: bootMs };
 }
 
 function createHostHandlers() {
@@ -178,6 +185,7 @@ function createHostHandlers() {
         presets,
         ...extra,
         host_ms: Date.now() - t0,
+        boot_ms: s.boot_ms || 0,
       };
     },
 

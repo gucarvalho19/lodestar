@@ -249,6 +249,17 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return res.data;
   }
 
+  /**
+   * One line in the app log each time PoB2 had to start: how long its own start took (boot_ms: PoB2 reading its Lua
+   * modules and game data), the build load and the rest (process start, messages). For a slow first import or summary.
+   */
+  function logEngineStart(data, totalMs) {
+    const boot = Number(data?.boot_ms) || 0;
+    if (!boot) return;
+    const host = Number(data?.host_ms) || 0;
+    logFn('copiloto: motor do PoB2 subiu', { boot_ms: boot, load_ms: Math.max(0, host - boot), spawn_ms: Math.max(0, totalMs - host), total_ms: totalMs });
+  }
+
   function sourceLabel(pob) {
     return `PoB2 headless ${pob.version || '?'} (Path of Building Community PoE2, via Lodestar)`;
   }
@@ -376,6 +387,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     }
     const t0 = Date.now();
     const data = await hostCall('copilot_session', { session, with_tree: withTree, with_config: withConfig });
+    logEngineStart(data, Date.now() - t0);
     const unrecognizedGems = Array.isArray(data.unrecognized_gems) ? data.unrecognized_gems : [];
     const snap = {
       build: briefMeta(meta),
@@ -394,7 +406,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       source: sourceLabel(pob),
       pob: { path: pob.path, version: pob.version, source: pob.source },
       as_of: iso(now()),
-      timings: { total_ms: Date.now() - t0, host_ms: data.host_ms ?? null, reloaded: !!data.reloaded, cached: false },
+      timings: { total_ms: Date.now() - t0, host_ms: data.host_ms ?? null, boot_ms: data.boot_ms ?? null, reloaded: !!data.reloaded, cached: false },
     };
     if (snapshotCache.size >= SNAPSHOT_CACHE_MAX) snapshotCache.delete(snapshotCache.keys().next().value);
     snapshotCache.set(key, snap);
@@ -504,7 +516,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     store.writeText(pendingRel, xml);
     try {
       const pob = resolvePobPath();
+      const tCheck = Date.now();
       const check = await hostCall('copilot_session', { session: { pob_path: pob.path, build_path: store.resolve(pendingRel), context: 'MAP', config: { set: {}, unset: [] } } });
+      logEngineStart(check, Date.now() - tCheck);
       skill = skillLabelOf(check.build);
     } catch (err) {
       if (err?.code !== CODES.POB_NOT_CONFIGURED) throw new CopilotError(CODES.IMPORT_FAILED, `PoB2 could not load this build: ${err?.message || err}`, { engine: err?.details || null });
