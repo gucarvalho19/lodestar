@@ -5,6 +5,7 @@
 // even when the value was never registered.
 const KEY_SHAPES = [
   /\bsk-ant-[A-Za-z0-9_-]{8,}/g,
+  /\bfc-[A-Za-z0-9]{16,}/g, // Firecrawl (PoE2DB lookup)
   /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{16,}/g,
   /(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi,
   /(x-api-key["']?\s*[:=]\s*["']?)[A-Za-z0-9._-]{8,}/gi,

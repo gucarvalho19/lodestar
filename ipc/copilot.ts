@@ -2,6 +2,11 @@ export type Provider = '' | 'claude-code' | 'anthropic' | 'openai-compatible';
 export interface Config {
   enabled: boolean;
   wiki: boolean;
+  /**
+   * Read poe2db.tw pages through Firecrawl when the model asks (docs/copiloto/integracao-ui.md §2.4). Off by default;
+   * `save()` without this field keeps the saved value.
+   */
+  poe2db?: boolean;
   provider: Provider;
   model: string;
   url: string;
@@ -31,8 +36,27 @@ export interface PobVersionChange {
   to: string;
   at: string | null;
 }
+/** PoE2DB through Firecrawl, with the player's own key. The key itself never comes to the screen. */
+export interface Poe2dbStatus {
+  /** The lookup works: the switch is on and a key is saved. Only then the model gets the two PoE2DB tools. */
+  enabled: boolean;
+  /** A Firecrawl key is saved. */
+  key: boolean;
+  /** Why it is not enabled: `OFF` (the switch) or `NO_KEY`; `null` when enabled. */
+  reason: 'OFF' | 'NO_KEY' | null;
+  /** Credits this app spent on PoE2DB pages: since it opened, and in the calendar month (`YYYY-MM`). */
+  usage: { session_credits: number; month: string; month_credits: number; month_pages: number };
+  last_error: { code: string; at: string | null } | null;
+  /** Lookups are paused until this time (rate limit or a refusal); `null` when not paused. */
+  blocked_until: string | null;
+}
+/** Answer of `poe2dbTest()`: the key was accepted and how many credits the account has, or why not. */
+export type Poe2dbTest =
+  | { ok: true; remaining_credits: number | null; plan_credits: number | null; period_end: string | null }
+  | { ok: false; code: string; error?: string };
 export interface Status {
   config: Config;
+  poe2db?: Poe2dbStatus;
   /** The PoB2 folder in use; `null` when there is none. */
   pob: PobStatus | null;
   pobChange: PobVersionChange | null;
@@ -150,6 +174,13 @@ export interface CopilotApi {
   save(config: Config, key?: string | null): Promise<Status>;
   providers(): Promise<string[]>;
   test(): Promise<{ ok: boolean; error?: string }>;
+  /** Saves the player's Firecrawl key (encrypted), or deletes it with `null`. Answers with the new status. */
+  poe2dbKey(key: string | null): Promise<Status>;
+  /**
+   * Checks a Firecrawl key by asking for the account's credits: no page is read and no credits are spent. Without an
+   * argument it tests the saved key. Call only on the player's click.
+   */
+  poe2dbTest(key?: string): Promise<Poe2dbTest>;
   call(
     name: string,
     args: Args,

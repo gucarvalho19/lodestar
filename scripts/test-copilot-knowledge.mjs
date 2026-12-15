@@ -1,7 +1,8 @@
 // Usage: npm run test:copilot-knowledge  (real PoB2 part: set LODESTAR_POB_PATH to a PoB2 folder; skipped with a warning otherwise)
 // Part 1, always: a tiny synthetic PoB2 folder (parsers, support rule, cache and its invalidation, tools).
 // Also always (scripts/test-copilot-knowledge-mechanics.mjs): the gems' stat lines, the search by mechanic term and the wiki
-// lookup with a fake network.
+// lookup with a fake network; and (scripts/test-copilot-knowledge-poe2db.mjs) the PoE2DB lookup through Firecrawl, also
+// with a fake network and invented page text.
 // Part 2, with LODESTAR_POB_PATH: the real index; known searches must return the expected entries.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -315,6 +316,61 @@ await test('cache: second instance loads from disk; a PoB2 file change rebuilds 
   assert.equal(b.getSkillGem('Test Bolt Prime').name, 'Test Bolt Prime');
 });
 
+await test('warm(): the index is built in a worker thread and handed over by the disk cache; the tools wait for it', async () => {
+  const wpob = fakePob();
+  const dataDir = tmp();
+  const logs = [];
+  const opts = { pobPath: wpob, dataDir, contentDir: null, namesDirs: noNames(), log: (m, d) => logs.push([m, d]) };
+  const a = createKnowledge(opts);
+  // Two calls at once share one build; the event loop of this thread keeps turning while the worker works.
+  let ticks = 0;
+  const tick = setInterval(() => ticks++, 1);
+  const [r1, r2] = await Promise.all([a.warm(), a.warm()]);
+  clearInterval(tick);
+  assert.deepEqual([r1.status, r1.from], ['ready', 'worker'], JSON.stringify(r1));
+  assert.equal(r2, r1, 'one build for both calls');
+  assert.ok(ticks > 0, 'the calling thread was not held');
+  assert.ok(r1.entries > 0 && fs.existsSync(path.join(dataDir, 'copilot', 'knowledge', 'index.json')));
+  assert.ok(logs.some(([m]) => m === 'conhecimento: índice montado'), 'the worker log reaches the app log');
+  assert.ok(!logs.some(([m]) => /falhou/.test(m)), JSON.stringify(logs));
+  // Ready: nothing is built in this thread by the first search.
+  logs.length = 0;
+  assert.equal(a.getSkillGem('Test Bolt').name, 'Test Bolt');
+  assert.ok(!logs.some(([m]) => m === 'conhecimento: índice montado'));
+  assert.deepEqual([(await a.warm()).status, (await a.warm()).from], ['ready', 'memory']);
+  // Another instance (the app opened again): from the disk cache, no worker.
+  const b = createKnowledge(opts);
+  assert.equal((await b.warm()).from, 'cache');
+  // The PoB2 files changed: the worker builds again.
+  const gems = path.join(wpob, 'Data', 'Gems.lua');
+  fs.writeFileSync(gems, fs.readFileSync(gems, 'utf8').replace('name = "Test Bolt"', 'name = "Test Bolt Prime"'));
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(gems, later, later);
+  assert.equal((await b.warm()).from, 'worker');
+  assert.equal(b.getSkillGem('Test Bolt Prime').name, 'Test Bolt Prime');
+
+  // A tool called first (no warm-up before): it waits for the worker instead of building in this thread.
+  const c = createKnowledge({ ...opts, dataDir: tmp() });
+  const tools = knowledgeTools.createTools();
+  logs.length = 0;
+  const found = await tools[0].handler({ query: 'test', limit: 1 }, { services: { knowledge: c } });
+  assert.equal(found.results.length, 1);
+  assert.equal(c.versionInfo().index_from_cache, true, 'this thread only read the cache the worker wrote');
+
+  // No folder to hand the index over, or a worker that cannot write: no error, the old path still answers.
+  const noDir = createKnowledge({ pobPath: wpob, contentDir: null, namesDirs: noNames() });
+  assert.deepEqual(await noDir.warm(), { status: 'skipped', reason: 'NO_CACHE_DIR' });
+  assert.equal(noDir.getSkillGem('Test Bolt Prime').name, 'Test Bolt Prime');
+  const blocked = tmp();
+  fs.writeFileSync(path.join(blocked, 'copilot'), 'a file where the folder should be');
+  const flogs = [];
+  const d = createKnowledge({ pobPath: wpob, dataDir: blocked, contentDir: null, namesDirs: noNames(), log: (m, x) => flogs.push([m, x]) });
+  const failed = await d.warm();
+  assert.equal(failed.status, 'failed', JSON.stringify(failed));
+  assert.ok(flogs.some(([m]) => m === 'conhecimento: índice fora do turno falhou'));
+  assert.equal(d.getSkillGem('Test Bolt Prime').name, 'Test Bolt Prime', 'built in this thread when first needed');
+});
+
 await test('without PoB2: guides still searchable, game data tools say UNAVAILABLE', () => {
   const content = tmp('content-');
   write(content, 'guides/test/pt.json', JSON.stringify({ title: 'Guia teste', category: 'crafting', chapters: [{ id: 'c1', title: 'Resistências', intro: 'Resistência elemental máxima é 75%.', blocks: [{ t: 'p', text: 'Use **runas** para cobrir a resistência.' }] }] }));
@@ -336,7 +392,7 @@ await test('tools: names, schemas, paging limits, missing service = UNAVAILABLE'
   const tools = knowledgeTools.createTools();
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'search_wiki', 'get_wiki_page', 'get_game_version_info'],
+    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page', 'get_game_version_info'],
   );
   for (const t of tools) {
     assert.equal(t.inputSchema.type, 'object');
@@ -358,6 +414,10 @@ await test('tools: names, schemas, paging limits, missing service = UNAVAILABLE'
 // --- mechanics: gem stat lines, search by mechanic term, wiki lookup with a fake network ---
 
 await (await import('./test-copilot-knowledge-mechanics.mjs')).run({ test, tmp, write, fakePob, noNames });
+
+// --- PoE2DB through Firecrawl, with a fake network ---
+
+await (await import('./test-copilot-knowledge-poe2db.mjs')).run({ test, tmp });
 
 // --- real PoB2 ---
 

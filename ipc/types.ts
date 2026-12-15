@@ -769,6 +769,8 @@ export interface ExiladoBridge {
     providers: import('./copilot').CopilotApi['providers'];
     save: import('./copilot').CopilotApi['save'];
     test: import('./copilot').CopilotApi['test'];
+    poe2dbKey: import('./copilot').CopilotApi['poe2dbKey'];
+    poe2dbTest: import('./copilot').CopilotApi['poe2dbTest'];
     lastItem: import('./copilot').CopilotApi['lastItem'];
     call: import('./copilot').CopilotApi['call'];
     list: import('./copilot').CopilotApi['list'];

@@ -17,6 +17,8 @@ const { createOpenAICompatibleProvider } = require('./providers/openai-compatibl
 const AUTO_ORDER = ['claude-code', 'anthropic', 'openai-compatible'];
 const MAX_TEXT_CHARS = 20_000;
 const MAX_STORED_CONTEXT_CHARS = 20_000;
+const WIKI_OFF_NOTE =
+  'The player turned the wiki lookup off in the copilot settings: search_wiki and get_wiki_page are not available. Use the local game data only. When it does not cover the question, say so and that the wiki lookup is off (it can be turned on in the copilot settings).';
 
 // The copilot agent: talks to a model, lets it call the copilot tools and
 // streams the answer back as events.
@@ -223,6 +225,16 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       safeLog.warn(`[copilot] aviso de versão do PoB2 indisponível: ${err?.message || err}`);
     }
 
+    // Wiki lookup turned off in the settings: its two tools are not offered (the toolbox leaves them out), and the
+    // static system prompt still names them, so this message says they are not there.
+    try {
+      if (toolbox?.services?.wiki?.isEnabled?.() === false) {
+        turnContext = { ...(turnContext && typeof turnContext === 'object' && !Array.isArray(turnContext) ? turnContext : {}), wiki_note: WIKI_OFF_NOTE };
+      }
+    } catch (err) {
+      safeLog.warn(`[copilot] estado da wiki indisponível: ${err?.message || err}`);
+    }
+
     emit({ type: 'start', conversationId: convId, provider: provider.id, model: status.model || null, newConversation: createdNew, ...(notesInfo ? { notes: notesInfo } : {}) });
     safeLog.info(`[copilot] turno ${convId}: provedor ${provider.id}`);
 
@@ -336,17 +348,53 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     return store.remove(id);
   }
 
+  /** The settings as the app gave them, before the defaults (to tell "set by the player" from "default"). */
+  async function rawConfig() {
+    try {
+      const raw = await getConfig?.();
+      return raw && typeof raw === 'object' ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function modelInfoOf(provider, cfg, raw) {
+    if (typeof provider?.modelInfo !== 'function') return null;
+    try {
+      const m = provider.modelInfo({ cfg, raw }) || {};
+      return { configured: String(m.configured || ''), effective: m.effective ? String(m.effective) : null, source: m.source || null };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Which model answers for a provider (default: the chosen one), with no I/O and no model call:
+   * { provider, configured, effective, source }. configured '' = the player set none; source says where the effective
+   * one comes from: 'settings', 'agent-default' (anthropic), 'cli-default' (claude-code: effective is null until the
+   * CLI ran once in this session and said its model) or 'missing' (openai-compatible has no default).
+   */
+  async function modelInfo(id) {
+    const cfg = await resolveConfig(getConfig);
+    const pid = id || (cfg.provider && cfg.provider !== 'auto' ? cfg.provider : null);
+    const info = pid ? modelInfoOf(providerMap.get(pid), cfg, await rawConfig()) : null;
+    return { provider: pid || null, configured: '', effective: null, source: null, ...(info || {}) };
+  }
+
   async function providers() {
     const cfg = await resolveConfig(getConfig);
+    const raw = await rawConfig();
     const out = [];
     for (const p of providerMap.values()) {
       const s = await statusOf(p, cfg);
+      const info = modelInfoOf(p, cfg, raw);
       out.push({
         id: p.id,
         label: p.label,
         ready: !!s.ready,
         ...(s.ready ? {} : { reasonCode: s.reasonCode || 'NOT_READY', reason: s.reason || '' }),
         model: s.model || null,
+        ...(info ? { modelConfigured: info.configured, modelEffective: info.effective, modelSource: info.source } : {}),
         egress: s.egress || '',
         ...(s.details ? { details: s.details } : {}),
         needsSecret: p.secretName || null,
@@ -422,6 +470,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     getConversation,
     deleteConversation,
     providers,
+    modelInfo,
     testProvider,
     dispose,
     get conversationsDir() {

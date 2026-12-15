@@ -214,6 +214,17 @@ do site, só quando o jogador pergunta. O conteúdo da wiki é da comunidade, so
 ele é baixado a pedido, fica só no cache da máquina do jogador e é mostrado com a página de origem e a data da
 última revisão. Este repositório não contém texto da wiki. Detalhes em `docs/copiloto/dados.md`.
 
+## Copiloto: PoE2DB e Firecrawl
+
+Com a opção ligada pelo jogador (desligada por padrão) e com a chave do próprio jogador, o copiloto lê páginas do
+[PoE2DB](https://poe2db.tw) por meio do [Firecrawl](https://www.firecrawl.dev), só quando o jogador pergunta. O
+PoE2DB é um site de terceiros ("Copyright © PoE2DB"); segundo a página de avisos do site, o conteúdo do jogo pertence
+à Grinding Gear Games e o conteúdo de wiki está sob
+[CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). O app não embute nem redistribui esse texto:
+ele é baixado a pedido, fica só no cache da máquina do jogador e é mostrado com a página de origem e a data da
+leitura. Este repositório não contém texto do PoE2DB nem chave do Firecrawl, e não usa o SDK do Firecrawl (só a API
+HTTP). O Lodestar não tem ligação com o PoE2DB nem com o Firecrawl. Detalhes em `docs/copiloto/dados.md`.
+
 ---
 
 Path of Exile é marca registrada da Grinding Gear Games. Este projeto não é afiliado, endossado nem patrocinado pela Grinding Gear Games.

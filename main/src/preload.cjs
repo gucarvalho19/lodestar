@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('exilado', {
     providers: (...args) => ipcRenderer.invoke('copilot:providers', ...args),
     save: (...args) => ipcRenderer.invoke('copilot:save', ...args),
     test: (...args) => ipcRenderer.invoke('copilot:test', ...args),
+    poe2dbKey: (key) => ipcRenderer.invoke('copilot:poe2db-key', key),
+    poe2dbTest: (key) => ipcRenderer.invoke('copilot:poe2db-test', key),
     lastItem: (...args) => ipcRenderer.invoke('copilot:lastItem', ...args),
     call: (...args) => ipcRenderer.invoke('copilot:call', ...args),
     list: (...args) => ipcRenderer.invoke('copilot:list', ...args),

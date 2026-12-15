@@ -38,6 +38,12 @@ function createAnthropicProvider() {
       return { ready: true, model, egress };
     },
 
+    /** No model set = the agent's default (config.cjs DEFAULTS.anthropic.model). */
+    modelInfo({ cfg, raw }) {
+      const configured = String(raw?.anthropic?.model || '');
+      return { configured, effective: cfg.anthropic.model || null, source: configured ? 'settings' : 'agent-default' };
+    },
+
     async run(req) {
       const { cfg, system, selection, userText, gate, recorder, signal, limits, log, redactor } = req;
       const settings = cfg.anthropic;

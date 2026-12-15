@@ -5,7 +5,9 @@
 //
 // Uses a throwaway data folder (the write tools run there). The market tools make a few requests to poe.ninja and
 // web.poecdn.com (the same ones the Economy tab makes); the wiki tools make about four to www.poe2wiki.net, and the
-// wiki's own text is left out of the generated file. Run again after changing a tool.
+// wiki's own text is left out of the generated file. The PoE2DB tools are turned on with a made-up key and never reach
+// Firecrawl: this script answers that one host itself, with an invented page, so no credit is spent and no site text
+// enters the repository. Run again after changing a tool.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,7 +29,30 @@ if (!process.env.LODESTAR_POB_PATH) {
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-tools-doc-'));
 let cx = null;
-const copilot = createCopilot({ dataDir: dir, cx: () => (cx ??= createCurrencyExchange({ userDataDir: dir })), engineOptions: { discover: false } });
+// PoE2DB through Firecrawl: answered here, never on the network (it would spend the credits of whoever owns the key).
+const POE2DB_PAGE = [
+  '- [Página de exemplo Monster](https://poe2db.tw/us/Example_Boss#Monster)',
+  '',
+  'Example Boss',
+  '',
+  'Life',
+  '',
+  '100%',
+  '',
+  'Resistance',
+  '',
+  '![IconEnemyResistanceFire](https://cdn.poe2db.tw/image/x.webp)0%![IconEnemyResistanceCold](https://cdn.poe2db.tw/image/x.webp)0%',
+  '',
+  '##### Example section /1',
+  '',
+  '<texto do PoE2DB: não reproduzido neste repositório; esta página é inventada>',
+].join('\n');
+const fetchImpl = (url, init) => {
+  if (new URL(String(url)).hostname !== 'api.firecrawl.dev') return fetch(url, init);
+  const page = JSON.parse(init.body).url;
+  return Promise.resolve(new Response(JSON.stringify({ success: true, data: { markdown: POE2DB_PAGE, metadata: { ogTitle: 'Example Boss', statusCode: 200, url: page, cacheState: 'miss', creditsUsed: 1 } } }), { status: 200 }));
+};
+const copilot = createCopilot({ dataDir: dir, fetchImpl, poe2db: { enabled: true, getKey: () => 'fc-exemplo-sem-valor' }, cx: () => (cx ??= createCurrencyExchange({ userDataDir: dir })), engineOptions: { discover: false } });
 const tb = copilot.toolbox;
 const read = (rel) => fs.readFileSync(path.join(FIX, rel), 'utf8');
 
@@ -90,6 +115,9 @@ const wikiSearch = await run('search_wiki', { query: 'Infusion', limit: 3 });
 for (const r of wikiSearch.data?.results || []) if (r.excerpt) r.excerpt = WIKI_TEXT;
 const wikiPage = await run('get_wiki_page', { title: 'Infusion', max_chars: 600 });
 for (const k of ['text', 'latest_patch_changes']) if (wikiPage.data?.[k]) wikiPage.data[k] = WIKI_TEXT;
+// PoE2DB: an invented page (see fetchImpl above); the shape and the metadata are the real ones.
+await run('get_poe2db_page', { name: 'Example Boss', find: 'Resistance', max_chars: 400 });
+await run('search_poe2db', { query: 'Example Boss', limit: 3 });
 await run('list_leagues', {});
 await run('get_market_prices', { items: [{ name: 'Divine Orb' }, { name: "Kaom's Heart", rarity: 'unique' }, { name: 'Sapphire Ring', rarity: 'rare' }] });
 await run('convert_currency', { amount: 1, from: 'Divine Orb', to: 'Exalted Orb' });

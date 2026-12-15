@@ -158,6 +158,13 @@ await test('system prompt carries the non-negotiable rules', () => {
   assert.match(s, /# How the game works: look it up first/);
   assert.match(s, /`search_game_knowledge`[^\n]*then the wiki \(`search_wiki`, `get_wiki_page`/);
   assert.match(s, /page URL and its `last_revised` date/);
+  // PoE2DB: between the local data and the wiki, only when offered, and never for what the local data answers (it costs credits).
+  assert.match(s, /`search_game_knowledge`[^\n]*then PoE2DB when its tools are offered \(`search_poe2db`, `get_poe2db_page`[^\n]*then the wiki/);
+  assert.match(s, /costs the player credits of their own Firecrawl account/);
+  assert.match(s, /Never call `get_poe2db_page` for something the local game data already answered/);
+  assert.match(s, /page URL and `as_of` \(when the site was read\) for PoE2DB/);
+  assert.match(s, /When the sources disagree \(PoB2 data, PoE2DB, wiki\), say what each one states/);
+  assert.match(s, /\(wiki, PoE2DB or knowledge text,/);
   assert.match(s, /PoB2 is the reference for gem text and numbers/);
   assert.match(s, /Use your own memory only when no source you consulted had the answer/);
   assert.doesNotMatch(s, /General knowledge about how a mechanic works is allowed/);
@@ -645,7 +652,7 @@ function claudeCodeAgent(mode, extra = {}) {
   const agent = createAgent({
     toolbox: extra.toolbox || createFakeToolbox(),
     dataDir: newDataDir(),
-    getConfig: () => ({ provider: 'claude-code', claudeCode: { model: 'sonnet' }, limits: fastLimits }),
+    getConfig: () => ({ provider: 'claude-code', claudeCode: extra.claudeCode || { model: 'sonnet' }, limits: fastLimits }),
     getSecret: () => '',
     providers: [provider],
     ...(extra.notes !== undefined ? { notes: extra.notes } : {}),
@@ -688,6 +695,46 @@ await test('claude-code: isolation flags, tool over MCP, streamed text', async (
   assert.match(r.prompt, /<app_context>/);
   assert.ok(r.mcp.every((m) => m.status === 200 && m.ok));
   assert.ok(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('lodestar-claude-')).every((n) => !r.cwd.includes(n)), 'temp dir removed');
+});
+
+await test('model left empty: claude-code runs the CLI default and says which model answered; other providers say their default', async () => {
+  // No model in the settings: no --model flag, and the model is unknown until the CLI ran once.
+  const empty = claudeCodeAgent('tool', { claudeCode: {} });
+  assert.deepEqual(await empty.agent.modelInfo(), { provider: 'claude-code', configured: '', effective: null, source: 'cli-default' });
+  let cc = (await empty.agent.providers()).find((p) => p.id === 'claude-code');
+  assert.deepEqual([cc.ready, cc.modelConfigured, cc.modelEffective, cc.modelSource], [true, '', null, 'cli-default'], JSON.stringify(cc));
+  const events = await collect(empty.agent.send({ text: 'qual meu nível?' }));
+  assert.equal(last(events).type, 'done', JSON.stringify(last(events)));
+  assert.ok(!JSON.parse(fs.readFileSync(empty.report, 'utf8')).args.includes('--model'), 'the CLI picks its own model');
+  assert.equal(last(events).message.model, 'fake-model', 'the turn records the model the CLI reported');
+  assert.deepEqual(await empty.agent.modelInfo(), { provider: 'claude-code', configured: '', effective: 'fake-model', source: 'cli-default' });
+  cc = (await empty.agent.providers()).find((p) => p.id === 'claude-code');
+  assert.equal(cc.modelEffective, 'fake-model');
+
+  // A model set by the player.
+  const set = claudeCodeAgent('tool', { claudeCode: { model: 'haiku' } });
+  assert.deepEqual(await set.agent.modelInfo(), { provider: 'claude-code', configured: 'haiku', effective: 'haiku', source: 'settings' });
+
+  // A name the CLI would never get: a clear error instead of silently answering with another model.
+  const bad = claudeCodeAgent('tool', { claudeCode: { model: 'meu modelo; rm' } });
+  cc = (await bad.agent.providers()).find((p) => p.id === 'claude-code');
+  assert.deepEqual([cc.ready, cc.reasonCode], [false, 'BAD_MODEL'], JSON.stringify(cc));
+  const refused = last(await collect(bad.agent.send({ text: 'oi' })));
+  assert.deepEqual([refused.type, refused.code], ['error', 'PROVIDER_NOT_READY']);
+  assert.match(refused.message, /Nome de modelo inválido/);
+  assert.equal((await bad.agent.testProvider('claude-code')).code, 'BAD_MODEL');
+
+  // anthropic: the agent's default; openai-compatible: there is none.
+  const an = makeAgent({ config: { provider: 'anthropic' } });
+  assert.deepEqual(await an.agent.modelInfo(), { provider: 'anthropic', configured: '', effective: 'claude-opus-5-5', source: 'agent-default' });
+  const anSet = makeAgent({ config: { provider: 'anthropic', anthropic: { model: 'claude-haiku-5-5' } } });
+  assert.deepEqual(await anSet.agent.modelInfo(), { provider: 'anthropic', configured: 'claude-haiku-5-5', effective: 'claude-haiku-5-5', source: 'settings' });
+  const oa = makeAgent({ config: { provider: 'openai-compatible', openaiCompatible: { baseUrl: 'http://127.0.0.1:1/v1' } } });
+  assert.deepEqual(await oa.agent.modelInfo(), { provider: 'openai-compatible', configured: '', effective: null, source: 'missing' });
+  assert.equal((await oa.agent.providers()).find((p) => p.id === 'openai-compatible').reasonCode, 'NO_MODEL');
+  // No provider chosen ('auto'), or one without modelInfo (the scripted test provider).
+  assert.deepEqual(await makeAgent({ config: { provider: 'auto' } }).agent.modelInfo(), { provider: null, configured: '', effective: null, source: null });
+  assert.deepEqual(await makeAgent().agent.modelInfo(), { provider: 'scripted', configured: '', effective: null, source: null });
 });
 
 await test('claude-code: second turn sends the history transcript', async () => {
@@ -1019,6 +1066,136 @@ await test('notes: the block goes in front of every message, as data, and is not
   builds.active = 'pob-1';
   await collect(agent.send({ conversationId: it.conversationId, text: 'e a build?' }));
   assert.ok(!provider.requests[2].userText.includes('Lightning Arrow'));
+});
+
+await test('poe2db: the two tools reach the model only with the switch on and a key; a read goes through the turn with its cost', async () => {
+  const { createToolbox } = require('../main/src/copilot/tools/registry.cjs');
+  let state = { on: false, key: false };
+  const asked = [];
+  // A stand-in for knowledge/poe2db.cjs with the same surface; the text is invented.
+  const poe2db = {
+    isEnabled: () => state.on && state.key,
+    search: (query) => ({ query, results: [{ name: 'Test Warden', url: 'https://poe2db.tw/us/Test_Warden', known_from: 'guess', saved: false }], credits_used: 0 }),
+    getPage: async (name, opts) => {
+      asked.push([name, opts.find]);
+      return { title: 'Test Warden', url: 'https://poe2db.tw/us/Test_Warden', text: 'Life\n321%', source: 'PoE2DB (poe2db.tw), read through Firecrawl', as_of: '2026-12-13T10:00:00.000Z', credits_used: 1 };
+    },
+  };
+  const toolbox = createToolbox({ groups: ['knowledge'], services: { poe2db, wiki: { isEnabled: () => true } } });
+  const POE2DB = ['get_poe2db_page', 'search_poe2db'];
+  const offered = async () => {
+    const a = makeAgent({ script: [[{ text: 'ok' }]], toolbox });
+    await collect(a.agent.send({ text: 'quanta vida tem o Test Warden?' }));
+    return a.provider.requests[0].tools.filter((n) => POE2DB.includes(n)).sort();
+  };
+  assert.deepEqual(await offered(), []);
+  state = { on: true, key: false };
+  assert.deepEqual(await offered(), [], 'the switch without a key');
+  state = { on: false, key: true };
+  assert.deepEqual(await offered(), [], 'a key with the switch off');
+  state = { on: true, key: true };
+  assert.deepEqual(await offered(), POE2DB);
+  const { agent, provider } = makeAgent({ toolbox, script: [[{ tools: [{ name: 'get_poe2db_page', args: { name: 'Test Warden', find: 'Life' } }] }, { text: 'Vida 321% (PoE2DB, lido em 13/12).' }]] });
+  const events = await collect(agent.send({ text: 'quanta vida tem o Test Warden?' }));
+  const result = events.find((e) => e.type === 'tool_result');
+  assert.deepEqual([result.name, result.ok], ['get_poe2db_page', true]);
+  assert.deepEqual(asked, [['Test Warden', 'Life']]);
+  assert.match(JSON.stringify(result), /credits_used/, 'the cost comes back with the text');
+  assert.equal(provider.requests.length, 1);
+  assert.equal(last(events).type, 'done');
+  assert.equal(provider.requests[0].system, systemPrompt(), 'the system prompt stays static');
+});
+
+await test('wiki turned off: its tools are not offered by any provider, the message says so; back on without a restart', async () => {
+  const { createToolbox } = require('../main/src/copilot/tools/registry.cjs');
+  const { createToolGate, createTurnRecorder } = require('../main/src/copilot/agent/tool-gate.cjs');
+  let wikiOn = false;
+  const wiki = { isEnabled: () => wikiOn };
+  const plain = (name) => ({ name, description: `${name}.`, inputSchema: { type: 'object', properties: {}, additionalProperties: false }, handler: async () => ({ ok: name }) });
+  const offered = (name) => ({ ...plain(name), available: (ctx) => ctx.services.wiki.isEnabled() !== false });
+  const toolbox = createToolbox({ groups: [() => [plain('calc_stats'), offered('search_wiki'), offered('get_wiki_page'), plain('search_game_knowledge')]], services: { wiki } });
+  const WIKI = ['get_wiki_page', 'search_wiki'];
+  const contextOf = (u) => JSON.parse(u.slice(u.indexOf('<app_context>\n') + '<app_context>\n'.length, u.indexOf('\n</app_context>')));
+
+  // What each provider sends as its tool list, with the same toolbox.
+  async function namesByProvider() {
+    const out = {};
+    const scripted = makeAgent({ script: [[{ text: 'ok' }]], toolbox });
+    await collect(scripted.agent.send({ text: 'como funciona o Freeze?' }));
+    out.scripted = scripted.provider.requests[0].tools;
+    out.userText = scripted.provider.requests[0].userText;
+    out.system = scripted.provider.requests[0].system;
+
+    const an = await fakeServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(anthropicTurn({ id: 'msg_w', text: ['ok'], stop: 'end_turn' }));
+    });
+    try {
+      const a = makeAgent({ toolbox, config: { provider: 'anthropic', anthropic: { baseUrl: an.url } }, secrets: { 'anthropic.apiKey': 'sk-ant-test-key-1234567890' } });
+      assert.equal(last(await collect(a.agent.send({ text: 'oi' }))).type, 'done');
+      out.anthropic = an.requests[0].body.tools.map((t) => t.name);
+      out.anthropicText = JSON.stringify(an.requests[0].body.messages);
+    } finally {
+      await an.close();
+    }
+
+    const oa = await fakeServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(oaiChunks([{ choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }, '[DONE]']));
+    });
+    try {
+      const a = makeAgent({ toolbox, config: { provider: 'openai-compatible', openaiCompatible: { baseUrl: `${oa.url}/v1`, model: 'qwen3' } } });
+      assert.equal(last(await collect(a.agent.send({ text: 'oi' }))).type, 'done');
+      out.openai = oa.requests[0].body.tools.map((t) => t.function.name);
+    } finally {
+      await oa.close();
+    }
+
+    // claude-code: the CLI reads the list from the loopback MCP bridge, which asks the turn's gate.
+    const recorder = createTurnRecorder(() => {});
+    const gate = createToolGate({ toolbox, limits: { maxToolSteps: 8, toolTimeoutMs: 1000, confirmTimeoutMs: 1000, maxToolResultChars: 16000, historyToolResultChars: 2000 }, writeTools: [], emit: () => {}, recorder, requestConfirmation: async () => false, conversationId: 'c_wiki' });
+    const bridge = await startMcpBridge({ gate });
+    try {
+      const post = (body) => fetch(bridge.url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bridge.token}` }, body: JSON.stringify(body) });
+      out.claudeCode = (await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()).result.tools.map((t) => t.name);
+      // The handler is still the second barrier: a call by name reaches it (and the real one refuses).
+      out.direct = (await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'search_wiki', arguments: {} } })).json()).result;
+    } finally {
+      await bridge.close();
+    }
+    return out;
+  }
+
+  const off = await namesByProvider();
+  for (const id of ['scripted', 'anthropic', 'openai', 'claudeCode']) {
+    assert.deepEqual(off[id], ['calc_stats', 'search_game_knowledge'], `${id}: ${off[id]}`);
+  }
+  assert.equal(off.direct.isError, true, 'a tool that is not on offer is unknown to the turn');
+  assert.match(off.direct.content[0].text, /UNKNOWN_TOOL/);
+  const note = contextOf(off.userText).wiki_note;
+  assert.match(note, /turned the wiki lookup off/);
+  assert.match(note, /search_wiki and get_wiki_page are not available/);
+  assert.ok(off.anthropicText.includes('wiki_note'), 'the line goes in the message of every provider');
+  assert.equal(off.system, systemPrompt(), 'the system prompt stays static');
+  assert.deepEqual(toolbox.list({ all: true }).map((t) => t.name).filter((n) => WIKI.includes(n)).sort(), WIKI, 'list({ all }) still shows them');
+
+  wikiOn = true;
+  const on = await namesByProvider();
+  for (const id of ['scripted', 'anthropic', 'openai', 'claudeCode']) {
+    assert.deepEqual(on[id], ['calc_stats', 'get_wiki_page', 'search_game_knowledge', 'search_wiki'], `${id}: ${on[id]}`);
+  }
+  assert.equal(contextOf(on.userText).wiki_note, undefined);
+  assert.ok(!on.anthropicText.includes('wiki_note'));
+  assert.equal(on.direct.isError, false);
+
+  // Not stored with the conversation, and a toolbox without a wiki service says nothing.
+  wikiOn = false;
+  const kept = makeAgent({ script: [[{ text: 'ok' }]], toolbox });
+  await collect(kept.agent.send({ conversationId: 'c_wiki_off', text: 'oi' }));
+  assert.ok(!JSON.stringify(await kept.agent.getConversation('c_wiki_off')).includes('wiki_note'));
+  const none = makeAgent({ script: [[{ text: 'ok' }]] });
+  await collect(none.agent.send({ text: 'oi' }));
+  assert.equal(contextOf(none.provider.requests[0].userText).wiki_note, undefined);
 });
 
 await test('PoB2 newer than the checked versions: one line in the app context of the message, not stored', async () => {
