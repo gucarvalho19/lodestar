@@ -65,13 +65,27 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
   const active = new Map(); // conversationId -> { controller, done: Promise }
   const pending = new Map(); // confirmation id -> { resolve, conversationId }
 
-  function errorEvent(code, message) {
-    return { type: 'error', code, message: redactor.redact(message) };
+  // message: the pt-BR sentence, for whoever has no screen (CLI, MCP, logs). details: the same error as fields, for a
+  // screen that writes the sentence in its own language from `code`. Always an object in an event made here, so a
+  // screen can tell it from an error saved before this field existed.
+  function errorEvent(code, message, details) {
+    return { type: 'error', code, message: redactor.redact(message), details: errorDetails(details) };
   }
 
-  function immediateError(conversationId, code, message) {
+  /** Only the fields a screen uses: reason (a finer code), detail (text from a provider or an exception), numbers. */
+  function errorDetails(d) {
+    const out = {};
+    if (!d || typeof d !== 'object') return out;
+    if (typeof d.reason === 'string' && /^[A-Z0-9_]{1,40}$/.test(d.reason)) out.reason = d.reason;
+    if (typeof d.detail === 'string' && d.detail) out.detail = redactor.redact(clip(d.detail, 400));
+    if (typeof d.provider === 'string' && d.provider) out.provider = clip(d.provider, 60);
+    for (const k of ['seconds', 'limit']) if (Number.isFinite(d[k])) out[k] = d[k];
+    return out;
+  }
+
+  function immediateError(conversationId, code, message, details) {
     const ch = createEventChannel();
-    ch.push(errorEvent(code, message));
+    ch.push(errorEvent(code, message, details));
     ch.close();
     const it = ch.iterator;
     it.conversationId = conversationId || null;
@@ -90,7 +104,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     const id = wanted || cfg.provider || 'auto';
     if (id !== 'auto') {
       const p = providerMap.get(id);
-      if (!p) throw new CopilotError('UNKNOWN_PROVIDER', `Provedor desconhecido: ${id}`);
+      if (!p) throw new CopilotError('UNKNOWN_PROVIDER', `Provedor desconhecido: ${id}`, { provider: String(id) });
       return { provider: p, status: await statusOf(p, cfg) };
     }
     let first = null;
@@ -134,8 +148,8 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       return immediateError(null, 'BAD_ID', 'Identificador de conversa inválido.');
     }
     const convId = conversationId || conversationIdNew();
-    if (typeof text !== 'string' || !text.trim()) return immediateError(convId, 'BAD_INPUT', 'A mensagem está vazia.');
-    if (text.length > MAX_TEXT_CHARS) return immediateError(convId, 'BAD_INPUT', `A mensagem passa de ${MAX_TEXT_CHARS} caracteres.`);
+    if (typeof text !== 'string' || !text.trim()) return immediateError(convId, 'BAD_INPUT', 'A mensagem está vazia.', { reason: 'EMPTY' });
+    if (text.length > MAX_TEXT_CHARS) return immediateError(convId, 'BAD_INPUT', `A mensagem passa de ${MAX_TEXT_CHARS} caracteres.`, { reason: 'TOO_LONG', limit: MAX_TEXT_CHARS });
     if (active.has(convId)) return immediateError(convId, 'BUSY', 'Essa conversa ainda está respondendo. Espere ou cancele.');
 
     const controller = new AbortController();
@@ -151,7 +165,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     entry.done = runTurn({ convId, text, context, providerId, controller, emit })
       .catch((err) => {
         safeLog.error(`[copilot] turno falhou: ${err?.stack || err}`);
-        emit(errorEvent('INTERNAL', `Erro interno: ${err?.message || err}`));
+        emit(errorEvent('INTERNAL', `Erro interno: ${err?.message || err}`, { detail: String(err?.message || err) }));
       })
       .finally(() => {
         if (active.get(convId) === entry) active.delete(convId);
@@ -173,12 +187,12 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     try {
       picked = await pickProvider(cfg, providerId);
     } catch (err) {
-      emit(errorEvent(err.code || 'NO_PROVIDER', err.message));
+      emit(errorEvent(err.code || 'NO_PROVIDER', err.message, err.details));
       return;
     }
     const { provider, status } = picked;
     if (!status.ready) {
-      emit(errorEvent(status.reasonCode === 'NO_PROVIDER_READY' ? 'NO_PROVIDER_READY' : 'PROVIDER_NOT_READY', status.reason || 'Provedor não está pronto.'));
+      emit(errorEvent(status.reasonCode === 'NO_PROVIDER_READY' ? 'NO_PROVIDER_READY' : 'PROVIDER_NOT_READY', status.reason || 'Provedor não está pronto.', notReadyDetails(status)));
       return;
     }
 
@@ -253,7 +267,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
 
     const started = Date.now();
     const timer = setTimeout(() => {
-      if (!signal.aborted) controller.abort(new CopilotError('TIMEOUT', `A resposta passou do tempo limite (${Math.round(limits.turnTimeoutMs / 1000)} s).`));
+      if (!signal.aborted) controller.abort(new CopilotError('TIMEOUT', `A resposta passou do tempo limite (${Math.round(limits.turnTimeoutMs / 1000)} s).`, { seconds: Math.round(limits.turnTimeoutMs / 1000) }));
     }, limits.turnTimeoutMs);
 
     let result = null;
@@ -297,6 +311,8 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       assistantMsg.error = {
         code: isCopilotError(failure) ? failure.code : 'PROVIDER_ERROR',
         message: redactor.redact(clip(failure.message || String(failure), 500)),
+        // An exception that is not ours is all detail: there is no sentence of the app in it.
+        details: errorDetails(isCopilotError(failure) ? failure.details : { detail: failure.message || String(failure) }),
       };
     }
     conv.messages.push(assistantMsg);
@@ -311,7 +327,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       `[copilot] turno ${convId} ${assistantMsg.status} em ${assistantMsg.durationMs} ms; ferramentas: ${gate.callCount}; tokens: ${safeStringify(assistantMsg.usage)}`,
     );
 
-    if (failure) emit(errorEvent(assistantMsg.error.code, assistantMsg.error.message));
+    if (failure) emit({ type: 'error', ...assistantMsg.error });
     else emit({ type: 'done', message: assistantMsg, usage: assistantMsg.usage });
   }
 
@@ -409,9 +425,9 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
   async function testProvider(id) {
     const cfg = await resolveConfig(getConfig);
     const p = providerMap.get(id);
-    if (!p) return { ok: false, provider: id, code: 'UNKNOWN_PROVIDER', error: `Provedor desconhecido: ${id}` };
+    if (!p) return { ok: false, provider: id, code: 'UNKNOWN_PROVIDER', error: `Provedor desconhecido: ${id}`, details: errorDetails({ provider: String(id) }) };
     const s = await statusOf(p, cfg);
-    if (!s.ready) return { ok: false, provider: id, code: s.reasonCode || 'NOT_READY', error: s.reason || 'Provedor não está pronto.' };
+    if (!s.ready) return { ok: false, provider: id, code: s.reasonCode || 'NOT_READY', error: s.reason || 'Provedor não está pronto.', details: errorDetails(notReadyDetails(s)) };
     const started = Date.now();
     const signal = AbortSignal.timeout(120_000);
     const recorder = createTurnRecorder(() => {});
@@ -447,6 +463,7 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
         provider: id,
         code: isCopilotError(err) ? err.code : signal.aborted ? 'TIMEOUT' : 'PROVIDER_ERROR',
         error: redactor.redact(clip(err?.message || String(err), 400)),
+        details: errorDetails(isCopilotError(err) ? err.details : { detail: err?.message || String(err) }),
         latencyMs: Date.now() - started,
       };
     }
@@ -477,6 +494,12 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       return store.dir;
     },
   };
+}
+
+// Why a provider is not ready, as fields: the provider's own code, and its text only when that text is not a fixed
+// sentence of the app (the status check itself failed).
+function notReadyDetails(status) {
+  return { reason: status.reasonCode, ...(status.reasonCode === 'STATUS_FAILED' && status.reason ? { detail: status.reason } : {}) };
 }
 
 // The context is kept with the message for later turns, but not without bound.

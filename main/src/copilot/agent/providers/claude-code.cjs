@@ -229,9 +229,9 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       signal?.removeEventListener('abort', onAbort);
 
       if (signal?.aborted) throw new CopilotError('CANCELLED', 'Cancelado.');
-      if (isolationError) throw new CopilotError('ISOLATION_FAILED', `Parei o Claude Code: ${isolationError}.`);
+      if (isolationError) throw new CopilotError('ISOLATION_FAILED', `Parei o Claude Code: ${isolationError}.`, { detail: isolationError });
       if (exit.error) {
-        throw new CopilotError('CLI_FAILED', `Não consegui iniciar o Claude Code: ${redactor.redact(clip(exit.error.message, 300))}`);
+        throw new CopilotError('CLI_FAILED', `Não consegui iniciar o Claude Code: ${redactor.redact(clip(exit.error.message, 300))}`, { detail: redactor.redact(clip(exit.error.message, 300)) });
       }
       if (stoppedForLimit) {
         if (withTools) recorder.appendText('[Parei aqui: limite de chamadas de ferramenta desta resposta.]');
@@ -239,13 +239,13 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       }
       if (!result) {
         const detail = redactor.redact(clip(stderrTail.trim() || `código de saída ${exit.code}`, 400));
-        throw new CopilotError('CLI_FAILED', `O Claude Code terminou sem resposta: ${detail}`);
+        throw new CopilotError('CLI_FAILED', `O Claude Code terminou sem resposta: ${detail}`, { detail });
       }
       if (result.is_error) {
         const text = redactor.redact(clip(String(result.result || result.subtype || 'erro'), 400));
         const status = result.api_error_status;
         const code = status === 401 || status === 403 || /login|auth/i.test(text) ? 'AUTH_FAILED' : status === 429 ? 'RATE_LIMITED' : 'PROVIDER_ERROR';
-        throw new CopilotError(code, `O Claude Code respondeu com erro: ${text}`);
+        throw new CopilotError(code, `O Claude Code respondeu com erro: ${text}`, { detail: text });
       }
       if (withTools && !recorder.text().trim() && typeof result.result === 'string' && result.result) recorder.appendText(result.result);
 
@@ -266,7 +266,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       killChild();
       if (isCopilotError(err)) throw err;
       if (signal?.aborted) throw new CopilotError('CANCELLED', 'Cancelado.');
-      throw new CopilotError('CLI_FAILED', redactor.redact(clip(err?.message || String(err), 400)));
+      throw new CopilotError('CLI_FAILED', redactor.redact(clip(err?.message || String(err), 400)), { detail: redactor.redact(clip(err?.message || String(err), 400)) });
     } finally {
       if (bridge) {
         await bridge.close().catch(() => {});

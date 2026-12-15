@@ -75,7 +75,7 @@ function createOpenAICompatibleProvider({ fetchImpl } = {}) {
           res = await doFetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
         } catch (err) {
           if (signal?.aborted) throw new CopilotError('CANCELLED', 'Cancelado.');
-          throw new CopilotError('NETWORK', `Sem conexão com ${hostOf(url)}: ${redactor.redact(clip(err?.message, 200))}`);
+          throw new CopilotError('NETWORK', `Sem conexão com ${hostOf(url)}: ${redactor.redact(clip(err?.message, 200))}`, { detail: redactor.redact(clip(err?.message, 200)) });
         }
         if (!res.ok) throw await httpError(res, redactor);
 
@@ -91,7 +91,10 @@ function createOpenAICompatibleProvider({ fetchImpl } = {}) {
             } catch {
               continue;
             }
-            if (j.error) throw new CopilotError('PROVIDER_ERROR', redactor.redact(clip(j.error.message || JSON.stringify(j.error), 300)));
+            if (j.error) {
+              const detail = redactor.redact(clip(j.error.message || JSON.stringify(j.error), 300));
+              throw new CopilotError('PROVIDER_ERROR', detail, { detail });
+            }
             if (j.model) servedBy = j.model;
             if (j.usage) {
               usage.input_tokens += j.usage.prompt_tokens || 0;
@@ -118,7 +121,7 @@ function createOpenAICompatibleProvider({ fetchImpl } = {}) {
         } catch (err) {
           if (signal?.aborted) throw new CopilotError('CANCELLED', 'Cancelado.');
           if (isCopilotError(err)) throw err;
-          throw new CopilotError('NETWORK', `A conexão caiu durante a resposta: ${redactor.redact(clip(err?.message, 200))}`);
+          throw new CopilotError('NETWORK', `A conexão caiu durante a resposta: ${redactor.redact(clip(err?.message, 200))}`, { detail: redactor.redact(clip(err?.message, 200)) });
         }
 
         stopReason = finish || 'stop';
@@ -156,7 +159,7 @@ function createOpenAICompatibleProvider({ fetchImpl } = {}) {
           signal: req.signal,
         });
       } catch (err) {
-        throw new CopilotError('NETWORK', `Sem conexão com ${hostOf(url)}: ${req.redactor.redact(clip(err?.message, 200))}`);
+        throw new CopilotError('NETWORK', `Sem conexão com ${hostOf(url)}: ${req.redactor.redact(clip(err?.message, 200))}`, { detail: req.redactor.redact(clip(err?.message, 200)) });
       }
       if (!res.ok) throw await httpError(res, req.redactor);
       const j = await res.json();
@@ -186,7 +189,7 @@ async function httpError(res, redactor) {
   }
   const detail = redactor.redact(clip(text.replace(/\s+/g, ' '), 300));
   const code = res.status === 401 || res.status === 403 ? 'AUTH_FAILED' : res.status === 429 ? 'RATE_LIMITED' : res.status >= 500 ? 'PROVIDER_ERROR' : 'BAD_REQUEST';
-  return new CopilotError(code, `O servidor respondeu ${res.status}: ${detail}`);
+  return new CopilotError(code, `O servidor respondeu ${res.status}: ${detail}`, { detail: `HTTP ${res.status}${detail ? `: ${detail}` : ''}` });
 }
 
 // Yields the payload of each `data:` line of a server-sent event stream.

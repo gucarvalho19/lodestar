@@ -8,7 +8,7 @@ const { sleep } = require('../util.cjs');
 // turn). Each step may have:
 //   text: string | string[]   streamed as text deltas
 //   tools: [{ name, args, id }] called through the gate, in order
-//   error: { code, message }  the provider fails with this error
+//   error: { code, message, details }  the provider fails with this error
 //   hang: true                waits until the turn is cancelled
 //   delayMs: number           waits before the step
 //   until: (observed) => bool  repeat the step's tool calls while false (max 50)
@@ -47,7 +47,7 @@ function createScriptedProvider({ id = 'scripted', script, ready = true } = {}) 
           });
         }
         if (signal?.aborted) throw new CopilotError('CANCELLED', 'Cancelado.');
-        if (step.error) throw new CopilotError(step.error.code || 'PROVIDER_ERROR', step.error.message || 'erro do roteiro');
+        if (step.error) throw new CopilotError(step.error.code || 'PROVIDER_ERROR', step.error.message || 'erro do roteiro', step.error.details ?? null);
         for (const chunk of [].concat(step.text || [])) recorder.appendText(chunk);
         let rounds = 0;
         do {
