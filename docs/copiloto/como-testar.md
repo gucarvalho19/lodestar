@@ -54,6 +54,11 @@ Sem `GDE_USER_DATA`, o app usa `%APPDATA%\lodestar` (o copiloto fica em `%APPDAT
 4. **Modelo**: `haiku` (mais barato e rápido) ou `sonnet`.
 5. Marque **Ativar copiloto e permitir envio ao provedor**.
 6. **Salvar e testar provedor**. Esperado: "Provedor respondeu".
+7. **A pasta também vale para o Upgrader** (D23). Num perfil em que o Upgrader ainda não tem pasta do PoB2 (um
+   `GDE_USER_DATA` novo, sem ter aberto Upgrader › Minhas builds, que procura um PoB2 instalado sozinho), o
+   salvamento mostra mais uma linha: "O Upgrader não tinha pasta do PoB2 e passou a usar esta também." Abra o
+   Upgrader sem reiniciar: a pasta já está lá. Salvando de novo, a linha não volta. Se o Upgrader já tinha uma pasta,
+   ela fica como estava e a linha não aparece, mesmo que a pasta do Copiloto seja outra.
 
 Para desligar: desmarque **Ativar copiloto** e salve. A build e as simulações continuam funcionando; só o chat para.
 

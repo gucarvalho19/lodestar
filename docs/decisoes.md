@@ -827,3 +827,36 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     antes de perguntar de novo. O índice continua sendo montado no turno quando uma ferramenta precisa.
 - **Limite aceito:** dois pacotes da mesma versão com guias de mesmo tamanho e conteúdo diferente dividiriam o cache
   (só acontece em builds locais de teste; uma versão publicada tem um conteúdo só).
+
+## D23: Uma pasta do PoB2 para o Copiloto e o Upgrader (complemento da D13; implementada na branch, 2026-12-15; merge depende do usuário)
+- **Problema (observado no código):** são duas configurações. O Upgrader lê só `config.pob.pobPath`, do `config.json`
+  do app (`renderer/src/web/background/pob.service.ts`). O Copiloto tem a dele (`pobPath` em `copilot/config.json`) e,
+  quando ela está vazia, usa a do app (`main/src/copilot/app-host.cjs`). O contrário não acontecia: quem configurava o
+  PoB2 só na tela do Copiloto ficava com o Upgrader sem pasta. O Upgrader procura sozinho um PoB2 instalado ao abrir
+  Minhas builds (`pob-builds.component.ts`, `discover(true)`), então a falta aparecia com PoB2 portátil ou em pasta
+  fora do padrão.
+- **Decisão do usuário:** ao salvar as configurações do Copiloto, se a pasta do app está **vazia** e a pasta salva é
+  um PoB2 válido, a mesma pasta é gravada também em `config.pob.pobPath`.
+  - Pasta já escolhida no Upgrader nunca é trocada, nem por outra pasta válida.
+  - Pasta que não passa na validação não vai para o app. O Copiloto continua guardando o que o jogador digitou, como
+    antes (o motor dele já recusa pasta inválida).
+  - A tela do Copiloto mostra uma linha a mais depois do salvamento ("O Upgrader não tinha pasta do PoB2 e passou a
+    usar esta também."), em pt-BR e em inglês (`cp.pobShared`). Quando nada foi gravado no app, a linha não aparece.
+- **Como ficou:**
+  - `main/src/copilot/copilot-ipc.cjs`, no `copilot:save` com o host real: confere a pasta com o `validatePobPath` de
+    `main/src/pob/pob-discovery.cjs`, o mesmo conferidor do botão Validar e do Upgrader, e chama `setAppConfig`, que o
+    `main.cjs` injeta. A resposta do `save` ganha `pobShared: true` só quando gravou; a tela escreve a frase (D21).
+  - `main/src/main.cjs`: `setAppConfig` grava o `config.json` e avisa todas as janelas (`config:changed`). É a mesma
+    função que o adaptador do Upgrader da D13 já usava. O backend do Copiloto segue sem `require('electron')`.
+  - A validação é refeita no processo principal a cada salvamento; clicar em Validar antes não é obrigatório.
+  - O campo da tela vem preenchido com a pasta em uso (a do Copiloto ou a que o motor achou). Por isso, quem já tinha
+    a pasta só no Copiloto passa a tê-la no Upgrader no próximo salvamento de qualquer configuração do Copiloto.
+- **Sem reiniciar [INFERIDO do código, não exercitado no app]:** a janela troca a configuração inteira ao receber
+  `config:changed` (`config.service.ts`) e o Upgrader lê `pobPath` dela a cada uso, então a pasta nova vale na hora.
+  A versão do PoB2 no Upgrader aparece depois da validação que as telas dele já fazem ao abrir.
+- **Limites conhecidos:**
+  - Com o backend simulado (`LODESTAR_COPILOT_MOCK=1`) nada é gravado no app.
+  - Apagar a pasta no Copiloto não apaga a do app, e trocar a pasta no Copiloto depois não muda a do app.
+  - Vale o mesmo limite da D13 para gravações simultâneas da janela e do processo principal.
+- **Testes:** `npm run test:copilot-ui` (app vazio grava uma vez e preserva o resto da configuração; app com pasta
+  não é tocado; pasta inválida ou vazia não grava; configuração sem a seção `pob`).

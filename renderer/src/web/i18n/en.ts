@@ -2302,6 +2302,7 @@ export const EN: Record<string, string> = {
   'cp.failed': 'Operation failed. Check settings and retry.',
   'cp.tested': 'Provider responded',
   'cp.saved': 'Settings saved',
+  'cp.pobShared': 'The Upgrader had no PoB2 folder and now uses this one too.',
   'cp.new': 'New',
   'cp.history': 'Conversation history',
   'cp.delete': 'Delete',

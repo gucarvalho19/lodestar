@@ -66,6 +66,11 @@ export interface Status {
   mock: boolean;
   error: string;
   tools: string[];
+  /**
+   * Only in the answer of `save()`: the PoB2 folder just saved was also written to the app settings, so the Upgrader
+   * uses it too. Happens only when the app had no folder and this one is a valid PoB2 (docs/decisoes.md D23).
+   */
+  pobShared?: boolean;
 }
 export type Args = Record<string, unknown>;
 export type EventData =
