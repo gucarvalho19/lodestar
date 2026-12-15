@@ -1159,7 +1159,7 @@ export const EN: Record<string, string> = {
   'set.price.core': '{g:currency} for low prices',
   'set.price.core.d': 'Prices below 1 {n:Divine Orb} are shown in this {g:currency:l}.',
   'set.price.restoreClip': 'Give the clipboard back',
-  'set.price.restoreClip.d': 'After a price check, puts back what you had copied before (the item text is not kept).',
+  'set.price.restoreClip.d': 'When this is on, the app reads what you copied before a price check, including content from outside the game. It keeps that content only in memory and restores it to your clipboard within seconds. None of it is saved to disk or sent anywhere.',
   'set.price.seller': 'Show seller',
   'set.price.seller.d': 'Shows the character name on each listing.',
   'set.price.account': 'Your account name',

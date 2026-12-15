@@ -1158,7 +1158,7 @@ export const PT_BR: Record<string, string> = {
   'set.price.core': 'Moeda para preços baixos',
   'set.price.core.d': 'Preços inferiores a 1 {n:Divine Orb} são exibidos nesta moeda.',
   'set.price.restoreClip': 'Devolver a área de transferência',
-  'set.price.restoreClip.d': 'Depois de checar o preço, volta o que você tinha copiado antes (o texto do item não fica guardado).',
+  'set.price.restoreClip.d': 'Com esta opção ligada, o app lê o que você copiou antes de checar o preço, inclusive fora do jogo. Guarda o conteúdo só na memória e o devolve à área de transferência em alguns segundos. Nada disso é gravado ou enviado.',
   'set.price.seller': 'Mostrar vendedor',
   'set.price.account': 'Nome da sua conta',
   'set.price.account.ph': 'Nome#1234',
