@@ -158,6 +158,13 @@ await test('system prompt carries the non-negotiable rules', () => {
   assert.match(s, /# How the game works: look it up first/);
   assert.match(s, /`search_game_knowledge`[^\n]*then the wiki \(`search_wiki`, `get_wiki_page`/);
   assert.match(s, /page URL and its `last_revised` date/);
+  // PoE2DB: between the local data and the wiki, only when offered, and never for what the local data answers (it costs credits).
+  assert.match(s, /`search_game_knowledge`[^\n]*then PoE2DB when its tools are offered \(`search_poe2db`, `get_poe2db_page`[^\n]*then the wiki/);
+  assert.match(s, /costs the player credits of their own Firecrawl account/);
+  assert.match(s, /Never call `get_poe2db_page` for something the local game data already answered/);
+  assert.match(s, /page URL and `as_of` \(when the site was read\) for PoE2DB/);
+  assert.match(s, /When the sources disagree \(PoB2 data, PoE2DB, wiki\), say what each one states/);
+  assert.match(s, /\(wiki, PoE2DB or knowledge text,/);
   assert.match(s, /PoB2 is the reference for gem text and numbers/);
   assert.match(s, /Use your own memory only when no source you consulted had the answer/);
   assert.doesNotMatch(s, /General knowledge about how a mechanic works is allowed/);
@@ -1059,6 +1066,44 @@ await test('notes: the block goes in front of every message, as data, and is not
   builds.active = 'pob-1';
   await collect(agent.send({ conversationId: it.conversationId, text: 'e a build?' }));
   assert.ok(!provider.requests[2].userText.includes('Lightning Arrow'));
+});
+
+await test('poe2db: the two tools reach the model only with the switch on and a key; a read goes through the turn with its cost', async () => {
+  const { createToolbox } = require('../main/src/copilot/tools/registry.cjs');
+  let state = { on: false, key: false };
+  const asked = [];
+  // A stand-in for knowledge/poe2db.cjs with the same surface; the text is invented.
+  const poe2db = {
+    isEnabled: () => state.on && state.key,
+    search: (query) => ({ query, results: [{ name: 'Test Warden', url: 'https://poe2db.tw/us/Test_Warden', known_from: 'guess', saved: false }], credits_used: 0 }),
+    getPage: async (name, opts) => {
+      asked.push([name, opts.find]);
+      return { title: 'Test Warden', url: 'https://poe2db.tw/us/Test_Warden', text: 'Life\n321%', source: 'PoE2DB (poe2db.tw), read through Firecrawl', as_of: '2026-12-13T10:00:00.000Z', credits_used: 1 };
+    },
+  };
+  const toolbox = createToolbox({ groups: ['knowledge'], services: { poe2db, wiki: { isEnabled: () => true } } });
+  const POE2DB = ['get_poe2db_page', 'search_poe2db'];
+  const offered = async () => {
+    const a = makeAgent({ script: [[{ text: 'ok' }]], toolbox });
+    await collect(a.agent.send({ text: 'quanta vida tem o Test Warden?' }));
+    return a.provider.requests[0].tools.filter((n) => POE2DB.includes(n)).sort();
+  };
+  assert.deepEqual(await offered(), []);
+  state = { on: true, key: false };
+  assert.deepEqual(await offered(), [], 'the switch without a key');
+  state = { on: false, key: true };
+  assert.deepEqual(await offered(), [], 'a key with the switch off');
+  state = { on: true, key: true };
+  assert.deepEqual(await offered(), POE2DB);
+  const { agent, provider } = makeAgent({ toolbox, script: [[{ tools: [{ name: 'get_poe2db_page', args: { name: 'Test Warden', find: 'Life' } }] }, { text: 'Vida 321% (PoE2DB, lido em 13/12).' }]] });
+  const events = await collect(agent.send({ text: 'quanta vida tem o Test Warden?' }));
+  const result = events.find((e) => e.type === 'tool_result');
+  assert.deepEqual([result.name, result.ok], ['get_poe2db_page', true]);
+  assert.deepEqual(asked, [['Test Warden', 'Life']]);
+  assert.match(JSON.stringify(result), /credits_used/, 'the cost comes back with the text');
+  assert.equal(provider.requests.length, 1);
+  assert.equal(last(events).type, 'done');
+  assert.equal(provider.requests[0].system, systemPrompt(), 'the system prompt stays static');
 });
 
 await test('wiki turned off: its tools are not offered by any provider, the message says so; back on without a restart', async () => {
