@@ -92,6 +92,8 @@ export type EventData =
       summary: string;
       durationMs: number;
       data?: unknown;
+      /** Only when `ok` is false and the turn is live (a conversation read back from disk has no code). */
+      code?: string;
     }
   | { type: 'done'; message: string; usage?: unknown }
   | { type: 'error'; code: string; message: string };

@@ -16,6 +16,8 @@ import {
   issueText,
   displayNumber,
   passiveSteps,
+  resultSummary,
+  when,
 } from '../renderer/src/web/copilot/adapter.ts';
 import { registerCopilot, rememberItem } from '../main/src/copilot/copilot-ipc.cjs';
 import { safeExternalUrl } from '../main/src/app/external-url.cjs';
@@ -49,13 +51,54 @@ for (const unsafe of unsafeLinks) {
 }
 assert.deepEqual(inline('[site](http://example.org)'), [{ kind: 'text', text: '[site](http://example.org)' }], 'http: link stays as text');
 assert.equal(safeExternalUrl('https://example.org/a?b=1'), 'https://example.org/a?b=1');
-console.log('OK markdown: blocks, emphasis, https-only external links (renderer and main), inert HTML');
+// A source written as a bare address, in <>, or as a wiki link with parentheses is a link too; the sentence's
+// punctuation stays outside it.
+assert.deepEqual(inline('Fonte: https://example.org/wiki/Fireball_(skill).'), [
+  { kind: 'text', text: 'Fonte: ' },
+  { kind: 'link', text: 'https://example.org/wiki/Fireball_(skill)', url: 'https://example.org/wiki/Fireball_(skill)' },
+  { kind: 'text', text: '.' },
+]);
+assert.deepEqual(inline('(ver https://example.org/a), e <https://example.org/b>'), [
+  { kind: 'text', text: '(ver ' },
+  { kind: 'link', text: 'https://example.org/a', url: 'https://example.org/a' },
+  { kind: 'text', text: '), e ' },
+  { kind: 'link', text: 'https://example.org/b', url: 'https://example.org/b' },
+]);
+assert.deepEqual(inline('[Fireball](https://example.org/wiki/Fireball_(skill))'), [
+  { kind: 'link', text: 'Fireball', url: 'https://example.org/wiki/Fireball_(skill)' },
+]);
+assert.deepEqual(inline('http://example.org/a e https://user@example.org/b'), [
+  { kind: 'text', text: 'http://example.org/a e ' },
+  { kind: 'text', text: 'https://user@example.org/b' },
+], 'a bare address that is not a clean https one stays as text');
+assert.equal(inline('\x60https://example.org/a\x60')[0].kind, 'code');
+console.log('OK markdown: blocks, emphasis, https-only external links (renderer and main), bare addresses, inert HTML');
 const language = (dict, locale) => ({
   locale: () => locale,
   t: (key, params = {}) => (dict[key] || key).replace(/\{(\w+)\}/g, (_, k) => params[k]),
 });
 const pt = language(PT_BR, 'pt-BR'),
   en = language(EN, 'en-US');
+// The chat names every tool the model may call, in both languages, and the fixed parts of a tool's short result.
+for (const name of ['search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page', 'get_craft_pool', 'list_craft_materials', 'estimate_craft_step'])
+  for (const dict of [PT_BR, EN]) assert.ok(dict['cp.' + name] && !dict['cp.' + name].includes('_'), name);
+assert.notEqual(PT_BR['cp.get_poe2db_page'], EN['cp.get_poe2db_page']);
+assert.equal(resultSummary(en, { ok: false, summary: 'recusado pelo jogador' }), EN['cp.denied'], 'read back from disk, without the code');
+assert.equal(resultSummary(en, { ok: false, summary: 'x', code: 'DENIED_BY_USER' }), EN['cp.denied']);
+assert.equal(resultSummary(pt, { ok: false, summary: 'recusado pelo jogador', code: 'DENIED_BY_USER' }), PT_BR['cp.denied']);
+assert.equal(resultSummary(en, { ok: false, summary: 'ferramenta desconhecida: foo' }), 'Unknown tool: foo');
+assert.equal(resultSummary(en, { ok: false, summary: 'argumentos inválidos: /name: required' }), 'Invalid arguments: /name: required');
+assert.equal(resultSummary(en, { ok: false, summary: 'TIMEOUT: The tool did not answer within 30 s.' }), 'TIMEOUT: The tool did not answer within 30 s.');
+assert.equal(resultSummary(en, { ok: true, summary: '3 itens' }), '3 items');
+assert.match(resultSummary(en, { ok: true, summary: 'results, next · fonte: PoE2 Wiki · de 2026-12-10T12:00:00.000Z' }), /^results, next · source: PoE2 Wiki · as of 12\/10\/26, /);
+assert.equal(resultSummary(pt, { ok: true, summary: 'title, text · fonte: PoE2DB · de 2026-12-10' }), 'title, text · fonte: PoE2DB · de 10/12/2026');
+assert.equal(resultSummary(en, { ok: true, summary: 'DPS 1 · EHP 2 · MOCK' }), 'DPS 1 · EHP 2 · MOCK');
+assert.equal(when('', 'en-US'), '');
+assert.equal(when('soon', 'en-US'), 'soon');
+const sent = { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' };
+assert.match(when('2026-12-10T12:00:00.000Z', 'pt-BR', sent), /^\d\d\/12,? \d\d:00$/);
+assert.match(when('2026-12-10T12:00:00.000Z', 'en-US', sent), /^12\/\d\d, \d\d:00 [AP]M$/);
+console.log('OK chat texts: tool names in both languages, refusal and result summary, dates by language');
 const warning = 'RES_CAP_LOST: cold_res drops below cap (75 -> 66, cap 75)';
 assert.match(warningText(pt, warning), /frio cai de 75% para 66%/);
 assert.match(warningText(en, warning), /drops from 75% to 66%/);

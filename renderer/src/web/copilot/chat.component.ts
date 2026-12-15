@@ -9,17 +9,19 @@ import {
   viewChild,
 } from '@angular/core';
 import { CopilotVoiceButtonComponent } from './voice/copilot-voice-button.component';
-import { DatePipe, JsonPipe } from '@angular/common';
+import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MarkdownComponent } from './markdown.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChatSession } from './chat-session';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { Turn, NotesOverview } from '../../../../ipc/copilot';
-import { answer, engineText } from './adapter';
+import { answer, engineText, resultSummary, when } from './adapter';
+import { externalUrl } from './markdown';
+import { bridge } from '../background/bridge';
 @Component({
   selector: 'app-copilot-chat',
-  imports: [MarkdownComponent, DatePipe, FormsModule, TPipe, JsonPipe, CopilotVoiceButtonComponent],
+  imports: [MarkdownComponent, FormsModule, TPipe, JsonPipe, CopilotVoiceButtonComponent],
   styleUrl: './common.scss',
   styles: `
     :host {
@@ -98,6 +100,13 @@ import { answer, engineText } from './adapter';
       max-height: 140px;
       overflow: auto;
     }
+    .link {
+      background: none;
+      border: 0;
+      padding: 0;
+      text-decoration: underline;
+      color: #ffd197;
+    }
   `,
   templateUrl: './chat.component.html',
 })
@@ -115,6 +124,26 @@ export class ChatComponent {
   slot = input('');
   toolLabel(name: string) {
     return engineText(this.i, name, name.replaceAll('_', ' '));
+  }
+  sentAt(at: string) {
+    return when(at, this.i.locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+  summary(res: { ok: boolean; summary?: string; code?: string }) {
+    return resultSummary(this.i, res);
+  }
+  /** The page a lookup read (wiki, PoE2DB), when the tool says which, and what it cost. */
+  source(data: unknown) {
+    const d = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+    const credits = Number(d['credits_used']);
+    return {
+      url: typeof d['url'] === 'string' ? externalUrl(d['url']) : '',
+      credits: Number.isFinite(credits) && credits > 0 ? credits : 0,
+    };
+  }
+  // Out to the system browser; the main process accepts https only and the app window never navigates.
+  open(url: string) {
+    const safe = externalUrl(url);
+    if (safe) void bridge.files.openExternal(safe);
   }
   result(turn: Turn, id: string) {
     const event = turn.events.find((e) => e.type === 'tool_result' && e.id === id);
