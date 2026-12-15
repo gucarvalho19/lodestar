@@ -95,7 +95,7 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   importado de novo, pelo import do Upgrader (D14). Fora do
   app (CLI, MCP, testes) vale o cadastro próprio.
 - `index.cjs` (`createCopilot`: motor PoB2, builds salvas, conhecimento, mercado e toolbox), `engine/`, `store/`,
-  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `notes/` (notas do jogador, D15), `tools/` (51 ferramentas), `agent/` (provedores
+  `knowledge/`, `market/`, `optimize/` e `planner/` (grupo `plan`), `notes/` (notas do jogador, D15), `tools/` (53 ferramentas; 51 em oferta por padrão, as duas do PoE2DB só com a chave do jogador), `agent/` (provedores
   `claude-code`, `anthropic`,
   `openai-compatible`), `voice/` (sidecar Python opcional), `mcp/`. Os números vêm do motor e das fontes, nunca do modelo.
 - Rodar (o Node 24.11 basta para scripts; o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
@@ -105,7 +105,7 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   em testes, aponte para uma pasta própria.
 - Testes: `npm run test:copilot-core`, `-upgrader` (builds do Upgrader, D13), `-engine` (com PoB2), `-host`, `-agent`, `-knowledge`, `-market`, `-voice`,
   `-plan`, `-plan-engine` (com PoB2), `-ui` (ponte IPC com o host real), `test:cx`, `check:ipc`. Com Electron:
-  `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
+  `test:copilot-voice-capture` (precisa de `powershell.exe` no PATH). Com rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-poe2db-live`, `test:copilot-agent-live`, `test:copilot-e2e` (CLI `claude`
   logado e PoB2; pula com aviso sem eles). `node scripts/copilot-tools-doc.mjs` regenera
   `docs/copiloto/ferramentas-referencia.md`.
 - App empacotado: `npm run dist` gera `release\Lodestar-<versão>-portatil.exe` e o instalador (Node 24.21.0 sozinho
@@ -113,6 +113,9 @@ Backend em `main/src/copilot/`, Node puro (sem `require('electron')`); a interfa
   existe no empacotado: para dirigir a janela num teste, abra com `--remote-debugging-port=<porta>` e use o CDP
   (`Runtime.evaluate`, `DOM.setFileInputFiles`, `Page.captureScreenshot`); feche com `Browser.close`.
   `LODESTAR_COPILOT_MOCK=1` liga o backend simulado da UI (só fora do empacotado, para desenvolver a interface).
+- PoE2DB pelo Firecrawl (D18): `knowledge/poe2db.cjs`, desligado por padrão e só com a chave do Firecrawl do próprio
+  jogador (`safeStorage`); cada página nova custa 1 crédito dele. Nunca embuta chave nem texto do site; os testes usam
+  páginas inventadas. `test:copilot-poe2db-live` usa `LODESTAR_FIRECRAWL_KEY` e gasta até 4 créditos (pula sem ela).
 - Variáveis: `LODESTAR_POB_PATH`, `LODESTAR_COPILOT_DATA`, `LODESTAR_CLAUDE_PATH` (caminho do `claude.exe` no chat e nos testes),
   `LODESTAR_E2E_MODEL` (padrão `haiku`), `LODESTAR_LIVE_MODEL`, `LODESTAR_VOICE_PYTHON` (Python do sidecar; nesta máquina
   `F:\IA\Trabalhos\lodestar-voz-runtime\.venv\Scripts\python.exe`), `LODESTAR_VOICE_MODEL` (demo de voz), `LODESTAR_CHAT_DEBUG`.

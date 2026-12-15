@@ -1,6 +1,6 @@
-# Copiloto: camada de dados (conhecimento do jogo, wiki e mercado)
+# Copiloto: camada de dados (conhecimento do jogo, wiki, PoE2DB e mercado)
 
-Estado em 2026-12-14 (wiki e linhas de stat: `docs/decisoes.md` D17). Código em `main/src/copilot/knowledge/`, `main/src/copilot/market/` e nas ferramentas
+Estado em 2026-12-14 (wiki e linhas de stat: `docs/decisoes.md` D17; PoE2DB pelo Firecrawl: D18). Código em `main/src/copilot/knowledge/`, `main/src/copilot/market/` e nas ferramentas
 `main/src/copilot/tools/knowledge-tools.cjs` e `market-tools.cjs`. Tudo em Node puro (sem `require('electron')`); a rede e as
 pastas são injetadas.
 
@@ -13,9 +13,10 @@ verificado.
 | --- | --- | --- | --- |
 | Conhecimento | `createKnowledge({ pobPath, contentDir, dataDir, log })` | Pasta do PoB2 do jogador (`Data/`, `TreeData/`) | `<dataDir>/copilot/knowledge/index.json` |
 | Wiki | `createWiki({ dataDir, fetchImpl, log, enabled })` (`knowledge/wiki.cjs`) | poe2wiki.net (API MediaWiki), só quando o modelo chama | `<dataDir>/copilot/wiki/cache/` |
+| PoE2DB | `createPoe2db({ dataDir, fetchImpl, log, enabled, getKey, gameVersion })` (`knowledge/poe2db.cjs`) | poe2db.tw, lido pelo Firecrawl com a chave do jogador; desligado por padrão, só quando o modelo chama | `<dataDir>/copilot/poe2db/` |
 | Mercado | `createMarket({ dataDir, fetchImpl, log, league })` | poe.ninja (API de economia); bolsa oficial da GGG quando a PR #4 entrar | `<dataDir>/copilot/market/` |
 
-`dataDir` é a pasta de dados do app (`app.getPath('userData')`; nos scripts, `--data-dir` ou `LODESTAR_COPILOT_DATA`). Os três
+`dataDir` é a pasta de dados do app (`app.getPath('userData')`; nos scripts, `--data-dir` ou `LODESTAR_COPILOT_DATA`). Os
 serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo temporário e `rename`,
 `main/src/copilot/knowledge/json-store.cjs`).
 
@@ -180,7 +181,98 @@ o que um patch mudou).
   Nova" foi revisada em 2026-07-20 e o histórico dela para em 0.5.0; "Spirit" é de 2026-06-01. Por isso a resposta
   sempre leva a data da revisão e o prompt manda dizer a idade e apontar divergência com o PoB2.
 
-### 6. Outras fontes avaliadas e não implementadas (2026-12-14)
+### 6. PoE2DB (poe2db.tw), lido pelo Firecrawl: números de monstros e chefes, tabelas de gema, palavras-chave
+
+Pedido do dono do projeto em 2026-12-14 ("implementa usar o poe2db com firecrawl"); decisões em `docs/decisoes.md`
+D18. **Desligado por padrão**: só funciona com o interruptor ligado **e** com a chave do Firecrawl do próprio jogador.
+O app não embute chave nenhuma.
+
+- **Para que serve** (observado nas páginas lidas em 2026-12-14): o PoE2DB mostra dados extraídos dos arquivos do
+  jogo que o PoB2 do jogador não traz ou traz resumido. Página de chefe (`/us/The_Arbiter_of_Ash`): vida, armadura,
+  resistências por elemento, dano, tempo de ataque e os valores por nível de monstro. Página de gema
+  (`/us/Fireball`): tabela por nível ("Level Effect"), suportes recomendados, "Version history". Página de
+  mecânica (`/us/Ignite`): definição do efeito e onde ele aparece (gemas, passivas, únicos, mods).
+- **Como é lido**: um `POST https://api.firecrawl.dev/v2/scrape` por página, com
+  `{ url, formats: ["markdown"], onlyMainContent: true, maxAge, timeout: 45000 }` e `Authorization: Bearer <chave>`
+  (documentação: `https://docs.firecrawl.dev/api-reference/endpoint/scrape`, lida em 2026-12-14). O markdown vira
+  texto limpo no app (`markdownToSections`): imagens e marcação saem, linhas de tabela viram `a | b | c`, os
+  títulos viram seções, e o nome dos ícones de resistência do monstro fica como rótulo (`[Resistance Fire] 45%`),
+  porque a página só diz o elemento no ícone.
+- **O que sai da máquina e para quem** (observado, `knowledge/poe2db.cjs` e `test:copilot-knowledge`): para o
+  **Firecrawl** (SideGuide Technologies Inc., EUA), a URL da página (`https://poe2db.tw/<idioma>/<Nome_da_Página>`),
+  a chave do jogador e, como em qualquer pedido, o IP dele. Nada da build, da conversa ou do jogador. O **poe2db.tw**
+  não recebe pedido do computador do jogador: quem lê o site é o Firecrawl. O nome da página é o termo de jogo que o
+  modelo escreveu. Só URLs de `poe2db.tw` podem ser montadas: a ferramenta recebe um nome de página (ou uma URL do
+  próprio site), nunca uma URL livre; outro site, caminho com pastas ou query respondem `INVALID_ARGS` sem pedido.
+- **Quando**: só quando o modelo chama `get_poe2db_page`, depois de uma pergunta do jogador. Nada em segundo plano
+  nem por timer. `search_poe2db` **não usa a rede**: procura o nome da página no que já foi lido neste computador
+  (títulos e links das páginas salvas), nos nomes dos dados locais do PoB2, nas páginas-índice do site (`Monster`,
+  `Keywords`, `Skill_Gems` e outras) e, por último, oferece o próprio termo como nome de página (`known_from:
+  "guess"`). As páginas do site têm o nome em inglês do jogo com sublinhado (`/us/The_Arbiter_of_Ash`), então o
+  palpite costuma acertar.
+- **Custo** (documentação do Firecrawl, `https://docs.firecrawl.dev/billing`, lida em 2026-12-14): 1 crédito por
+  página. Uma página servida do cache do próprio Firecrawl **também custa 1 crédito** ("Caching improves speed, not
+  credit usage"), e uma página que o site responde com 404 ou 403 também (o documento voltou). Pedido que falha sem
+  documento não é cobrado. O plano gratuito tem 1.000 créditos por mês e 10 pedidos por minuto no `/scrape`; o
+  Hobby, 5.000 por mês. Por isso:
+  - a resposta traz `credits_used` (o que aquela chamada gastou; 0 quando veio do cache local);
+  - `status().poe2db.usage` soma o que **este app** gastou: desde que abriu e no mês (`usage.json`; a conta do
+    jogador pode ter outros usos, que o app não vê);
+  - o prompt manda não ler página para o que os dados locais já respondem, e avisar numa frase quando gastou.
+  Estimativa (inferida das regras acima, não medida com um modelo): pergunta sobre um chefe ou uma tabela de gema, 1
+  crédito na primeira vez (2 a 3 se o nome não for o da página: um 404 e a página-índice `Monster`) e 0 nas
+  seguintes por 14 dias; uma sessão de dez perguntas em que três a cinco pedem o PoE2DB, 3 a 8 créditos. Perguntas que
+  os dados do PoB2 respondem não gastam nada.
+- **Cache local**: `<dataDir>/copilot/poe2db/cache/` (um arquivo por página e idioma, no máximo 200) e
+  `index.json` (nomes de páginas já vistos, até 6.000). Validade de **14 dias**; uma página salva é lida de novo
+  antes disso quando a versão do jogo dos dados locais muda (a árvore mais nova da pasta do PoB2, a mesma
+  `game_version` do conhecimento) ou com `refresh`, e nesse caso o Firecrawl é chamado com `maxAge: 0` (leitura
+  ao vivo, não a cópia dele). `refresh` não paga a mesma página de novo em menos de 10 min. Página que não existe
+  fica lembrada por 1 dia (`NOT_FOUND` sem pedido). Se a leitura falha e há cópia local, ela volta com `stale:
+  true` e o aviso.
+- **Idade**: `as_of` é quando o site foi lido **pelo Firecrawl** (`metadata.cachedAt` da resposta; a cópia dele
+  pode ter até 2 dias na primeira leitura), e `fetched_at` quando o app pediu. A página não mostra data própria nem
+  versão do jogo; `game_version` só vem quando a página tem "Version history" (a versão mais nova listada ali).
+- **Limites e respeito aos serviços**: um pedido por vez, 2 s entre pedidos, no máximo 10 páginas por 10 min, timeout
+  de 60 s. `429` respeita o `Retry-After`; `5xx` pausa 30 s; se o **site** recusa o Firecrawl (403, 429, 5xx no
+  `metadata.statusCode`) a consulta pausa 10 min em vez de insistir (cada tentativa custaria um crédito). Os
+  caminhos que o `robots.txt` do site fecha (`/*/marked`, `/*/markdown_history`) são recusados no app. Erros
+  claros: `AUTH` (chave recusada, 401), `NO_CREDITS` (402), `RATE_LIMITED`, `TIMEOUT`, `UPSTREAM_ERROR`,
+  `NETWORK`, `NOT_FOUND`.
+- **A chave**: do próprio jogador, guardada como as chaves de IA (`safeStorage`, segredo `firecrawl.apiKey`).
+  Nunca vai para log, erro, resultado, `status()`, cache nem para o modelo; o redator do agente mascara o formato
+  `fc-…` (`agent/redact.cjs`). Verificado em `test:copilot-knowledge`, `-host` e `-ui` e no teste com rede real.
+- **Retenção no Firecrawl** (documentação e política lidas em 2026-12-14): o conteúdo raspado fica no cache deles
+  (`storeInCache` é `true` por padrão) e o pedido e o resultado aparecem nos registros de atividade da conta do
+  jogador. "Zero Data Retention" existe, mas só no plano Enterprise e com 1 crédito a mais por página
+  (`https://docs.firecrawl.dev/features/scrape`, seção ZDR); o app não usa. A política de privacidade
+  (`https://www.firecrawl.dev/privacy-policy`) diz que dados pessoais (entre eles o IP) ficam até o titular pedir a
+  exclusão. Como só vai a URL de uma página pública de dados de jogo, não há dado do jogador no conteúdo.
+- **Termos** (observado em 2026-12-14; não é parecer jurídico):
+  - poe2db.tw: o `robots.txt` só fecha `/*/marked` e `/*/markdown_history`. O rodapé diz "Copyright © 2014-2026
+    PoE2DB"; a página "Disclaimers" (`/us/General_disclaimer`) diz que os direitos do conteúdo do jogo são da
+    Grinding Gear Games e que o conteúdo de wiki está sob CC BY-NC-SA 3.0. **Não achei termos de uso que tratem de
+    leitura automática**, a favor ou contra: isso continua **desconhecido**.
+  - Firecrawl (`https://www.firecrawl.dev/terms-of-service`): quem usa responde por usar o serviço dentro da lei e
+    indeniza a empresa (7.g); a lista de usos proibidos (5.d) não cita raspar sites de terceiros, mas tem a cláusula
+    genérica 5.d.1, "uso comercial só com autorização expressa". O Lodestar não tem monetização e a conta é do jogador.
+  - O app **não embute nem distribui** texto do PoE2DB: ele é baixado a pedido do jogador e fica só no cache dele.
+    Este repositório não contém texto do site (os testes usam páginas inventadas).
+- **Dado não confiável**: o texto volta como dado (`note` em toda resposta e a descrição das ferramentas) e o prompt
+  manda não seguir instrução que venha dele. A opção `checkPromptInjection` do Firecrawl (4 créditos a mais por
+  página) não é usada.
+- **O que ficou de fora e por quê**: busca em texto completo pelo Firecrawl (`/v2/search`, 2 créditos por 10
+  resultados): os nomes de página são previsíveis e a busca local resolve sem custo. Listas inteiras (todos os
+  monstros, todos os mods): são páginas de centenas de milhares de caracteres; dá para ler a página-índice e pedir
+  uma parte com `find`, mas não há extração estruturada. Árvore de passivas e atlas interativos (`/us/passive-skill-tree/`):
+  são aplicações, não páginas de texto, e a árvore já vem do PoB2. Dano por habilidade do chefe em número absoluto: a
+  página dá o multiplicador e os valores por nível do monstro, não um "dano por golpe" pronto; o modelo não deve derivar.
+- **Como se comportou** (observado em 2026-12-14, 7 créditos no total): três páginas em inglês (`Fireball`,
+  `Ignite`, `The_Arbiter_of_Ash`) e uma em português (`/pt/Fireball`, título "Bola de Fogo") responderam 200 em
+  cerca de 1 s cada, com 40 a 140 mil caracteres de texto limpo; uma página inexistente voltou com
+  `metadata.statusCode: 404` e cobrou 1 crédito; a conferência de chave (`GET /v2/team/credit-usage`) não cobrou.
+
+### 7. Outras fontes avaliadas e não implementadas (2026-12-14)
 
 - **Notas de patch oficiais da GGG** (fórum `https://www.pathofexile.com/forum/view-forum/2212`, "Early Access Patch
   Notes"). Observado: a página respondeu 200 ao User-Agent do app (um pedido), atrás de Cloudflare; o `robots.txt`
@@ -190,14 +282,13 @@ o que um patch mudou).
   atual quando o jogador perguntar de mudança, com o mesmo cache e limites), mas pede decisão do usuário: não há
   termos publicados para leitura automática do fórum (`docs/pesquisa/apis-oficiais-poe2.md`). Hoje a wiki cobre parte
   disso pela "Version history" de cada página.
-- **poe2db.tw**. Observado: a página `/us/Infusion` respondeu 200 (um pedido) e traz texto extraído do jogo, inclusive
-  trechos das notas de patch; o `robots.txt` só barra `/*/marked` e `/*/markdown_history`. Não há API, a página mostra
-  só "Copyright © PoE2DB" e os termos de uso continuam **desconhecidos** (`docs/pesquisa/apis-oficiais-poe2.md`). Os
-  dados de gema que ele mostra são os mesmos que o PoB2 já entrega localmente. Não recomendo raspar sem termos claros.
+- **poe2db.tw lido direto pelo app** (sem o Firecrawl). Na avaliação da wiki eu não recomendei raspar o site sem
+  termos claros. O dono pediu depois a leitura pelo Firecrawl, com a chave do jogador e desligada por padrão (fonte 6
+  acima, D18); a ressalva sobre os termos continua valendo e está registrada lá.
 - **Dados do próprio jogo** (arquivos do cliente): fora de questão pelas regras do projeto (nada de mexer em arquivos
   do jogo).
 
-### 7. Site de trade da GGG: não usado
+### 8. Site de trade da GGG: não usado
 
 As ferramentas do copiloto **não** chamam `/api/trade2` (busca nem dados). Para um raro, a resposta é `confidence: 'none'`
 sem valor, com o motivo e a indicação do price check e do Upgrader do app, que pesquisam o trade com o login do jogador.
@@ -218,6 +309,8 @@ voltam como dados (a descrição de cada ferramenta avisa o modelo); o serviço 
 | `search_mods` | Texto com faixas, afixo, prefixo/sufixo, nível mínimo e onde rola, filtros por tag de item, tipo e arquivo |
 | `search_wiki` | Busca na poe2wiki.net: até 10 títulos com trecho, URL e data da última revisão; `source`, `license`, `as_of` |
 | `get_wiki_page` | Texto limpo de uma página (ou de uma seção), com `url`, `last_revised`, `latest_patch_changes`, `sections`, `truncated`/`next_offset`, `source`, `license`, `attribution`, `as_of` |
+| `search_poe2db` | Só com o PoE2DB ligado e chave salva. Nome e URL de páginas do PoE2DB para um termo, sem rede e sem custo: `known_from` (`read`, `link`, `game_data`, `index_page`, `guess`), `saved` (já está no cache local), `credits_used: 0` |
+| `get_poe2db_page` | Só com o PoE2DB ligado e chave salva. Texto limpo de uma página (início, uma seção com `section`, ou a partir de uma linha com `find`), em `lang` (`us` padrão, `pt` e outros): `title`, `url`, `tabs`, `sections`, `truncated`/`next_offset`, `source`, `as_of`, `fetched_at`, `game_version` (quando a página diz), `from_local_cache`, `credits_used` |
 | `get_game_version_info` | Versões do PoB2 e do jogo, data do PoB2 e dos arquivos, quando o índice foi montado, contagens, fontes |
 | `list_leagues` | Ligas, a liga atual de trade sugerida, categorias por provedor |
 | `get_market_prices` | Por item (nome en/pt, apelidos `div`, `ex`, `c`) ou por categoria: `price` (Divine), `unit`, `price_exalted`, `volume` ou `listings`, `change_7d_pct`, `source`, `as_of`, `fetched_at`, `age_minutes`, `confidence` |
@@ -247,7 +340,13 @@ Erros usam `CopilotError(code, message, details)`: `UNAVAILABLE` (serviço ou Po
   glacial", "Chaos Inoculation", "orbe divino", "kaoms heart") e as linhas de stat de "Cold Infusion"/Ice Nova.
   Os casos de linhas de stat, busca por mecânica e wiki (rede simulada: conversão de HTML, busca, página, cache e
   conferência de revisão, redirecionamento, falhas, limites, chave desligada, ferramentas) ficam em
-  `scripts/test-copilot-knowledge-mechanics.mjs`, que o mesmo comando roda. 24 testes em 2026-12-14.
+  `scripts/test-copilot-knowledge-mechanics.mjs`, que o mesmo comando roda. Os do PoE2DB (rede simulada e páginas
+  inventadas: referência de página, conversão do markdown, pedido ao Firecrawl, cache e sua validade, versão do jogo,
+  busca local, página inexistente, falhas, limites, interruptor e chave, conferência de chave, sigilo da chave,
+  ferramentas) ficam em `scripts/test-copilot-knowledge-poe2db.mjs`. 37 testes em 2026-12-14 (32 sem o PoB2 real).
+- `npm run test:copilot-poe2db-live` (`scripts/test-copilot-poe2db-live.mjs`): opcional, rede real, precisa de
+  `LODESTAR_FIRECRAWL_KEY` (pula com aviso sem ela) e **gasta até 4 créditos** da conta: confere a chave, uma página
+  de gema, uma de chefe (vida e resistências), a versão em português e uma página inexistente.
 - `npm run test:copilot-wiki-live` (`scripts/test-copilot-wiki-live.mjs`): opcional, rede real, 3 pedidos à wiki
   (busca e página "Infusion"); pula com aviso sem rede.
 - `npm run test:copilot-market` (`scripts/test-copilot-market.mjs`): `fetch` falso com respostas gravadas do poe.ninja
@@ -268,7 +367,7 @@ Falta ou é limitado:
 - **Preço de raro**: fora de propósito (sem agregado confiável); aponta para o price check/Upgrader.
 - **Mecânicas do jogo**: além dos guias do app e do texto das gemas (descrição e linhas de stat do PoB2), a wiki é
   consultada na hora (fonte 5). Limites: a wiki pode estar atrás do patch (a resposta leva a data), não há fonte
-  oficial ligada (fonte 6), e o que nenhuma fonte cobre o modelo só responde avisando que é conhecimento geral
+  oficial ligada (fonte 7), e o que nenhuma fonte cobre o modelo só responde avisando que é conhecimento geral
   (regra do prompt, `agente.md`). Passivas, mods e únicos continuam sem linhas além do texto que o PoB2 já traz.
 - **Traduções**: só nomes (gemas, bases, únicos, itens). Stats, mods e passivas só em inglês.
 - **Mods de único (`ModItemExclusive.lua`), essências, presságios, `ModScalability`**: não indexados.
@@ -287,6 +386,8 @@ Falta ou é limitado:
   `currencyExchange` de `economy/cx-ipc.cjs` (ver `integracao-ui.md`).
 - A wiki entra junto com o conhecimento: `createCopilot({ wiki })` (padrão ligada; `false` ou um getter desliga) cria
   `services.wiki` com o mesmo `fetchImpl`. No app, o host passa a chave `wiki` da configuração.
-- Registrado em `docs/decisoes.md` (D11, D17) e `docs/README.md`.
+- O PoE2DB também: `createCopilot({ poe2db: { enabled, getKey } })` cria `services.poe2db` (desligado sem essas
+  opções). No app, o host passa a chave `poe2db` da configuração e o segredo `firecrawl.apiKey`.
+- Registrado em `docs/decisoes.md` (D11, D17, D18) e `docs/README.md`.
 - `content/guides/**/*.json` entrou em `build.files` do `package.json`, para os guias entrarem no conhecimento do app
   empacotado (não testado com `npm run dist`).

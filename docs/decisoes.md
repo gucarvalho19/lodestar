@@ -555,7 +555,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   menção à wiki no texto de privacidade do Copiloto (a interface é de outra frente; `integracao-ui.md`).
 - **Por que a wiki e não outra fonte:** tem API documentada, licença publicada, data de revisão por página e uma
   seção "Version history" por página. Notas de patch oficiais (fórum da GGG) e poe2db foram avaliados e não
-  implementados (`dados.md`, fonte 6): o fórum não tem API nem busca por termo, e o poe2db não publica termos.
+  implementados (`dados.md`, fonte 7): o fórum não tem API nem busca por termo, e o poe2db não publica termos.
 - **Limite conhecido (observado):** a wiki atrasa de forma desigual. Em 2026-12-14, com o jogo em 1.0, "Infusion"
   tinha entrada 1.0.0 (revisão de 2026-12-09), mas "Ice Nova" parava em 0.5.0 (revisão de 2026-07-20), e o corpo de
   "Armour Break" contradizia a entrada 1.0.0 da própria página. Por isso `get_wiki_page` destaca o começo da
@@ -568,3 +568,49 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Testes:** `test:copilot-knowledge` (24, rede simulada para a wiki), `test:copilot-wiki-live` (opcional, 3
   pedidos reais), `test:copilot-agent` (a regra do prompt), `test:copilot-core` e `test:copilot-host` (contagem e a
   chave `wiki`).
+
+## D18: PoE2DB como fonte do Copiloto, lido pelo Firecrawl com a chave do jogador (implementada na branch, 2026-12-14; tela e merge pendentes)
+- **Pedido do dono:** "implementa usar o poe2db com firecrawl". O PoE2DB tem o que as outras fontes não têm: números
+  de monstros e chefes (vida, resistências, dano), tabelas de gema por nível e páginas de palavra-chave.
+- **Decisões do coordenador (o dono pode rever):**
+  1. Consulta só em tempo de execução, sob demanda: quando o modelo chama a ferramenta depois de uma pergunta do
+     jogador. Nada em segundo plano, nada por timer, nada baixado em lote.
+  2. **Desligado por padrão e com a chave do próprio jogador.** O app não embute chave do Firecrawl. A chave fica
+     como as de IA (`safeStorage`, segredo `firecrawl.apiKey`), nunca em texto puro, log, resultado ou cache.
+  3. Sem a chave ou com o interruptor desligado, as duas ferramentas **não são oferecidas ao modelo** (o mesmo
+     `available()` da wiki desligada) e nenhum pedido sai.
+  4. Nenhum texto do site é embutido ou commitado: só o cache local do jogador. Os testes usam páginas inventadas.
+- **Decisões de desenho (minhas, registradas para revisão):**
+  - `get_poe2db_page` recebe um **nome de página** (ou uma URL do próprio poe2db.tw), nunca uma URL livre; só
+    `https://poe2db.tw/<idioma>/<Página>` pode ser montada, e os caminhos fechados no `robots.txt` são recusados.
+  - `search_poe2db` **não usa a rede**: resolve o nome pela previsibilidade das URLs (`/us/<Nome_Em_Inglês>`),
+    pelas páginas já lidas e seus links, pelos nomes do PoB2 e pelas páginas-índice. A busca paga do Firecrawl (2
+    créditos por 10 resultados) ficou de fora.
+  - Cache local por página de **14 dias**, encerrado antes quando a versão do jogo dos dados locais muda; página
+    inexistente lembrada por 1 dia (o Firecrawl cobra o 404). Proposta minha: páginas de dados de jogo só mudam com
+    patch, e cada leitura custa crédito do jogador.
+  - Teto de 10 páginas por 10 min, um pedido por vez, 2 s entre pedidos; `Retry-After` respeitado; recusa do site
+    pausa 10 min.
+  - "Testar chave" pergunta o saldo (`GET /v2/team/credit-usage`): confere a chave sem ler página e sem gastar.
+  - Ordem no prompt: dados locais do PoB2, depois PoE2DB (quando oferecido), depois wiki; fonte e data citadas;
+    divergência mostrada; o modelo não lê página para o que os dados locais respondem e avisa quando gastou crédito.
+- **Custo (documentação do Firecrawl de 2026-12-14):** 1 crédito por página, também quando vem do cache do Firecrawl e
+  quando o site responde 404/403; plano gratuito de 1.000 créditos por mês. Estimativa em `dados.md`, fonte 6.
+- **Ressalvas, ditas com franqueza:**
+  - **Termos do poe2db: desconhecidos para leitura automática.** O `robots.txt` só fecha dois caminhos e não achei
+    termos de uso que proíbam ou autorizem; a página de avisos diz que o conteúdo do jogo é da GGG e o de wiki é CC
+    BY-NC-SA 3.0. Nada ali proíbe este uso, mas também nada o autoriza. Em D17 eu não tinha recomendado raspar o
+    site por isso; a decisão de usar é do dono.
+  - **Quem lê o site é o Firecrawl, não o app**: o User-Agent, o IP e o respeito ao `robots.txt` nessa leitura são
+    os dele. Os termos do Firecrawl põem a responsabilidade pelo uso em quem tem a conta (o jogador).
+  - **Privacidade:** o Firecrawl recebe a URL da página, a chave e o IP do jogador, guarda a página no cache dele e o
+    pedido nos registros da conta. Não dá para pedir "não guardar" fora do plano Enterprise (Zero Data Retention).
+    Nenhum dado do jogador vai na URL.
+  - **Regras da GGG:** não toca o jogo nem os servidores da GGG; é leitura de um site de terceiros a pedido do
+    jogador. Os dados do PoE2DB vêm dos arquivos do jogo, extraídos por terceiros: o Lodestar não extrai nada.
+- **Pendente:** a tela (interruptor, campo de chave, botão de teste, texto de privacidade e custo; contrato em
+  `docs/copiloto/integracao-ui.md` §2.4), a menção em `docs/PRIVACIDADE.md`, e medir com um modelo real quantas
+  páginas ele lê por pergunta (não medido).
+- **Verificado:** `test:copilot-knowledge` (rede simulada), `-core`, `-host`, `-agent`, `-ui`, `check:ipc` e
+  `test:copilot-poe2db-live` com rede real (7 créditos gastos no total, com a chave que o dono autorizou para os
+  testes). O toolbox passa de 51 para 53 ferramentas registradas (51 em oferta por padrão).
