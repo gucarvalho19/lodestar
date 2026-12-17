@@ -215,7 +215,12 @@ export function ExperimentBoard({ id, compact, onAsk, onOpen, onChanged }: { id:
                       <Pct value={c.defense_change_pct} className="text-[0.9375rem] font-medium" />
                     </span>
                     {/* Plain icon here: RiskIcon is a tooltip button, and a button cannot sit inside this one. */}
-                    {(c.judgment?.upkeep_risk ?? 0) > RISK && <TriangleAlertIcon className="size-3.5 self-center text-warn" role="img" aria-label={L('jv.risk')} />}
+                    {(c.judgment?.upkeep_risk ?? 0) > RISK && (
+                      <span className="self-center">
+                        <TriangleAlertIcon aria-hidden className="size-3.5 text-warn" />
+                        <span className="sr-only">{L('jv.risk')}</span>
+                      </span>
+                    )}
                   </span>
                   {c.promoted && (
                     <span className="flex items-center gap-1 font-mono text-[0.6875rem] text-gain">
