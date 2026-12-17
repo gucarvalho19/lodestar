@@ -45,10 +45,6 @@ scripts/fixtures/follow/raw/
 .DS_Store
 Thumbs.db
 
-# Generated from content/ by dataParser/build-content.mjs
-/renderer/public/data/builds.json
-/renderer/src/web/guides/guides.generated.ts
-
 # Electron
 /release
 /release-teste

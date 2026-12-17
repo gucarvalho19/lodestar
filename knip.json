@@ -3,7 +3,6 @@
   "entry": [
     "main/src/preload.cjs",
     "main/src/pob/pob-host-process.cjs",
-    "main/src/lootfilter/alert-sound-worker.cjs",
     "dataParser/*.mjs",
     "scripts/*.{mjs,cjs}",
     "cloudflare/twitch-status/worker.js"
@@ -17,8 +16,5 @@
   ],
   "ignoreDependencies": [
     "prettier"
-  ],
-  "ignore": [
-    "main/src/copilot/craft/craft-engine.generated.cjs"
   ]
 }

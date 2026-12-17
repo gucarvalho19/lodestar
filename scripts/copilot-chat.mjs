@@ -77,16 +77,13 @@ const secrets = {
 let copilot = null;
 async function loadToolbox() {
   if (opts['fake-tools']) return createFakeToolbox();
-  // The real toolbox: the same createCopilot the app uses (main/src/copilot/index.cjs), with Node's fetch and the
-  // official exchange client created without Electron.
+  // The real toolbox: the same createCopilot the app uses (main/src/copilot/index.cjs), with Node's fetch.
   const { createCopilot } = require(path.join(here, '..', 'main', 'src', 'copilot', 'index.cjs'));
-  const { createCurrencyExchange } = require(path.join(here, '..', 'main', 'src', 'economy', 'currency-exchange.cjs'));
   const debug = process.env.LODESTAR_CHAT_DEBUG ? (msg, meta) => console.error(dim(`[copilot] ${msg} ${meta ? JSON.stringify(meta) : ''}`)) : () => {};
   copilot = createCopilot({
     dataDir,
     pobPath: opts.pob || process.env.LODESTAR_POB_PATH || undefined,
     log: debug,
-    cx: () => (cxClient ??= createCurrencyExchange({ userDataDir: dataDir, log: debug })),
   });
   if (opts.build) {
     const ref = String(opts.build);
@@ -106,7 +103,6 @@ async function loadToolbox() {
   }
   return copilot.toolbox;
 }
-let cxClient = null;
 
 /** Exits after stopping the agent and the PoB2 process. */
 async function quit(code) {

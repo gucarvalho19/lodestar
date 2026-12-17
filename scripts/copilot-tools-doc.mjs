@@ -18,7 +18,6 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = path.join(ROOT, 'scripts', 'fixtures', 'copilot');
 const { createCopilot } = require('../main/src/copilot/index.cjs');
-const { createCurrencyExchange } = require('../main/src/economy/currency-exchange.cjs');
 
 const argv = process.argv.slice(2);
 const outFile = path.resolve(ROOT, argv[argv.indexOf('--out') + 1] && argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : 'docs/copiloto/ferramentas-referencia.md');
@@ -28,7 +27,6 @@ if (!process.env.LODESTAR_POB_PATH) {
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-tools-doc-'));
-let cx = null;
 // PoE2DB through Firecrawl: answered here, never on the network (it would spend the credits of whoever owns the key).
 const POE2DB_PAGE = [
   '- [Página de exemplo Monster](https://poe2db.tw/us/Example_Boss#Monster)',
@@ -52,7 +50,7 @@ const fetchImpl = (url, init) => {
   const page = JSON.parse(init.body).url;
   return Promise.resolve(new Response(JSON.stringify({ success: true, data: { markdown: POE2DB_PAGE, metadata: { ogTitle: 'Example Boss', statusCode: 200, url: page, cacheState: 'hit', cachedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), creditsUsed: 1 } } }), { status: 200 }));
 };
-const copilot = createCopilot({ dataDir: dir, fetchImpl, poe2db: { enabled: true, getKey: () => 'fc-exemplo-sem-valor' }, cx: () => (cx ??= createCurrencyExchange({ userDataDir: dir })), engineOptions: { discover: false } });
+const copilot = createCopilot({ dataDir: dir, fetchImpl, poe2db: { enabled: true, getKey: () => 'fc-exemplo-sem-valor' }, engineOptions: { discover: false } });
 const tb = copilot.toolbox;
 const read = (rel) => fs.readFileSync(path.join(FIX, rel), 'utf8');
 
@@ -158,10 +156,6 @@ await run('update_note', { id: buildNote.data?.note?.id, text: 'Objetivo: mapas 
 await run('list_notes', {});
 const spare = await tb.call('add_note', { scope: 'player', text: 'Nota de exemplo, apagada em seguida' });
 await run('remove_note', { id: spare.data?.note?.id });
-// Craft group: odds and cost of one step, from the Craft tab's data (prices from the market, live).
-await run('get_craft_pool', { item_class: 'Rings', item_level: 82, action: 'transmute', query: 'maximum life' });
-await run('list_craft_materials', { kind: 'omen', query: 'exaltation' });
-await run('estimate_craft_step', { item_class: 'Rings', item_level: 82, action: 'transmute', target: { mod: 'maximum life' }, repeat: 'until_hit' });
 await copilot.shutdown();
 
 // ---- markdown ----------------------------------------------------------------------------------------------------

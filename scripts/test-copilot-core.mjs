@@ -539,23 +539,6 @@ await test('createCopilot: data dir, services, build tools registered, no electr
   assert.ok(!/require\(['"]electron['"]\)/.test(code));
 });
 
-await test('createCopilot: the official exchange joins the market (instance or lazy getter)', async () => {
-  const hour = 1765000800;
-  const cxData = { league: 'L', found: true, hour, hours: [hour], leagues: ['L'], items: { 'divine orb': { name: 'Divine Orb', div: 1, ex: 120, volume: 900, value: 900, at: hour, series: [1] } } };
-  let made = 0;
-  const lazy = () => {
-    made++;
-    return { get: async () => cxData };
-  };
-  for (const cx of [{ get: async () => cxData }, lazy]) {
-    const dir = fs.mkdtempSync(path.join(TMP, 'copilot-cx-'));
-    const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, cx, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
-    assert.ok(c.services.market.categories().some((p) => p.provider === 'ggg-currency-exchange'));
-    await c.shutdown();
-  }
-  assert.equal(made, 0, 'the getter is not called until a market tool asks');
-});
-
 await test('tools: import_build, list_builds, calc_stats, get_defenses (with source, as_of, warnings)', async () => {
   const imp = await call('import_build', { input: TITAN });
   assert.ok(imp.ok, JSON.stringify(imp));
@@ -1004,8 +987,10 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
     const groups = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g]));
     assert.deepEqual({ status: groups.notes.status, tools: groups.notes.tools }, { status: 'loaded', tools: 4 });
     assert.deepEqual(a.toolbox.list({ group: 'notes' }).map((t) => t.name), ['list_notes', 'add_note', 'update_note', 'remove_note']);
-    assert.equal(a.toolbox.list().length, 54, 'tools on offer by default: 22 build + 11 knowledge + 5 market + 9 plan + 4 notes + 3 craft');
-    assert.equal(a.toolbox.list({ all: true }).length, 56, 'plus the 2 PoE2DB tools, offered only with the switch on and a key');
+    // Default offer: build, lab, knowledge, market, plan and notes; the 2 PoE2DB tools only with the switch on and a key.
+    const perGroup = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g.tools]));
+    assert.deepEqual([perGroup.knowledge, perGroup.market, perGroup.plan, perGroup.notes], [13, 5, 9, 4], JSON.stringify(perGroup));
+    assert.equal(a.toolbox.list({ all: true }).length - a.toolbox.list().length, 2, 'the 2 PoE2DB tools are held back');
     assert.ok(a.toolbox.groups().every((g) => g.status === 'loaded'), JSON.stringify(a.toolbox.groups()));
     const tcall = (name, args = {}) => a.toolbox.call(name, args, { conversationId: 'c_test', source: 'agent' });
     const changes = [];

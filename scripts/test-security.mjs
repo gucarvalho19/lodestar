@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { PobTrust, READ_ONLY_METHODS } = require('../main/src/pob/pob-trust.cjs');
-const { isAllowedNavigation, isTrustedSender, sanitizeConfig, stripTestEnv, redactSecrets, assertLiveSocketUrl, liveCookieHeader} = require('../main/src/app/security.cjs');
+const { isAllowedNavigation, isTrustedSender, sanitizeConfig, stripTestEnv, redactSecrets } = require('../main/src/app/security.cjs');
 
 let checked = 0;
 let errors = 0;
@@ -25,18 +25,14 @@ const test = (name, fn) => {
   }
 };
 
-const RENDERER = path.join('C:\\', 'App', 'resources', 'app.asar', 'dist', 'guia-do-exilado', 'browser');
+const RENDERER = path.join('C:\\', 'App', 'resources', 'app.asar', 'dist', 'lodestar', 'browser');
 const rel = { packaged: true, rendererDir: RENDERER };
 const dev = { packaged: false, rendererDir: RENDERER };
 const fileUrl = (p) => pathToFileURL(p).toString();
 
 // --- navigation ---
-test('release: gde:// pages are allowed', () => {
-  assert.equal(isAllowedNavigation('gde://overlay/index.html#/hud', rel), true);
-  assert.equal(isAllowedNavigation('gde://item/index.html#/item', rel), true);
-});
 test('release: the built renderer folder is allowed', () => {
-  assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER, 'index.html')) + '#/campanha', rel), true);
+  assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER, 'index.html')) + '#/copilot', rel), true);
 });
 test('release: other files are refused', () => {
   assert.equal(isAllowedNavigation(fileUrl(path.join('C:\\', 'Users', 'x', 'Downloads', 'evil.html')), rel), false);
@@ -44,18 +40,18 @@ test('release: other files are refused', () => {
   assert.equal(isAllowedNavigation(fileUrl(path.join(RENDERER, '..', '..', 'evil.html')), rel), false);
 });
 test('release: local web servers, data: and the web are refused', () => {
-  for (const url of ['http://localhost:4300/', 'http://127.0.0.1:47631/', 'http://[::1]:9999/', 'data:text/html,<script>1</script>', 'https://www.pathofexile.com/', 'javascript:alert(1)', 'not a url']) {
+  for (const url of ['http://localhost:4300/', 'http://127.0.0.1:47631/', 'http://[::1]:9999/', 'data:text/html,<script>1</script>', 'https://www.pathofexile.com/', 'gde://overlay/index.html#/hud', 'javascript:alert(1)', 'not a url']) {
     assert.equal(isAllowedNavigation(url, rel), false, url);
   }
 });
 test('dev: the Angular dev server still works', () => {
-  assert.equal(isAllowedNavigation('http://localhost:4300/#/campanha', dev), true);
+  assert.equal(isAllowedNavigation('http://localhost:4300/#/copilot', dev), true);
   assert.equal(isAllowedNavigation('https://evil.example/', dev), false);
 });
 
 // --- test switches ---
 test('release drops every test switch', () => {
-  const env = { GDE_USER_DATA: 'x', GDE_FAKE_LIVE: '1', GDE_FAKE_VERSION: '0.1', GDE_FAKE_ELEVATED: '1', GDE_SNAPSHOT_DIR: 'x', GDE_SNAPSHOT_PRICE: '1', gde_snapshot_dir: 'x', Gde_Fake_Live: '1', PATH: 'keep' };
+  const env = { GDE_USER_DATA: 'x', GDE_FAKE_VERSION: '0.1', GDE_SNAPSHOT_DIR: 'x', GDE_SNAPSHOT_ROUTES: 'copilot', gde_snapshot_dir: 'x', Gde_Fake_Version: '1', PATH: 'keep' };
   stripTestEnv(env);
   assert.deepEqual(env, { PATH: 'keep' });
 });
@@ -87,30 +83,8 @@ test('ordinary log lines are untouched', () => {
   assert.equal(redactSecrets('trade login: saiu {"site":true}'), 'trade login: saiu {"site":true}');
 });
 
-// --- live search socket ---
-test('the socket only opens to the official live search', () => {
-  assert.equal(assertLiveSocketUrl('wss://www.pathofexile.com/api/trade2/live/poe2/Standard/abc'), 'wss://www.pathofexile.com/api/trade2/live/poe2/Standard/abc');
-  for (const url of ['wss://evil.example/api/trade2/live/', 'ws://www.pathofexile.com/api/trade2/live/x', 'wss://www.pathofexile.com.evil.io/api/trade2/live/x', 'wss://www.pathofexile.com/other']) {
-    assert.throws(() => assertLiveSocketUrl(url), url);
-  }
-});
-test('the socket gets only the session and Cloudflare cookies', () => {
-  const now = 1_000_000_000_000;
-  const header = liveCookieHeader(
-    [
-      { name: 'POESESSID', value: 's' },
-      { name: 'cf_clearance', value: 'c' },
-      { name: '__cf_bm', value: 'b' },
-      { name: '_ga', value: 'tracking' },
-      { name: 'cf_old', value: 'gone', expirationDate: now / 1000 - 1 },
-    ],
-    now,
-  );
-  assert.equal(header, 'POESESSID=s; cf_clearance=c; __cf_bm=b');
-});
-
 // --- IPC senders ---
-const page = 'gde://overlay/index.html#/hud';
+const page = fileUrl(path.join(RENDERER, 'index.html')) + '#/copilot';
 test('IPC: app pages are answered', () => {
   assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: page, isTopFrame: true, isMainWindow: false }, rel), true);
 });
@@ -119,8 +93,8 @@ test('IPC: sub-frames, other origins and missing frames are refused', () => {
   assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: 'http://127.0.0.1:47631/', isTopFrame: true, isMainWindow: true }, rel), false);
   assert.equal(isTrustedSender({ channel: 'config:get', frameUrl: '', isTopFrame: true, isMainWindow: true }, rel), false);
 });
-test('IPC: trade sign-in and folder pickers only from the main window', () => {
-  for (const channel of ['trade:auth-login', 'trade:auth-logout', 'pob:pick-folder', 'pob:pick-xml', 'shell:openExports']) {
+test('IPC: folder pickers and outside links only from the main window', () => {
+  for (const channel of ['pob:pick-folder', 'shell:openExports', 'shell:openExternal']) {
     assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: false }, rel), false, channel);
     assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: true }, rel), true, channel);
   }
@@ -131,31 +105,8 @@ test('config: anything but an object is refused', () => {
   for (const v of [null, [], 'x', 1]) assert.equal(sanitizeConfig(v, {}), null);
   assert.equal(sanitizeConfig({ junk: 'x'.repeat(3 * 1024 * 1024) }, {}), null);
 });
-test('config: log file must be a Client.txt', () => {
-  const prev = { log: { file: 'C:\\PoE2\\logs\\Client.txt' } };
-  assert.equal(sanitizeConfig({ log: { file: 'C:\\Users\\x\\AppData\\Roaming\\Guia do Exilado\\Partitions\\ggg-trade\\Network\\Cookies' } }, prev).log.file, prev.log.file);
-  assert.equal(sanitizeConfig({ log: { file: 'D:\\Steam\\Path of Exile 2\\logs\\LatestClient.txt' } }, prev).log.file, 'D:\\Steam\\Path of Exile 2\\logs\\LatestClient.txt');
-  assert.equal(sanitizeConfig({ log: { file: 'C:\\Kakao\\logs\\KakaoClient.txt' } }, prev).log.file, 'C:\\Kakao\\logs\\KakaoClient.txt');
-  assert.equal(sanitizeConfig({ log: { file: null } }, prev).log.file, null);
-  assert.equal(sanitizeConfig({ log: { file: '\\\\evil\\share\\Client.txt' } }, prev).log.file, prev.log.file, 'network path');
-  // Build files the main process reads: no network path, only .xml; a bad one keeps the old path or drops the profile.
-  const pp = { pob: { profiles: [{ id: 'a', xmlPath: 'D:\\PoB\\Builds\\a.xml' }] } };
-  assert.deepEqual(sanitizeConfig({ pob: { profiles: [{ id: 'a', xmlPath: '\\\\evil\\x\\a.xml' }] } }, pp).pob.profiles, pp.pob.profiles);
-  assert.deepEqual(sanitizeConfig({ pob: { profiles: [{ id: 'b', xmlPath: '\\\\evil\\x\\b.xml' }, { id: 'c', xmlPath: 'C:\\Windows\\win.ini' }] } }, pp).pob.profiles, []);
-  assert.equal(sanitizeConfig({ pob: { profiles: [{ id: 'd', xmlPath: 'D:\\PoB\\d.xml' }] } }, pp).pob.profiles[0].xmlPath, 'D:\\PoB\\d.xml');
-});
-test('config: OBS needs a strong key', () => {
-  assert.equal(sanitizeConfig({ obs: { enabled: true, key: 'a' } }, {}).obs.enabled, false);
-  assert.equal(sanitizeConfig({ obs: { enabled: true, key: '0123456789abcdef0123456789abcdef' } }, {}).obs.enabled, true);
-  assert.equal(sanitizeConfig({ obs: { enabled: 1, key: 'a' } }, {}).obs.enabled, false, 'truthy flag');
-  assert.equal(sanitizeConfig({ obs: { enabled: true, key: ['0123456789abcdef'] } }, {}).obs.enabled, false, 'key not a string');
-});
-test('config: PoB folder on a network share is refused', () => {
-  assert.equal(sanitizeConfig({ pob: { pobPath: '\\\\evil\\PoB' } }, { pob: { pobPath: 'C:\\PoB' } }).pob.pobPath, 'C:\\PoB');
-  assert.equal(sanitizeConfig({ pob: { pobPath: 'D:\\PoB2' } }, {}).pob.pobPath, 'D:\\PoB2');
-});
 test('config: other sections pass untouched', () => {
-  const cfg = { hud: { enabled: true, scale: 1 }, price: { enabled: true } };
+  const cfg = { ui: { lang: 'en', appScale: 1.1 }, updates: { autoCheck: false }, old: { kept: true } };
   assert.deepEqual(sanitizeConfig(cfg, {}), cfg);
 });
 

@@ -21,7 +21,7 @@ import {
   counted,
   when,
 } from '../renderer/src/web/copilot/adapter.ts';
-import { registerCopilot, rememberItem, history } from '../main/src/copilot/copilot-ipc.cjs';
+import { registerCopilot, history } from '../main/src/copilot/copilot-ipc.cjs';
 import { safeExternalUrl } from '../main/src/app/external-url.cjs';
 
 import { inverse, noteLength } from '../renderer/src/web/copilot/notes.ts';
@@ -82,7 +82,7 @@ const language = (dict, locale) => ({
 const pt = language(PT_BR, 'pt-BR'),
   en = language(EN, 'en-US');
 // The chat names every tool the model may call, in both languages, and the fixed parts of a tool's short result.
-for (const name of ['search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page', 'get_craft_pool', 'list_craft_materials', 'estimate_craft_step'])
+for (const name of ['search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page'])
   for (const dict of [PT_BR, EN]) assert.ok(dict['cp.' + name] && !dict['cp.' + name].includes('_'), name);
 assert.notEqual(PT_BR['cp.get_poe2db_page'], EN['cp.get_poe2db_page']);
 // The short result is written here from the fields the backend sends (`code`, `info`); its pt-BR `summary` is not read.
@@ -119,11 +119,8 @@ for (const id of ['note_saved', 'note_duplicate', 'note_updated', 'note_unchange
   assert.ok(a !== 'reserva' && b !== 'reserva' && a !== b && !/[{}]/.test(a + b), id);
 }
 assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'reserva em pt-BR', text_id: 'not_known_here', values: {} } }), 'reserva em pt-BR', 'an id this screen does not know: the backend text');
-// The craft tools name their source by id.
-const craftInfo = { kind: 'fields', keys: ['chance_pct'], source: 'Lodestar craft data (poe2db.tw) and Craft simulator rules', source_id: 'lodestar_craft', as_of: '2026-12-10' };
-assert.equal(resultSummary(pt, { ok: true, info: craftInfo }), 'chance_pct · fonte: dados de craft do Lodestar (poe2db.tw) e regras do simulador de Craft · de 10/12/2026');
-assert.match(resultSummary(en, { ok: true, info: craftInfo }), /^chance_pct · source: Lodestar craft data \(poe2db\.tw\) and Craft simulator rules · /);
-for (const id of ['lodestar_craft', 'lodestar_craft_materials', 'lodestar_craft_rules']) assert.ok(PT_BR['cp.src.' + id] && EN['cp.src.' + id] && PT_BR['cp.src.' + id] !== EN['cp.src.' + id], id);
+
+
 // Refusals and failures: the code decides the sentence, in both languages; the backend's pt-BR text is not parsed.
 for (const [lang, dict] of [[pt, PT_BR], [en, EN]]) {
   assert.equal(resultSummary(lang, { ok: false, code: 'DENIED_BY_USER', summary: 'qualquer texto', info: { detail: '' } }), dict['cp.denied']);
@@ -233,7 +230,7 @@ const saved = await tool(upgraderApi, 'list_builds', { buildId: 'removed' });
 assert.equal(saved.active, '');
 assert.deepEqual(saved.rows, profiles);
 await tool(upgraderApi, 'load_build', { buildId: saved.rows[0].id });
-for (const [locale, label] of [[pt, 'atualizada no Upgrader'], [en, 'updated in Upgrader']]) {
+for (const [locale, label] of [[pt, 'atualizada pelo link'], [en, 'updated from the link']]) {
   const revisions = await tool(upgraderApi, 'list_revisions', { buildId: 'profile-1' }, false, locale);
   assert.deepEqual(revisions.rows.map((r) => r.name), ['r2 · ' + label, 'r1 · Original']);
 }
@@ -342,7 +339,8 @@ const sender = Object.assign(new EventEmitter(), {
   send: (channel, p) => (channel === 'copilot:event' ? sender.emit('event', p.event) : sender.emit(channel, p)),
 });
 const overlay = Object.assign(new EventEmitter(), { mainFrame: {}, isDestroyed: () => false, send: () => {} });
-const shared = { mainWin: { webContents: sender }, itemWin: { webContents: overlay } };
+// `overlay` is any other window of the app: only the main window talks to the copilot.
+const shared = { mainWin: { webContents: sender } };
 const safeStorage = {
   isAsyncEncryptionAvailable: async () => true,
   // Reversible, so the simulated backend can read the Firecrawl key back after a restart; never the plain text.
@@ -432,11 +430,9 @@ try {
   const call = (name, args = {}) => invoke('call', name, args);
   assert(!(await call('unknown')).ok);
   assert((await call('import_build', { input: 'demo' })).ok);
-  rememberItem('ring');
-  assert.equal(await invoke('lastItem'), 'ring');
   await assert.rejects(from(overlay)('call', 'restore_revision', {}));
   await assert.rejects(from(overlay)('call', 'simulate_item', { item: 'other' }));
-  assert((await from(overlay)('call', 'simulate_item', { item: 'ring' })).ok);
+  await assert.rejects(from(overlay)('call', 'simulate_item', { item: 'ring' }));
   const events = [];
   sender.on('event', (e) => events.push(e.type));
   for (const approve of [false, true]) {
@@ -681,7 +677,7 @@ try {
   pobState = await invoke('save', { ...pobState.config, pobPath: pobFolder('pob-checked', '0.26.0') });
   assert.deepEqual([pobState.pob.tested, pobState.pobChange.from, pobState.pobChange.to], ['yes', '0.99.0', '0.26.0']);
   await assert.rejects(from(overlay)('dismiss-pob-change'));
-  assert.equal((await from(overlay)('status')).pobChange.from, '0.99.0', 'the item window reads the status too');
+  await assert.rejects(from(overlay)('status'), 'another window does not read the status');
   pobState = await invoke('dismiss-pob-change');
   assert.deepEqual([pobState.pobChange, pobState.pob.version], [null, '0.26.0']);
   assert.equal((await invoke('call', 'get_engine_status', {})).data.pob.tested, 'yes');
@@ -727,13 +723,12 @@ try {
   assert.equal(lastChat([]), '');
   await invoke('send', 'chat_first', 'Primeira', { mode: 'chat' });
   await invoke('send', 'chat_second', 'Segunda', { mode: 'chat' });
-  rememberItem('ring');
   // A janela de item já usou ids sem prefixo: o que as separa do chat é o modo. E um chat com o texto da pergunta
   // da janela continua sendo chat.
-  await from(overlay)('send', 'legacy0', PT_BR['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
-  await from(overlay)('send', 'legacy1', EN['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
+  await invoke('send', 'legacy0', PT_BR['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
+  await invoke('send', 'legacy1', EN['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
   await invoke('send', 'same_title', PT_BR['cp.overlayPrompt'], { mode: 'chat' });
-  await from(overlay)('send', 'overlay_new', 'Item', { mode: 'overlay', item: 'ring' });
+  await invoke('send', 'overlay_new', 'Item', { mode: 'overlay', item: 'ring' });
   rememberChat('chat_first');
   rememberChat('');
   await closeChat();
@@ -932,72 +927,4 @@ try {
   }
 }
 
-// One PoB2 folder for the Copilot and the Upgrader (docs/decisoes.md D23): the folder saved on the Copilot screen is
-// also written to the app settings when the app has none and the folder is a valid PoB2; never over another one.
-{
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-pob-share-'));
-  const pobFolder = (name) => {
-    const folder = path.join(dir, name);
-    for (const rel of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) {
-      fs.mkdirSync(path.dirname(path.join(folder, rel)), { recursive: true });
-      fs.writeFileSync(path.join(folder, rel), '');
-    }
-    fs.writeFileSync(path.join(folder, 'manifest.xml'), '<PoBVersion>\n<Version number="0.26.0"/>\n</PoBVersion>\n');
-    return folder;
-  };
-  const notPob = path.join(dir, 'not-pob');
-  fs.mkdirSync(notPob);
-  fs.writeFileSync(path.join(notPob, 'lua51.dll'), 'MZ');
-  const first = pobFolder('pob-a'),
-    second = pobFolder('pob-b');
-  const writes = [];
-  const setAppConfig = (next) => {
-    writes.push(next);
-    shared.config = next;
-  };
-  const h = createCopilotHost({
-    userDataDir: path.join(dir, 'user'),
-    getAppConfig: () => shared.config,
-    safeStorage: { isEncryptionAvailable: () => true, encryptString: () => Buffer.from('fixture'), decryptString: () => '' },
-  });
-  shared.config = { price: { league: 'Standard' }, pob: { enabled: true, pobPath: '', profiles: [{ id: 'p1' }] } };
-  const close = registerCopilot({ ...deps, host: h, mock: false, setAppConfig });
-  try {
-    const start = (await invoke('status')).config;
-    // Not a PoB2 folder: the Copilot keeps what the player typed, the app settings are not written.
-    let r = await invoke('save', { ...start, pobPath: notPob });
-    assert.deepEqual([writes.length, 'pobShared' in r, shared.config.pob.pobPath], [0, false, '']);
-    // No folder at all: nothing to share.
-    r = await invoke('save', { ...start, pobPath: '' });
-    assert.deepEqual([writes.length, 'pobShared' in r], [0, false]);
-    // App without a folder and a valid one saved here: written once, the rest of the settings untouched.
-    r = await invoke('save', { ...start, pobPath: first });
-    assert.equal(r.pobShared, true);
-    assert.equal(writes.length, 1);
-    assert.deepEqual(shared.config, { price: { league: 'Standard' }, pob: { enabled: true, pobPath: first, profiles: [{ id: 'p1' }] } });
-    assert.equal(h.config.get().pobPath, first, 'the Copilot keeps its own setting too');
-    assert.equal(r.pob.path, first);
-    // Saved again: the app already has it, so no write and no notice.
-    r = await invoke('save', { ...r.config });
-    assert.deepEqual([writes.length, 'pobShared' in r], [1, false]);
-    // The app has a folder (chosen in the Upgrader): another valid folder saved here never replaces it.
-    r = await invoke('save', { ...r.config, pobPath: second });
-    assert.deepEqual([writes.length, 'pobShared' in r, shared.config.pob.pobPath, h.config.get().pobPath], [1, false, first, second]);
-    // Settings without the pob section yet (a new profile): the section is created with the folder only.
-    shared.config = { ui: { lang: 'en' } };
-    r = await invoke('save', { ...r.config, pobPath: ' ' + second + ' ' });
-    assert.equal(r.pobShared, true);
-    assert.deepEqual(shared.config, { ui: { lang: 'en' }, pob: { pobPath: second } });
-    // Settings not read yet, or no way to write them (tests, the simulated backend): nothing happens.
-    shared.config = undefined;
-    r = await invoke('save', { ...r.config, pobPath: first });
-    assert.deepEqual([writes.length, 'pobShared' in r], [2, false]);
-    for (const dict of [PT_BR, EN]) assert.ok(dict['cp.pobShared']?.includes('Upgrader'));
-    assert.notEqual(PT_BR['cp.pobShared'], EN['cp.pobShared']);
-    console.log('OK PoB2 folder shared with the Upgrader: app empty writes, app set untouched, invalid folder writes nothing');
-  } finally {
-    await close();
-    delete shared.config;
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
+

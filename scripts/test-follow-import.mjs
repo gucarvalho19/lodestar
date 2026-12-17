@@ -968,17 +968,6 @@ try {
   const editedInPob = { ...saved, id: store.newId(), pob: { ...pobFile, edited: true } };
   ok(store.saveBuild(editedInPob), 'salva build editada no PoB2');
   same(store.loadBuild(editedInPob.id).pob.edited, true, 'marca de editada no PoB2 fica salva');
-  const { checksOnStart } = require('../main/src/follow/follow-ipc.cjs');
-  same(
-    [
-      checksOnStart({ ...saved, pob: pobFile }),
-      checksOnStart(editedInPob),
-      checksOnStart({ ...saved, source: { kind: 'pob', url: '' } }),
-      checksOnStart({ ...saved, source: { kind: 'ninja', url: 'https://poe.ninja/poe2/profile/A-1/liga/character/B' } }),
-    ],
-    [true, false, false, true],
-    'conferência ao abrir: com link sim; editada no PoB2, sem link: não',
-  );
   same(store.loadBuild('nao-existe'), null, 'arquivo que não existe');
   fs.writeFileSync(path.join(tmp, 'quebrada.json'), '{ isso não é json');
   same(store.loadBuild('quebrada'), null, 'arquivo estragado');
@@ -1027,8 +1016,7 @@ function pobFollowSets() {
   const b = require('../main/src/follow/pob-follow.cjs').buildFromPobXml(xml, { id: 'w' });
   const kept = store.cleanBuild(b);
   const tree = kept.stages.find((s) => s.tree)?.tree;
-  const alt = require('../main/src/follow/follow-pob.cjs').toBuildData(kept, 0, (n) => `Etapa ${n}`).treeSpecs[0];
-  return tree?.set1?.length === alt?.set1?.length && tree?.set2?.length === alt?.set2?.length ? [tree?.set1?.length, tree?.set2?.length] : ['diferente', alt?.set1?.length];
+  return [tree?.set1?.length, tree?.set2?.length];
 }
 
 console.log(
