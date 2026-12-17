@@ -18,9 +18,10 @@ import type { EventData, Turn, NotesOverview } from '../../../../ipc/copilot';
 import { answer, counted, engineText, resultSummary, when } from './adapter';
 import { externalUrl } from './markdown';
 import { bridge } from '../background/bridge';
+import { LabViewComponent, type LabViewRef } from './lab/lab-view.component';
 @Component({
   selector: 'app-copilot-chat',
-  imports: [MarkdownComponent, FormsModule, TPipe, JsonPipe],
+  imports: [MarkdownComponent, FormsModule, TPipe, JsonPipe, LabViewComponent],
   styleUrl: './common.scss',
   styles: `
     :host {
@@ -162,6 +163,10 @@ export class ChatComponent {
   }
   build = input.required<string>();
   updated = output<void>();
+  /** A lab view the player asked to open from a drawn result (a comparison picked in a version graph). */
+  opened = output<LabViewRef>();
+  /** Bumped by the host when the build changed: the drawn lab results read their data again. */
+  labRevision = input(0);
   i = inject(I18n);
   log = viewChild<ElementRef>('log');
   answer = (turn: Turn) => answer(turn, this.i);

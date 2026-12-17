@@ -860,3 +860,95 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - Vale o mesmo limite da D13 para gravações simultâneas da janela e do processo principal.
 - **Testes:** `npm run test:copilot-ui` (app vazio grava uma vez e preserva o resto da configuração; app com pasta
   não é tocado; pasta inválida ou vazia não grava; configuração sem a seção `pob`).
+
+## D24: Novo rumo, Build Lab: laboratório de builds por conversa, com o PoB2 como única fonte de números (aceita, 2026-12-17; MVP feito na branch, merge na `main` depende do usuário)
+- **O quê:** o produto passa a ser um aplicativo separado do jogo para planejar, modificar, comparar e otimizar builds por
+  conversa. O agente propõe hipóteses e escolhe o que testar; o Path of Building 2 calcula. Substitui o rumo da D11
+  (copiloto dentro de um app de apoio ao jogo). Documento de visão do usuário (2026-12-17, fora do repositório):
+  "PoE2 Build Lab, visão e arquitetura". O que existe e como testar: `copiloto/build-lab.md`.
+- **Por quê (do documento de visão):** quem gera build só por conversa inventa números; quem só calcula não investiga.
+  O diferencial é o ciclo hipótese, experimento, evidência, com a build versionada.
+- **Escopo do MVP (seção 18 do documento):** importar uma build, editar e comparar alterações reais, manter revisões e
+  branches e executar uma pequena campanha de experimentação por chat.
+- **Decisões de arquitetura tomadas na implementação:**
+  1. **Continua desktop (Electron), não web.** O documento descreve um app web com Next.js, PostgreSQL e workers. O MVP
+     reaproveita o que já rodava e estava testado: o PoB2 headless (`main/src/pob/`), o motor e as ferramentas
+     (`main/src/copilot/`), o agente com três provedores e a interface Angular. O PoB2 fica na máquina do jogador e o app
+     funciona sem login e sem servidor (D4). Migrar para web é decisão futura; o backend é Node puro, sem `electron`.
+  2. **Armazenamento em arquivos JSON e XML** (`store/build-store.cjs`, `lab/lab.cjs`), não PostgreSQL: um usuário, uma
+     máquina. Cada revisão é um arquivo que nunca é reescrito, com SHA-256.
+  3. **Mudanças estruturadas, nunca XML escrito pelo modelo** (`apply_build_changes`; lista em `build-lab.md` §2). Quem
+     grava a build é o próprio PoB2 (`build:SaveDB`), e a revisão salva é carregada de novo para conferir os números.
+  4. **Branches e merge:** `main` é a build do jogador; ideias vivem em branches. Merge nunca soma deltas: reaplica as
+     mudanças gravadas e recalcula a build inteira, ou adota a branch como está (`build-lab.md` §3).
+  5. **Experimentos:** candidatos isolados sobre a mesma base, situação por candidato (`simulated`, `invalid`,
+     `unsupported`, `failed`, `skipped`), limites, fronteira de Pareto em dano e vida efetiva, finalistas, e o melhor
+     candidato exótico viável preservado (`build-lab.md` §4). O resultado diz que é o melhor entre os testados.
+  6. **Telas a partir do resultado das ferramentas:** o resultado leva `view` só com ids, o agente o copia para
+     `tool_result.info`, e a tela lê os dados de novo pela ferramenta (`build-lab.md` §5). Vale a regra da D21: o backend
+     manda campos, a tela escreve o texto.
+  7. **Confirmação:** gravar na `main` ou na branch atual e fazer merge pedem confirmação no chat; gravar em outra
+     branch e guardar um candidato não pedem, porque nada do jogador muda. Os botões da tela são ação do próprio jogador.
+  8. **Jev fica fora.** Existe só a interface de provedor de decisão (`lab/decision.cjs`, hoje `heuristic-local`). O
+     documento de visão condiciona a integração a um benchmark contra heurísticas; ele não foi feito.
+- **Fora do MVP:** sandbox de mecânicas, comparação com builds públicas, busca evolutiva própria, banco vetorial, OAuth
+  da GGG, qualquer automação do jogo (`build-lab.md` §6).
+- **Conferido (observado, 2026-12-17):** `test:copilot-lab-engine` passa 12 de 12 no PoB2 0.26.0. No app em modo dev,
+  com o provedor `claude-code`, um pedido de "4 ideias diferentes para ganhar dano sem perder defesa" fez o agente
+  pesquisar, rodar um experimento de 4 candidatos e responder separando simulado, hipótese e não verificado; guardar um
+  candidato em branch e abrir a comparação pela tela funcionaram.
+- **Limite conhecido:** o PoB2 é uma calculadora. Um candidato com DPS maior pode depender de recurso que a build não
+  sustenta (no teste, um suporte que exige Glory); o agente avisa quando encontra isso no texto da gema, mas nada no app
+  prova que a build joga bem.
+
+## D25: Sincronização com o Guia v0.9.4 (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+- **Observado:** `upstream/main` na v0.9.4, 28 commits depois do último ponto trazido (v0.9.2, D20). Trouxe, entre
+  outros: aba Castelos, atos 5 e 6 da campanha, regex de mapas refeito, dados de craft da 1.0, endurecimento de segurança
+  (só as telas do app falam com o app, configuração conferida antes de salvar, PoB só de pasta achada, escolhida ou
+  confirmada, `npm test` no CI) e correções de code review.
+- **Como foi feito:** `git fetch --no-tags upstream && git merge upstream/main` (commit `0847185`), antes da redução da
+  D26, para que o que ficou (segurança, PoB, importadores, updater) já viesse na versão nova.
+- **Versão:** `package.json` fica `lodestar` **0.9.4** (mesma regra da D10 e da D20).
+- **Conflitos (10 arquivos):** `package.json` e `package-lock.json` (nome e scripts dos dois lados; lock do Lodestar com a
+  versão nova), `main/src/main.cjs` (`security.stripTestEnv` do upstream mais a remoção de `LODESTAR_COPILOT_MOCK` no
+  empacotado), `renderer/src/web/shell/shell.component.{html,scss,ts}` (versão do upstream com o nome Lodestar),
+  `scripts/publish-release.ps1` e `scripts/test-tablet-trade.mjs` (upstream com os nomes e o User-Agent do Lodestar),
+  `dataParser/import-poe2db-regex.mjs` (as importações dos dois lados) e `docs/PRIVACIDADE.md`.
+- **Workflows:** o upstream mexeu em `.github/workflows/`; os arquivos vieram no merge e nada foi ligado ou desligado no
+  GitHub por esta tarefa.
+- **Próximas sincronizações:** depois da D26 quase tudo o que o Guia muda são arquivos que o Lodestar apagou, então o
+  merge vai acusar conflito de "modificado lá, apagado aqui" em massa. Vale trazer só o que toca `main/src/pob/`,
+  `main/src/follow/`, `main/src/app/` (segurança, updater) e os testes deles, por `git checkout upstream/main -- <caminho>`
+  ou cherry-pick, e conferir contra as regras da GGG como na D20.
+
+## D26: O app fica reduzido ao Build Lab; sai o que era apoio dentro do jogo (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+- **O quê (pedido do usuário, 2026-12-17: "remova tudo que não for mais necessário"):** o repositório foi de 3846 para
+  cerca de 330 arquivos rastreados.
+- **Saiu:**
+  - Processo principal: overlays e janelas de jogo, atalhos globais, clipboard, foco do jogo, `win32`, leitura do log do
+    jogo, trade e login do site de trade, economia, loot filter, castelos, anoints, OBS, bandeja, selo do canal e o modo
+    de gravação (D9).
+  - Copiloto: voz (sidecar Python), chance e custo de craft (D19), builds do Upgrader (D13) e a pasta compartilhada da
+    D23, a bolsa da GGG (D12), a janela de item.
+  - Renderer: todas as telas antigas e o parser de item; o i18n foi de 3252 para cerca de 450 chaves por idioma.
+  - Dados e scripts: `dataParser` e `content` quase inteiros, 60 testes e utilitários dos recursos removidos, a
+    dependência `rrweb`. `npm run build` é só o `ng build` e `npm run dev` não gera mais `content`.
+- **Ficou, e por quê:** `main/src/pob/` (o motor; `pob-host-process.cjs` carrega avaliador, import, trader, trust e
+  veredito, e os testes deles passam); `main/src/follow/` (leitores de link que o `site-importer.cjs` usa, D14);
+  `gem-catalog.json` e `item-catalog.json` (lidos pelo importador; os geradores saíram, então são dados estáticos);
+  segurança, updater, splash e exportação de arquivo em `main/src/app/`; notas do jogador (D15), conhecimento e wiki
+  (D17), PoE2DB opcional (D18), mercado pelo poe.ninja, aviso de versão do PoB2 (D16).
+- **Efeito sobre decisões anteriores:** D9, D12, D13, D19 e D23 deixam de ter código (ficam como histórico). D2, D3 e D6
+  ficam mais simples: o app não lê tela, clipboard, log nem memória do jogo, não manda input e não faz login no site de
+  trade. O aviso "This product isn't affiliated with or endorsed by Grinding Gear Games in any way." está em Ajuda e sobre.
+- **Dados do jogador:** nada em `%APPDATA%\lodestar` foi apagado. As builds que estavam no Upgrader não aparecem na
+  lista do Build Lab (ele usa o cadastro próprio, `copilot/builds/`); basta importar de novo o código ou o link.
+- **Recuperar algo:** tudo o que saiu está no histórico do Git antes desta branch (`main` em `c6438d2`) e no Guia do
+  Exilado.
+- **Pendente, decisão do usuário:**
+  - `.github/workflows/**` e `cloudflare/` não foram tocados; o CI herdado roda `npm test`, que agora cobre só o que
+    ficou.
+  - `docs/POLITICAS_GGG.md`, `docs/SEGURANCA.md` e `docs/PRIVACIDADE.md` ainda descrevem o Guia inteiro e precisam ser
+    reescritos para o Build Lab antes de uma release.
+  - Os guias em `content/guides` ainda citam o filtro e o regex do app antigo.
+  - Wiki, Discord e página de apoio do Guia (D7) continuam como estavam onde ainda aparecem.

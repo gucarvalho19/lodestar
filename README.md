@@ -1,17 +1,23 @@
 # Lodestar
 
-App de apoio a **Path of Exile 2** para Windows, em português (inglês também disponível): guia e cronômetro da campanha,
-HUD e overlays por cima do jogo, price check, economia, regex de busca, crafting, builds e comparador do Path of Building 2,
-filtro de itens e guias.
+Laboratório de builds para **Path of Exile 2** (Windows), em português (inglês também disponível). Você importa uma
+build, conversa com um agente e ele testa ideias de verdade: propõe hipóteses, o Path of Building 2 calcula cada uma, e o
+resultado volta com o que foi simulado, o que não pôde ser verificado e o que falhou. As builds têm revisões e branches;
+nada é sobrescrito.
 
-O Lodestar é um **fork do [Guia do Exilado](https://github.com/zahduk/guia-do-exilado)** (MIT), de Zahduk, a partir da
-v0.8.0 (`42e2ca2`), sincronizado com a v0.8.4. O upstream reescreveu o histórico em 2026-12; um commit de ponte liga
-as duas linhas, e o remoto `upstream` continua apontando para ele. O plano é
-estendê-lo com o que falta em relação ao PoE2 MultiTool, sem copiar código ou dados do MultiTool (ver `CLAUDE.md`).
+O app roda separado do jogo: não lê memória, não injeta nada e não automatiza ações. Os números vêm do
+[Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2), que você instala à
+parte e aponta nas configurações.
 
-Status: em desenvolvimento. Ainda não há release do Lodestar.
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+O Lodestar nasceu como fork do [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (MIT), de Zahduk, e foi
+reduzido ao laboratório de builds (`docs/decisoes.md` D24 a D26).
+
+Status: MVP em desenvolvimento. Ainda não há release do Lodestar.
 
 ## Documentação do projeto
+- [docs/copiloto/build-lab.md](docs/copiloto/build-lab.md): como o Build Lab funciona e como testar
 - [docs/README.md](docs/README.md): índice
 - [docs/decisoes.md](docs/decisoes.md): decisões tomadas e pendentes
 - [docs/referencias/guia-do-exilado.md](docs/referencias/guia-do-exilado.md): avaliação do Guia do Exilado (base do fork)
@@ -23,7 +29,7 @@ Status: em desenvolvimento. Ainda não há release do Lodestar.
 Requisitos: Windows e Node.js >= 24.15 (ou 22.22.3), exigência do Angular CLI.
 
     npm ci
-    npm run dev     # gera o conteúdo, sobe o Angular na porta 4300 e abre o Electron
+    npm run dev     # sobe o Angular na porta 4300 e abre o Electron
     npm run build   # build da interface em dist/lodestar/browser
     npm run dist    # instalador e portátil em release/
 

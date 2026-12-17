@@ -725,9 +725,9 @@ try {
   await invoke('send', 'chat_second', 'Segunda', { mode: 'chat' });
   // A janela de item já usou ids sem prefixo: o que as separa do chat é o modo. E um chat com o texto da pergunta
   // da janela continua sendo chat.
-  await invoke('send', 'legacy0', PT_BR['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
-  await invoke('send', 'legacy1', EN['cp.overlayPrompt'], { mode: 'overlay', item: 'ring' });
-  await invoke('send', 'same_title', PT_BR['cp.overlayPrompt'], { mode: 'chat' });
+  await invoke('send', 'legacy0', 'Explique a troca em uma frase curta.', { mode: 'overlay', item: 'ring' });
+  await invoke('send', 'legacy1', 'Explain the swap in one short sentence.', { mode: 'overlay', item: 'ring' });
+  await invoke('send', 'same_title', 'Explique a troca em uma frase curta.', { mode: 'chat' });
   await invoke('send', 'overlay_new', 'Item', { mode: 'overlay', item: 'ring' });
   rememberChat('chat_first');
   rememberChat('');

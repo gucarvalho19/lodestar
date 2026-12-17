@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
-import type { Turn } from '../../../../ipc/copilot';
+import type { ToolResultInfo, Turn } from '../../../../ipc/copilot';
 import { bridge } from '../background/bridge';
 import { chatHistory, lastChat, rememberChat } from './chat-history';
 
@@ -17,11 +17,26 @@ export class ChatSession {
   busy = signal(false);
   streaming = signal(false);
   error = signal(false);
+  /** The latest lab result of the live turn (experiment, comparison): the lab tab puts it in focus. */
+  latestView = signal<ToolResultInfo['view'] | null>(null);
+  /** A campaign has no id until it answers: while it runs, the lab is asked which experiment is in progress. */
+  private async followExperiment(build: string) {
+    for (let n = 0; n < 6 && this.streaming(); n++) {
+      await new Promise((done) => setTimeout(done, 1200));
+      const res = await this.api.call('get_experiment', { list: true, ...(build ? { build } : {}) }).catch(() => null);
+      const rows = res?.ok ? ((res.data as { experiments?: { id: string; status: string; build?: { id: string } }[] }).experiments ?? []) : [];
+      const live = rows.find((e) => e.status === 'running' || e.status === 'queued');
+      if (live) return this.latestView.set({ type: 'experiment', experiment: live.id, build: live.build?.id });
+    }
+  }
   constructor() {
     const off = this.api.listen(({ conversationId, event }) => {
       if (this.id !== conversationId || !this.streaming()) return;
       if (event.type === 'start') rememberChat(conversationId);
       if (event.type === 'confirm_request') this.pending.set(event.id);
+      if (event.type === 'tool_call' && event.name === 'run_experiment')
+        void this.followExperiment(typeof event.args['build'] === 'string' ? event.args['build'] : '');
+      if (event.type === 'tool_result' && event.ok && event.info?.view) this.latestView.set(event.info.view);
       if (
         event.type === 'tool_result' &&
         event.ok &&
@@ -32,6 +47,13 @@ export class ChatSession {
           'import_build',
           'load_build',
           'set_simulation_config',
+          'apply_build_changes',
+          'create_build_branch',
+          'switch_build_branch',
+          'delete_build_branch',
+          'merge_build_branch',
+          'promote_experiment_candidate',
+          'run_experiment',
         ].includes(event.name)
       )
         this.changed = true;

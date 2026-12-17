@@ -1,4 +1,4 @@
-import { Component, computed, signal, inject, viewChild } from '@angular/core';
+import { Component, computed, effect, signal, inject, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { bridge } from '../background/bridge';
@@ -7,6 +7,9 @@ import { IconComponent } from '../ui/icon.component';
 import { TPipe, I18n } from '../i18n/i18n';
 import { NotesComponent } from './notes.component';
 import { ChatComponent } from './chat.component';
+import { ChatSession } from './chat-session';
+import { LabWorkspaceComponent } from './lab/lab-workspace.component';
+import type { LabViewRef } from './lab/lab-view.component';
 import {
   displayNumber,
   percentageField,
@@ -18,7 +21,7 @@ import {
 } from './adapter';
 import type { Status, Args } from '../../../../ipc/copilot';
 @Component({
-  imports: [FormsModule, RouterLink, PageHeadComponent, IconComponent, TPipe, ChatComponent, NotesComponent],
+  imports: [FormsModule, RouterLink, PageHeadComponent, IconComponent, TPipe, ChatComponent, NotesComponent, LabWorkspaceComponent],
   templateUrl: './studio.component.html',
   styleUrls: ['./common.scss', './studio.component.scss'],
 })
@@ -36,7 +39,7 @@ export class StudioComponent {
   }
   i = inject(I18n);
   chat = viewChild(ChatComponent);
-  tabs = ['build', 'item', 'revisions', 'plan', 'market', 'notes'].map((id) => ({ id, label: 'cp.' + id }));
+  tabs = ['build', 'lab', 'item', 'revisions', 'plan', 'market', 'notes'].map((id) => ({ id, label: 'cp.' + id }));
   status = signal<Status | null>(null);
   busy = signal(false);
   error = signal('');
@@ -76,7 +79,18 @@ export class StudioComponent {
   importedKey = 'cp.importedNew';
   notesRevision = signal(0);
   private refreshPending = false;
+  session = inject(ChatSession);
+  /** The lab result in focus: the latest of the conversation, or one the player opened from a drawn result. */
+  labFocus = signal<LabViewRef | null>(null);
+  openLab(view: LabViewRef) {
+    this.labFocus.set({ ...view });
+    if (this.build) this.tab = 'lab';
+  }
   constructor() {
+    effect(() => {
+      const view = this.session.latestView();
+      if (view && view.type !== 'version_graph') untracked(() => this.openLab(view));
+    });
     this.run(async () => {
       if (!this.api) throw Error('engine');
       const s = await this.api.status();

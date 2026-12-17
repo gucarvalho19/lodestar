@@ -52,6 +52,9 @@
                 }
               }
             </details>
+            @if (res?.ok && res?.info?.view; as view) {
+              <app-lab-view [view]="view" [revision]="labRevision()" (ask)="send($event)" (open)="opened.emit($event)" (changed)="updated.emit()" />
+            }
           }
           @if (e.type === 'confirm_request' && session.pending() === e.id) {
             <strong>{{ toolLabel(e.name) }}?</strong>
@@ -94,7 +97,7 @@
       </div>
     } @else {
       <div class="row suggestions">
-        @for (q of item() ? ['swap'] : ['first', 'points', 'gems']; track q) {
+        @for (q of item() ? ['swap'] : ['first', 'experiment', 'gems']; track q) {
           <button (click)="suggest(q)">{{ 'cp.' + q | t }}</button>
         }
       </div>

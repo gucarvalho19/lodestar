@@ -11,7 +11,9 @@ export interface LabViewRef {
   a?: string;
   b?: string;
 }
-type Row = Record<string, any>;
+// The tool results are read as they come (docs/copiloto/build-lab.md); the engine owns their shape.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = any;
 interface Point {
   id: string;
   x: number;
@@ -122,9 +124,9 @@ const PAD = { l: 44, r: 14, t: 12, b: 30 };
       gap: 12px;
       grid-template-columns: minmax(0, 1fr);
     }
-    @container (min-width: 720px) {
+    @container (min-width: 860px) {
       .split {
-        grid-template-columns: 360px minmax(0, 1fr);
+        grid-template-columns: 300px minmax(0, 1fr);
         align-items: start;
       }
     }
@@ -204,6 +206,12 @@ const PAD = { l: 44, r: 14, t: 12, b: 30 };
       border-bottom: 1px solid var(--line);
       text-align: right;
       vertical-align: top;
+      white-space: nowrap;
+      overflow-wrap: normal;
+    }
+    td:first-child,
+    td.detail {
+      white-space: normal;
     }
     th {
       color: var(--muted);
@@ -242,6 +250,8 @@ const PAD = { l: 44, r: 14, t: 12, b: 30 };
     button {
       padding: 4px 8px;
       font-size: var(--fs-sm);
+      white-space: nowrap;
+      overflow-wrap: normal;
     }
     ul {
       margin: 0;

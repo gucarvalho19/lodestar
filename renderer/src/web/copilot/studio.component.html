@@ -168,6 +168,15 @@
                 </section>
               }
             }
+            @case ('lab') {
+              <app-lab-workspace
+                [build]="active"
+                [revision]="notesRevision()"
+                [latest]="labFocus()"
+                (ask)="chat()?.send($event)"
+                (changed)="requestRefresh()"
+              />
+            }
             @case ('item') {
               <section class="panel">
                 <h2>{{ 'cp.item' | t }}</h2>
@@ -386,6 +395,8 @@
           [slot]="result?.slot || ''"
           [build]="active"
           [overview]="notes.data()"
+          [labRevision]="notesRevision()"
+          (opened)="openLab($event)"
           (updated)="requestRefresh()"
         />
       } @else {

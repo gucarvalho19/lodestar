@@ -4,7 +4,9 @@ import { I18n } from '../../i18n/i18n';
 import { labLabel, labText } from './lab-text';
 import { LabViewComponent, type LabViewRef } from './lab-view.component';
 
-type Row = Record<string, any>;
+// The tool results are read as they come (docs/copiloto/build-lab.md); the engine owns their shape.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = any;
 
 /**
  * The lab tab of a build: the result in focus (the latest one of the conversation, or what the player opened here),
