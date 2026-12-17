@@ -1,4 +1,25 @@
 # features/build: a build e suas abas
-Entra aqui: Visão geral (`BuildHome.tsx`, a tela de prova e o padrão a copiar), Build (`#/copilot/build`: skills, itens, árvore, configuração, importar/exportar), Simular item, Progressão e Mercado.
-Textos: `text.ts` desta pasta (chaves `build.*`); rotas: `routes.tsx` desta pasta.
-Ponte: `copilot.call` com `list_builds`, `load_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `import_build`, `export_build`, `simulate_item`, `create_progression_plan`, `get_market_prices` (tipos em `src/lib/tool-types.ts`; acrescente lá o que usar).
+Telas (rotas em `routes.tsx`; a Visão geral carrega com o app, as outras na primeira visita):
+- `#/copilot` (`BuildHome.tsx`): lista de builds, tornar ativa (`load_build`), excluir (só se o backend tiver
+  `delete_build`), resumo da selecionada e importação (`ImportPanel.tsx`, `?import=1`; código, XML, arquivo ou link).
+- `#/copilot/build` (`BuildPage.tsx`, aba em `?tab=`): números (`calc_stats`, `get_defenses`), skills e itens
+  (`BuildLoadout.tsx`: `list_skills`, `list_items`), árvore (`get_build_summary` com notáveis), simulação
+  (`SimulationTab.tsx`: `get_simulation_config`, `set_simulation_config`, `get_engine_status`) e diagnóstico
+  (`diagnose_build`, `validate_build`).
+- `#/copilot/item` (`ItemPage.tsx`): `simulate_item`, antes e depois por espaço, e "Perguntar ao agente".
+- `#/copilot/progression` (`ProgressionPage.tsx`): `create_progression_plan`, `get_progression_plan`,
+  `update_progression_plan`; exportação para o planejador do jogo (`export_build_planner` + `bridge.files.saveExport`,
+  como a tela antiga: a ponte IPC recusa `save_build_planner_file`).
+- `#/copilot/market` (`MarketPage.tsx`): `list_leagues`, `get_market_prices`, `get_price_history`, `convert_currency`.
+
+Apoio: `engine-text.ts` (avisos e palavras do motor em texto, porte de `renderer/src/web/copilot/adapter.ts`),
+`shared.tsx` (fonte e data, erro com código traduzido, avisos do PoB2, estado sem build), `hooks.ts`, `commands.ts`
+(paleta), `types.ts` (formato das respostas usadas aqui), `text.ts` (chaves `build.*`, pt-BR e en).
+`mock.ts` responde as ferramentas acima na ponte simulada (`npm run ui:dev`); os dados são inventados.
+
+"Perguntar ao agente" (`agent-ask.ts`): a tela dispara `window` `CustomEvent('lodestar:agent-ask', { detail: { text,
+context, handled: false } })`. Quem abre o agente marca `detail.handled = true`; se ninguém marcar, a tela copia a
+pergunta para a área de transferência e avisa.
+
+Nada é calculado na tela: números, variações, tendências e prazos vêm do backend; o que ele marca como heurística
+aparece com a etiqueta "Heurística".
