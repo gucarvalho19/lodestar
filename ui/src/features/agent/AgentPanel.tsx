@@ -11,7 +11,7 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from 'lucide-react';
-import type { Status } from '@ipc/copilot';
+import type { Args, Status } from '@ipc/copilot';
 import { useRegisterCommands, type Command } from '@/app/commands';
 import { ErrorState } from '@/components/page';
 import { Button } from '@/components/ui/button';
@@ -114,11 +114,11 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
   const focusInput = useCallback(() => requestAnimationFrame(() => inputRef.current?.focus()), []);
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, extra?: Args) => {
       if (!text.trim()) return;
       stick.current = true;
       setShowHistory(false);
-      void chat.send(text, { ...(buildId ? { build: buildId } : {}), screen: location.pathname });
+      void chat.send(text, { ...(buildId ? { build: buildId } : {}), screen: location.pathname, ...extra });
     },
     [buildId, location.pathname],
   );
@@ -132,10 +132,12 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
   // The lab area asks the agent through a window event (features/lab/hooks.ts); claiming it sends the sentence.
   useEffect(() => {
     const onAsk = (e: Event) => {
-      const text = (e as CustomEvent<{ text?: string }>).detail?.text;
-      if (!text || session.streaming) return;
+      // Two senders, two ways to know it was taken: the lab cancels the event, the build areas read `handled`.
+      const detail = (e as CustomEvent<{ text?: string; context?: Args; handled?: boolean }>).detail;
+      if (!detail?.text || session.streaming) return;
       e.preventDefault();
-      send(text);
+      detail.handled = true;
+      send(detail.text, detail.context);
     };
     window.addEventListener('lodestar:agent-ask', onAsk);
     return () => window.removeEventListener('lodestar:agent-ask', onAsk);
@@ -146,7 +148,7 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
   const actions = useMemo<TurnActions>(
     () => ({
       decide: (yes) => void chat.decide(yes),
-      ask: send,
+      ask: (text) => send(text),
       openView,
       changed: () => void client.invalidateQueries({ queryKey: ['tool'] }),
     }),
