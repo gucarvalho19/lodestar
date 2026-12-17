@@ -49,6 +49,8 @@ function briefMeta(meta) {
     level: meta.level,
     source: meta.source,
     current_revision: meta.current_revision,
+    current_branch: meta.current_branch || 'main',
+    branch_count: meta.branches ? Object.keys(meta.branches).length : 1,
     revision_count: meta.revisions.length,
     created_at: meta.created_at,
     updated_at: meta.updated_at,
@@ -868,6 +870,91 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         }
         const out = builds.addRevision(meta.id, edited.xml, { label: label || `equip ${norm.name || norm.base_name} in ${target}`, reason: 'equip_item' });
         return { build: briefMeta(out.meta), revision: out.revision, previous_revision: rev.id, slot: target, item: norm, source: sourceLabel(pob), as_of: iso(now()) };
+      }),
+
+    // ---- Build Lab: branches and structured changes ----------------------------------------------------------------
+    listBranches(ref) {
+      const { meta } = resolveBuild(ref);
+      const out = builds.listBranches(meta.id);
+      return { build: briefMeta(out.meta), current: out.meta.current_branch, branches: out.branches, revisions: out.meta.revisions.slice() };
+    },
+
+    createBranch: (ref, name, opts = {}) =>
+      exclusive(async () => {
+        const { meta } = resolveBuild(ref);
+        const out = builds.createBranch(meta.id, name, opts);
+        return { build: briefMeta(out.meta), branch: out.branch };
+      }),
+
+    switchBranch: (ref, name) =>
+      exclusive(async () => {
+        const { meta } = resolveBuild(ref);
+        const out = builds.switchBranch(meta.id, name);
+        return { build: briefMeta(out.meta), branch: out.branch };
+      }),
+
+    deleteBranch: (ref, name) =>
+      exclusive(async () => {
+        const { meta } = resolveBuild(ref);
+        const out = builds.deleteBranch(meta.id, name);
+        return { build: briefMeta(out.meta), deleted: out.deleted };
+      }),
+
+    /**
+     * Applies a list of structured changes (copilot_bridge.lua apply_changes) to a revision and measures before and
+     * after under the same simulation config. Nothing is saved unless `save` is true: then the build as PoB2 writes it
+     * becomes a new revision on `branch` (default: the current one), loaded again from the file to confirm the numbers.
+     * `keepXml` returns the changed build's XML without saving (experiment candidates keep it for a later promotion).
+     */
+    applyChanges: ({ build, revision, branch, ops, save = false, keepXml = false, label, extra, simulation, mergeParents } = {}) =>
+      exclusive(async () => {
+        if (!Array.isArray(ops) || !ops.length) throw new CopilotError(CODES.INVALID_ARGS, 'No changes to apply.');
+        const first = resolveBuild(build, revision);
+        const meta = first.meta;
+        const target = branch ? builds.resolveBranch(meta, branch) : null;
+        // Without an explicit revision, a named branch means "on top of that branch's head".
+        const rev = !revision && target ? builds.getRevision(meta, meta.branches[target].head) : first.rev;
+        const { session, pob, sim } = sessionFor(meta, rev, simulation);
+        const inputs = configInputsOf(meta, rev);
+        const restore = { set: {}, unset: [] };
+        for (const k of new Set([...CONTEXT_KEYS, ...Object.keys(session.config.set), ...session.config.unset])) {
+          if (inputs[k] !== undefined) restore.set[k] = inputs[k];
+          else restore.unset.push(k);
+        }
+        const t0 = Date.now();
+        const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops, with_xml: !!(save || keepXml), restore } });
+        const r = out.result || {};
+        const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0 };
+        if (!save) return base;
+        if (!r.applied || !r.xml) throw new CopilotError(CODES.CONFLICT, 'None of the changes could be applied; nothing was saved.', { ops: r.ops || [] });
+        const xml = xmlFromText(r.xml);
+        const added = builds.addRevision(meta.id, xml, { branch: target || undefined, parents: [rev.id, ...(Array.isArray(mergeParents) ? mergeParents : [])], label: label || 'lab change', reason: mergeParents?.length ? 'merge' : 'lab', changes: ops, extra, info: infoFromXml(xml) });
+        let verified = null;
+        try {
+          verified = await snapshotUnlocked(meta.id, { revision: added.revision.id, simulation });
+        } catch (err) {
+          throw new CopilotError(CODES.ENGINE_ERROR, `Saved revision ${added.revision.id}, but PoB2 could not load it back: ${err?.message || err}. Use restore_revision to go back.`, { revision: added.revision.id });
+        }
+        return { ...base, saved: { build: briefMeta(added.meta), revision: added.revision, branch: added.revision.branch, snapshot: verified } };
+      }),
+
+    /**
+     * Saves a build XML produced elsewhere in the lab (an experiment candidate, a merge) as a new revision on a
+     * branch, with its parents, and loads it from the file to confirm it.
+     */
+    addLabRevision: ({ build, branch, xml, parents, label, reason = 'lab', changes, extra, simulation } = {}) =>
+      exclusive(async () => {
+        const { meta } = resolveBuild(build);
+        const target = branch ? builds.resolveBranch(meta, branch) : meta.current_branch;
+        const text = xmlFromText(xml);
+        const added = builds.addRevision(meta.id, text, { branch: target, parents: parents && parents.length ? parents : [meta.branches[target].head], label, reason, changes, extra, info: infoFromXml(text) });
+        let snapshot = null;
+        try {
+          snapshot = await snapshotUnlocked(meta.id, { revision: added.revision.id, simulation });
+        } catch (err) {
+          if (err?.code !== CODES.POB_NOT_CONFIGURED) throw new CopilotError(CODES.ENGINE_ERROR, `Saved revision ${added.revision.id}, but PoB2 could not load it back: ${err?.message || err}.`, { revision: added.revision.id });
+        }
+        return { build: briefMeta(added.meta), revision: added.revision, branch: target, snapshot };
       }),
 
     async shutdown() {

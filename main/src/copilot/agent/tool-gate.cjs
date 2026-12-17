@@ -296,6 +296,19 @@ function clipWords(text, max) {
  *   url: the https page the result came from; credits_used: what the call cost the player
  * Never the content of the result: a page text does not go in here.
  */
+/**
+ * What the screen can draw for this result (Build Lab): the kind of view and the ids it reads the data again with.
+ * Ids only, never the content, so it is the same live and read back from disk.
+ */
+function viewRef(view) {
+  if (!view || typeof view !== 'object' || typeof view.type !== 'string' || !ID.test(view.type)) return undefined;
+  const out = { type: view.type };
+  for (const k of ['build', 'experiment', 'a', 'b']) {
+    if (typeof view[k] === 'string' && /^[a-z0-9][a-z0-9._-]{0,80}$/i.test(view[k])) out[k] = view[k];
+  }
+  return out;
+}
+
 function resultInfo(data) {
   if (data === null || data === undefined) return { kind: 'empty' };
   if (typeof data !== 'object') return { kind: 'text', text: clip(String(data), 160) };
@@ -316,6 +329,7 @@ function resultInfo(data) {
   for (const k of ['as_of', 'page_copy_at', 'read_by_app_at']) put(k, str(data[k], 40));
   put('url', typeof data.url === 'string' && /^https:\/\/\S{1,500}$/.test(data.url) ? data.url : undefined);
   put('credits_used', Number.isFinite(data.credits_used) && data.credits_used > 0 ? data.credits_used : undefined);
+  put('view', viewRef(data.view));
   return info;
 }
 
