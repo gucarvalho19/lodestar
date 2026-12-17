@@ -178,12 +178,36 @@ function createTools() {
     },
     {
       name: 'list_builds',
-      description: "List the builds the copilot works with (id, name, class, ascendancy, level, revisions, which one is active). Inside the app these are the app's builds (Upgrader › Minhas builds) and the active one is the app's; builds are deleted there, not by the copilot. No engine call.",
+      description: "List the builds the copilot works with (id, name, class, ascendancy, level, revisions, which one is active). rename_build changes a name and delete_build removes a build for good. No engine call.",
       inputSchema: obj(),
       async handler(_args, ctx) {
         const engine = engineOf(ctx);
         const list = engine.listBuilds();
         return { builds: list, active: list.find((b) => b.active)?.id || null, as_of: new Date().toISOString(), source: engine.buildSource && engine.buildSource !== 'local' ? `app builds (${engine.buildSource})` : 'copilot build store' };
+      },
+    },
+    {
+      name: 'rename_build',
+      description: 'Change the display name of a saved build. The id, the revisions, the branches, the experiments and the notes stay as they are.',
+      inputSchema: obj({ build: { ...BUILD, description: 'Build id or name (see list_builds).' }, name: { type: 'string', minLength: 1, maxLength: 120, description: 'The new display name.' } }, ['build', 'name']),
+      async handler(args, ctx) {
+        const out = await engineOf(ctx).renameBuild(args.build, args.name);
+        return { build: { id: out.id, name: out.name }, previous_name: out.previous_name, as_of: new Date().toISOString(), source: 'copilot build store' };
+      },
+    },
+    {
+      name: 'delete_build',
+      description:
+        "Delete a saved build for good: every revision and branch of it, and the experiments run on it. It cannot be undone; only when the player asked for it, and name the build in the answer. The notes about that build stay (the player clears them in the Notes area) and the game itself is never touched. Refused while an experiment of that build is running. If it was the active build, no build is active afterwards.",
+      inputSchema: obj({ build: { ...BUILD, description: 'Build id or name (see list_builds).' } }, ['build']),
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const meta = engine.getBuild(args.build);
+        const lab = ctx?.services?.lab || null;
+        // Checked before anything is removed: a running experiment still reads this build.
+        const experiments = lab ? lab.removeExperimentsOf(meta.id) : [];
+        const out = await engine.removeBuild(meta.id);
+        return { deleted: out.removed, name: meta.name, experiments_removed: experiments.length, active: engine.activeBuild()?.id || null, as_of: new Date().toISOString(), source: 'copilot build store' };
       },
     },
     {

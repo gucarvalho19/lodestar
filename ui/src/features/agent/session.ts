@@ -44,6 +44,8 @@ const WRITES = new Set([
   'equip_item',
   'import_build',
   'load_build',
+  'rename_build',
+  'delete_build',
   'set_simulation_config',
   'apply_build_changes',
   'create_build_branch',

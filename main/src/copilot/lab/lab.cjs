@@ -338,6 +338,29 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     return exp;
   }
 
+  /** Removes the experiments of a build that is being deleted (their candidates are copies of that build). */
+  function removeExperimentsOf(buildId) {
+    const ids = [];
+    for (const name of store.list('experiments')) {
+      const id = String(name).replace(/\.json$/, '');
+      if (!EXPERIMENT_ID_RE.test(id) || !String(name).endsWith('.json')) continue;
+      let exp;
+      try {
+        exp = store.readJson(expRel(id), null);
+      } catch {
+        continue;
+      }
+      if (exp?.build?.id === buildId) ids.push(id);
+    }
+    const busy = ids.find((id) => running.has(id));
+    if (busy) throw new CopilotError(CODES.CONFLICT, `Experiment '${busy}' of this build is still running: cancel it or wait before deleting the build.`, { experiment: busy });
+    for (const id of ids) {
+      store.remove(expRel(id));
+      store.remove(`experiments/${id}`);
+    }
+    return ids;
+  }
+
   function listExperiments({ build } = {}) {
     const out = [];
     for (const name of store.list('experiments')) {
@@ -898,6 +921,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     waitExperiment,
     getExperiment: readExperiment,
     listExperiments,
+    removeExperimentsOf,
     cancelExperiment,
     promoteCandidate,
     versionGraph,

@@ -520,7 +520,7 @@ const call = (name, args = {}) => copilot.toolbox.call(name, args);
 await test('createCopilot: data dir, services, build tools registered, no electron', () => {
   assert.throws(() => resolveDataDir('', {}), (e) => e.code === CODES.INVALID_ARGS);
   assert.equal(copilot.services.engine, copilot.engine);
-  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 22);
+  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 24);
   // Knowledge and market are registered by default (services and tools); nothing is fetched or indexed until a call.
   assert.ok(copilot.services.knowledge && copilot.services.market, 'knowledge and market services');
   const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
@@ -976,6 +976,45 @@ await test('poe2db (createCopilot poe2db: { enabled, getKey }): off by default; 
   await client.close();
   await server.close();
   await c.shutdown();
+});
+
+await test('tools: rename_build and delete_build (revisions and experiments go, notes stay, the agent asks first)', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'manage-builds-'));
+  const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  try {
+    const tcall = (name, args = {}) => c.toolbox.call(name, args, { source: 'ui' });
+    const one = (await tcall('import_build', { input: TITAN, name: 'Primeira' })).data.build.id;
+    const two = (await tcall('import_build', { input: TITAN, name: 'Segunda' })).data.build.id;
+    const ren = await tcall('rename_build', { build: one, name: '  Titã   de teste ' });
+    assert.deepEqual([ren.data.build, ren.data.previous_name], [{ id: one, name: 'Titã de teste' }, 'Primeira']);
+    assert.equal((await tcall('rename_build', { build: one, name: '   ' })).code, CODES.INVALID_ARGS);
+    assert.equal((await tcall('rename_build', { build: 'nope', name: 'x' })).code, CODES.NOT_FOUND);
+    assert.deepEqual((await tcall('list_builds')).data.builds.map((b) => b.name).sort(), ['Segunda', 'Titã de teste']);
+
+    // An experiment and a note of the build that goes, and an experiment of the one that stays.
+    const expDir = path.join(dir, 'copilot', 'experiments');
+    fs.mkdirSync(path.join(expDir, 'exp-aaaaaaaaaa'), { recursive: true });
+    fs.writeFileSync(path.join(expDir, 'exp-aaaaaaaaaa', 'c1.xml'), '<x/>');
+    fs.writeFileSync(path.join(expDir, 'exp-aaaaaaaaaa.json'), JSON.stringify({ id: 'exp-aaaaaaaaaa', build: { id: two }, status: 'done', candidates: [] }));
+    fs.writeFileSync(path.join(expDir, 'exp-bbbbbbbbbb.json'), JSON.stringify({ id: 'exp-bbbbbbbbbb', build: { id: one }, status: 'done', candidates: [] }));
+    await c.services.notes.add({ scope: 'build', build: two, text: 'nota da segunda', origin: 'player' });
+
+    assert.equal((await tcall('delete_build', { build: 'nope' })).code, CODES.NOT_FOUND);
+    const del = await tcall('delete_build', { build: two });
+    assert.equal(del.ok, true, JSON.stringify(del));
+    assert.deepEqual([del.data.deleted, del.data.name, del.data.experiments_removed, del.data.active], [two, 'Segunda', 1, null]);
+    assert.ok(!fs.existsSync(path.join(dir, 'copilot', 'builds', two)));
+    assert.deepEqual(fs.readdirSync(expDir), ['exp-bbbbbbbbbb.json']);
+    assert.ok(fs.existsSync(path.join(dir, 'copilot', 'notes', 'builds', two + '.json')), 'the notes stay until the player clears them');
+    assert.deepEqual((await tcall('list_builds')).data.builds.map((b) => b.id), [one]);
+    assert.equal((await tcall('delete_build', { build: two })).code, CODES.NOT_FOUND);
+    // In a conversation the model only deletes after the player confirms; a rename does not ask.
+    const { DEFAULTS, isWriteTool } = require('../main/src/copilot/agent/config.cjs');
+    const asks = (name) => isWriteTool({ name }, DEFAULTS.writeTools);
+    assert.deepEqual([asks('delete_build'), asks('rename_build')], [true, false]);
+  } finally {
+    await c.shutdown();
+  }
 });
 
 await test('notes tools: 4 tools in the toolbox, origin copilot, the real build register, data dir isolation', async () => {

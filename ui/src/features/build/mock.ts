@@ -244,6 +244,11 @@ const TOOLS: Record<string, MockTool> = {
       as_of: now(),
     };
   },
+  async rename_build(args) {
+    await wait(200);
+    if (!String(args.name ?? '').trim()) throw fail('INVALID_ARGS', 'The new name is empty.');
+    return { build: { id: String(args.build), name: String(args.name).trim() }, previous_name: '', note: 'Simulated: the list does not change.' };
+  },
   async delete_build(args) {
     await wait(300);
     if (!args.build) throw fail('INVALID_ARGS', 'build is required');

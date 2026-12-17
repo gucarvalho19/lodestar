@@ -724,7 +724,18 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const { meta } = resolveBuild(ref);
         builds.remove(meta.id);
         if (readConfig().active?.build_id === meta.id) writeConfig({ active: null });
-        return { removed: meta.id };
+        return { removed: meta.id, name: meta.name };
+      }),
+
+    /** Changes only the display name: the id, the revisions and the branches stay. */
+    renameBuild: (ref, name) =>
+      exclusive(async () => {
+        if (link) throw new CopilotError(CODES.UNAVAILABLE, 'Builds are renamed in the app that owns them, not by the copilot.');
+        const text = String(name ?? '').replace(/\s+/g, ' ').trim();
+        if (!text) throw new CopilotError(CODES.INVALID_ARGS, 'The new name is empty.');
+        const { meta } = resolveBuild(ref);
+        const next = builds.rename(meta.id, text.slice(0, 120));
+        return { id: next.id, name: next.name, previous_name: meta.name };
       }),
 
     exportBuild(ref, { revision } = {}) {

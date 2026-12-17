@@ -13,7 +13,7 @@ import { useTool } from '@/lib/query';
 import { useSelectedBuild } from '@/lib/selection';
 import type { BuildRow, BuildSummary, CalcStats } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
-import { ActivateButton, DeleteBuildButton } from './BuildActions';
+import { ActivateButton, BuildMenu } from './BuildActions';
 import { useBuildCommands } from './commands';
 import { engineText, slotText, splitWarning } from './engine-text';
 import { ImportPanel } from './ImportPanel';
@@ -80,8 +80,9 @@ export function BuildHome() {
               ) : (
                 <ul className="flex flex-col gap-1.5">
                   {builds.map((b) => (
-                    <li key={b.id}>
-                      <BuildListRow build={b} selected={b.id === id} onSelect={() => select(b.id)} />
+                    <li key={b.id} className="relative">
+                      <BuildListRow build={b} selected={b.id === id} onSelect={() => select(b.id)} />
+                      <BuildMenu build={b} className="absolute top-1.5 right-1.5 text-muted-foreground" />
                     </li>
                   ))}
                 </ul>
@@ -109,7 +110,7 @@ function BuildListRow({ build, selected, onSelect }: { build: BuildRow; selected
         selected && 'border-primary/50 bg-signal-soft hover:border-primary/60',
       )}
     >
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-2 pr-7">
         <span className="min-w-0 flex-1 truncate font-medium">{build.name}</span>
         {build.active && (
           <span className="flex items-center gap-1 text-[0.6875rem] text-primary">
@@ -171,7 +172,7 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
             </Badge>
           )}
           {build && <ActivateButton build={build} />}
-          {build && <DeleteBuildButton build={build} />}
+          {build && <BuildMenu build={build} labeled />}
         </div>
       </div>
 
