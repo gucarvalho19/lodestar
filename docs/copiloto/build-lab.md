@@ -136,8 +136,13 @@ simulou e com isso reordena os finalistas. Tudo fica em `main/src/copilot/lab/je
   `Retry-After`.
 - **Custo** (observado na documentação da TypeSafe em 2026-12-17): cobrança por tokens de entrada, saída grátis; um
   candidato gasta algumas centenas de tokens. O bloco das Configurações mostra pedidos e tokens da sessão.
-- **Não conferido:** nenhuma chamada real foi feita até aqui (sem chave); o formato vem da documentação e os testes usam
-  uma rede simulada. O benchmark Jev contra heurística não foi feito: por isso o padrão é desligado.
+- **Conferido com chamada real** (observado, 2026-12-17, chave do console da TypeSafe, `jev-1.16.0`): o teste de chave
+  gastou 277 tokens; um experimento de 4 candidatos foi julgado inteiro (4 de 4) em menos de 1 s. O candidato que gasta
+  Glória, recurso que a build não gera, recebeu `upkeep_risk` 0,99 e `mechanism_explains` 0,20.
+- **Limite conhecido:** o julgamento só reordena dentro da fronteira de Pareto. No caso acima o candidato de risco alto
+  domina os outros pelos números do PoB2 e continua em primeiro, só com o aviso na tela.
+- **Não feito:** a rota da Vercel não foi chamada de verdade (só a documentação e a rede simulada). O benchmark Jev
+  contra heurística não foi feito: por isso o padrão é desligado.
 
 ## 5. Telas (Generative UI)
 

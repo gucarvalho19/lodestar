@@ -977,6 +977,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe (lidas em 2026-12-17).
 - **Observado:** `test:copilot-jev` 6 de 6 (rede simulada); `test:copilot-lab-engine` 13 de 13 no PoB2 0.26.0, com o
   caso do Jev simulado; `-core`, `-host`, `-ui`, `-agent`, `check:ipc`, `check:i18n` e o build do Angular passam.
-- **Desconhecido / pendente:** nenhuma chamada real ao Jev foi feita (falta a chave do usuário), então o formato da
-  resposta está conferido só contra a documentação. O benchmark Jev contra heurística continua por fazer; os pesos são
+- **Observado com chamada real (2026-12-17, rota TypeSafe):** chave aceita, 4 de 4 candidatos julgados; o candidato
+  dependente de Glória recebeu `upkeep_risk` 0,99. Ele continuou em primeiro: domina os outros na fronteira de Pareto,
+  e o julgamento só reordena dentro dela. Tirar um finalista por risco alto seria decisão nova.
+- **Desconhecido / pendente:** a rota da Vercel não foi chamada de verdade. O benchmark Jev contra heurística continua por fazer; os pesos são
   um ponto de partida, não um resultado medido. `docs/PRIVACIDADE.md` (a reescrever, D26) precisa citar o Jev.
