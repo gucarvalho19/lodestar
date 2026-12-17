@@ -54,9 +54,28 @@ export interface Poe2dbStatus {
 export type Poe2dbTest =
   | { ok: true; remaining_credits: number | null; plan_credits: number | null; period_end: string | null }
   | { ok: false; code: string; error?: string };
+/**
+ * Jev (TypeSafe) as the lab's decision provider (docs/copiloto/build-lab.md §4.1): it judges the candidates PoB2
+ * simulated and orders the finalists; it never measures. Off by default, with the player's own key.
+ */
+export type JevRoute = 'typesafe' | 'vercel';
+export interface JevStatus {
+  /** The switch is on and a key is saved: the next experiment is judged. */
+  enabled: boolean;
+  switch: boolean;
+  key: boolean;
+  reason: 'OFF' | 'NO_KEY' | null;
+  route: JevRoute;
+  model: string;
+  usage: { requests: number; input_tokens: number; failures: number };
+  last: { ok: boolean; code?: string; error?: string; at: string } | null;
+}
+export type JevTest = { ok: true; model: string } | { ok: false; code: string; error?: string };
 export interface Status {
   config: Config;
   poe2db?: Poe2dbStatus;
+  /** Absent in the simulated backend. */
+  jev?: JevStatus;
   /** The PoB2 folder in use; `null` when there is none. */
   pob: PobStatus | null;
   pobChange: PobVersionChange | null;
@@ -252,6 +271,12 @@ export interface CopilotApi {
    * argument it tests the saved key. Call only on the player's click.
    */
   poe2dbTest(key?: string): Promise<Poe2dbTest>;
+  /** Saves Jev's switch, route and model ('' = the route's default). Answers with the new status. */
+  jevSet(cfg: { enabled: boolean; route: JevRoute; model: string }): Promise<Status>;
+  /** Saves the player's TypeSafe or Vercel AI Gateway key (encrypted), or deletes it with `null`. */
+  jevKey(key: string | null): Promise<Status>;
+  /** One tiny request with the saved key, or the one given. Call only on the player's click. */
+  jevTest(key?: string): Promise<JevTest>;
   call(
     name: string,
     args: Args,

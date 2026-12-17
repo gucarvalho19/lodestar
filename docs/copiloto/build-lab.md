@@ -92,8 +92,52 @@ sucesso, de onde veio a ideia, se é exótica) e uma lista de mudanças.
   candidato novo, simulado inteiro, na rodada seguinte.
 - **Persistência:** `<pasta de dados>/copilot/experiments/<exp-id>.json` e o XML de cada candidato simulado ao lado. Um
   experimento em andamento quando o app fecha volta como `interrupted`.
-- **Provedor de decisão:** hoje só o heurístico local (`heuristic-local`). A interface (`setDecisionProvider`) existe
-  para um provedor externo ordenar candidatos; ele não mede nada e não é fonte de verdade (D24, item do Jev).
+- **Provedor de decisão:** por padrão o heurístico local (`heuristic-local`). O Jev é o provedor opcional (§4.1): ele
+  não mede nada e não é fonte de verdade.
+
+### 4.1 Jev (opcional, desligado por padrão)
+
+O Jev é o modelo System One da TypeSafe: responde perguntas tipadas com probabilidades
+(https://docs.typesafe.ai/introduction). No Build Lab ele dá um **julgamento** sobre cada candidato que o PoB2 já
+simulou e com isso reordena os finalistas. Tudo fica em `main/src/copilot/lab/jev.cjs` (D27).
+
+- **Ligar:** Configurações, bloco "Jev": a chave do próprio jogador, a origem dela e a chave liga/desliga. A chave fica
+  no `safeStorage` (nunca em texto puro, nunca volta para a tela). O botão "Testar" faz uma pergunta mínima.
+- **Origem da chave** (`ROUTES`):
+
+  | Origem | Endereço | Modelo padrão | Fonte |
+  |---|---|---|---|
+  | Console da TypeSafe | `https://api.typesafe.ai/v1/systemone` | `jev-1.16.0` | https://docs.typesafe.ai/api/system-one |
+  | Vercel AI Gateway | `https://ai-gateway.vercel.sh/typesafe/v1/systemone` | `typesafe-ai/jev` | https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe |
+
+- **Quando roda:** no fim de `run_experiment`, depois de todos os candidatos simulados; um pedido por candidato
+  `simulated` (até 4 ao mesmo tempo). Inválidos, não suportados e com erro não são enviados. Experimento cancelado não
+  é julgado.
+- **O que sai da máquina, por candidato** (`stateFor`): o objetivo e os limites do experimento, os números da base, o
+  título, a hipótese e a lista de mudanças do candidato, e o que o PoB2 mediu (variações, problemas novos, avisos). Não
+  sai o arquivo da build, nome de personagem ou de conta, nem notas do jogador.
+- **As três perguntas** (`QUESTIONS`), cada uma sobre uma coisa só:
+
+  | Pergunta | Tipo | O que pergunta |
+  |---|---|---|
+  | `goal_fit` | nota de 0 a 3 | o candidato serve ao objetivo e aos limites do jogador, pelos números medidos? |
+  | `upkeep_risk` | probabilidade | o ganho depende de recurso, carga, buff ou condição que a build precisa sustentar e nada mostra que sustenta? |
+  | `mechanism_explains` | probabilidade | o mecanismo da hipótese explica a direção do que foi medido? |
+
+- **Como entra na ordem** (`WEIGHTS`, `factorOf`): a nota heurística é multiplicada por um fator entre 0,3 e 1. Nota de
+  objetivo baixa segura no mínimo 60% da nota; risco de sustentação alto, no mínimo 50%. `mechanism_explains` só é
+  mostrado, não entra na conta. Viabilidade, limites e fronteira de Pareto continuam saindo só dos números do PoB2.
+- **Onde aparece:** em cada candidato, `judgment` (`evidence: 'judgment'`); no experimento, `decision` (provedor,
+  modelo, quantos julgados, erro). A tela mostra o bloco "Julgamento do Jev" no detalhe e o aviso "depende de algo a
+  sustentar" quando o risco passa de 0,5. O resultado da ferramenta diz ao agente que isso é opinião de um modelo de
+  decisão, não medida.
+- **Falha:** chave recusada, sem saldo, limite de requisições ou rede fora não derrubam o experimento: os candidatos
+  ficam com a ordem heurística e o erro vai em `decision.error`. Em 429, 529 e 5xx há até 3 tentativas, respeitando
+  `Retry-After`.
+- **Custo** (observado na documentação da TypeSafe em 2026-12-17): cobrança por tokens de entrada, saída grátis; um
+  candidato gasta algumas centenas de tokens. O bloco das Configurações mostra pedidos e tokens da sessão.
+- **Não conferido:** nenhuma chamada real foi feita até aqui (sem chave); o formato vem da documentação e os testes usam
+  uma rede simulada. O benchmark Jev contra heurística não foi feito: por isso o padrão é desligado.
 
 ## 5. Telas (Generative UI)
 
@@ -118,7 +162,8 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 - **Novidade contra builds públicas:** não há banco de builds públicas; o agente não chama nada de inédito.
 - **Busca evolutiva, MAP-Elites, banco vetorial, grafo de conhecimento:** as buscas que existem são as do motor
   (`suggest_passives`, `optimize_supports`) e a campanha de candidatos proposta pelo agente.
-- **Jev:** só a interface de provedor de decisão; integração depende de benchmark contra a heurística.
+- **Benchmark do Jev:** o Jev entra como opção desligada (§4.1); medir se a ordem dele é melhor que a da heurística
+  ainda não foi feito.
 - **OAuth da GGG, leitura do personagem logado:** o cadastro OAuth está fechado (D5/D6); o MVP funciona sem login.
 - **Automação do jogo:** nunca (regras da GGG, D2).
 
@@ -144,7 +189,8 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 
 | Comando | O que cobre |
 |---|---|
-| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 12 casos no PoB2 real: "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
+| `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
 | `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.

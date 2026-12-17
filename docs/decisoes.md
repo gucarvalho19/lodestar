@@ -890,7 +890,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   7. **Confirmação:** gravar na `main` ou na branch atual e fazer merge pedem confirmação no chat; gravar em outra
      branch e guardar um candidato não pedem, porque nada do jogador muda. Os botões da tela são ação do próprio jogador.
   8. **Jev fica fora.** Existe só a interface de provedor de decisão (`lab/decision.cjs`, hoje `heuristic-local`). O
-     documento de visão condiciona a integração a um benchmark contra heurísticas; ele não foi feito.
+     documento de visão condiciona a integração a um benchmark contra heurísticas; ele não foi feito. (Revisto na D27:
+     o Jev entrou como opção desligada por padrão.)
 - **Fora do MVP:** sandbox de mecânicas, comparação com builds públicas, busca evolutiva própria, banco vetorial, OAuth
   da GGG, qualquer automação do jogo (`build-lab.md` §6).
 - **Conferido (observado, 2026-12-17):** `test:copilot-lab-engine` passa 12 de 12 no PoB2 0.26.0. No app em modo dev,
@@ -952,3 +953,30 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     reescritos para o Build Lab antes de uma release.
   - Os guias em `content/guides` ainda citam o filtro e o regex do app antigo.
   - Wiki, Discord e página de apoio do Guia (D7) continuam como estavam onde ainda aparecem.
+
+## D27: Jev como provedor de decisão opcional do Build Lab (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** a D24 (item 8) deixou o Jev fora até um benchmark contra a heurística. O usuário pediu a integração
+  agora, com a chave dele, pelo console da TypeSafe ou pelo Vercel AI Gateway.
+- **Decisão:**
+  1. **Opcional e desligado por padrão**, no mesmo molde do PoE2DB (D18): só com a chave do próprio jogador, guardada
+     com `safeStorage`; nenhuma chave no código. Sem chave ou desligado, nenhum pedido sai e o laboratório funciona
+     igual.
+  2. **Julgamento, não medida.** O Jev só vê candidatos que o PoB2 já simulou e responde três perguntas
+     (`goal_fit`, `upkeep_risk`, `mechanism_explains`). O resultado fica em `candidate.judgment` com
+     `evidence: 'judgment'` e multiplica a nota heurística por um fator de 0,3 a 1. Nenhum número de build vem dele;
+     viabilidade, limites e Pareto continuam só do PoB2. A regra "os números vêm do motor" não muda.
+  3. **Duas origens de chave:** TypeSafe direto (`api.typesafe.ai`, `jev-1.16.0`) e Vercel AI Gateway
+     (`ai-gateway.vercel.sh/typesafe`, `typesafe-ai/jev`); o mesmo corpo de pedido nas duas.
+  4. **Perguntas e pesos em um lugar só:** `QUESTIONS` e `WEIGHTS` em `main/src/copilot/lab/jev.cjs`.
+  5. **Falha não derruba experimento:** vale a ordem heurística e o erro fica registrado em `decision.error`.
+- **Privacidade (o que sai da máquina, só com o Jev ligado):** objetivo e limites do experimento, hipótese e lista de
+  mudanças do candidato e os números que o PoB2 mediu. Não sai arquivo de build, conta, personagem nem notas
+  (`stateFor` em `jev.cjs`; `docs/copiloto/build-lab.md` §4.1). O destino é o serviço que o jogador escolheu.
+- **Fontes:** https://docs.typesafe.ai/introduction, https://docs.typesafe.ai/api/system-one,
+  https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe (lidas em 2026-12-17).
+- **Observado:** `test:copilot-jev` 6 de 6 (rede simulada); `test:copilot-lab-engine` 13 de 13 no PoB2 0.26.0, com o
+  caso do Jev simulado; `-core`, `-host`, `-ui`, `-agent`, `check:ipc`, `check:i18n` e o build do Angular passam.
+- **Desconhecido / pendente:** nenhuma chamada real ao Jev foi feita (falta a chave do usuário), então o formato da
+  resposta está conferido só contra a documentação. O benchmark Jev contra heurística continua por fazer; os pesos são
+  um ponto de partida, não um resultado medido. `docs/PRIVACIDADE.md` (a reescrever, D26) precisa citar o Jev.

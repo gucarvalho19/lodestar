@@ -56,6 +56,7 @@ function defaultDataDir(env = process.env) {
  * @param {boolean} [opts.market] build the market service (default true)
  * @param {boolean|Function} [opts.wiki] wiki lookups (default true); false, or a function returning false, turns them
  *   off (the tools then answer UNAVAILABLE)
+ * @param {object} [opts.jev] Jev as the lab's decision provider: { enabled: boolean|Function, getKey: () => string, settings: () => ({ route, baseUrl, model }) }.
  * @param {object} [opts.poe2db] PoE2DB lookups through Firecrawl: { enabled: boolean|Function, getKey: () => string }.
  *   Off by default; without the switch or the player's key its two tools are not offered (docs/decisoes.md D18)
  * @param {Function} [opts.fetchImpl] network for the market, the wiki and PoE2DB (Electron net.fetch in the app; Node fetch by default)
@@ -72,6 +73,7 @@ function createCopilot({
   market: withMarket = true,
   wiki: withWiki = true,
   poe2db: poe2dbOptions = null,
+  jev: jevOptions = null,
   fetchImpl,
   league,
 } = {}) {
@@ -130,7 +132,12 @@ function createCopilot({
   if (services.lab === undefined) {
     // Build Lab: structured changes, branches and experiment campaigns over the engine (lab/lab.cjs).
     const { createLab } = require('./lab/lab.cjs');
-    services.lab = createLab({ engine, store, log: logFn });
+    // Optional decision provider (Jev): off unless the player turned it on and saved a key.
+    if (services.jev === undefined) {
+      const { createJev } = require('./lab/jev.cjs');
+      services.jev = createJev({ fetchImpl, log: logFn, enabled: jevOptions?.enabled ?? false, getKey: jevOptions?.getKey, settings: jevOptions?.settings });
+    }
+    services.lab = createLab({ engine, store, decision: services.jev, log: logFn });
   }
 
   const toolbox = createToolbox({ groups, services, log: logFn });

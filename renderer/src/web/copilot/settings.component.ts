@@ -1,12 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { bridge } from '../background/bridge';
+import { JevSettingsComponent } from './lab/jev-settings.component';
 import { I18n, TPipe } from '../i18n/i18n';
 import type { Status, Config, Poe2dbTest } from '../../../../ipc/copilot';
 import { counted, errorText, when } from './adapter';
 @Component({
   selector: 'app-copilot-settings',
-  imports: [FormsModule, TPipe],
+  imports: [JevSettingsComponent, FormsModule, TPipe],
   styleUrl: './common.scss',
   styles: `
     label {

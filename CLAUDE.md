@@ -74,8 +74,11 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
 - Telas do laboratório: `renderer/src/web/copilot/lab/` (quadro de experimento, comparação, grafo de versões). Elas
   desenham a partir de `tool_result.info.view` (só ids) e leem os dados de novo pela ferramenta; nada é calculado na tela.
 - Regras do produto: os números vêm do motor e das fontes, nunca do modelo; o que o PoB2 não modela é "não verificado",
-  não "não funciona"; candidatos de experimento são medidos isolados e um merge é sempre recalculado; Jev só entra depois
-  de benchmark contra a heurística local (D24).
+  não "não funciona"; candidatos de experimento são medidos isolados e um merge é sempre recalculado.
+- Jev (D27, `lab/jev.cjs`, `build-lab.md` §4.1): provedor de decisão opcional, desligado por padrão, só com a chave do
+  jogador (`safeStorage`; TypeSafe direto ou Vercel AI Gateway). Julga candidatos já simulados e reordena finalistas;
+  nunca produz número de build. Perguntas e pesos ficam só em `QUESTIONS`/`WEIGHTS`. Nunca embuta chave;
+  `test:copilot-jev` usa rede simulada.
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.

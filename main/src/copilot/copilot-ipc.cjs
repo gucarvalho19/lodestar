@@ -156,8 +156,12 @@ exports.registerCopilot = ({
           last_error: null,
           blocked_until: null,
         };
+    // Jev as the lab's decision provider: the switch, the route and whether a key is saved; never the key.
+    const jv = host?.jev?.status?.() ?? null;
+    const jev = jv ? { enabled: jv.enabled, switch: jv.switch, key: jv.key, reason: jv.reason, route: jv.route, model: jv.model, usage: jv.usage, last: jv.last } : undefined;
     return {
       poe2db,
+      ...(jev ? { jev } : {}),
       pob: pobOf(engine),
       pobChange: engine?.pob_change ?? null,
       models,
@@ -302,6 +306,27 @@ exports.registerCopilot = ({
       await starting;
     }
     return status();
+  });
+  // Jev (lab/jev.cjs): the player's own TypeSafe or Vercel AI Gateway key, saved encrypted, never sent back to the
+  // screen. Real host only. 'jev-set' saves the switch and the route; 'jev-key' saves (string) or deletes (null) the
+  // key; 'jev-test' makes one tiny request with the saved key or the one given, only on the player's click.
+  handle('jev-set', async (_, c) => {
+    check(record(c) && typeof c.enabled === 'boolean' && ['typesafe', 'vercel'].includes(c.route) && string(c.model, 100));
+    check(host?.jev && !runs.size);
+    host.config.set({ jev: { enabled: c.enabled, route: c.route, model: c.model.trim() } });
+    return status();
+  });
+  handle('jev-key', async (_, key) => {
+    check(key === null || (string(key, 512) && key.trim() && !/\s/.test(key.trim())));
+    check(host?.jev && !runs.size);
+    host.jev.setKey(key === null ? '' : key.trim());
+    return status();
+  });
+  handle('jev-test', async (_, key) => {
+    check(key === undefined || key === null || (string(key, 512) && key.trim() && !/\s/.test(key.trim())));
+    if (!host?.jev) return { ok: false, code: 'UNAVAILABLE' };
+    const r = await host.jev.testKey({ key: typeof key === 'string' ? key.trim() : undefined });
+    return r.ok ? { ok: true, model: r.model } : { ok: false, code: r.code, error: r.error };
   });
   // PoE2DB through Firecrawl. The key is the player's own; it is saved encrypted and never comes back to the screen.
   // 'poe2db-key': a string saves it, null deletes it. Answers with the new status.
@@ -490,6 +515,9 @@ exports.registerCopilot = ({
   ipcMain.handle('copilot:test', handlers.test);
   ipcMain.handle('copilot:poe2db-key', handlers['poe2db-key']);
   ipcMain.handle('copilot:poe2db-test', handlers['poe2db-test']);
+  ipcMain.handle('copilot:jev-set', handlers['jev-set']);
+  ipcMain.handle('copilot:jev-key', handlers['jev-key']);
+  ipcMain.handle('copilot:jev-test', handlers['jev-test']);
   ipcMain.handle('copilot:call', handlers.call);
   ipcMain.handle('copilot:list', handlers.list);
   ipcMain.handle('copilot:get', handlers.get);

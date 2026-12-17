@@ -47,6 +47,7 @@ const SECRET_NAMES = Object.freeze({
   anthropic: 'anthropic.apiKey',
   openaiCompatible: 'openai-compatible.apiKey',
   firecrawl: 'firecrawl.apiKey', // the player's Firecrawl key, for the PoE2DB lookup
+  jev: 'jev.apiKey', // the player's TypeSafe or Vercel AI Gateway key, for Jev as the lab's decision provider
 });
 const ALLOWED_SECRETS = new Set(Object.values(SECRET_NAMES));
 
@@ -62,6 +63,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   league: '', // market league; empty = the app's price league, then the current trade league
   wiki: true, // look mechanics up in poe2wiki.net when the model asks (only the search term goes out); false = never
   poe2db: false, // read poe2db.tw pages through Firecrawl when the model asks (the page URL goes to Firecrawl, with the player's key; each page costs the player credits); off until the player turns it on
+  jev: { enabled: false, route: 'typesafe', model: '' }, // Jev judges simulated candidates of an experiment (the goal, the hypothesis, the changes and PoB2's numbers of each go to TypeSafe or to Vercel AI Gateway, with the player's key); off until the player turns it on
   language: '', // answer language sent as context.language when a turn names none ('' = the agent's default, pt-BR)
   writeTools: null, // null = the agent's default list (tools that change saved state ask for confirmation)
   limits: null, // null = the agent's defaults (steps, timeouts, history)
@@ -106,6 +108,7 @@ function normalizeSettings(raw, extraProviders = []) {
     league: str(r.league, 80),
     wiki: r.wiki !== false,
     poe2db: r.poe2db === true,
+    jev: { enabled: isObj(r.jev) && r.jev.enabled === true, route: isObj(r.jev) && r.jev.route === 'vercel' ? 'vercel' : 'typesafe', model: isObj(r.jev) ? str(r.jev.model, 100) : '' },
     language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
     writeTools: Array.isArray(r.writeTools) ? r.writeTools.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 64)).slice(0, 50) : null,
     limits: isObj(r.limits) ? { ...r.limits } : null, // the agent clamps every limit itself
@@ -325,6 +328,7 @@ function createCopilotHost({
     fetchImpl,
     wiki: () => settings.wiki !== false,
     poe2db: { enabled: () => settings.poe2db === true, getKey: () => secrets.get(SECRET_NAMES.firecrawl) },
+    jev: { enabled: () => settings.jev?.enabled === true, getKey: () => secrets.get(SECRET_NAMES.jev), settings: () => settings.jev || {} },
     ...copilotOptions,
     engineOptions: { env, ...(importer ? { importer } : {}), ...(copilotOptions.engineOptions || {}) },
   });
@@ -422,6 +426,8 @@ function createCopilotHost({
       wiki: copilot.services.wiki?.status?.() ?? null,
       // PoE2DB through Firecrawl: { enabled, switch, key (only whether one is saved), reason, usage, ... }.
       poe2db: copilot.services.poe2db?.status?.() ?? null,
+      // Jev as decision provider: { enabled, switch, key (only whether one is saved), reason, route, model, usage, last }.
+      jev: copilot.services.jev?.status?.() ?? null,
       secrets: secrets.list(),
       secure_storage: secrets.available(),
     };
@@ -448,6 +454,23 @@ function createCopilotHost({
     testKey: async ({ key } = {}) => {
       const service = copilot.services.poe2db;
       if (!service?.testKey) return { ok: false, code: 'UNAVAILABLE', error: 'PoE2DB lookup is not available.' };
+      return service.testKey({ key });
+    },
+  };
+
+  // ---- Jev (decision provider of the lab) ------------------------------------------------------------------------
+  const jev = {
+    status: () => copilot.services.jev?.status?.() ?? null,
+    setKey: (value) => {
+      const saved = secrets.set(SECRET_NAMES.jev, value);
+      copilot.services.jev?.keyChanged?.();
+      return saved;
+    },
+    hasKey: () => secrets.has(SECRET_NAMES.jev),
+    /** One tiny request with the key (saved, or the one given). Only on the player's click. Never rejects. */
+    testKey: async ({ key } = {}) => {
+      const service = copilot.services.jev;
+      if (!service?.testKey) return { ok: false, code: 'UNAVAILABLE', error: 'Jev is not available.' };
       return service.testKey({ key });
     },
   };
@@ -522,6 +545,7 @@ function createCopilotHost({
     agent,
     notes,
     poe2db,
+    jev,
     status,
     warmup,
     dismissPobVersionChange,

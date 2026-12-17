@@ -81,6 +81,7 @@ function experimentForModel(exp, lab) {
           ...(c.warnings?.length ? { warnings: c.warnings } : {}),
           ...(finalists.has(c.id) ? { metrics: c.metrics, primary: c.primary, defense: c.defense, changes: (c.change_list || []).map((x) => x.text) } : {}),
           ...(c.promoted ? { promoted: c.promoted } : {}),
+          ...(c.judgment ? { judgment: c.judgment } : {}),
         }
       : { reasons: c.reasons || [] }),
   }));
@@ -102,6 +103,7 @@ function experimentForModel(exp, lab) {
     candidates,
     finalists: exp.finalists || [],
     frontier: exp.frontier || [],
+    ...(exp.decision ? { decision: exp.decision } : {}),
     summary: done
       ? `${exp.candidates.filter((c) => c.status === 'simulated').length} of ${exp.candidates.length} candidates simulated, ${(exp.finalists || []).length} finalist(s)`
       : `running: ${exp.progress.done} of ${exp.progress.total} candidates done`,
@@ -112,6 +114,9 @@ function experimentForModel(exp, lab) {
     notes: [
       'Each candidate was applied alone on the base revision and measured by PoB2 under the same simulation config as the baseline.',
       'Best among the candidates tested, not a global optimum. PoB2 is a calculator, not the game: a number here does not prove the build plays well.',
+      ...(exp.decision?.judged
+        ? ["`judgment` on a candidate is the opinion of a decision model (Jev) about the simulated result, not a measurement: goal_fit (0 to max), upkeep_risk (0 to 1: the gain leans on something the build must keep up) and mechanism_explains (0 to 1). It only changed the order of the finalists. Say it as a judgment ('o Jev avalia...'), never as a fact, and check a high upkeep_risk yourself with the knowledge tools."]
+        : []),
     ],
     warnings: exp.baseline_warnings || [],
     assumptions: exp.assumptions,

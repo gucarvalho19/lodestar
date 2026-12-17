@@ -34,7 +34,16 @@ async function test(name, fn) {
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-copilot-lab-'));
 const FIX = path.join(ROOT, 'scripts', 'fixtures', 'copilot');
-const copilot = createCopilot({ dataDir: path.join(TMP, 'data'), pobPath: POB, engineOptions: { discover: false }, market: false, knowledge: false });
+// Jev over a network that does not exist: off until the last test turns it on.
+let jevOn = false;
+const jevCalls = [];
+const jevFetch = async (url, init) => {
+  const body = JSON.parse(init.body);
+  jevCalls.push({ url, body });
+  const risky = /100/.test(body.state.candidate.title);
+  return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ model: 'jev-fake', answers: { goal_fit: { type: 'score', score: risky ? 1 : 3, confidence: 0.9 }, upkeep_risk: { type: 'noul', noul: risky ? 0.9 : 0.05 }, mechanism_explains: { type: 'noul', noul: 0.8 } }, usage: { input_tokens: 300 } }) };
+};
+const copilot = createCopilot({ dataDir: path.join(TMP, 'data'), pobPath: POB, engineOptions: { discover: false }, market: false, knowledge: false, fetchImpl: jevFetch, jev: { enabled: () => jevOn, getKey: () => 'chave-de-teste' } });
 const call = async (name, args) => {
   const res = await copilot.toolbox.call(name, args, { timeoutMs: 300_000 });
   assert.ok(res.ok, `${name}: ${res.code}: ${res.error} ${JSON.stringify(res.details || '')}`);
@@ -238,6 +247,34 @@ await test('switch, delete e o grafo final', async () => {
   const graph = await call('list_build_branches', {});
   assert.deepEqual(graph.branches.map((b) => b.name).sort(), ['finalista', 'main']);
   assert.ok(graph.revisions.some((r) => r.branch === 'ideia-passiva'), 'as revisões da branch apagada ficam no histórico');
+});
+
+await test('Jev ligado: julga só os simulados, não muda nenhum número e o resultado diz que é opinião', async () => {
+  assert.equal(jevCalls.length, 0, 'desligado, nenhum pedido saiu nos testes anteriores');
+  jevOn = true;
+  const out = await call('run_experiment', {
+    build,
+    revision: 'r1',
+    title: 'Com Jev',
+    goal: 'mais dano sem perder defesa',
+    candidates: [
+      { title: 'Passiva', hypothesis: { rationale: 'mais dano' }, changes: [{ type: 'allocate_passive', node: passiveA.id }] },
+      { title: 'Nivel 100', changes: [{ type: 'set_level', level: 100 }] },
+      { title: 'Invalida', changes: [{ type: 'allocate_passive', node: 'Passiva Que Não Existe' }] },
+    ],
+  });
+  jevOn = false;
+  assert.equal(out.status, 'done');
+  assert.equal(jevCalls.length, 2, 'um pedido por candidato simulado');
+  assert.equal(out.decision.judged, 2);
+  const [c1, c2, c3] = out.candidates;
+  assert.equal(c1.judgment.evidence, 'judgment');
+  assert.equal(c2.judgment.upkeep_risk, 0.9);
+  assert.equal(c3.judgment, undefined);
+  assert.equal(c1.damage_change_pct, 3.46, 'o número medido é o mesmo de sem o Jev');
+  assert.ok(out.notes.some((n) => /opinion of a decision model/.test(n)));
+  assert.ok(!JSON.stringify(jevCalls[0].body).includes('chave-de-teste'));
+  assert.equal(jevCalls[0].body.state.measured.damage_change_pct, 3.46, 'o Jev recebe o número do PoB2, não o contrário');
 });
 
 await copilot.shutdown();

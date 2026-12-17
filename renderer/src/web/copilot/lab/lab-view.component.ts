@@ -433,6 +433,9 @@ const PAD = { l: 44, r: 14, t: 12, b: 30 };
                           @if (c.status === 'simulated' && c.verdict && c.verdict !== 'improves') {
                             <small> {{ label('vd', c.verdict) }}</small>
                           }
+                          @if (c.judgment?.upkeep_risk >= 0.5) {
+                            <small class="warn" [title]="L('jv.title')"> {{ L('jv.risk') }}</small>
+                          }
                           @if (c.status === 'simulated' && c.feasible === false) {
                             <small class="warn"> {{ L('infeasible') }}</small>
                           }
@@ -512,6 +515,22 @@ const PAD = { l: 44, r: 14, t: 12, b: 30 };
                                   </dd>
                                 </div>
                               }
+                              @if (c.judgment; as jv) {
+                                <div>
+                                  <dt>{{ L('jv.title') }}</dt>
+                                  <dd class="facts">
+                                    @if (jv.goal_fit) {
+                                      <span>{{ L('jv.fit') }} <b>{{ L('jv.of', { v: num(jv.goal_fit.score), max: jv.goal_fit.max }) }}</b></span>
+                                    }
+                                    @if (jv.upkeep_risk !== null) {
+                                      <span [class.warn]="jv.upkeep_risk >= 0.5">{{ L('jv.upkeep') }} <b>{{ prob(jv.upkeep_risk) }}</b></span>
+                                    }
+                                    @if (jv.mechanism_explains !== null) {
+                                      <span>{{ L('jv.mech') }} <b>{{ prob(jv.mechanism_explains) }}</b></span>
+                                    }
+                                  </dd>
+                                </div>
+                              }
                               @if (c.dominated_by) {
                                 <small>{{ L('dominatedBy', { id: c.dominated_by }) }}</small>
                               }
@@ -557,6 +576,13 @@ const PAD = { l: 44, r: 14, t: 12, b: 30 };
                 </table>
               </div>
             </div>
+            @if (d['decision']; as dec) {
+              @if (dec.judged) {
+                <small>{{ L('jv.ranked', { model: dec.model, n: dec.judged }) }}</small>
+              } @else if (dec.error) {
+                <small class="warn">{{ L('jv.failed', { reason: dec.error.code }) }}</small>
+              }
+            }
             @if (!running()) {
               <div class="row">
                 <button (click)="ask.emit(L('explainPrompt', { id: d['experiment'] }))">{{ L('explain') }}</button>
@@ -1022,6 +1048,10 @@ export class LabViewComponent {
     const n = Number(v);
     if (!Number.isFinite(n)) return '—';
     return (n > 0 ? '+' : '') + this.num(n);
+  }
+  prob(v: unknown) {
+    const n = Number(v);
+    return Number.isFinite(n) ? new Intl.NumberFormat(this.i.locale(), { style: 'percent', maximumFractionDigits: 0 }).format(n) : '—';
   }
   pct(v: unknown) {
     const n = Number(v);

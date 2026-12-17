@@ -33,7 +33,9 @@ const NO_EFFECT_NOTE =
 const round = (v, d = 2) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10 ** d) / 10 ** d);
 const clip = (s, n) => String(s ?? '').slice(0, n);
 
-function createLab({ engine, store, log = () => {}, now = () => new Date() } = {}) {
+function createLab({ engine, store, decision = null, log = () => {}, now = () => new Date() } = {}) {
+  // An optional decision provider (lab/jev.cjs): it judges simulated candidates and orders them. It never measures.
+  const judging = () => !!decision && typeof decision.judge === 'function' && decision.active?.() === true;
   if (!engine || !store) throw new CopilotError(CODES.INVALID_ARGS, 'createLab needs the engine and the store.');
   const iso = () => now().toISOString();
   const m = engine.helpers.metrics;
@@ -548,7 +550,9 @@ function createLab({ engine, store, log = () => {}, now = () => new Date() } = {
       c.pareto = !dom;
       c.dominated_by = dom ? dom.id : null;
     }
-    const ranked = rankCandidates(sim.filter((c) => c.feasible && c.verdict !== 'no_measured_effect'), { objective: exp.objective });
+    const eligible = sim.filter((c) => c.feasible && c.verdict !== 'no_measured_effect');
+    // The provider's order applies only to candidates it judged; the measured score alone orders the rest.
+    const ranked = sim.some((c) => c.judgment) && typeof decision?.rank === 'function' ? decision.rank(eligible, { objective: exp.objective }) : rankCandidates(eligible, { objective: exp.objective });
     const finalists = [];
     for (const c of ranked) {
       if (finalists.length >= exp.max_finalists) break;
@@ -593,6 +597,15 @@ function createLab({ engine, store, log = () => {}, now = () => new Date() } = {
     }
     for (const c of exp.candidates) if (c.status === 'pending' || c.status === 'running') c.status = 'skipped';
     evaluate(exp);
+    if (judging() && !state.cancel) {
+      // After every number is in: one judgment per simulated candidate. A failure here never fails the experiment.
+      try {
+        await decision.judge(exp);
+      } catch (err) {
+        exp.decision = { provider: decision.id || 'external', judged: 0, failed: 0, error: { code: 'PROVIDER_ERROR', error: clip(err?.message || err, 200) }, at: iso() };
+      }
+      evaluate(exp);
+    }
     exp.status = exp.stop_reason === 'cancelled' ? 'cancelled' : exp.stop_reason && exp.stop_reason !== 'time_limit' ? 'failed' : 'done';
     exp.finished_at = iso();
     writeExperiment(exp);
