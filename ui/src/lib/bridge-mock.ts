@@ -210,6 +210,20 @@ const BUILDS: MockBuild[] = [
 
 type Listener<T> = (payload: T) => void;
 
+/**
+ * Simulated answers of one area. Each features/<area>/mock.ts registers its own tools here (imported from that area's
+ * routes.tsx or panel), so no area edits this file for a tool. A handler returns the tool's `data`, or throws
+ * `{ code, error }` for a failure. `ctx.build` is the build the call resolved to (null when the tool takes none).
+ */
+export interface MockToolContext {
+  build: { id: string; name: string; revision: string } | null;
+}
+export type MockTool = (args: Args, ctx: MockToolContext) => object | Promise<object>;
+const mockTools = new Map<string, MockTool>();
+export function registerMockTools(tools: Record<string, MockTool>) {
+  for (const [name, fn] of Object.entries(tools)) mockTools.set(name, fn);
+}
+
 export function createMockBridge(): ExiladoBridge {
   let active = BUILDS[0]!.row.id;
   const find = (ref: unknown) => BUILDS.find((b) => b.row.id === (ref || active) || b.row.name === ref);
@@ -278,6 +292,16 @@ export function createMockBridge(): ExiladoBridge {
       return ok({ builds: BUILDS.map((b) => ({ ...b.row, active: b.row.id === active })), active });
     if (name === 'get_engine_status')
       return ok({ pob: status().pob, pob_error: null, pob_change: null, build_source: 'mock', build_count: BUILDS.length });
+    const extra = mockTools.get(name);
+    if (extra) {
+      const hit = find(args.build);
+      try {
+        return ok(await extra(args, { build: hit ? { id: hit.row.id, name: hit.row.name, revision: hit.row.current_revision } : null }));
+      } catch (err) {
+        const e = err as { code?: string; error?: string };
+        return fail(e?.code || 'MOCK_ERROR', e?.error || String(err));
+      }
+    }
     const b = find(args.build);
     if (!b) return args.build ? fail('NOT_FOUND', 'Build not found.') : fail('NO_BUILD_LOADED', 'No active build.');
     const ref = { id: b.row.id, name: b.row.name, revision: b.row.current_revision };
