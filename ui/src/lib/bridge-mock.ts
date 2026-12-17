@@ -229,7 +229,6 @@ export function createMockBridge(): ExiladoBridge {
   const find = (ref: unknown) => BUILDS.find((b) => b.row.id === (ref || active) || b.row.name === ref);
   const eventListeners = new Set<Listener<{ conversationId: string; event: EventData }>>();
   const noteListeners = new Set<Listener<NotesChange>>();
-  const notes: Note[] = [];
   const updateListeners = new Set<Listener<UpdateStatus>>();
 
   const store = {
@@ -246,42 +245,80 @@ export function createMockBridge(): ExiladoBridge {
     },
   };
 
+  // `?firstrun` in the address: a fresh install (no provider, no PoB2 folder), kept apart from the normal simulated data.
+  const firstRun = new URLSearchParams(location.search).has('firstrun');
+  const cfgKey = firstRun ? 'copilot-firstrun' : 'copilot';
   const config = (): Config =>
-    store.get<Config>('copilot', {
-      enabled: true,
+    store.get<Config>(cfgKey, {
+      enabled: !firstRun,
       wiki: true,
       repoe: true,
       poe2db: false,
-      provider: 'claude-code',
-      model: 'sonnet',
+      provider: firstRun ? '' : 'claude-code',
+      model: firstRun ? '' : 'sonnet',
       url: '',
-      pobPath: 'C:\\PoB2 (simulado)',
+      pobPath: firstRun ? '' : 'C:\\PoB2 (simulado)',
       language: 'pt-BR',
     });
+  /** Saved secrets, by owner ('anthropic', 'openai-compatible', 'poe2db', 'jev'). Only whether one exists ever leaves here. */
+  const secrets = () => store.get<Record<string, boolean>>(`${cfgKey}-secrets`, {});
+  const setSecret = (owner: string, value: string | null) => store.set(`${cfgKey}-secrets`, { ...secrets(), [owner]: !!value });
+  const jevCfg = () => store.get<{ switch: boolean; route: 'typesafe' | 'vercel' }>(`${cfgKey}-jev`, { switch: false, route: 'typesafe' });
+  const month = new Date().toISOString().slice(0, 7);
+  const readiness = (c: Config) => [
+    { id: 'claude-code', ready: true },
+    secrets().anthropic ? { id: 'anthropic', ready: true } : { id: 'anthropic', ready: false, reasonCode: 'NO_API_KEY' },
+    !c.url
+      ? { id: 'openai-compatible', ready: false, reasonCode: 'NO_BASE_URL' }
+      : secrets()['openai-compatible']
+        ? { id: 'openai-compatible', ready: true }
+        : { id: 'openai-compatible', ready: false, reasonCode: 'NO_API_KEY' },
+  ];
 
-  const status = (): Status => ({
-    config: config(),
-    effort: { value: store.get('effort', ''), options: ['', 'low', 'medium', 'high', 'xhigh', 'max'] },
-    pob: {
-      path: config().pobPath,
-      version: '0.26.0',
-      tested: 'yes',
-      tested_latest: '0.26.0',
-      build_planner_export: true,
-      build_planner_export_since: '0.21.0',
-    },
-    pobChange: null,
-    keys: [],
-    models: { 'claude-code': 'sonnet' },
-    providers: [
-      { id: 'claude-code', ready: true },
-      { id: 'anthropic', ready: false, reasonCode: 'NO_KEY' },
-      { id: 'openai-compatible', ready: false, reasonCode: 'NO_URL' },
-    ],
-    mock: true,
-    error: '',
-    tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status'],
-  });
+  const status = (): Status => {
+    const c = config();
+    const s = secrets();
+    const jev = jevCfg();
+    return {
+      config: c,
+      effort: { value: store.get('effort', ''), options: ['', 'low', 'medium', 'high', 'xhigh', 'max'] },
+      pob: c.pobPath
+        ? {
+            path: c.pobPath,
+            version: '0.26.0',
+            tested: 'yes',
+            tested_latest: '0.26.0',
+            build_planner_export: true,
+            build_planner_export_since: '0.21.0',
+          }
+        : null,
+      pobChange: null,
+      keys: ['anthropic', 'openai-compatible'].filter((p) => s[p]),
+      models: { 'claude-code': 'sonnet', anthropic: 'claude-sonnet-simulado', 'openai-compatible': '' },
+      providers: readiness(c),
+      poe2db: {
+        enabled: !!c.poe2db && !!s.poe2db,
+        key: !!s.poe2db,
+        reason: !c.poe2db ? 'OFF' : s.poe2db ? null : 'NO_KEY',
+        usage: { session_credits: 1, month, month_credits: 7, month_pages: 7 },
+        last_error: null,
+        blocked_until: null,
+      },
+      jev: {
+        enabled: jev.switch && !!s.jev,
+        switch: jev.switch,
+        key: !!s.jev,
+        reason: !jev.switch ? 'OFF' : s.jev ? null : 'NO_KEY',
+        route: jev.route,
+        model: jev.route === 'vercel' ? 'typesafe/jev (simulado)' : 'jev (simulado)',
+        usage: { requests: 12, input_tokens: 18_420, failures: 0 },
+        last: null,
+      },
+      mock: true,
+      error: '',
+      tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status'],
+    };
+  };
 
   const ok = (data: object) => ({ ok: true as const, data: { source: SOURCE, as_of: now(), ...data } });
   const fail = (code: string, error: string) => ({ ok: false as const, code, error });
@@ -330,14 +367,66 @@ export function createMockBridge(): ExiladoBridge {
     emit({ type: 'done', message: reply });
   }
 
-  const notesOverview = () => ({
-    ok: true as const,
-    limits: { note_chars: 500, scope_notes: 40, scope_chars: 8000 },
-    player: { notes: notes.filter((n) => n.scope === 'player'), chars: 0, unreadable: false },
-    build: { id: active, name: find(active)?.row.name ?? '', notes: notes.filter((n) => n.scope === 'build' && n.build_id === active), chars: 0, unreadable: false },
-    active_build_id: active,
-    orphans: [],
+  // Notes with the backend's rules (docs/copiloto/integracao-ui.md §2.2): limits, duplicates, errors, change events.
+  // The seed texts are invented. 'mock-antiga' is a build that no longer exists (an orphan).
+  const LIMITS = { note_chars: 280, scope_notes: 20, scope_chars: 2000 };
+  const seed = (text: string, origin: Note['origin'], scope: Note['scope'], days: number, build_id?: string): Note => ({
+    id: `n_${Math.random().toString(16).slice(2, 12).padEnd(10, '0')}`,
+    text,
+    origin,
+    created_at: daysAgo(days),
+    updated_at: daysAgo(days),
+    scope,
+    ...(build_id ? { build_id } : {}),
   });
+  const notes: Note[] = store.get<Note[] | null>('notes', null) ?? [
+    seed('Jogo sem trade: não sugerir comprar itens.', 'player', 'player', 9),
+    seed('Prefere respostas curtas, com o número e a fonte.', 'copilot', 'player', 3),
+    seed('Objetivo: fechar raio em 75% sem perder mais de 5% do dano principal.', 'copilot', 'build', 1, 'mock-prisma'),
+    seed('Manter o Orbe Estático no cajado.', 'player', 'build', 0.3, 'mock-prisma'),
+    seed('Build antiga de teste, pode apagar.', 'player', 'build', 40, 'mock-antiga'),
+  ];
+  const saveNotes = () => store.set('notes', notes);
+  const clean = (text: unknown) => String(text ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const count = (text: string) => [...text].length;
+  const inScope = (scope: Note['scope'], build: string | null) => notes.filter((n) => n.scope === scope && (scope === 'player' || n.build_id === build));
+  const chars = (list: Note[]) => list.reduce((sum, n) => sum + count(n.text), 0);
+  const nfail = (code: string, error: string) => ({ ok: false as const, code, error });
+  const nameOf = (id: string | null) => (id ? (find(id)?.row.name ?? null) : null);
+  /** The build a request means: its `build`, else the active one; null for player notes. */
+  const resolve = (req: { scope: Note['scope']; build?: string }): { build: string | null } | ReturnType<typeof nfail> => {
+    if (req.scope === 'player') return { build: null };
+    const id = req.build ?? active;
+    if (!id) return nfail('NO_BUILD_LOADED', 'No active build.');
+    if (!find(id) && !notes.some((n) => n.build_id === id)) return nfail('NOT_FOUND', 'Build not found.');
+    return { build: id };
+  };
+  const emit = (action: NotesChange['action'], scope: Note['scope'], build: string | null, note: Note | null, previous: Note | null) =>
+    noteListeners.forEach((cb) => cb({ action, scope, build_id: build, build_name: nameOf(build), note, previous, by: 'player', at: now() }));
+  /** NOTES_FULL when the scope would pass its limits with `next` in place of `replacing`. */
+  const fits = (scope: Note['scope'], build: string | null, next: string, replacing?: string) => {
+    const list = inScope(scope, build).filter((n) => n.id !== replacing);
+    return list.length + 1 <= LIMITS.scope_notes && chars(list) + count(next) <= LIMITS.scope_chars;
+  };
+
+  const notesOverview = (req?: { build?: string }) => {
+    const buildId = req?.build && find(req.build) ? req.build : active;
+    const player = inScope('player', null);
+    const build = buildId ? inScope('build', buildId) : [];
+    const known = new Set(BUILDS.map((b) => b.row.id));
+    const orphanIds = [...new Set(notes.filter((n) => n.scope === 'build' && n.build_id && !known.has(n.build_id)).map((n) => n.build_id!))];
+    return {
+      ok: true as const,
+      limits: LIMITS,
+      player: { notes: player, chars: chars(player), unreadable: false },
+      build: buildId ? { id: buildId, name: nameOf(buildId) ?? '', notes: build, chars: chars(build), unreadable: false } : null,
+      active_build_id: active,
+      orphans: orphanIds.map((id) => {
+        const list = inScope('build', id);
+        return { build_id: id, notes: list, unreadable: false, updated_at: list.map((n) => n.updated_at).sort().at(-1) ?? now() };
+      }),
+    };
+  };
 
   const appConfig = (): AppConfig =>
     store.get<AppConfig>('app', { version: 1, updates: { autoCheck: false }, ui: { lang: 'pt-BR', appScale: 1 }, window: { disableGpu: false } });
@@ -350,20 +439,54 @@ export function createMockBridge(): ExiladoBridge {
       status: async () => status(),
       dismissPobChange: async () => status(),
       providers: async () => ['claude-code', 'anthropic', 'openai-compatible'],
-      save: async (cfg) => {
-        store.set('copilot', cfg);
+      save: async (cfg, key) => {
+        await wait(260);
+        const before = config();
+        // As the real host: a new address drops the key saved for the old one.
+        if (cfg.provider === 'openai-compatible' && before.url !== cfg.url) setSecret('openai-compatible', null);
+        if (key !== undefined && cfg.provider && cfg.provider !== 'claude-code') setSecret(cfg.provider, key);
+        store.set(cfgKey, { ...before, ...cfg });
         return status();
       },
-      test: async () => ({ ok: true }),
-      poe2dbKey: async () => status(),
-      poe2dbTest: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED' }),
+      test: async () => {
+        await wait(700);
+        const c = config();
+        if (!c.provider) return { ok: false, code: 'NO_PROVIDER', error: 'No provider.' };
+        const r = readiness(c).find((p) => p.id === c.provider);
+        return r?.ready ? { ok: true } : { ok: false, code: r?.reasonCode ?? 'NOT_READY', error: 'Provider not ready.' };
+      },
+      poe2dbKey: async (key) => {
+        await wait(260);
+        setSecret('poe2db', key);
+        return status();
+      },
+      // Same rules as the main process mock: any key works except ones with "invalid" or fc-000…
+      poe2dbTest: async (key) => {
+        await wait(600);
+        if (!key && !secrets().poe2db) return { ok: false, code: 'NO_KEY', error: 'No key.' };
+        if (key && (/invalid/i.test(key) || /^fc-0+$/.test(key))) return { ok: false, code: 'AUTH', error: 'Refused.' };
+        return { ok: true, remaining_credits: 500, plan_credits: 1000, period_end: null };
+      },
       effort: async (value) => {
         store.set('effort', value);
         return status();
       },
-      jevSet: async () => status(),
-      jevKey: async () => status(),
-      jevTest: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED' }),
+      jevSet: async (cfg) => {
+        await wait(220);
+        store.set(`${cfgKey}-jev`, { switch: cfg.enabled, route: cfg.route });
+        return status();
+      },
+      jevKey: async (key) => {
+        await wait(260);
+        setSecret('jev', key);
+        return status();
+      },
+      jevTest: async (key) => {
+        await wait(600);
+        if (!key && !secrets().jev) return { ok: false, code: 'NO_KEY' };
+        if (key && /invalid/i.test(key)) return { ok: false, code: 'UNAUTHORIZED' };
+        return { ok: true, model: status().jev!.model };
+      },
       call,
       list: async () => [],
       get: async () => [],
@@ -378,17 +501,79 @@ export function createMockBridge(): ExiladoBridge {
         return () => eventListeners.delete(cb);
       },
       notes: {
-        list: async () => notesOverview(),
+        list: async (req) => {
+          await wait(160);
+          return notesOverview(req);
+        },
         add: async (req) => {
-          const note: Note = { id: crypto.randomUUID(), text: req.text, origin: 'player', created_at: now(), updated_at: now(), scope: req.scope, ...(req.scope === 'build' ? { build_id: active } : {}) };
+          await wait(160);
+          const where = resolve(req);
+          if ('ok' in where) return where;
+          const text = clean(req.text);
+          if (!text) return nfail('INVALID_ARGS', 'Empty note.');
+          if (count(text) > LIMITS.note_chars) return nfail('NOTE_TOO_LONG', 'Note too long.');
+          const same = inScope(req.scope, where.build).find((n) => n.text.toLowerCase() === text.toLowerCase());
+          if (same) return { ok: true, note: same, duplicate: true };
+          if (!fits(req.scope, where.build, text)) return nfail('NOTES_FULL', 'Notes full.');
+          const note: Note = { ...seed(text, 'player', req.scope, 0, where.build ?? undefined), created_at: now(), updated_at: now() };
           notes.push(note);
-          noteListeners.forEach((cb) => cb({ action: 'add', scope: note.scope, build_id: note.build_id ?? null, build_name: null, note, previous: null, by: 'player', at: now() }));
+          saveNotes();
+          emit('add', req.scope, where.build, note, null);
           return { ok: true, note, duplicate: false };
         },
-        update: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
-        remove: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
-        restore: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
-        clearOrphan: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
+        update: async (req) => {
+          await wait(160);
+          const where = resolve(req);
+          if ('ok' in where) return where;
+          const i = notes.findIndex((n) => n.id === req.id && n.scope === req.scope && (n.build_id ?? null) === where.build);
+          if (i < 0) return nfail('NOT_FOUND', 'Note not found.');
+          const previous = notes[i]!;
+          const text = clean(req.text);
+          if (!text) return nfail('INVALID_ARGS', 'Empty note.');
+          if (count(text) > LIMITS.note_chars) return nfail('NOTE_TOO_LONG', 'Note too long.');
+          if (text === previous.text) return { ok: true, note: previous, previous, unchanged: true };
+          if (!fits(req.scope, where.build, text, previous.id)) return nfail('NOTES_FULL', 'Notes full.');
+          const note: Note = { ...previous, text, origin: 'player', updated_at: now() };
+          notes[i] = note;
+          saveNotes();
+          emit('update', req.scope, where.build, note, previous);
+          return { ok: true, note, previous, unchanged: false };
+        },
+        remove: async (req) => {
+          await wait(160);
+          const where = resolve(req);
+          if ('ok' in where) return where;
+          const i = notes.findIndex((n) => n.id === req.id && n.scope === req.scope && (n.build_id ?? null) === where.build);
+          if (i < 0) return nfail('NOT_FOUND', 'Note not found.');
+          const [removed] = notes.splice(i, 1);
+          saveNotes();
+          emit('remove', req.scope, where.build, null, removed!);
+          return { ok: true, removed: removed! };
+        },
+        restore: async (req) => {
+          await wait(160);
+          const where = resolve(req);
+          if ('ok' in where) return where;
+          if (!req.note?.id || !req.note.text) return nfail('INVALID_ARGS', 'Whole note needed.');
+          const i = notes.findIndex((n) => n.id === req.note.id);
+          const previous = i >= 0 ? notes[i]! : null;
+          if (!fits(req.scope, where.build, req.note.text, req.note.id)) return nfail('NOTES_FULL', 'Notes full.');
+          if (i >= 0) notes[i] = req.note;
+          else notes.push(req.note);
+          notes.sort((a, b) => a.created_at.localeCompare(b.created_at));
+          saveNotes();
+          emit('restore', req.scope, where.build, req.note, previous);
+          return { ok: true, note: req.note, previous };
+        },
+        clearOrphan: async (req) => {
+          await wait(160);
+          if (find(req.build)) return nfail('CONFLICT', 'The build exists.');
+          const before = notes.length;
+          for (let i = notes.length - 1; i >= 0; i--) if (notes[i]!.build_id === req.build) notes.splice(i, 1);
+          saveNotes();
+          emit('clear', 'build', req.build, null, null);
+          return { ok: true, build_id: req.build, removed: before - notes.length };
+        },
         listen: (cb) => {
           noteListeners.add(cb);
           return () => noteListeners.delete(cb);
@@ -429,7 +614,12 @@ export function createMockBridge(): ExiladoBridge {
     },
     update: {
       get: async () => update,
-      check: async () => ({ ...update, state: 'none', checkedAt: Date.now() }),
+      check: async () => {
+        await wait(900);
+        const next: UpdateStatus = { ...update, state: 'none', checkedAt: Date.now() };
+        updateListeners.forEach((cb) => cb(next));
+        return next;
+      },
       install: async () => {},
       onStatus: (cb) => {
         updateListeners.add(cb);
