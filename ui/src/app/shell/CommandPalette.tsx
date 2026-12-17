@@ -121,7 +121,7 @@ export function CommandPalette({ onToggleAgent }: { onToggleAgent(): void }) {
       <CommandRoot>
         <CommandInput placeholder={t('ui.command.placeholder')} value={query} onValueChange={setQuery} />
         <CommandList className="scrollbar-thin">
-          <CommandEmpty>{t('ui.command.empty')}</CommandEmpty>
+          {question.length < 3 && <CommandEmpty>{t('ui.command.empty')}</CommandEmpty>}
           {entries.map(([key, group], i) => (
             <div key={key}>
               {i > 0 && <CommandSeparator />}
@@ -149,7 +149,8 @@ export function CommandPalette({ onToggleAgent }: { onToggleAgent(): void }) {
           {question.length >= 3 && (
             <>
               <CommandSeparator />
-              <CommandGroup heading={t('ui.command.agent')}>
+              {/* forceMount on both: cmdk would hide a group whose only item is not scored by its own filter. */}
+              <CommandGroup forceMount heading={t('ui.command.agent')}>
                 <CommandItem forceMount value={`ask-agent ${question}`} onSelect={ask}>
                   <MessageSquareTextIcon />
                   <span className="min-w-0 truncate">{t('ui.command.ask', { q: question })}</span>
