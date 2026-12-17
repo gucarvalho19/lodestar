@@ -1,0 +1,188 @@
+:host {
+  display: block;
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 13.5rem;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #120f0d;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(180deg, #0000 55%, #120f0dcc 100%);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--copper), transparent);
+  }
+}
+
+.art {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 64%;
+  height: 100%;
+  object-fit: cover;
+  object-view-box: inset(150px 900px 300px 0);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 38%);
+  opacity: 0.9;
+}
+
+.in {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+  padding: 26px 30px;
+}
+
+.crest {
+  filter: drop-shadow(0 6px 16px #000c);
+}
+
+.txt {
+  min-width: 0;
+}
+
+.eyebrow {
+  color: var(--copper);
+  letter-spacing: 0.2em;
+}
+
+h1 {
+  margin: 4px 0 6px;
+  font-family: var(--font-title);
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  line-height: 1.1;
+  background: linear-gradient(180deg, #f6e3c4 10%, #c98a52 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.sub {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  b {
+    color: var(--title);
+    font-weight: 600;
+  }
+}
+
+.stale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--warn);
+  font-size: var(--fs-xs);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  margin-left: auto;
+  align-self: flex-start;
+}
+
+.leagues {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.lg {
+  padding: 5px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #0e0c0bcc;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    color: var(--text);
+  }
+  &.on {
+    border-color: var(--copper);
+    color: var(--copper-2);
+  }
+}
+
+.refresh {
+  background: #0e0c0bcc;
+}
+
+// The guide button is the first thing a newcomer should find, so it glows like the Help button in the top bar.
+.how {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 4px;
+  padding: 7px 16px 7px 8px;
+  border: 1px solid var(--copper);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #4a321f, #2a1c12);
+  color: #ffe9cf;
+  font-family: var(--font-title);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(255, 155, 74, 0.35), inset 0 1px 0 rgba(255, 224, 180, 0.25);
+  animation: how-glow 2.4s ease-in-out infinite;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  &:hover,
+  &:focus-visible {
+    border-color: #f0c08a;
+    outline: none;
+    transform: translateY(-1px);
+    .how-arrow {
+      transform: translateY(2px);
+    }
+  }
+}
+.how-ic {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffd9a6, #c98a52 60%, #8a5226);
+  color: #2a1508;
+}
+.how-arrow {
+  color: var(--copper-2);
+  transition: transform 0.15s ease;
+}
+@keyframes how-glow {
+  50% {
+    box-shadow: 0 0 24px rgba(255, 155, 74, 0.8), inset 0 1px 0 rgba(255, 224, 180, 0.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .how {
+    animation: none;
+  }
+}

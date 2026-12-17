@@ -74,10 +74,22 @@ await Promise.all(
 
 const miscDir = path.join(root, 'renderer', 'public', 'icons', 'misc');
 fs.mkdirSync(miscDir, { recursive: true });
-const ALLOY = { 'expansive alloy': 'StandardVerisium', 'cyclonic alloy': 'ImbuedVerisium', 'sovereign alloy': 'Alloy1' };
-for (const [n, f] of Object.entries(ALLOY)) {
+// Not listed on poe.ninja: PoE2DB images (folder under Art/2DItems/Currency).
+const EXTRA = {
+  'expansive alloy': 'Expedition2/StandardVerisium',
+  'cyclonic alloy': 'Expedition2/ImbuedVerisium',
+  'sovereign alloy': 'Expedition2/Alloy1',
+  'omen of sinistral alchemy': 'Omens/VoodooOmens1Green',
+  'omen of dextral alchemy': 'Omens/VoodooOmens2Green',
+  'omen of sinistral coronation': 'Omens/VoodooOmens1Red',
+  'omen of dextral coronation': 'Omens/VoodooOmens2Red',
+  'omen of greater annulment': 'Omens/VoodooOmens1Purple',
+};
+for (const [n, p] of Object.entries(EXTRA)) {
+  if (names[n]) continue;
+  const f = p.split('/').pop();
   const dest = path.join(miscDir, f + '.webp');
-  if (!fs.existsSync(dest)) fs.writeFileSync(dest, Buffer.from(await (await get(`https://cdn.poe2db.tw/image/Art/2DItems/Currency/Expedition2/${f}.webp`)).arrayBuffer()));
+  if (!fs.existsSync(dest) || fs.statSync(dest).size < 100) fs.writeFileSync(dest, Buffer.from(await (await get(`https://cdn.poe2db.tw/image/Art/2DItems/Currency/${p}.webp`)).arrayBuffer()));
   names[n] = `icons/misc/${f}.webp`;
 }
 

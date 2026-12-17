@@ -1,0 +1,48 @@
+<section class="mine" [class.alert]="danger().length > 0">
+  <app-castles-crest [size]="40" />
+  @if (!svc.account() || editing()) {
+    <div class="grow">
+      <div class="t">{{ 'castles.mine.ask' | t }}</div>
+      <div class="d">{{ 'castles.mine.askD' | t }}</div>
+    </div>
+    <form class="acct" (submit)="$event.preventDefault(); save()">
+      <input
+        type="text"
+        [value]="draft()"
+        (input)="draft.set($any($event.target).value)"
+        placeholder="Exile#1234"
+        spellcheck="false"
+        autocomplete="off"
+        [attr.aria-label]="'castles.account' | t"
+        [attr.aria-invalid]="bad()"
+      />
+      <button class="btn small primary" type="submit" [disabled]="bad()">{{ 'castles.mine.save' | t }}</button>
+      @if (editing()) {
+        <button class="btn small ghost" type="button" (click)="editing.set(false)">{{ 'castles.mine.cancel' | t }}</button>
+      }
+    </form>
+    @if (bad()) {
+      <p class="err">{{ 'castles.account.bad' | t }}</p>
+    }
+  } @else {
+    <div class="grow">
+      @if (svc.mine().length) {
+        <div class="t">{{ 'castles.mine.title' | t: { n: svc.mine().length } }} · {{ factions() }}</div>
+        @if (danger().length) {
+          @for (c of danger(); track c.index) {
+            <div class="d bad"><app-castles-mark kind="danger" [size]="15" /> {{ 'castles.mine.attacked' | t: { n: c.index } }}</div>
+          }
+        } @else {
+          <div class="d good"><app-castles-mark kind="safe" [size]="15" /> {{ 'castles.mine.safe' | t }}</div>
+        }
+      } @else {
+        <div class="t">{{ 'castles.mine.none' | t }}</div>
+        <div class="d">{{ 'castles.mine.noneD' | t: { account: svc.account() } }}</div>
+      }
+    </div>
+    @if (svc.mine().length) {
+      <button class="btn small primary" (click)="jump()">{{ 'castles.mine.showMap' | t }}</button>
+    }
+    <button class="btn small" (click)="edit()">{{ 'castles.mine.change' | t }}</button>
+  }
+</section>

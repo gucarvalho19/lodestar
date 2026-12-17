@@ -371,7 +371,7 @@ const electron = {
 };
 const ipc = requireMain('app/ipc.cjs', {
   electron,
-  real: ['app/shared.cjs', 'app/lang.cjs'],
+  real: ['app/shared.cjs', 'app/lang.cjs', 'app/security.cjs'],
   stubs: { 'windowing/overlays.cjs': { overlayWindows: () => [] }, 'anoints/anoints-ipc.cjs': { staleStock: () => false } },
   calls,
 });

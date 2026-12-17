@@ -87,6 +87,18 @@ function kb(a, vk, flags) {
   a.keybd_event(vk, scan, flags, 0);
 }
 
+// An Alt let go with no other key seen since it went down (the hotkey's letter never reaches the game) opens the
+// window menu, which swallows the Ctrl+C sent next. An unassigned key tapped first prevents it (same as AutoHotkey).
+const VK_ALT = 0x12;
+const VK_MENU_MASK = 0xe8;
+function liftKey(a, vk) {
+  if (vk === VK_ALT && isKeyDown(VK_ALT)) {
+    kb(a, VK_MENU_MASK, 0);
+    kb(a, VK_MENU_MASK, 0x0002);
+  }
+  kb(a, vk, 0x0002);
+}
+
 function readWide(fn, hwnd) {
   const buf = new Uint16Array(256);
   const len = fn(hwnd, buf, buf.length);
@@ -120,6 +132,9 @@ function matchGame(className, title) {
 // Standalone, Steam, Epic.
 const POE_EXE = /^pathofexile(_x64)?(steam|egs)?(_kg)?\.exe$/i;
 const exeCache = new Map();
+// Windows hands a closed process's id to the next one: a cached path older than this is asked again,
+// or another program could pass for the game after it closes.
+const EXE_CACHE_MS = 5000;
 
 // Last resort: opens the process once with PROCESS_QUERY_LIMITED_INFORMATION (no memory access) and closes it.
 function exePathOf(a, hwnd) {
@@ -129,7 +144,8 @@ function exePathOf(a, hwnd) {
   const pid = pidBuf[0];
   if (!pid) return '';
   const key = String(pid);
-  if (exeCache.has(key)) return exeCache.get(key);
+  const hit = exeCache.get(key);
+  if (hit && Date.now() - hit.at < EXE_CACHE_MS) return hit.out;
   let out = '';
   const h = a.OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
   if (h) {
@@ -144,7 +160,7 @@ function exePathOf(a, hwnd) {
     }
   }
   if (exeCache.size > 200) exeCache.clear();
-  exeCache.set(key, out);
+  exeCache.set(key, { out, at: Date.now() });
   return out;
 }
 
@@ -361,23 +377,45 @@ function modifiersOf(accelerator) {
 
 const MOD_NAME = { 0x10: 'shift', 0x11: 'ctrl', 0x12: 'alt' };
 
-// keepMods (the hold-to-keep price check): only the letter is lifted and the player's Ctrl stays
-// down. Otherwise (locked price check) every key of the hotkey is lifted, Alt included, and a clean Ctrl+C is sent.
-// `report` gets the modifiers still down at the copy and whether Ctrl was pressed by the app (debug log).
-function copyItemForPrice(accelerator, keepMods, report) {
+// Left/right modifiers down at the press, for the debug log (which side the player used).
+const SIDE_KEYS = { 0xa0: 'shiftE', 0xa1: 'shiftD', 0xa2: 'ctrlE', 0xa3: 'ctrlD', 0xa4: 'altE', 0xa5: 'altD' };
+function sideKeysDown() {
+  return Object.keys(SIDE_KEYS).filter((vk) => isKeyDown(Number(vk))).map((vk) => SIDE_KEYS[vk]);
+}
+
+// Alt held long enough (keys pressed one at a time) switches the game's item tooltip; letting it go redraws the
+// tooltip and a Ctrl+C in that same instant copied nothing. The copy waits a few game frames, low fps included.
+const MOD_SETTLE_MS = 100;
+
+// keepMods (the hold-to-keep price check): only the letter is lifted. Otherwise (locked price check) Alt and Shift
+// are lifted too; the player's Ctrl always stays down, it is part of the Ctrl+C.
+// `report` gets the side keys down at the press, the modifiers still down at the copy and whether Ctrl was pressed
+// by the app (debug log); canSend is asked again after the wait.
+function copyItemForPrice(accelerator, keepMods, report, canSend = () => true) {
   const a = load();
   if (!a) return false;
   const vks = String(accelerator || '').split('+').map((x) => vkOf(x)).filter(Boolean);
-  const lift = keepMods ? vks.filter((vk) => !MOD_NAME[vk]) : [...vks].reverse();
-  for (const vk of lift) kb(a, vk, 0x0002);
-  const held = [VK_SHIFT, VK_CTRL, 0x12].filter((vk) => isKeyDown(vk)).map((vk) => MOD_NAME[vk]);
-  const pressedCtrl = tapCtrlC(a);
-  report?.({ held, pressedCtrl });
+  const atPress = sideKeysDown();
+  const lift = vks.filter((vk) => vk !== VK_CTRL && (!keepMods || !MOD_NAME[vk])).reverse();
+  for (const vk of lift) liftKey(a, vk);
+  const send = () => {
+    try {
+      if (!canSend()) return report?.({ atPress, cancelled: true });
+      const held = [VK_SHIFT, VK_CTRL, VK_ALT].filter((vk) => isKeyDown(vk)).map((vk) => MOD_NAME[vk]);
+      const pressedCtrl = tapCtrlC(a);
+      report?.({ atPress, held, pressedCtrl });
+    } catch (err) {
+      // Runs from a timer: a throw here would reach the main process uncaught.
+      report?.({ atPress, cancelled: true, error: String(err?.message || err) });
+    }
+  };
+  if (lift.some((vk) => MOD_NAME[vk])) setTimeout(send, MOD_SETTLE_MS);
+  else send();
   return true;
 }
 
 // Hotkeys with Shift (Ctrl+Shift+C): while the chord is held the game did not copy. The copy waits until the player lets go
-// of the letter, then lifts the hotkey's remaining keys and sends one clean Ctrl+C.
+// of the letter, then lifts the hotkey's remaining keys and, after MOD_SETTLE_MS, sends one clean Ctrl+C.
 const RELEASE_POLL_MS = 10;
 // A copy still finishing (sendItemCopy busy for 260 ms) is waited for, not dropped.
 const BUSY_RETRY_MS = 400;
@@ -401,6 +439,7 @@ function copyItemAfterRelease(accelerator, onSent, canSend = () => true) {
   const id = ++releaseId;
   const started = Date.now();
   let releasedAt = 0;
+  let settleUntil = 0;
   releaseWait = setInterval(() => {
     const now = Date.now();
     if (!releasedAt) {
@@ -408,12 +447,17 @@ function copyItemAfterRelease(accelerator, onSent, canSend = () => true) {
       releasedAt = now;
     }
     if (!canSend()) return cancelCopyAfterRelease();
-    const a = load();
-    for (const vk of [...mods].reverse()) if (isKeyDown(vk)) kb(a, vk, 0x0002);
+    if (!settleUntil) {
+      const a = load();
+      const down = [...mods].reverse().filter((vk) => isKeyDown(vk));
+      for (const vk of down) liftKey(a, vk);
+      settleUntil = down.some((vk) => vk !== VK_CTRL) ? now + MOD_SETTLE_MS : now;
+    }
+    if (now < settleUntil) return;
     if (sendItemCopy()) {
       cancelCopyAfterRelease();
       if (onSent) onSent();
-    } else if (now - releasedAt > BUSY_RETRY_MS) cancelCopyAfterRelease();
+    } else if (now - settleUntil > BUSY_RETRY_MS) cancelCopyAfterRelease();
   }, RELEASE_POLL_MS);
   return id;
 }
@@ -450,7 +494,8 @@ function restoreForeground(hwnd) {
 }
 
 // CHAT MACRO: Enter, Ctrl+V, Enter. One player key = one message, only with PoE2 in front.
-function sendChatPaste(heldAccelerator = '') {
+// Resolves false when canSend says no after the wait (game no longer in front): nothing typed then.
+async function sendChatPaste(heldAccelerator = '', canSend = () => true) {
   const a = load();
   if (!a) return false;
   const VK_RETURN = 0x0d;
@@ -458,7 +503,13 @@ function sendChatPaste(heldAccelerator = '') {
   const VK_V = 0x56;
   const KEYUP = 0x0002;
   // The hotkey's own modifiers may still be held: release them first, or the game gets Alt+Enter / Ctrl+Alt+V.
-  for (const m of modifiersOf(heldAccelerator)) kb(a, MOD_VK[m], KEYUP);
+  const down = modifiersOf(heldAccelerator).map((m) => MOD_VK[m]).filter((vk) => isKeyDown(vk));
+  for (const vk of down) liftKey(a, vk);
+  // Same as the item copy: keys sent in the instant a modifier goes up could be lost by the game.
+  if (down.length) {
+    await new Promise((r) => setTimeout(r, MOD_SETTLE_MS));
+    if (!canSend()) return false;
+  }
   kb(a, VK_RETURN, 0);
   kb(a, VK_RETURN, KEYUP);
   kb(a, VK_CONTROL, 0);

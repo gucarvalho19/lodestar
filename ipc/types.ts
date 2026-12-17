@@ -733,6 +733,9 @@ export interface ExiladoPriceApi {
         string,
         {
           name: string;
+          // Uniques only: the item base and how many are listed.
+          base?: string;
+          listings?: number | null;
           value: number;
           change: number | null;
           volume: number | null;
@@ -861,6 +864,8 @@ export interface ExiladoBridge {
     hide(): void;
     interactive(on: boolean): void;
     craftOfExile(text: string): void;
+    openInSimulator(text: string): void;
+    onOpenInSimulator(cb: (payload: { raw: string; at: number }) => void): Unsub;
   };
   compare: ExiladoCompareApi;
   pob: ExiladoPobApi;
@@ -886,6 +891,9 @@ export interface ExiladoBridge {
 
   // --- slot: live ---
   live: ExiladoLiveApi;
+
+  // --- slot: castles ---
+  castles: ExiladoCastlesApi;
 
   lootfilter: ExiladoLootfilterApi;
   pobTrader: ExiladoPobTraderApi;
@@ -1234,4 +1242,87 @@ export interface ExiladoLiveApi {
   dragStart(): void;
   dragEnd(): void;
   pin(pinned: boolean): void;
+}
+
+// --- slot: castles --- (faction war of the Conquerors of Wraeclast league: tab /castelos, card #/castles-card, Windows notification)
+export type CastleFaction = 'Ezomyte' | 'Maraketh' | 'Karui';
+// no-war = the league has no castle war (HTTP 404): the tab button hides itself.
+export type CastlesStatus = 'idle' | 'loading' | 'ok' | 'no-war' | 'error';
+
+export interface Castle {
+  // Official index: adjacent lists use it, and the API skips some numbers (79 was missing on 17/12/2026).
+  index: number;
+  x: number;
+  y: number;
+  // ISO 8601 UTC.
+  captured: string;
+  faction: CastleFaction;
+  account: string;
+  // 0..1
+  strength: number;
+  commanders: number;
+  adjacent: number[];
+  // Flag names the API sent with a truthy value (format still unknown on 17/12/2026: kept as they come).
+  flags: string[];
+  underAttack: boolean;
+  bloodMoon: boolean;
+}
+
+export type CastleEventKind = 'captured' | 'lost' | 'attacked';
+
+export interface CastleEvent {
+  at: number;
+  kind: CastleEventKind;
+  index: number;
+  // New owner's faction (attacked: the current owner).
+  faction: CastleFaction;
+  previousFaction?: CastleFaction;
+  account: string;
+  // The player's own castle (from config.castles.account).
+  mine: boolean;
+}
+
+export interface CastlesState {
+  status: CastlesStatus;
+  league: string;
+  // Leagues that answered with a castle war (for the league picker).
+  leagues: string[];
+  // meta.last_update from the API (ISO), '' when unknown.
+  updatedAt: string;
+  fetchedAt: number;
+  // When the next check happens (0 = not scheduled).
+  nextAt: number;
+  castles: Castle[];
+  // Newest first; only what the app saw (since it opened, plus today's saved history).
+  events: CastleEvent[];
+  // Castles per faction at the start of the local day (for "+3 today"); null before the first day snapshot.
+  dayStart: Record<CastleFaction, number> | null;
+  account: string;
+  // Friendly error text, already in the interface language.
+  error?: string;
+}
+
+export interface CastlesCardState {
+  status: CastlesStatus;
+  counts: Record<CastleFaction, number>;
+  account: string;
+  mine: { index: number; faction: CastleFaction; underAttack: boolean }[];
+}
+
+export interface ExiladoCastlesApi {
+  state(): Promise<CastlesState>;
+  // Button "update now": still never more than once a minute.
+  refresh(): Promise<CastlesState>;
+  setLeague(league: string): Promise<CastlesState>;
+  // The tab is open (true) or closed (false): checks only run while something needs them.
+  watch(on: boolean): void;
+  onState(cb: (state: CastlesState) => void): Unsub;
+  // #/castles-card
+  onCard(cb: (state: CastlesCardState) => void): Unsub;
+  size(width: number, height: number): void;
+  close(): void;
+  dragStart(): void;
+  dragEnd(): void;
+  pin(pinned: boolean): void;
+  openTab(): void;
 }

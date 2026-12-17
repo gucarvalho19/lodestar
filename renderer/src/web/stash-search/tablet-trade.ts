@@ -1,5 +1,6 @@
 // No request is made here: the site reads the query from the URL. Tests: npm run test:tablets.
-import { TRADE_SEARCH_BASE, flipWords, statKey } from '../map-check/waystone-trade';
+import { TRADE_SEARCH_BASE, flipWords, looseKey, statKey } from '../map-check/waystone-trade';
+export { looseKey } from '../map-check/waystone-trade';
 import type { PriceCurrency, TradeStatGroup, WaystoneRarity } from '../map-check/waystone-trade';
 
 // Same id the price check uses for the Tablet item class (CLASS_TO_CATEGORY).
@@ -84,21 +85,6 @@ export function buildTabletTradeUrl(league: string, o: TabletTradeOptions = {}):
 }
 
 const flip = (key: string): string => flipWords(key).replace(/\b(slower|faster)\b/g, (w) => (w === 'slower' ? 'faster' : 'slower'));
-
-const singular = (w: string): string => w.replace(/ies$/, 'y').replace(/(ss|x)es$/, '$1').replace(/([^s])s$/, '$1');
-
-// The site words numeric stats in the singular ("an additional Shrine", "for 1 second") and adds notes in brackets.
-export function looseKey(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/\([^)]*\)/g, ' ')
-    .replace(/[+-]?(?:\d+(?:\.\d+)?|#)%?/g, ' ')
-    .replace(/\b(an?)\b/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(singular)
-    .join(' ');
-}
 
 export interface TabletModDef {
   key: string;

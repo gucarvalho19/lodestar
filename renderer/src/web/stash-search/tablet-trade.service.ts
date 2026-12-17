@@ -132,7 +132,7 @@ export class TabletTradeService {
   // Same tablets as the trade search, for the stash search box at the seller.
   readonly regex = computed(() => {
     const d = this.file();
-    if (!d) return { text: '', over: false };
+    if (!d) return { text: '', over: false, cut: [] };
     const f = this.filters();
     const possible = new Set(this.possible().map((l) => l.key));
     const want = Object.fromEntries(Object.entries(f.want).filter(([k]) => possible.has(k)));

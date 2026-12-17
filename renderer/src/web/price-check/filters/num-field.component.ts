@@ -2,6 +2,9 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { bridge } from '../../background/bridge';
 
 // The window never steals focus from the game, so the field is read-only: wheel/drag change it (Shift = 10), a click opens it for typing.
+// Steps on a decimal value leave float noise (0.57 + 1 = 1.5699999…): kept to 2 decimals like the rolls.
+const tidy = (n: number): number => Math.round(n * 100) / 100;
+
 @Component({
   selector: 'app-num',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -76,7 +79,7 @@ export class NumFieldComponent {
     ev.preventDefault();
     const cur = this.value();
     const step = ev.shiftKey ? 10 : 1;
-    this.valueChange.emit(Math.max(this.floor(), (cur ?? 0) + (ev.deltaY < 0 ? step : -step)));
+    this.valueChange.emit(tidy(Math.max(this.floor(), (cur ?? 0) + (ev.deltaY < 0 ? step : -step))));
   }
 
   protected drag(ev: PointerEvent): void {
@@ -96,7 +99,7 @@ export class NumFieldComponent {
       const steps = Math.trunc(dy / 6);
       if (steps !== last) {
         last = steps;
-        this.valueChange.emit(Math.max(this.floor(), base + steps * unit));
+        this.valueChange.emit(tidy(Math.max(this.floor(), base + steps * unit)));
       }
     };
     const up = (): void => {

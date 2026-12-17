@@ -220,7 +220,13 @@ function startPriceCheck(locked) {
     );
   } else {
     priceState.copyId = -1;
-    copyItemForPrice(accel || '', !locked, (r) => dlog('preço: cópia enviada', { segurando: r.held, apertouCtrl: r.pressedCtrl }));
+    copyItemForPrice(
+      accel || '',
+      !locked,
+      (r) => dlog(r.cancelled ? 'preço: cópia cancelada' : 'preço: cópia enviada', { teclas: r.atPress, segurando: r.held, apertouCtrl: r.pressedCtrl, erro: r.error }),
+      // Sent only if this same request is still waiting and the game is still in front.
+      () => priceState.pending?.since === now && foregroundInfo().poeFocused,
+    );
   }
   if (pricePoll) clearInterval(pricePoll);
   pricePoll = setInterval(() => {

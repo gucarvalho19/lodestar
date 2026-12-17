@@ -11,11 +11,46 @@ const { foregroundInfo } = require('../app/win32.cjs');
 const itemWindow = require('../windowing/item-window.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const overlays = require('../windowing/overlays.cjs');
+const { JsonStore } = require('../host-files/store.cjs');
+const { PobTrust } = require('./pob-trust.cjs');
+
+// A folder nobody vouched for (not found, not picked, not saved before): the player confirms it in a native dialog.
+async function confirmPobFolder(folder) {
+  const win = shared.mainWin;
+  // A minimized or hidden parent would hide the question too, and the PoB call would wait forever.
+  const parent = win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? win : undefined;
+  const opts = {
+    type: 'warning',
+    buttons: [tr('Usar esta pasta', 'Use this folder'), tr('Cancelar', 'Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    title: 'Path of Building',
+    message: tr('Usar o Path of Building desta pasta?', 'Use Path of Building from this folder?'),
+    // Control and direction characters in a path could fake the text below it.
+    detail: `${folder.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '?')}\n\n${tr(
+      'O app vai rodar os arquivos do Path of Building desta pasta. Só confirme se foi você que escolheu esta pasta.',
+      'The app will run the Path of Building files from this folder. Only confirm if you chose this folder.',
+    )}`,
+  };
+  const res = parent ? await dialog.showMessageBox(parent, opts) : await dialog.showMessageBox(opts);
+  dlog('pob: pasta nova', { confirmada: res.response === 0 });
+  return res.response === 0;
+}
 
 function initPobWorker() {
   shared.pobWorker = new PobWorker(app.getPath('userData'), dlog, (st) => {
     overlays.send(shared.mainWin, 'pob:status', st);
   });
+  const store = new JsonStore(app.getPath('userData'), 'pob-trust');
+  // The file itself, not read() === null: a damaged file must not re-trust the config path.
+  const firstRun = !fs.existsSync(store.file);
+  shared.pobWorker.trust = new PobTrust(store, confirmPobFolder);
+  // Only once, for the folder chosen before this version: later the page could have written it.
+  if (firstRun) {
+    shared.pobWorker.trust.trust(shared.config?.pob?.pobPath);
+    store.write({ paths: [...shared.pobWorker.trust.paths] });
+  }
   return shared.pobWorker;
 }
 
@@ -221,14 +256,21 @@ function registerPob2Ipc() {
 
 function registerPobIpc() {
   ipcMain.handle('pob:status', () => shared.pobWorker?.getStatus() ?? { state: 'idle', running: false, pid: null, pobPath: '', buildPath: '', lastError: '' });
-  ipcMain.handle('pob:discover', (_e, savedPath) => shared.pobWorker.discover(String(savedPath || '')));
+  ipcMain.handle('pob:discover', async (_e, savedPath) => {
+    const res = await shared.pobWorker.discover(String(savedPath || ''));
+    if (res?.ok) shared.pobWorker.trust?.trustDiscovery(res.data);
+    return res;
+  });
   ipcMain.handle('pob:validate', (_e, pobPath) => shared.pobWorker.validate(String(pobPath || '')));
   ipcMain.handle('pob:pick-folder', async () => {
     const res = await dialog.showOpenDialog(shared.mainWin, {
       title: tr('Selecione a pasta do Path of Building (PoE2)', 'Select the Path of Building (PoE2) folder'),
       properties: ['openDirectory'],
     });
-    return res.canceled ? null : res.filePaths[0];
+    if (res.canceled) return null;
+    // Picked by the player in the Windows dialog.
+    shared.pobWorker.trust?.trust(res.filePaths[0]);
+    return res.filePaths[0];
   });
   ipcMain.handle('pob:pick-xml', async () => {
     const res = await dialog.showOpenDialog(shared.mainWin, {

@@ -847,6 +847,24 @@ same(
     'no-pob',
     'PoE Vault: guia sem PoB e sem planner',
   );
+  // Planner since 1.0: the gem itself (id or { id, level }) in the slot, no gem lists needed.
+  const plan2 = { ...plan, ver: '1.0.0.2', vs: [{ ...plan.vs[0], s: [{ name: 'Act 1', slots: [[{ id: 'Metadata/Items/Gems/SkillGemIceNova', level: 20 }, 'Metadata/Items/Gems/SupportGemControlledDestruction']] }] }] };
+  const hash2 = zlib.brotliCompressSync(Buffer.from(JSON.stringify(plan2))).toString('base64');
+  const b2 = await vault.importPoeVaultPlanner(
+    { uid: 'sW0ZEVAnKS3r', hash: '', url: 'https://www.poe-vault.com/poe2/tools/build-planner?uid=sW0ZEVAnKS3r' },
+    {},
+    { pageCapture: async (_site, _url, o) => o.pick({ hash: hash2, gems: {} }) },
+  );
+  same(
+    b2.stages[0].groups[0].gems.map((g) => [g.gameId, g.support, g.level]),
+    [['Metadata/Items/Gems/SkillGemIceNova', false, 20], ['Metadata/Items/Gems/SupportGemControlledDestruction', true, null]],
+    'PoE Vault: planner da 1.0 com a gema no lugar do número',
+  );
+  same(
+    await codeOf(() => vault.importPoeVaultPlanner({ uid: 'sW0ZEVAnKS3r', hash: '', url: '' }, {}, { pageCapture: async (_s, _u, o) => o.pick({ hash, gems: {} }) })),
+    'network',
+    'PoE Vault: plano antigo sem as listas de gemas não importa sem gemas',
+  );
 }
 // Public pages carry the build under userGeneratedDocumentBySlug (PAGE_STATE_JS maps each query to state.data).
 const pageShape = (f) =>

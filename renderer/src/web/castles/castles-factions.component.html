@@ -1,0 +1,31 @@
+<section class="facs">
+  @for (f of svc.scores(); track f.info.id) {
+    <article class="fac" [class.lead]="f.rank === 1 && f.count > 0" [style.--c]="f.info.color">
+      <div class="portrait"><img src="art/castles/factions.webp" [style.object-view-box]="f.info.crop" alt="" /></div>
+      <div class="in">
+        <span class="rank">{{ 'castles.rank' | t: { n: f.rank } }}</span>
+        <div class="fhead">
+          <span class="fname">{{ f.info.id }}</span>
+          <img class="vial" [src]="f.info.vial" alt="" />
+        </div>
+        <div class="fsub">{{ f.info.keep }}</div>
+        <div class="push">
+          <div class="big">{{ f.count }}<small>{{ (f.count === 1 ? 'castles.castlesOne' : 'castles.castlesN') | t }}</small></div>
+          <div class="bar"><i [style.width.%]="f.percent"></i></div>
+          <div class="meta">
+            <span>{{ 'castles.percent' | t: { n: f.percent } }}</span>
+            @if (f.today !== null) {
+              @if (f.today > 0) {
+                <span class="up">▲ {{ 'castles.today' | t: { n: f.today } }}</span>
+              } @else if (f.today < 0) {
+                <span class="down">▼ {{ 'castles.today' | t: { n: -f.today } }}</span>
+              } @else {
+                <span>{{ 'castles.todaySame' | t }}</span>
+              }
+            }
+          </div>
+        </div>
+      </div>
+    </article>
+  }
+</section>

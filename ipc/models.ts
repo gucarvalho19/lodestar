@@ -242,6 +242,11 @@ export interface AppConfig {
   // card = show new listings over the game (off: only the Windows notification); pos/pinned are changed by the main process.
   live: { card: boolean; sound: boolean; volume: number; pos?: { x: number; y: number } | null; pinned?: boolean };
 
+  // --- slot: castles ---
+  // account = Name#1234 to find the player's castles; league = API league name ('' = follow price.league); card = HUD card;
+  // notifyAttack/notifyLost = Windows notification when one of the player's castles is attacked or lost. pos/pinned are changed by the main process.
+  castles: { account: string; league: string; card: boolean; notifyAttack: boolean; notifyLost: boolean; pos?: { x: number; y: number } | null; pinned?: boolean };
+
   price: { enabled: boolean; league: string; statRange: number; exact: boolean; listing: 'securable' | 'available' | 'online' | 'any'; coreCurrency: 'exalted' | 'chaos'; showSeller: boolean; accountName: string; defaultAll: boolean; restoreClipboard: boolean };
   pob: PobConfig;
   macros: { items: ChatMacro[] };
@@ -396,7 +401,7 @@ export interface PersistedState {
   history: TimerRun[];
 }
 
-export type OverlaySizeKind = 'hud' | 'alarm' | 'note' | 'price' | 'compare' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes' | 'follow' | 'notice' | 'live';
+export type OverlaySizeKind = 'hud' | 'alarm' | 'note' | 'price' | 'compare' | 'layouts' | 'gems' | 'tree' | 'stash' | 'runes' | 'follow' | 'notice' | 'live' | 'castles';
 
 export interface LayoutArea {
   areaId: string;

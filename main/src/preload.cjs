@@ -123,6 +123,8 @@ contextBridge.exposeInMainWorld('exilado', {
     hide: () => ipcRenderer.send('item:hide'),
     interactive: (on) => ipcRenderer.send('item:interactive', !!on),
     craftOfExile: (text) => ipcRenderer.send('item:craft', String(text ?? '')),
+    openInSimulator: (text) => ipcRenderer.send('item:simulator', String(text ?? '')),
+    onOpenInSimulator: on('item:simulator'),
   },
   compare: {
     onState: on('compare:state'),
@@ -248,6 +250,22 @@ contextBridge.exposeInMainWorld('exilado', {
     dragStart: () => ipcRenderer.send('live:card-drag-start'),
     dragEnd: () => ipcRenderer.send('live:card-drag-end'),
     pin: (pinned) => ipcRenderer.send('live:card-pin', !!pinned),
+  },
+
+  // --- slot: castles ---
+  castles: {
+    state: () => ipcRenderer.invoke('castles:state'),
+    refresh: () => ipcRenderer.invoke('castles:refresh'),
+    setLeague: (league) => ipcRenderer.invoke('castles:set-league', String(league ?? '')),
+    watch: (on) => ipcRenderer.send('castles:watch', !!on),
+    onState: on('castles:state'),
+    onCard: on('castles:card'),
+    size: (w, h) => ipcRenderer.send('castles:card-size', w, h),
+    close: () => ipcRenderer.send('castles:card-close'),
+    dragStart: () => ipcRenderer.send('castles:card-drag-start'),
+    dragEnd: () => ipcRenderer.send('castles:card-drag-end'),
+    pin: (pinned) => ipcRenderer.send('castles:card-pin', !!pinned),
+    openTab: () => ipcRenderer.send('castles:open-tab'),
   },
 
   lootfilter: {

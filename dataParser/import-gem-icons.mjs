@@ -47,7 +47,7 @@ const fileOf = (u) => {
 const failed = [];
 for (const u of urls) {
   const dest = path.join(gemDir, fileOf(u));
-  if (fs.existsSync(dest)) continue;
+  if (fs.existsSync(dest) && fs.statSync(dest).size >= 100) continue;
   try {
     fs.writeFileSync(dest, Buffer.from(await (await get(u)).arrayBuffer()));
   } catch (e) {

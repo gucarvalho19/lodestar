@@ -5,6 +5,7 @@ import { LogWatcherService } from '../background/log-watcher.service';
 import { TPipe } from '../i18n/i18n';
 import { hotkeyState, type HotkeyId } from '../ui/hotkey-state';
 import { IconComponent } from '../ui/icon.component';
+import { isLayoutKey } from '../ui/key-label';
 import { FIX_FLOWS, FIX_NODES, type FixGo, type FixNode } from './help-fix';
 import { HOTKEY_MOMENTS, hasConflict } from './help-hotkeys';
 
@@ -201,6 +202,7 @@ export class HelpFixComponent {
     const change: FixGo = { label: 'help.fix.goChange', tab: 'inicio' };
     if (state === 'off') return { text: 'help.fix.keyOff', go: { label: 'help.fix.goSettings', route: '/configuracoes' } };
     if (state === 'unset') return { text: 'help.fix.keyUnset', go: change, key: id };
+    if (isLayoutKey(c.hotkeys[id])) return { text: 'help.fix.keySymbol', params: { k: keys }, go: change, key: id };
     if (hasConflict(c.hotkeys[id] ?? '', this.log.env().hotkeyConflicts ?? [])) return { text: 'help.fix.keyRefused', params: { k: keys }, go: change, key: id };
     return { text: 'help.fix.keyOk', params: { k: keys }, go: { label: 'help.fix.goContact', tab: 'contato' } };
   });

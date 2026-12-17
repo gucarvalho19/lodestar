@@ -36,6 +36,8 @@ function programFolder(pobPath) {
   }
   if (!root) return null;
   const val = validatePobPath(root);
+  // PoB2 moved or reinstalled while the app is open: look for it again next time.
+  if (!val.valid && root === discoveredPath) discoveredPath = null;
   return val.valid ? val.programPath : null;
 }
 

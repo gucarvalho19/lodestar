@@ -3,17 +3,19 @@ import { bridge } from '../background/bridge';
 import { ConfigService } from '../background/config.service';
 import { TPipe } from '../i18n/i18n';
 import type { AppConfig } from '../background/models';
-import { singleKeyName } from './key-label';
+import { isLayoutKey, singleKeyName } from './key-label';
 import { assignHotkey } from './hotkey-swap';
 
 export type HotkeyName = keyof AppConfig['hotkeys'];
 
 // `single`: a key read inside an open overlay (one key, no modifiers, saved as Windows names it; see singleKeyName).
 const RESERVED = new Set(['Ctrl+Alt+C', 'Ctrl+C', 'Ctrl+V', 'Ctrl+F', 'Ctrl+A']);
-// Key names Electron's globalShortcut understands; dead keys, Ç, AltGraph and the like would never register.
+// Key names Electron's globalShortcut understands; dead keys, Ç, AltGraph and symbols (see isLayoutKey) would never fire.
 // Keys whose held state main can read (win32 vkOf): the Guide's hold key must be one of them.
 const HOLD_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Enter|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|Capslock|Escape|=|-)$/;
-const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|ScrollLock|Backspace|Delete|Insert|Enter|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|PrintScreen|[)!@#$%^&*(:;+=<,_\->.?/~`{\][|\\}"'])$/;
+const keyOfCode = (code: string): string =>
+  /^Key([A-Z])$/.exec(code)?.[1] ?? /^Digit(\d)$/.exec(code)?.[1] ?? ({ Equal: '=', Minus: '-' } as Record<string, string>)[code] ?? '';
+const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|ScrollLock|Backspace|Delete|Insert|Enter|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|PrintScreen|=|-)$/;
 
 @Component({
   selector: 'app-hotkey-field',
@@ -24,7 +26,7 @@ const ELECTRON_KEY = /^([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Tab|Capslock|NumLock|
     [class.big]="big()"
     [class.empty]="!value()"
     readonly
-    [value]="waiting() ? ('help.hk.press' | t) : value() || ('settings.hk.none' | t)"
+    [value]="waiting() ? ((refused() ? 'settings.hk.symbol' : 'help.hk.press') | t) : value() || ('settings.hk.none' | t)"
     (focus)="setWaiting(true)"
     (blur)="setWaiting(false, $event)"
     (keydown)="capture($event)"
@@ -77,6 +79,8 @@ export class HotkeyFieldComponent implements OnDestroy {
   readonly big = input(false);
   readonly label = input('');
   protected readonly waiting = signal(false);
+  // The last key pressed was a symbol: the field asks for a letter or number instead.
+  protected readonly refused = signal(false);
 
   // Leaving the page while the field waits fires no blur.
   ngOnDestroy(): void {
@@ -87,6 +91,7 @@ export class HotkeyFieldComponent implements OnDestroy {
     // The window lost focus (Guide hidden, alt-tab): drop the field so it does not refocus itself on return.
     if (!on && ev && !document.hasFocus()) (ev.target as HTMLElement | null)?.blur?.();
     this.waiting.set(on);
+    this.refused.set(false);
     bridge.env.keyCapture(on);
   }
   protected readonly value = computed(() => this.cfg.config().hotkeys[this.name()]);
@@ -110,7 +115,10 @@ export class HotkeyFieldComponent implements OnDestroy {
       (ev.target as HTMLElement | null)?.blur?.();
       return;
     }
-    if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) return;
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) {
+      this.refused.set(false);
+      return;
+    }
     if (this.single()) {
       const key = ev.ctrlKey || ev.altKey || ev.shiftKey ? '' : singleKeyName(ev);
       if (!key) return;
@@ -122,8 +130,12 @@ export class HotkeyFieldComponent implements OnDestroy {
       return;
     }
     let key = ev.key.length === 1 ? ev.key.toUpperCase() : ev.key;
+    // Shift or AltGr (Ctrl+Alt) turn a key into a symbol (Shift+1 = !, AltGr+Q = / on ABNT2): the key itself is what counts.
+    if (key.length === 1 && isLayoutKey(key)) key = keyOfCode(ev.code) || key;
     if (/^Arrow/.test(key)) key = key.replace('Arrow', '');
     if (key === ' ') key = 'Space';
+    this.refused.set(key.length === 1 && isLayoutKey(key));
+    if (this.refused()) return;
     if (!ELECTRON_KEY.test(key)) return;
     const mods = [ev.ctrlKey && 'Ctrl', ev.altKey && 'Alt', ev.shiftKey && 'Shift'].filter(Boolean);
     const isF = /^F\d{1,2}$/.test(key);

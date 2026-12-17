@@ -21,7 +21,7 @@ export class LiveSearchComponent {
   private cfg = inject(ConfigService);
   private i18n = inject(I18n);
 
-  protected readonly st = signal<LiveState>({ searches: [], found: [], max: 3, runMs: 30 * 60 * 1000, warnMs: 2 * 60 * 1000 });
+  protected readonly st = signal<LiveState>({ searches: [], found: [], max: 10, runMs: 60 * 60 * 1000, warnMs: 2 * 60 * 1000 });
   protected readonly auth = signal<TradeAuthState | null>(null);
   protected readonly authBusy = signal(false);
   protected readonly url = signal('');
@@ -153,7 +153,7 @@ export class LiveSearchComponent {
     }
   }
 
-  // Share of the 30 minutes still left (empty when paused).
+  // Share of the hour still left (empty when paused).
   protected progress(s: LiveSearchInfo): number {
     if (s.status === 'paused' || !s.expiresAt) return 0;
     return Math.min(100, (this.left(s.expiresAt) / this.st().runMs) * 100);

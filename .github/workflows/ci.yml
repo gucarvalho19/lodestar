@@ -1,0 +1,33 @@
+# Checks every push and pull request: IPC bridge, translations, security tests, the Angular build and all tests.
+# Tests that need the maintainer's local data (trade lists, item examples) skip themselves here.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check:ipc
+      - run: npm run check:i18n
+      - run: npm run test:security
+      - run: npm run build
+      - run: npm test

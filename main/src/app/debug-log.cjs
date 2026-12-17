@@ -3,6 +3,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { app } = require('electron');
 const fs = require('node:fs');
+const { redactSecrets } = require('./security.cjs');
 
 let debugFile = null;
 let linesSinceCheck = 0;
@@ -17,7 +18,7 @@ function scrubPersonal(line) {
   }
   let out = line;
   for (const re of homePatterns) out = out.replace(re, '~');
-  return out;
+  return redactSecrets(out);
 }
 
 function dlog(...args) {

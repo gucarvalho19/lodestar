@@ -54,22 +54,30 @@ function treeOf(spec) {
   return { version: '', nodes, ...model.treeSets({ set1: ids(1), set2: ids(2) }) };
 }
 
-// gemIndex: planner number → game id. The first gem of a slot is the skill, the rest its supports.
+// A slot entry: planner number (older plans, looked up in gemIndex), game id, or { id, level }.
+// The first gem of a slot is the skill, the rest its supports.
+function gemOf(entry, gemIndex) {
+  const raw = typeof entry === 'number' ? gemIndex.get(entry) : typeof entry === 'string' ? entry : entry?.id;
+  if (typeof raw !== 'string' || !raw) return null;
+  const level = Number.isInteger(entry?.level) && entry.level > 0 && entry.level <= 40 ? entry.level : null;
+  return { gameId: raw, level };
+}
+
 function groupsOf(skillSet, gemIndex) {
   return arr(skillSet?.slots)
     .map((slot) => ({
       label: '',
       enabled: true,
       gems: arr(slot)
-        .map((n, i) => {
-          const gameId = gemIndex.get(n);
-          if (!gameId) return null;
-          const known = common.gemById(gameId);
+        .map((entry, i) => {
+          const gem = gemOf(entry, gemIndex);
+          if (!gem) return null;
+          const known = common.gemById(gem.gameId);
           return {
-            name: known?.name || common.humanizeGameId(gameId),
+            name: known?.name || common.humanizeGameId(gem.gameId),
             support: known ? known.support : i > 0,
-            level: null,
-            gameId,
+            level: gem.level,
+            gameId: gem.gameId,
           };
         })
         .filter(Boolean),
@@ -144,22 +152,33 @@ function buildFromPlan(plan, gemIndex, opts = {}) {
   });
 }
 
-// Runs in the planner page once it wrote the build hash into its address. The gem lists come from the files the page
-// itself loaded (plain requests to them are blocked): { hash, gems: { <data version>: [[number, game id]] } }.
+// Runs in the planner page once it wrote the build hash into its address. Older plans name gems by number: the gem lists
+// are read from inside the page (plain requests to them are blocked), next to the data files the page itself loaded:
+// { hash, gems: { <data version>: [[number, game id]] } }.
 const PLANNER_STATE_JS = `(async () => {
   const hash = new URL(location.href).searchParams.get('hash');
-  if (!hash) return '';
-  const files = performance.getEntriesByType('resource').map((e) => e.name)
-    .filter((u) => /^https:\\/\\/wp\\.icy-veins\\.com\\/static\\/poe\\/data\\/[\\d.]+\\/(skill|support)_gems\\.json$/.test(u));
-  if (files.length < 2) return '';
+  // The page may rewrite its address while it fills the build: only a hash seen twice in a row counts.
+  const seen = window.__gdeHash;
+  window.__gdeHash = hash;
+  if (!hash || hash !== seen) return '';
+  const dirs = new Map();
+  for (const e of performance.getEntriesByType('resource')) {
+    const m = /^(https:\\/\\/(?:wp|static)\\.icy-veins\\.com\\/(?:wp\\/)?static\\/poe\\/data\\/([\\d.]+)\\/)/.exec(e.name);
+    if (m && !dirs.has(m[2])) dirs.set(m[2], m[1]);
+  }
   const gems = {};
-  for (const u of [...new Set(files)]) {
-    const ver = u.split('/').slice(-2)[0];
-    const list = await fetch(u).then((r) => r.json()).catch(() => []);
-    gems[ver] = (gems[ver] || []).concat((Array.isArray(list) ? list : []).map((g) => [g.idx, g.id]));
+  for (const [ver, dir] of dirs) {
+    for (const file of ['skill_gems.json', 'support_gems.json']) {
+      const list = await fetch(dir + file).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+      if (Array.isArray(list) && list.length) gems[ver] = (gems[ver] || []).concat(list.map((g) => [g.idx, g.id]));
+    }
   }
   return JSON.stringify({ hash, gems });
 })()`;
+
+function hasNumberedGems(plan) {
+  return arr(plan.vs).some((v) => arr(v?.s).some((s) => arr(s?.slots).some((slot) => arr(slot).some((g) => typeof g === 'number'))));
+}
 
 function gemIndexOf(pairs) {
   const index = new Map();
@@ -178,7 +197,10 @@ async function planFromPage(pageUrl, deps) {
   const ver = RE_DATA_VERSION.test(String(plan.ver || '')) ? plan.ver : '';
   // The plan's own data version, else the newest list the page loaded.
   const versions = Object.keys(found.gems).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-  return { plan, gemIndex: gemIndexOf(found.gems[ver] || found.gems[versions.at(-1)]) };
+  const gemIndex = gemIndexOf(found.gems[ver] || found.gems[versions.at(-1)]);
+  // An older plan names its gems by number: without the lists it would import with no gems at all.
+  if (!gemIndex.size && hasNumberedGems(plan)) fail('network');
+  return { plan, gemIndex };
 }
 
 async function importPlan(pageUrl, opts, deps, sourceUrl) {

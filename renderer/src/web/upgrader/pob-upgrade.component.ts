@@ -638,6 +638,8 @@ export class PobUpgradeComponent implements OnInit, OnDestroy {
       const r = await bridge.price.travel(token);
       if (travelSpent(r)) this.usedTravel.update((s) => new Set([...s, token]));
       this.flash(r.ok && r.data.success ? this.i18n.t('price.travelOk') : this.i18n.t('price.travelFail', { why: r.ok ? '' : r.error }));
+    } catch {
+      this.flash(this.i18n.t('price.travelFail', { why: '' }));
     } finally {
       this.travelling.set(false);
     }

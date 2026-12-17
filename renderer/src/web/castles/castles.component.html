@@ -1,0 +1,40 @@
+<div class="cw">
+  <app-castles-hero (guide)="guide()?.open()" />
+
+  @switch (view()) {
+    @case ('loading') {
+      <div class="skel-facs" aria-busy="true">
+        @for (i of [1, 2, 3]; track i) {
+          <div class="skel"></div>
+        }
+      </div>
+      <div class="skel strip"></div>
+    }
+    @case ('no-war') {
+      <section class="card msg">
+        <h3>{{ 'castles.noWar' | t }}</h3>
+        <p>{{ 'castles.noWar.d' | t }}</p>
+      </section>
+    }
+    @case ('error') {
+      <section class="card msg">
+        <h3>{{ 'castles.error' | t }}</h3>
+        <p>{{ svc.state()?.error || ('castles.error.d' | t) }}</p>
+        <button class="btn small primary" [disabled]="svc.busy()" (click)="svc.refresh()">{{ 'castles.retry' | t }}</button>
+      </section>
+    }
+    @default {
+      <app-castles-factions />
+      <app-castles-mine (show)="show($event)" />
+      <div class="two">
+        <app-castles-ranking />
+        <app-castles-conquests />
+      </div>
+      <app-castles-map [castles]="svc.castles()" [account]="svc.account()" [now]="svc.now()" [picked]="svc.picked()" (clearPick)="svc.picked.set(null)" />
+
+      <p class="note">{{ 'castles.note' | t }}</p>
+    }
+  }
+
+  <app-castles-guide />
+</div>

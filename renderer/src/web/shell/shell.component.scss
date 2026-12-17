@@ -11,59 +11,41 @@
 }
 
 .topbar {
-  display: flex;
-  align-items: flex-start;
-  gap: 28px;
-  padding: 10px 150px 0 34px; /* space on the right for the window buttons */
-  -webkit-app-region: drag;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   position: relative;
   z-index: 5;
+  -webkit-app-region: drag;
+}
+
+// First row: brand, groups and the buttons on the right.
+.toprow {
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+  height: 52px; /* main-window.cjs TOPBAR_PX: the window buttons get the same height */
+  /* The window buttons' width at the current interface scale (shell.component.ts captionWidth). */
+  padding: 0 var(--caption-w, 138px) 0 26px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #1f1b17, rgba(24, 22, 19, 0.6));
 }
 
 .brand {
   flex: none;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   .emblem {
-    width: 52px;
-    height: 104px;
-    margin-top: -12px;
-    margin-bottom: -26px;
+    width: 26px;
+    height: 52px;
+    margin-top: -4px;
     flex: none;
   }
-  .brand-text {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 12px;
-  }
   .name {
-    font-family: var(--font-body);
-    font-size: var(--fs-xl);
-    line-height: 1.05;
-    font-weight: 500;
-    color: #ece0cf;
-  }
-  .rule {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    i {
-      height: 1px;
-      width: 38px;
-      background: linear-gradient(90deg, transparent, var(--copper));
-    }
-    i:last-child {
-      background: linear-gradient(90deg, var(--copper), transparent);
-    }
-    b {
-      width: 6px;
-      height: 6px;
-      transform: rotate(45deg);
-      border: 1px solid var(--copper);
-    }
+    font-family: var(--font-title);
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--title);
+    white-space: nowrap;
   }
 }
 
@@ -73,15 +55,50 @@
   min-width: 0;
   -webkit-app-region: no-drag;
 }
+.topnav .nav-item {
+  display: flex;
+  align-items: center;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+// The active group's line sits on the row's bottom edge, as in the approved preview.
+.topnav .nav-item.active::after {
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  background: var(--copper);
+  box-shadow: 0 0 10px rgba(255, 155, 74, 0.7);
+}
 
 .tools {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  height: 40px;
-  margin-top: -10px;
+  gap: 8px;
   -webkit-app-region: no-drag;
+}
+
+// Settings drawn like the window buttons beside it: same height, colour and hover.
+.caption-btn {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  margin-left: 4px;
+  color: #c9a27a;
+  text-decoration: none;
+  transition: background 0.15s;
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  &.active {
+    background: rgba(201, 138, 82, 0.18);
+    color: #f1d2ad;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: -2px;
+  }
 }
 .tool.alert {
   border-color: rgba(224, 68, 52, 0.7);
@@ -120,91 +137,72 @@
   }
 }
 
-// Loud on purpose: people kept missing the Help.
+// Copper like the rest of the app, but with a pulsing glow: people kept missing the Help.
 .tool.help-btn {
   width: auto;
   padding: 0 14px;
-  border: 2px solid var(--edge);
-  background: rgba(232, 211, 106, 0.12);
-  color: var(--edge);
+  border: 1px solid var(--copper);
+  background: linear-gradient(180deg, #34251a, #241a12);
+  color: #ffe6cc;
+  font-family: var(--font-title);
   font-size: var(--fs-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-decoration: none;
-  box-shadow: 0 0 10px rgba(232, 211, 106, 0.4);
+  box-shadow: 0 0 10px rgba(227, 140, 70, 0.45);
   animation: help-glow 2.4s ease-in-out infinite;
   &:hover,
   &.active {
-    border-color: var(--edge);
-    background: rgba(232, 211, 106, 0.24);
-    color: #fff3b8;
+    border-color: var(--copper-2);
+    background: linear-gradient(180deg, #45301f, #2e2016);
+    color: #fff3e2;
   }
 }
 @keyframes help-glow {
   50% {
-    box-shadow: 0 0 18px rgba(232, 211, 106, 0.75);
+    box-shadow: 0 0 20px rgba(255, 155, 74, 0.75);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .nav-groups,
+  .nav-open {
+    animation: none;
+  }
   .tool.help-btn {
     animation: none;
   }
 }
 
-// 9 tabs + the warning button: more compact below ~1480px so everything fits
+// More compact below ~1480px.
 @media (max-width: 1480px) {
-  .topbar {
+  .toprow {
     gap: 14px;
     padding-left: 22px;
-  }
-  .topnav .nav-item {
-    padding-left: 5px;
-    padding-right: 5px;
-    letter-spacing: 0.03em;
   }
 }
 // Narrow windows, down to the minimum width (1200px).
 @media (max-width: 1340px) {
-  .topbar {
+  .toprow {
     gap: 10px;
     padding-left: 16px;
-    padding-right: 142px; /* the three window buttons take ~138px */
-  }
-  .topnav {
-    gap: 0;
-  }
-  .topnav .nav-item {
-    padding-left: 4px;
-    padding-right: 4px;
-    letter-spacing: 0;
   }
   .brand {
     gap: 8px;
     .name {
-      font-size: var(--fs-lg);
+      font-size: var(--fs-md);
     }
   }
   .tools {
-    gap: 2px;
+    gap: 6px;
   }
   .tool {
     width: 32px;
   }
 }
-// Minimum window with a large interface scale (150% leaves ~800px): the tabs wrap instead of running under the buttons.
-@media (max-width: 1270px) {
-  .brand .brand-text { display: none; }
-}
+// Minimum window with a large interface scale (150% leaves ~800px): the screens row wraps instead of running under the buttons.
 @media (max-width: 1100px) {
-  .brand .brand-text {
+  .brand .name {
     display: none;
-  }
-  .topnav {
-    flex-wrap: wrap;
-  }
-  .topnav .nav-item {
-    padding-top: 8px;
-    padding-bottom: 10px;
   }
 }
 
@@ -340,3 +338,196 @@
   }
 }
 
+// Groups row: buttons styled like the old tabs.
+button.nav-item {
+  border: none;
+  background: none;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: -4px;
+    border-radius: 6px;
+  }
+}
+
+// Only four groups: they keep a roomy padding even where the old ten tabs had to squeeze.
+.topnav .nav-item {
+  padding-left: 14px;
+  padding-right: 14px;
+  letter-spacing: 0.08em;
+}
+
+// The four groups, or the open group's screens: both live on the same row.
+.nav-groups,
+.nav-open {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 100%;
+  animation: nav-in 0.18s ease-out;
+}
+.nav-open {
+  align-items: center;
+  gap: 4px;
+}
+@keyframes nav-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+
+// Back to the groups: copper, with arrow and word, so it reads as a button at a glance.
+.nav-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-right: 6px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--copper-dim);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #2c2016, #1f1812);
+  color: var(--copper-2);
+  font-family: var(--font-title);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.15s;
+  }
+  &:hover,
+  &:focus-visible {
+    border-color: var(--copper);
+    color: #fff3e2;
+    box-shadow: 0 0 12px rgba(227, 140, 70, 0.35);
+    outline: none;
+    svg {
+      transform: translateX(-3px);
+    }
+  }
+}
+// Which group is open, between Back and its screens.
+.nav-crumb {
+  flex: none;
+  margin-right: 8px;
+  padding-right: 14px;
+  border-right: 1px solid var(--line-2);
+  font-family: var(--font-title);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--copper);
+}
+
+.sub-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
+  app-icon {
+    color: var(--muted);
+  }
+  &:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+  }
+  &.active {
+    background: var(--panel-2);
+    color: #fff3e2;
+    box-shadow: inset 0 -2px 0 var(--copper);
+    app-icon {
+      color: var(--copper-2);
+    }
+  }
+}
+.sub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--copper-2);
+  box-shadow: 0 0 8px rgba(227, 140, 70, 0.8);
+}
+
+// Castles: a copper badge beside Settings while the league has a castle war.
+.tool.war {
+  position: relative;
+  width: auto;
+  gap: 7px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px 0 7px;
+  border-color: var(--copper-dim);
+  background: linear-gradient(180deg, #2c2016, #1f1812);
+  color: var(--copper-2);
+  font-family: var(--font-title);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  &:hover,
+  &.active {
+    border-color: var(--copper-2);
+    color: #fff3e2;
+  }
+  &.active {
+    box-shadow: 0 0 14px rgba(227, 140, 70, 0.3);
+  }
+}
+.war-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 8px var(--danger);
+}
+
+// Near the minimum width the banner alone stands for the name: the screens and Castles need the room.
+@media (max-width: 1300px) {
+  .brand .name {
+    display: none;
+  }
+}
+// Narrow windows: the crumb goes (Back already says where you are) and the screens get tighter.
+@media (max-width: 1340px) {
+  .nav-crumb {
+    display: none;
+  }
+  .nav-open .sub-item {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+// Minimum window at 150% scale (~800px): the row grows and the screens wrap instead of running under the buttons.
+@media (max-width: 1100px) {
+  .toprow {
+    height: auto;
+    min-height: 52px;
+  }
+  .nav-open {
+    flex-wrap: wrap;
+    padding: 8px 0;
+  }
+}

@@ -24,8 +24,8 @@ import {
   type RewardDef,
   type RewardRow,
 } from './runes-logic';
+import { ninjaImage } from '../ui/ninja-image';
 
-const CDN = 'https://web.poecdn.com';
 const CORE_NAMES: Record<string, string> = { exalted: 'Exalted Orb', chaos: 'Chaos Orb', divine: 'Divine Orb' };
 const MAX_ROWS = 80;
 
@@ -147,7 +147,7 @@ export class RunesOverlayComponent implements AfterViewInit, OnDestroy {
         }
         if (!r.data) continue;
         if (cat === 'Currency' || !Object.keys(this.rates()).length) this.rates.set(r.data.rates);
-        for (const l of Object.values(r.data.lines)) lines.push({ name: l.name, cat, div: l.value, image: l.image ? CDN + l.image : '' });
+        for (const l of Object.values(r.data.lines)) lines.push({ name: l.name, cat, div: l.value, image: ninjaImage(l.image ?? '') });
       }
       this.lines.set(lines);
       if (!lines.length && failed) this.error.set(failed);

@@ -39,9 +39,22 @@ const pressGuard = createPressGuard({ isKeyDown, vkOf, repeatDelayMs: keyRepeatD
 // Keys the app sends to the game, and the game's own copy keys: as a hotkey they would trigger on every copy or paste.
 const SENT_KEYS = new Set(['ctrl+alt+c', 'ctrl+c', 'ctrl+v', 'ctrl+f', 'ctrl+a']);
 
+// Windows registers a symbol key by its place on a US keyboard: on other layouts (ABNT2: ') the hotkey never fires.
+// Only = and - sit in the same place. Kept in step with isLayoutKey (renderer ui/key-label.ts).
+function isLayoutKey(accel) {
+  const s = String(accel || '');
+  const key = s === '+' || s.endsWith('++') ? '+' : s.split('+').pop() || '';
+  return key.length === 1 && !/^[A-Za-z0-9=-]$/.test(key);
+}
+
 function tryRegister(accel, fn) {
   if (SENT_KEYS.has(String(accel).toLowerCase().replace(/\s+/g, ''))) {
     dlog('atalho ignorado (tecla que o app manda ao jogo)', { key: accel });
+    return false;
+  }
+  if (isLayoutKey(accel)) {
+    dlog('atalho NÃO registrado (símbolo muda de lugar em cada teclado)', { key: accel });
+    shared.hotkeyConflicts.add(accel);
     return false;
   }
   try {

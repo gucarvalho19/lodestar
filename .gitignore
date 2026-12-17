@@ -56,7 +56,7 @@ Thumbs.db
 /.claude/settings.local.json
 /scripts/.privacy-patterns.txt
 /.claude/
-dataParser/.cache-poe2db/
+dataParser/.cache-poe2db*/
 
 # mtpoe2-mvp: docs/ e CLAUDE.md são versionados neste fork (o Guia do Exilado ignorava os documentos internos).
 cloudflare/twitch-status/README.md

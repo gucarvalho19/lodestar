@@ -65,9 +65,12 @@ export class CampaignPerfComponent {
     this.flash(this.i18n.t('timer.saved', { file }));
   }
 
+  private flashTimer = 0;
+
   private flash(text: string): void {
     this.state.toast.set(text);
-    setTimeout(() => this.state.toast.set(''), 3500);
+    clearTimeout(this.flashTimer);
+    this.flashTimer = window.setTimeout(() => this.state.toast.set(''), 3500);
   }
 
   private snapshot(): CampaignExport {

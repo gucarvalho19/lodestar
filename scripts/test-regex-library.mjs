@@ -391,9 +391,12 @@ for (const lang of ['en', 'pt']) {
     for (const d of mapDefs) {
       const tok = tk.get(d.id);
       if (!tok) continue;
-      const own = d.patterns.flat().map((l) => l.toLowerCase().replace(/#/g, '7'));
-      ok(own.every((l) => l.includes(tok)), `mapas en: "${tok}" acha todas as linhas do mod ${d.id}`);
-      const other = mapDefs.find((o) => o.id !== d.id && o.patterns.flat().some((l) => l.toLowerCase().replace(/#/g, ' ').includes(tok)));
+      const rx = new RegExp(tok, 'i');
+      // Each variant must be found; a two-line variant by either line.
+      ok(d.patterns.every((v) => v.some((l) => rx.test(l.toLowerCase().replace(/#/g, '7')))), `mapas en: "${tok}" acha o mod ${d.id}`);
+      // A mod whose lines all show up inside a bigger mod may light that one too.
+      const inside = (o) => d.patterns.flat().every((l) => o.patterns.flat().includes(l));
+      const other = mapDefs.find((o) => o.id !== d.id && !inside(o) && o.patterns.flat().some((l) => rx.test(l.toLowerCase().replace(/#/g, ' '))));
       ok(!other, `mapas en: "${tok}" (mod ${d.id}) não acha o mod ${other?.id}`);
       ok(!MAP_COMMON.some((c) => c.includes(tok)), `mapas en: "${tok}" não acha linhas comuns`);
     }

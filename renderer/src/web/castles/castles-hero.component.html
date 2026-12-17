@@ -1,0 +1,52 @@
+<section class="hero">
+  <img class="art" src="art/castles/hero.webp" alt="" />
+  <div class="in">
+    <app-castles-crest class="crest" [size]="104" />
+    <div class="txt">
+      <div class="eyebrow">{{ 'castles.eyebrow' | t }}</div>
+      <h1>Conquerors of Wraeclast</h1>
+      @if (svc.state(); as s) {
+        @if (s.status === 'no-war') {
+          <p class="sub">{{ 'castles.noWar.short' | t }}</p>
+        } @else if (s.castles.length) {
+          <p class="sub">
+            <b>{{ 'castles.count' | t: { n: s.castles.length } }}</b>
+            @if (updated()) {
+              · {{ 'castles.updated' | t: { t: updated() } }}
+            }
+            @if (next()) {
+              · {{ 'castles.next' | t: { t: next() } }}
+            }
+          </p>
+        } @else {
+          <p class="sub">{{ 'castles.loading' | t }}</p>
+        }
+        @if (svc.failed()) {
+          <p class="stale"><app-icon name="info" [size]="14" /> {{ 'castles.actionFailed' | t }}</p>
+        }
+        @if (staleAt()) {
+          <p class="stale"><app-icon name="info" [size]="14" /> {{ 'castles.stale' | t: { t: staleAt() } }}</p>
+        }
+      } @else {
+        <p class="sub">{{ 'castles.loading' | t }}</p>
+      }
+    </div>
+    <div class="side">
+      <button type="button" class="how" (click)="guide.emit()" [title]="'castles.howItWorks.d' | t">
+        <span class="how-ic" aria-hidden="true"><app-icon name="help" [size]="16" /></span>
+        <span class="how-txt">{{ 'castles.howItWorks' | t }}</span>
+        <app-icon class="how-arrow" name="chevronDown" [size]="14" />
+      </button>
+      @if (leagues().length > 1) {
+        <div class="leagues" role="group" [attr.aria-label]="'castles.league' | t">
+          @for (l of leagues(); track l.name) {
+            <button class="lg" [class.on]="l.on" [attr.aria-pressed]="l.on" [title]="l.name" [disabled]="svc.busy()" (click)="pick(l.name)">{{ l.label }}</button>
+          }
+        </div>
+      }
+      <button class="btn small ghost refresh" [disabled]="svc.busy()" (click)="svc.refresh()" [title]="'castles.refresh.d' | t">
+        <app-icon name="reset" [size]="14" /> {{ 'castles.refresh' | t }}
+      </button>
+    </div>
+  </div>
+</section>

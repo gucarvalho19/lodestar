@@ -11,8 +11,8 @@ const CHALLENGE_HOST = 'challenges.cloudflare.com';
 const SITES = {
   ninja: { partition: 'persist:follow-ninja', hosts: [HOSTS.ninja] },
   mobalytics: { partition: 'persist:follow-mobalytics', hosts: [HOSTS.mobalytics] },
-  // The planner reads its tree and gem data from wp.icy-veins.com (same owner).
-  poevault: { partition: 'persist:follow-poevault', hosts: [HOSTS.poevault, HOSTS.poevaultData] },
+  // The planner reads its tree and gem data from icy-veins.com (same owner).
+  poevault: { partition: 'persist:follow-poevault', hosts: [HOSTS.poevault, HOSTS.poevaultData, HOSTS.poevaultStatic] },
 };
 const HIDDEN_TIMEOUT_MS = 30000;
 const CHALLENGE_TIMEOUT_MS = 180000;

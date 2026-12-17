@@ -18,7 +18,8 @@ const BLOCK_FIELDS = { flow: ['before', 'after', 'cur'], code: ['label', 'patter
 
 export function buildContent({ write = true } = {}) {
   const errors = [];
-  const fail = (where, msg) => errors.push(`${where}: ${msg}`);
+  // Returns undefined, so a failed readJson is skipped by the callers' `if (!x)` guards.
+  const fail = (where, msg) => void errors.push(`${where}: ${msg}`);
 
   const readJson = (file) => {
     const where = path.relative(root, file).replaceAll('\\', '/');

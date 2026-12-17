@@ -1,31 +1,61 @@
 <header class="topbar">
-  <div class="brand">
-    <app-emblem class="emblem" />
-    <div class="brand-text">
+  <div class="toprow">
+    <div class="brand">
+      <app-emblem class="emblem" />
       <span class="name">Lodestar</span>
-      <span class="rule"><i></i><b></b><i></i></span>
     </div>
-  </div>
 
-  <nav class="topnav">
-    @for (item of nav; track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="active" class="nav-item">
-        {{ item.label | t }}
-        @if (item.path === '/filtro' && lootfilterNotice.updateAvailable()) {
-          <span class="nav-dot" [title]="'lf.updateDot' | t" [attr.aria-label]="'lf.updateDot' | t"></span>
-        }
+    <nav class="topnav" [attr.aria-label]="'nav.groups' | t">
+      @if (openGroup(); as g) {
+        <div class="nav-open" [attr.aria-label]="g.label | t" role="group">
+          <button type="button" class="nav-back" (click)="backToGroups()" [title]="'nav.backHint' | t">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            {{ 'nav.back' | t }}
+          </button>
+          <span class="nav-crumb" aria-hidden="true">{{ g.label | t }}</span>
+          @for (l of g.links; track linkKey(l)) {
+            <a class="sub-item" [routerLink]="l.path" [queryParams]="l.tab ? { tab: l.tab } : null" [class.active]="isActive(l)" [attr.aria-current]="isActive(l) ? 'page' : null">
+              <app-icon [name]="l.icon" [size]="16" />
+              {{ l.label | t }}
+              @if (l.path === '/filtro' && lootfilterNotice.updateAvailable()) {
+                <span class="sub-dot" [title]="'lf.updateDot' | t" [attr.aria-label]="'lf.updateDot' | t"></span>
+              }
+            </a>
+          }
+        </div>
+      } @else {
+        <div class="nav-groups">
+          @for (g of groups; track g.id) {
+            <button type="button" class="nav-item" [class.active]="current()?.group?.id === g.id" [attr.aria-current]="current()?.group?.id === g.id ? 'true' : null" (click)="showGroup(g)">
+              {{ g.label | t }}
+              @if (g.id === 'items' && lootfilterNotice.updateAvailable()) {
+                <span class="nav-dot" [title]="'lf.updateDot' | t" [attr.aria-label]="'lf.updateDot' | t"></span>
+              }
+            </button>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="tools">
+      @if (castles.available()) {
+        <a class="tool war" routerLink="/castelos" routerLinkActive="active" [title]="'nav.castles' | t">
+          <app-castles-crest [size]="20" />
+          <span class="war-label">{{ 'nav.castles' | t }}</span>
+          @if (castlesUnderAttack()) {
+            <span class="war-dot" [title]="'nav.castlesAttacked' | t" [attr.aria-label]="'nav.castlesAttacked' | t"></span>
+          }
+        </a>
+      }
+      <a class="tool help-btn" routerLink="/ajuda" routerLinkActive="active">{{ 'nav.help' | t }}</a>
+      @if (problem()) {
+        <button type="button" class="tool alert" (click)="openProblem()" [title]="problem()! | t" [attr.aria-label]="problem()! | t">!</button>
+      }
+      <!-- Sits against the window buttons and looks like one of them. -->
+      <a class="caption-btn" routerLink="/configuracoes" routerLinkActive="active" [title]="'nav.settings' | t" [attr.aria-label]="'nav.settings' | t">
+        <app-icon name="gear" [size]="18" />
       </a>
-    }
-  </nav>
-
-  <div class="tools">
-    @if (problem()) {
-      <button type="button" class="tool alert" (click)="openProblem()" [title]="problem()! | t" [attr.aria-label]="problem()! | t">!</button>
-    }
-    <a class="tool" routerLink="/configuracoes" routerLinkActive="active" [title]="'nav.settings' | t" [attr.aria-label]="'nav.settings' | t">
-      <app-icon name="gear" [size]="20" />
-    </a>
-    <a class="tool help-btn" routerLink="/ajuda" routerLinkActive="active">{{ 'nav.help' | t }}</a>
+    </div>
   </div>
 </header>
 

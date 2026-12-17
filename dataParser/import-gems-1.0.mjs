@@ -79,7 +79,7 @@ for (const name of names) {
   }
   const file = `v1-${path.basename(src)}`;
   const dest = path.join(gemDir, file);
-  if (!fs.existsSync(dest)) {
+  if (!fs.existsSync(dest) || fs.statSync(dest).size < 100) {
     const pic = await get(new URL(src, SITE).href);
     await sleep(PAUSE_MS);
     if (!pic) {

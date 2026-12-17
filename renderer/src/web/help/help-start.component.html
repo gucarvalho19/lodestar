@@ -7,7 +7,7 @@
       @if (state(id) === 'off') {
         <small class="tag">{{ 'help.off' | t }}</small>
       } @else if (refused(id)) {
-        <small class="warn">{{ 'help.hk.refused' | t }}</small>
+        <small class="warn">{{ refusedText(id) | t }}</small>
       }
     </div>
   }
@@ -48,7 +48,7 @@
                 <small class="tag">{{ 'help.off' | t }}</small>
               }
               @if (refused(id)) {
-                <small class="warn">{{ 'help.hk.refused' | t }}</small>
+                <small class="warn">{{ refusedText(id) | t }}</small>
               }
             </div>
             <app-hotkey-field [name]="id" [single]="!!m.single" [label]="'help.hk.' + id | t" />

@@ -126,7 +126,7 @@ export class FollowService {
   }
 
   async reload(): Promise<void> {
-    const r = await bridge.follow.active();
+    const r = await bridge.follow.active().catch(() => ({ ok: false as const, data: null }));
     let build = r.ok ? r.data : null;
     this.keepUpgrader = !r.ok;
     // Before builds were one: the Upgrader build chosen then becomes the followed one, so nothing disappears.

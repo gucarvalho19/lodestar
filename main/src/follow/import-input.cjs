@@ -20,6 +20,7 @@ const HOSTS = Object.freeze({
   mobalytics: 'mobalytics.gg',
   poevault: 'poe-vault.com',
   poevaultData: 'wp.icy-veins.com',
+  poevaultStatic: 'static.icy-veins.com',
   poe2db: 'poe2db.tw',
   pastebin: 'pastebin.com',
   rentry: 'rentry.co',

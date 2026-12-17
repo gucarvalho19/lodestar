@@ -138,16 +138,42 @@ test('forma oposta no site, singular e nota entre parênteses', () => {
   assert.ok(match.missing.some((m) => m.id === 'Map has #% increased Magic Monsters'));
 });
 
-// With the cached site data (if the app already downloaded it) every tablet mod must find an id.
-const cache = process.env.APPDATA && path.join(process.env.APPDATA, 'lodestar', 'price-data', 'trade-data-en.json');
-if (cache && fs.existsSync(cache)) {
-  test('dados do site em cache: todos os mods de tábua acham um id', () => {
-    const site = JSON.parse(fs.readFileSync(cache, 'utf8'));
-    const m = matchTabletStats(defs, site.stats);
+// Every tablet mod against the real site data: TRADE_STATS_EN / TRADE_STATS_PT (api/trade2/data/stats JSON) or the app's cache.
+// Optional TABLET_RESEARCH=<tablet-mods.json> adds the full mod list (PoE2DB) to the check.
+const siteStats = (lang) => {
+  const env = process.env[`TRADE_STATS_${lang.toUpperCase()}`];
+  if (env) return JSON.parse(fs.readFileSync(env, 'utf8')).result;
+  const cache = process.env.APPDATA && path.join(process.env.APPDATA, 'lodestar', 'price-data', `trade-data-${lang}.json`);
+  return cache && fs.existsSync(cache) ? JSON.parse(fs.readFileSync(cache, 'utf8')).stats : null;
+};
+const siteEn = siteStats('en');
+if (siteEn) {
+  const research = process.env.TABLET_RESEARCH ? JSON.parse(fs.readFileSync(process.env.TABLET_RESEARCH, 'utf8')) : [];
+  const allDefs = [...defs, ...research.map((r) => ({ key: `research: ${r.text}`, texts: [r.text] }))];
+  const m = matchTabletStats(allDefs, siteEn);
+
+  test(`dados do site: todos os ${allDefs.length} mods de tábua acham um id`, () => {
     assert.deepEqual(m.missing.map((x) => x.text), []);
   });
-}
 
+  test('dados do site: consulta com todos os mods só usa ids que o site conhece', () => {
+    const known = new Set(siteEn.flatMap((g) => g.entries.map((e) => e.id)));
+    const q = buildTabletTradeQuery({ want: [...m.ids.values()].map((stats) => ({ stats, min: 1 })), wantMode: 'all', avoid: [...m.ids.values()].flat() });
+    for (const group of q.query.stats) for (const f of group.filters) assert.ok(known.has(f.id), f.id);
+  });
+
+  // The app always matches the English text; the Portuguese site must know the same ids.
+  const sitePt = siteStats('pt');
+  if (sitePt) {
+    test('dados do site em português: os mesmos ids existem no site br', () => {
+      const known = new Set(sitePt.flatMap((g) => g.entries.map((e) => e.id)));
+      const absent = [...m.ids.entries()].filter(([, stats]) => !stats.some((s) => known.has(s.id))).map(([k]) => k);
+      assert.deepEqual(absent, []);
+    });
+  }
+} else {
+  console.log('(sem dados do site: conferência dos mods reais pulada)');
+}
 
 // Real tablet copied from the game (docs/EXEMPLOS_ITENS.md), as the stash search sees it: no headers, no ranges.
 const IRRADIATED_PT = [

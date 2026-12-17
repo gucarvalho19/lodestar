@@ -8,8 +8,8 @@ export function demoLiveState(): LiveState {
   const now = Date.now();
   const url = 'https://www.pathofexile.com/trade2/search/poe2/Standard/demo';
   return {
-    max: 3,
-    runMs: 30 * 60 * 1000,
+    max: 10,
+    runMs: 60 * 60 * 1000,
     warnMs: 2 * 60 * 1000,
     searches: [
       { id: 's1', name: 'Cajado +3', league: 'Standard', searchId: 'demo1', url, status: 'live', reason: '', expiresAt: now + 21 * 60 * 1000, found: 2, maxPrice: { amount: 8, currency: 'divine', text: 'Divine Orb', image: DIVINE } },

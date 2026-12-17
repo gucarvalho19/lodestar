@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadFixtures, loadTradeData, ptTranslator, root, runner } from './item-fixtures.mjs';
+import { fixtureText, loadFixtures, loadTradeData, ptTranslator, root, runner } from './item-fixtures.mjs';
 
 const { parseItem, scaleParts, modifiersPage } = await import('../renderer/src/parser/item-parser.ts');
 const { parseMap } = await import('../renderer/src/parser/map-parser.ts');
@@ -14,7 +14,7 @@ const { test, note, done } = runner('leitura de itens');
 const fixtures = loadFixtures();
 const en = fixtures.filter((f) => f.lang === 'en');
 const pt = fixtures.filter((f) => f.lang === 'pt');
-const byName = (n) => fixtures.find((f) => f.name === n).text;
+const byName = (n) => fixtureText(fixtures, n);
 const lineOf = (parts) => parts.map((p) => p.text ?? p.shown ?? '').join('');
 const modTexts = (item) => item.mods.map((m) => m.lines.map(lineOf));
 const allValues = (item) => item.mods.flatMap((m) => m.lines.flat()).flatMap((p) => [p.value, p.min, p.max]).filter((v) => v !== undefined);
@@ -67,6 +67,13 @@ test('Breach Ring: cabeçalho, requisitos, ilvl e os 6 mods com tier e nome', ()
   assert.deepEqual(it.mods.map((m) => m.name), [undefined, 'Humming', 'Gentian', 'of the Titan', 'of the Philosopher', 'of Euphoria']);
   assert.equal(it.mods[1].tags, 'Damage, Elemental, Lightning, Attack');
   assert.deepEqual([it.prefixes, it.suffixes, it.maxAffixes, it.advanced, it.corrupted], [2, 3, 3, true, false]);
+});
+
+test('Ventor\'s Gamble: faixas que cruzam o zero ("-29(-40-+40)", "25(25--25)") viram valor, mínimo e máximo', () => {
+  const it = parseItem(byName('items/ventors-gamble-foil-reduced.txt'));
+  const vals = it.mods.flatMap((m) => m.lines.flatMap((l) => l.filter((p) => p.value !== undefined).map((p) => [p.value, p.min, p.max])));
+  assert.deepEqual(vals, [[15, 6, 15], [12, 0, 80], [5, 0, 20], [25, 25, -25], [3, -40, 40], [-9, -40, 40], [-29, -40, 40]]);
+  assert.ok(it.mods.every((m) => m.roll === undefined || Number.isFinite(m.roll)), 'qualidade do roll NaN');
 });
 
 test('Breach Ring: valores, faixas e qualidade do roll', () => {

@@ -415,11 +415,37 @@ export const HELP_PT: HelpSection[] = [
     ],
   },
   {
+    id: 'castelos',
+    icon: 'shield',
+    title: 'Castelos',
+    short: 'A guerra das facções da liga.',
+    intro: 'Na liga Conquerors of Wraeclast, as facções Ezomyte, Maraketh e Karui disputam os castelos do atlas. O botão **Castelos** aparece no canto de cima, ao lado das Configurações, enquanto a guerra está valendo.',
+    blocks: [
+      {
+        t: 'list',
+        items: [
+          '**Placar**: quantos castelos cada facção tem, a parte do atlas e quanto mudou hoje.',
+          '**Ranking e conquistas**: os jogadores com mais castelos e os castelos que trocaram de dono desde que você abriu o app.',
+          '**Mapa da guerra**: cada castelo com o emblema da facção. O tracejado dourado marca a fronteira entre facções.',
+        ],
+      },
+      {
+        t: 'p',
+        text: 'Digite a sua conta (**Nome#1234**) para ver os seus castelos em destaque: brilho dourado e coroa nos seus, brilho vermelho e um triângulo de perigo nos que estão sob ataque.',
+      },
+      {
+        t: 'tip',
+        text: '**Dica:** em **Configurações → Geral e interface → Castelos** você liga o card por cima do jogo e os avisos do Windows quando um castelo seu for atacado ou perdido.',
+      },
+      { t: 'goto', label: 'Abrir os Castelos', route: '/castelos' },
+    ],
+  },
+  {
     id: 'ferramentas',
     icon: 'sliders',
     title: 'Ferramentas',
     short: 'Funções menores do dia a dia.',
-    intro: 'A aba Ferramentas reúne funções menores que ajudam no dia a dia do jogo. Cada uma fica em um item do menu lateral.',
+    intro: 'Funções menores que ajudam no dia a dia do jogo. Elas ficam nos grupos da barra de cima: Craft e Instill em **Itens**; Economia e Busca ao vivo em **Mercado**; Macros, Alarmes e Notas em **Utilidades**.',
     blocks: [
       { t: 'h', text: 'Macros' },
       {
@@ -437,16 +463,15 @@ export const HELP_PT: HelpSection[] = [
         t: 'p',
         text: 'Mostra quais passivas você consegue fazer com as suas emoções. Digite quantas você tem ou passe o mouse numa pilha no jogo e aperte [[hk:omnikey]]. Depois, clique numa passiva para buscá-la no jogo.',
       },
-      { t: 'h', text: 'Alarmes, Notas e Trocas' },
+      { t: 'h', text: 'Alarmes e Notas' },
       {
         t: 'list',
         items: [
           '**Alarmes**: crie um temporizador ou escolha um horário. O aviso toca um som e aparece por cima do jogo.',
           '**Notas**: um caderno com modelos e lista de objetivos. Você pode fixar uma nota por cima do jogo.',
-          '**Trocas**: calcula a razão entre moedas e guarda um diário das suas compras e vendas.',
         ],
       },
-      { t: 'goto', label: 'Abrir as Ferramentas', route: '/ferramentas' },
+      { t: 'goto', label: 'Abrir os Macros', route: '/ferramentas' },
     ],
   },
   {

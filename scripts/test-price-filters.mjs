@@ -2,7 +2,7 @@
 // The part that matches mods needs the trade lists the app saved (open one price check before running); without them it is skipped.
 // Usage: node --no-warnings scripts/test-price-filters.mjs
 import assert from 'node:assert/strict';
-import { EMPTY_DATA, loadFixtures, loadTradeData, makePriceData, ptTranslator, runner } from './item-fixtures.mjs';
+import { EMPTY_DATA, fixtureText, loadFixtures, loadTradeData, makePriceData, ptTranslator, runner } from './item-fixtures.mjs';
 
 const { parseItem } = await import('../renderer/src/parser/item-parser.ts');
 const { buildPlan } = await import('../renderer/src/web/price-check/filters/create-plan.ts');
@@ -19,7 +19,7 @@ const { buildSearchQuery } = await import('../renderer/src/web/price-check/trade
 
 const { test, note, done } = runner('filtros do price check');
 const fixtures = loadFixtures();
-const byName = (n) => fixtures.find((f) => f.name === n).text;
+const byName = (n) => fixtureText(fixtures, n);
 const EXACT = 0;
 const BROAD = 10;
 
@@ -36,7 +36,9 @@ function checkRanges(label, plan, range) {
     assert.ok(s.min <= s.value + 1e-9, `${label}: ${s.text} min ${s.min} > valor ${s.value}`);
     const fixed = plan.fixedRange || range === EXACT;
     if (fixed) assert.ok(s.value - s.min < 0.011, `${label}: exato mas ${s.text} min ${s.min} != ${s.value}`);
-    else assert.ok(s.min >= (s.value >= 0 ? s.value * 0.9 : s.value * 1.1) - 1.01, `${label}: amplo demais em ${s.text}: ${s.min}`);
+    // Uniques widen by a share of the roll range (EE2), not of the value.
+    const spread = plan.rarity === 'Unique' && s.kind === 'stat' && s.hi > s.lo ? Math.max(s.lo, s.value - (s.hi - s.lo) * 0.1) : s.value >= 0 ? s.value * 0.9 : s.value * 1.1;
+    if (!fixed) assert.ok(s.min >= spread - 1.01, `${label}: amplo demais em ${s.text}: ${s.min}`);
   }
   for (const n of ['ilvl', 'quality', 'gemLevel', 'tier', 'sockets', 'gemSockets']) {
     const f = plan.filters[n];
@@ -589,6 +591,16 @@ if (!trade) {
     assert.notDeepEqual(createStatFilters(split, data, BROAD, false).stats.map((s) => s.tradeId), ['explicit.stat_3686924792']);
   });
 
+
+  test('Ventor\'s Gamble (Discord 16/12): as 3 resistências com faixa -40 a +40 são reconhecidas', () => {
+    for (const n of ['ventors-gamble-foil-reduced.txt', 'ventors-gamble-zero-life.txt', 'ventors-gamble-foil.txt']) {
+      const { stats, unmatched } = createStatFilters(read('items/' + n), data, BROAD, false);
+      assert.deepEqual(unmatched, [], n);
+      const res = stats.filter((s) => /Resistance/.test(s.text));
+      assert.equal(res.length, 3, n);
+      assert.ok(res.every((s) => s.lo === -40 && s.hi === 40), n);
+    }
+  });
 
   test('textos reais de 14/12: Barya, Ultimatum, Kulemak, Knight-errant, frasco, charm, moeda e escudo não identificado', () => {
     const q = (n) => buildSearchQuery(buildPlan(read('items/' + n), data, BROAD), 'online').query;

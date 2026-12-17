@@ -1,0 +1,180 @@
+<section class="map" #box>
+  <h3 class="ct">{{ 'castles.map' | t }}</h3>
+  <svg
+    class="war"
+    #svg
+    [class.grabbing]="dragging()"
+    [class.only]="onlyMine()"
+    [attr.viewBox]="viewBox()"
+    role="img"
+    [attr.aria-label]="'castles.map' | t"
+    (wheel)="wheel($event, svg)"
+    (mousedown)="dragStart($event)"
+  >
+    <defs>
+      <filter id="cw-glow-gold" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="7" /></filter>
+      <filter id="cw-glow-red" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="8" /></filter>
+      <radialGradient id="cw-bg" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#26241f" /><stop offset="1" stop-color="#121212" /></radialGradient>
+      <filter id="cw-grain">
+        <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch" />
+        <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0" />
+      </filter>
+    </defs>
+    <rect x="-4000" y="-4000" width="10000" height="10000" fill="#121212" />
+    <rect [attr.width]="size().w" [attr.height]="size().h" fill="url(#cw-bg)" />
+    <rect [attr.width]="size().w" [attr.height]="size().h" filter="url(#cw-grain)" />
+
+    @let d = deco();
+    <g class="deco" fill="none" stroke="#c9a46a" stroke-opacity=".07">
+      @for (r of d.rings; track r) {
+        <circle [attr.cx]="d.cx" [attr.cy]="d.cy" [attr.r]="r" />
+      }
+      @for (l of d.rays; track $index) {
+        <line [attr.x1]="l.x1" [attr.y1]="l.y1" [attr.x2]="l.x2" [attr.y2]="l.y2" />
+      }
+      @for (m of d.marks; track $index) {
+        <circle [attr.cx]="m[0]" [attr.cy]="m[1]" r="70" />
+        <circle [attr.cx]="m[0]" [attr.cy]="m[1]" r="30" />
+      }
+    </g>
+
+    <g class="links">
+      @for (l of links(); track l.key) {
+        @if (l.front) {
+          <line [attr.x1]="l.x1" [attr.y1]="l.y1" [attr.x2]="l.x2" [attr.y2]="l.y2" stroke="#d9b36c" stroke-opacity=".75" stroke-width="2" stroke-dasharray="6 6" />
+        } @else {
+          <line [attr.x1]="l.x1" [attr.y1]="l.y1" [attr.x2]="l.x2" [attr.y2]="l.y2" stroke="#8a8580" stroke-opacity=".35" stroke-width="1.3" />
+        }
+      }
+    </g>
+
+    <g class="nodes">
+      @for (n of nodes(); track n.c.index) {
+        <g
+          class="node"
+          [class.dim]="(onlyMine() && !n.mine) || (pickedSet().size > 0 && !pickedSet().has(n.c.index))"
+          [attr.transform]="'translate(' + n.x + ',' + n.y + ')'"
+          [style.color]="n.color"
+          (mouseenter)="showTip(n, $event, box)"
+          (mousemove)="showTip(n, $event, box)"
+          (mouseleave)="hover.set(null)"
+        >
+          @if (n.mine) {
+            <circle class="glow gold" [attr.r]="n.r + 14" fill="#ffb640" filter="url(#cw-glow-gold)" />
+          }
+          @if (pickedSet().has(n.c.index)) {
+            <circle class="glow pick" [attr.r]="n.r + 14" fill="#fff1d6" filter="url(#cw-glow-gold)" />
+            <circle [attr.r]="n.r + 6" fill="none" stroke="#fff1d6" stroke-width="3" />
+          }
+          @if (n.danger) {
+            <circle class="glow red" [attr.r]="n.r + 16" fill="#ff2a1a" filter="url(#cw-glow-red)" />
+            <circle class="ring" [attr.r]="n.r + 9" fill="none" stroke="#ff4a36" stroke-width="3" />
+          }
+          @if (n.mine) {
+            <circle [attr.r]="n.r + 6" fill="none" stroke="#ffcf6e" stroke-width="3.2" />
+          }
+          @if (n.fort) {
+            <rect [attr.x]="-n.r - 7" [attr.y]="-n.r - 7" [attr.width]="2 * n.r + 14" [attr.height]="2 * n.r + 14" fill="none" stroke="#c9a46a" stroke-opacity=".7" stroke-width="1.5" transform="rotate(45)" />
+          }
+          <circle [attr.r]="n.r + 1.5" fill="#000" fill-opacity=".45" />
+          <circle [attr.r]="n.r" fill="#151311" [attr.stroke]="n.color" stroke-width="2.4" />
+          <circle [attr.r]="n.r - 1.2" [attr.fill]="n.color" fill-opacity=".16" />
+          <svg [cwGlyph]="n.c.faction" [attr.x]="-n.r * 0.9" [attr.y]="-n.r * 0.95" [attr.width]="n.r * 1.8" [attr.height]="n.r * 1.8" />
+          @if (n.mine) {
+            <svg [attr.x]="-11" [attr.y]="-n.r - 27" width="22" height="22" viewBox="0 0 24 24">
+              <path d="M3 18l1.5-10 5 4.5L12 5l2.5 7.5 5-4.5L21 18z" fill="#ffd98a" stroke="#6b4512" stroke-width="1.4" stroke-linejoin="round" />
+              <rect x="3" y="18.5" width="18" height="2.6" rx="1" fill="#ffd98a" stroke="#6b4512" stroke-width="1.2" />
+            </svg>
+          }
+          @if (n.danger) {
+            <svg class="blink" [attr.x]="n.r - 6" [attr.y]="-n.r - 14" width="24" height="24" viewBox="0 0 24 24">
+              <path d="M12 2.5L22.5 21H1.5z" fill="#ff4a36" stroke="#2a0805" stroke-width="1.5" stroke-linejoin="round" />
+              <rect x="10.8" y="8.5" width="2.4" height="7" rx="1" fill="#fff" />
+              <circle cx="12" cy="18" r="1.4" fill="#fff" />
+            </svg>
+          }
+          @if (n.pill) {
+            <rect [attr.x]="-n.pillW / 2" [attr.y]="n.r + 8" [attr.width]="n.pillW" height="20" rx="10" fill="#120f0c" [attr.stroke]="n.danger ? '#ff4a36' : '#ffcf6e'" stroke-width="1.6" />
+            <text class="pill" font-size="13" font-weight="700" letter-spacing="1" [attr.y]="n.r + 22.5" text-anchor="middle" [attr.fill]="n.danger ? '#ff4a36' : '#ffcf6e'">{{ n.pill }}</text>
+          }
+        </g>
+      }
+    </g>
+  </svg>
+
+  <div class="zoom">
+    <button (click)="zoomIn()" [title]="'castles.map.zoomIn' | t" [attr.aria-label]="'castles.map.zoomIn' | t">+</button>
+    <button (click)="zoomOut()" [title]="'castles.map.zoomOut' | t" [attr.aria-label]="'castles.map.zoomOut' | t">−</button>
+    <button class="fit" (click)="fit()" [title]="'castles.map.fit' | t" [attr.aria-label]="'castles.map.fit' | t">⤢</button>
+  </div>
+
+  @if (picked(); as p) {
+    <div class="pick-chip" role="status">
+      <span>{{ 'castles.map.picked' | t: { a: p, n: pickedNodes().length } }}</span>
+      <button type="button" (click)="clearPick.emit()">{{ 'castles.map.clearPick' | t }}</button>
+    </div>
+  }
+
+  @if (account()) {
+    <div class="mine-panel">
+      <div class="h"><app-castles-mark kind="crown" [size]="18" /> {{ 'castles.map.mine' | t: { n: mine().length } }}</div>
+      @for (n of mine(); track n.c.index) {
+        <button class="r" [class.atk]="n.danger" (click)="focus(n.c.index)">
+          <app-castles-mark [kind]="n.danger ? 'danger' : 'safe'" [size]="16" />
+          {{ 'castles.castle' | t: { n: n.c.index } }}
+          <b>{{ (n.danger ? 'castles.map.underAttack' : 'castles.map.safe') | t }}</b>
+        </button>
+      } @empty {
+        <p class="none">{{ 'castles.map.noneMine' | t }}</p>
+      }
+      @if (mine().length) {
+        <label class="only">
+          <input type="checkbox" [checked]="onlyMine()" (change)="onlyMine.set($any($event.target).checked)" />
+          {{ 'castles.map.onlyMine' | t }}
+        </label>
+      }
+    </div>
+  }
+
+  <div class="legend">
+    @for (f of factions; track f.id) {
+      <span><app-castles-emblem [faction]="f.id" [size]="22" />{{ f.id }}</span>
+    }
+    <i class="sep"></i>
+    <span>
+      <svg width="26" height="6" aria-hidden="true"><line x1="0" y1="3" x2="26" y2="3" stroke="#d9b36c" stroke-width="2" stroke-dasharray="6 4" /></svg>
+      {{ 'castles.map.front' | t }}
+    </span>
+    <span><app-castles-mark kind="danger" [size]="18" />{{ 'castles.map.legendDanger' | t }}</span>
+    <span><app-castles-mark kind="crown" [size]="18" />{{ 'castles.map.legendMine' | t }}</span>
+    <span><app-castles-mark kind="fort" [size]="18" />{{ 'castles.map.legendFort' | t }}</span>
+  </div>
+
+  @if (hover(); as h) {
+    <div class="tip" [style.left.px]="h.left" [style.top.px]="h.top">
+      <div class="th">
+        <app-castles-emblem [faction]="h.n.c.faction" [size]="22" />
+        {{ 'castles.castle' | t: { n: h.n.c.index } }}
+        @if (h.n.mine) {
+          · {{ 'castles.tip.yours' | t }}
+        }
+      </div>
+      <div class="tb">
+        <span class="k">{{ 'castles.tip.faction' | t }}</span><span class="v" [style.color]="h.n.color">{{ h.n.c.faction }}</span>
+        <span class="k">{{ 'castles.tip.owner' | t }}</span><span class="v">{{ h.n.c.account || '—' }}</span>
+        <span class="k">{{ 'castles.tip.strength' | t }}</span><span class="v">{{ (h.n.c.strength * 100).toFixed(0) }}%</span>
+        <span class="k">{{ 'castles.tip.commanders' | t }}</span><span class="v">{{ num(h.n.c.commanders) }}</span>
+        <span class="k">{{ 'castles.tip.neighbours' | t }}</span><span class="v">{{ h.n.c.adjacent.length }}</span>
+        @if (taken(h.n.c)) {
+          <span class="k">{{ 'castles.tip.taken' | t }}</span><span class="v">{{ 'castles.ago' | t: { t: taken(h.n.c) } }}</span>
+        }
+        @if (h.n.c.underAttack) {
+          <span class="k bad">{{ 'castles.tip.state' | t }}</span><span class="v bad">{{ 'castles.tip.underAttack' | t }}</span>
+        }
+        @if (h.n.c.bloodMoon) {
+          <span class="k bad">{{ 'castles.tip.state' | t }}</span><span class="v bad">{{ 'castles.tip.bloodMoon' | t }}</span>
+        }
+      </div>
+    </div>
+  }
+</section>

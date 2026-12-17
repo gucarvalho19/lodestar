@@ -136,7 +136,8 @@ export class GuideEngine {
     }
     this.respawnPending = 0;
     const backward = this.allowBackward || initial;
-    this.allowBackward = false;
+    // Kept through the hideout (no act) right after login: the first campaign area decides.
+    if (this.data.actOf(areaId)) this.allowBackward = false;
     // Same area again (Respawn at checkpoint, reload): the player did not go anywhere.
     if (!initial && prevArea === areaId) return;
     if (!this.cfg.config().guide.autoAdvance) return;

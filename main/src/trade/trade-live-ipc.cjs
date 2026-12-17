@@ -9,6 +9,7 @@ const { foregroundInfo } = require('../app/win32.cjs');
 const mainWindow = require('../windowing/main-window.cjs');
 const liveWindow = require('../windowing/live-window.cjs');
 const tradeAuth = require('./trade-auth.cjs');
+const { assertLiveSocketUrl, liveCookieHeader } = require('../app/security.cjs');
 const { sendWhisper } = require('./trade-ipc.cjs');
 const { LIVE_WAIT_MS } = require('./trade.cjs');
 const { LiveSearches, LiveError, parseLink, WARN_MS, MAX_SEARCHES, RUN_MS } = require('./trade-live.cjs');
@@ -49,9 +50,11 @@ async function openSocket(url) {
   const trade = shared.trade;
   const until = Math.max(trade?.hostBlockedUntil?.get('www.pathofexile.com') || 0, trade?.gates?.fetch?.blockedUntil || 0);
   if (until > Date.now()) throw new Error('rate limited');
+  // The session only ever goes to the official live search address, with only the cookies it needs.
+  const target = assertLiveSocketUrl(url);
   const ses = tradeAuth.authSession();
   const cookies = await ses.cookies.get({ url: SITE });
-  return new WebSocket(url, { headers: { Origin: SITE, 'User-Agent': ses.getUserAgent(), Cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') } });
+  return new WebSocket(target, { headers: { Origin: SITE, 'User-Agent': ses.getUserAgent(), Cookie: liveCookieHeader(cookies) } });
 }
 
 function fetchNew(search, { ids, token }) {

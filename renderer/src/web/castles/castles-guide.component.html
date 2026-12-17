@@ -1,0 +1,182 @@
+<ng-template #tagList let-tags>
+  @for (tag of tags; track $index) {
+    <span class="tag" [class.of]="tag.src === 'official'" [class.rel]="tag.src === 'reports'">{{ tagLabel(tag) | t }}</span>
+  }
+</ng-template>
+
+<ng-template #chapter let-n let-key="key" let-sub="sub">
+  <header class="chapter" [id]="'cg-' + sectionOf(n)">
+    <span class="ch-num">{{ 'castles.g.chapter' | t: { n: roman[n] } }}</span>
+    <h3>{{ key | t }}</h3>
+    <div class="flourish" aria-hidden="true"><i></i><b></b><i></i></div>
+    @if (sub) {
+      <p class="sub">{{ sub | t }}</p>
+    }
+  </header>
+</ng-template>
+
+<section class="guide" aria-labelledby="cg-title">
+  <header class="banner">
+    <img class="banner-art" src="art/castles/hero.webp" alt="" />
+    <span class="ember e1" aria-hidden="true"></span><span class="ember e2" aria-hidden="true"></span><span class="ember e3" aria-hidden="true"></span>
+    <span class="ember e4" aria-hidden="true"></span><span class="ember e5" aria-hidden="true"></span>
+    <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span>
+    <span class="corner bl" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span>
+    <div class="banner-in">
+      <app-castles-crest class="banner-crest" [size]="76" />
+      <div class="kicker">Conquerors of Wraeclast</div>
+      <h2 id="cg-title">{{ 'castles.g.title' | t }}</h2>
+      <p class="lead">{{ 'castles.g.lead' | t }}</p>
+      <nav class="toc" [attr.aria-label]="'castles.g.title' | t">
+        @for (s of sections; track s; let i = $index) {
+          <button type="button" (click)="jump(s)"><span class="seal">{{ roman[i] }}</span>{{ 'castles.g.toc.' + s | t }}</button>
+        }
+      </nav>
+      <div class="legend">
+        <span class="tag of">{{ 'castles.g.tag.official' | t }}</span>
+        <span class="legend-t">{{ 'castles.g.legend.official' | t }}</span>
+        <span class="tag rel">{{ 'castles.g.tag.reports' | t }}</span>
+        <span class="legend-t">{{ 'castles.g.legend.reports' | t }}</span>
+      </div>
+    </div>
+  </header>
+
+  <ng-container *ngTemplateOutlet="chapter; context: { $implicit: 0, key: 'castles.g.path.h', sub: 'castles.g.path.d' }" />
+  <ol class="road">
+    @for (s of steps; track s.title; let i = $index; let last = $last) {
+      <li class="stop reveal" [class.war]="last">
+        <div class="node" aria-hidden="true">{{ i + 1 }}</div>
+        <div class="stop-card">
+          <h4>{{ s.title | t }}</h4>
+          <p>{{ s.text | t }}</p>
+          @if (i === 1) {
+            <div class="keeps" aria-hidden="true">
+              @for (f of factions; track f.id) {
+                <figure>
+                  <img src="art/castles/factions.webp" [style.object-view-box]="f.crop" alt="" />
+                  <figcaption [style.color]="f.color">{{ f.id }}</figcaption>
+                </figure>
+              }
+            </div>
+          }
+          <div class="where">
+            @if (s.where) {
+              <span>{{ s.where | t }}</span>
+            }
+            <ng-container *ngTemplateOutlet="tagList; context: { $implicit: s.tags }" />
+          </div>
+        </div>
+      </li>
+    }
+  </ol>
+
+  <ng-container *ngTemplateOutlet="chapter; context: { $implicit: 1, key: 'castles.g.siege.h', sub: 'castles.g.siege.d' }" />
+  <div class="duo">
+    <article class="panel siege reveal">
+      <div class="panel-art" aria-hidden="true"><img src="art/castles/hero.webp" alt="" /></div>
+      <h4 class="panel-title"><span class="glyph" aria-hidden="true"></span>{{ 'castles.g.siege.card' | t }}</h4>
+      <ol class="chain">
+        @for (l of siege; track l.b; let i = $index) {
+          <li>
+            <span class="link-n" aria-hidden="true">{{ i + 1 }}</span>
+            <span><b>{{ l.b | t }}</b> {{ l.t | t }} <ng-container *ngTemplateOutlet="tagList; context: { $implicit: l.tags }" /></span>
+          </li>
+        }
+      </ol>
+      <div class="warn"><app-castles-mark kind="danger" [size]="20" /><span>{{ 'castles.g.siege.warn' | t }} <span class="tag of">{{ 'castles.g.tag.official' | t }}</span></span></div>
+    </article>
+    <article class="panel hold reveal">
+      <h4 class="panel-title"><span class="glyph steel" aria-hidden="true"></span>{{ 'castles.g.hold.card' | t }}</h4>
+      <ul class="marks">
+        @for (l of hold; track l.b) {
+          <li>
+            <span class="medal" aria-hidden="true">
+              @if (l.mark) {
+                <app-castles-mark [kind]="l.mark" [size]="22" />
+              }
+            </span>
+            <span><b>{{ l.b | t }}</b> {{ l.t | t }} <ng-container *ngTemplateOutlet="tagList; context: { $implicit: l.tags }" /></span>
+          </li>
+        }
+      </ul>
+    </article>
+  </div>
+
+  <ng-container *ngTemplateOutlet="chapter; context: { $implicit: 2, key: 'castles.g.gains.h', sub: 'castles.g.gains.d' }" />
+  <div class="duo even">
+    <article class="panel gain reveal">
+      <h4 class="panel-title"><span class="glyph gold" aria-hidden="true"></span>{{ 'castles.g.gains.card' | t }}</h4>
+      <ul class="spoils">
+        @for (l of gains; track l.b) {
+          <li>
+            <span class="coin" aria-hidden="true">+</span>
+            <span><b>{{ l.b | t }}</b> {{ l.t | t }} <ng-container *ngTemplateOutlet="tagList; context: { $implicit: l.tags }" /></span>
+          </li>
+        }
+      </ul>
+    </article>
+    <article class="panel lose reveal">
+      <h4 class="panel-title"><span class="glyph ash" aria-hidden="true"></span>{{ 'castles.g.lose.card' | t }}</h4>
+      <ul class="spoils">
+        @for (l of losses; track l.b) {
+          <li>
+            <span class="coin" aria-hidden="true">−</span>
+            <span><b>{{ l.b | t }}</b> {{ l.t | t }} <ng-container *ngTemplateOutlet="tagList; context: { $implicit: l.tags }" /></span>
+          </li>
+        }
+      </ul>
+      <div class="warn"><app-castles-mark kind="danger" [size]="20" /><span>{{ 'castles.g.lose.hc' | t }}</span></div>
+    </article>
+  </div>
+
+  <ng-container *ngTemplateOutlet="chapter; context: { $implicit: 3, key: 'castles.g.ahead.h', sub: null }" />
+  @if (svc.scores().length) {
+    <div class="standings reveal">
+      @for (f of svc.scores(); track f.info.id) {
+        <figure class="keep" [class.first]="f.rank === 1" [style.--fc]="f.info.medal">
+          <img src="art/castles/factions.webp" [style.object-view-box]="f.info.crop" alt="" />
+          <figcaption>
+            <span class="rank">{{ 'castles.g.ahead.rank' | t: { n: f.rank } }}</span>
+            <span class="fname">{{ f.info.id }}</span>
+            <span class="fcount"><b>{{ f.count }}</b> {{ 'castles.g.ahead.castles' | t }}</span>
+          </figcaption>
+          @if (f.rank === 1) {
+            <app-castles-mark class="crown" kind="crown" [size]="26" />
+          }
+        </figure>
+      }
+    </div>
+  }
+  <div class="trio">
+    @for (a of ahead; track a.title; let i = $index) {
+      <article class="note reveal">
+        <span class="note-n" aria-hidden="true">{{ roman[i] }}</span>
+        <h4>{{ a.title | t }}</h4>
+        <p>{{ a.text | t }}</p>
+        <ng-container *ngTemplateOutlet="tagList; context: { $implicit: a.tags }" />
+      </article>
+    }
+  </div>
+
+  <ng-container *ngTemplateOutlet="chapter; context: { $implicit: 4, key: 'castles.g.terms.h', sub: 'castles.g.terms.d' }" />
+  <dl class="terms">
+    @for (term of terms; track term.title) {
+      <div class="term reveal">
+        <span class="medal big" aria-hidden="true"><app-castles-mark [kind]="term.mark" [size]="26" /></span>
+        <div>
+          <dt>{{ term.title | t }}</dt>
+          <dd>{{ term.text | t }}</dd>
+        </div>
+      </div>
+    }
+  </dl>
+
+  <ng-container *ngTemplateOutlet="chapter; context: { $implicit: 5, key: 'castles.g.tips.h', sub: null }" />
+  <ol class="tips">
+    @for (tip of tips; track tip.b; let i = $index) {
+      <li class="tip reveal"><span class="wax" aria-hidden="true">{{ roman[i] }}</span><span><b>{{ tip.b | t }}</b> {{ tip.t | t }}</span></li>
+    }
+  </ol>
+
+  <p class="foot"><app-castles-mark kind="safe" [size]="14" />{{ 'castles.g.foot' | t }}</p>
+</section>

@@ -118,6 +118,30 @@ for (const [label, e] of [
   const v = press('runeshape', e).value;
   ok(v === DEFAULT_HOTKEYS.runeshape || validAccelerator(v), `campo: ${label} não salva tecla inválida (salvou "${v}")`);
 }
+// Symbols are registered by their place on a US keyboard: on ABNT2 Alt+' never fired (player report, 15/12/2026).
+for (const [label, e] of [
+  ["Alt+'", ev("'", { alt: true, code: 'Backquote' })],
+  ['Ctrl+;', ev(';', { ctrl: true, code: 'Slash' })],
+  ['Alt+[', ev('[', { alt: true, code: 'BracketRight' })],
+  ['Ctrl+/', ev('/', { ctrl: true, code: 'IntlRo' })],
+]) {
+  const { c, cfg } = field('priceCheck');
+  c.capture(e);
+  same(cfg.config().hotkeys.priceCheck, DEFAULT_HOTKEYS.priceCheck, `campo: ${label} (símbolo) não é salvo`);
+  ok(c.refused(), `campo: ${label} pede letra ou número`);
+  c.capture(ev('d', { alt: true }));
+  same([cfg.config().hotkeys.priceCheck, c.refused()], ['Alt+D', false], `campo: depois de ${label}, Alt+D salva e o aviso some`);
+}
+same(press('runeshape', ev('!', { ctrl: true, shift: true, code: 'Digit1' })).value, 'Ctrl+Shift+1', 'campo: Ctrl+Shift+1 salva o número, não o !');
+same(press('runeshape', ev('+', { ctrl: true, shift: true, code: 'Equal' })).value, 'Ctrl+Shift+=', 'campo: Ctrl+Shift+= salva o =, não o +');
+same(press('runeshape', ev('/', { ctrl: true, alt: true, code: 'KeyQ' })).value, 'Ctrl+Alt+Q', 'campo: Ctrl+Alt+Q (AltGr+Q = / no ABNT2) salva a letra');
+{
+  const { c } = field('priceCheck');
+  c.capture(ev("'", { alt: true, code: 'Backquote' }));
+  c.capture(ev('Alt', { alt: true }));
+  same(c.refused(), false, 'campo: apertar só o Alt depois de um símbolo volta a pedir a tecla');
+}
+same(['Alt+=', 'Ctrl+-'].map((k) => press('runeshape', ev(k.slice(-1), { [k.startsWith('Alt') ? 'alt' : 'ctrl']: true })).value), ['Alt+=', 'Ctrl+-'], 'campo: = e - continuam aceitos');
 for (const k of ['Escape', 'Backspace', 'Delete']) same(press('passiveTree', ev(k)).value, '', `campo: ${k} apaga o atalho`);
 same(press('guideHold', ev('Escape')).value, 'Escape', 'campo: ESC vira a tecla de segurar do Guia');
 for (const k of ['Backspace', 'Delete']) same(press('guideHold', ev(k)).value, '', `campo: ${k} apaga a tecla de segurar`);
@@ -307,6 +331,11 @@ for (const bad of ['Ctrl+', 'Foo+Bar', '+++', 'Ctrl+Alt', 'Ctrl+Dead', 'F99', 5,
   if (!r) continue;
   ok(r.conflicts.length === 1, `main: tecla inválida ${JSON.stringify(bad)} vira aviso`);
   ok(r.keys.includes('Alt+T') && r.keys.includes('Capslock'), `main: tecla inválida ${JSON.stringify(bad)} não derruba as outras`);
+}
+for (const sym of ["Alt+'", 'Ctrl+;', 'Alt+[', 'Alt++']) {
+  const r = run({ ...base, hotkeys: { ...DEFAULT_HOTKEYS, priceCheck: sym } });
+  ok(!r.keys.includes(sym) && r.conflicts.includes(sym), `main: ${sym} salvo antes não é registrado e vira aviso`);
+  ok(r.keys.includes('Ctrl+Alt+D'), `main: ${sym} não derruba os outros atalhos`);
 }
 {
   taken.add('f6');

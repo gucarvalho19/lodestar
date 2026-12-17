@@ -123,7 +123,7 @@ await test('sem login a busca fica pausada', async () => {
   assert.equal(sockets.length, 0);
 });
 
-await test('conecta, avisa aos 28 min e pausa aos 30', async () => {
+await test('conecta, avisa aos 58 min e pausa aos 60', async () => {
   const { live, clock, sockets, warned } = setup();
   const id = await live.add({ league: 'Standard', searchId: 'Ab12Cd34Ef', name: 'Cajado' });
   assert.match(sockets[0].url, /^wss:\/\/www\.pathofexile\.com\/api\/trade2\/live\/poe2\/Standard\/Ab12Cd34Ef$/);
@@ -141,7 +141,7 @@ await test('conecta, avisa aos 28 min e pausa aos 30', async () => {
   assert.ok(sockets[0].closed);
 });
 
-await test('renovar devolve os 30 min (rodando ou pausada)', async () => {
+await test('renovar devolve a hora (rodando ou pausada)', async () => {
   const { live, clock, sockets } = setup();
   const id = await live.add({ league: 'Standard', searchId: 'Ab12Cd34Ef' });
   sockets[0].onopen();

@@ -3,6 +3,7 @@ import { ConfigService, defaultHotkeys } from '../background/config.service';
 import { LogWatcherService } from '../background/log-watcher.service';
 import { TPipe } from '../i18n/i18n';
 import { HotkeyFieldComponent } from '../ui/hotkey-field.component';
+import { isLayoutKey } from '../ui/key-label';
 import { assignHotkey } from '../ui/hotkey-swap';
 import { hotkeyState, type HotkeyId } from '../ui/hotkey-state';
 import { IconComponent } from '../ui/icon.component';
@@ -37,6 +38,10 @@ export class HelpStartComponent {
 
   protected refused(id: HotkeyId): boolean {
     return hasConflict(this.cfg.config().hotkeys[id] ?? '', this.conflicts());
+  }
+
+  protected refusedText(id: HotkeyId): string {
+    return isLayoutKey(this.cfg.config().hotkeys[id]) ? 'help.hk.symbol' : 'help.hk.refused';
   }
 
   protected changed(id: HotkeyId): boolean {

@@ -1,0 +1,68 @@
+:host {
+  display: block;
+}
+
+.cw {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: var(--space-lg) var(--page-x) var(--space-xl);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+  gap: 16px;
+}
+
+.msg {
+  padding: 18px 20px;
+  h3 {
+    margin: 0 0 6px;
+    color: var(--title);
+    font-family: var(--font-title);
+    font-size: var(--fs-lg);
+  }
+  p {
+    margin: 0 0 10px;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+  }
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.skel-facs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: 16px;
+}
+
+.skel {
+  height: 12.5rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--panel) 0%, var(--panel-2) 50%, var(--panel) 100%);
+  background-size: 200% 100%;
+  animation: cw-skel 1.4s linear infinite;
+  &.strip {
+    height: 4rem;
+  }
+}
+
+@keyframes cw-skel {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel {
+    animation: none;
+  }
+}

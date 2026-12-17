@@ -51,7 +51,9 @@ export class GuidesState {
 
   private loadProgress(): Record<string, number> {
     try {
-      return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, number>;
+      const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+      return Object.fromEntries(Object.entries(v).filter(([, n]) => Number.isInteger(n)));
     } catch {
       return {};
     }

@@ -29,6 +29,8 @@ const win32 = require('../main/src/app/win32.cjs');
 
 const CTRL = 0x11;
 const ALT = 0x12;
+// Unassigned key tapped before Alt goes up, so the game window does not open its menu.
+const MASK = 0xe8;
 const SHIFT = 0x10;
 const C = 0x43;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,6 +54,9 @@ await test('compare: no copy while the letter is held, one clean Ctrl+C after re
   assert.equal(copies(), 0);
   kb.down.delete(C);
   await sleep(60);
+  assert.equal(copies(), 0, 'no copy in the same instant as the Shift release');
+  assert.ok(kb.sent.includes(`-${SHIFT}`), 'Shift lifted at the release');
+  await sleep(100);
   assert.equal(copies(), 1);
   assert.equal(sent, 1);
   assert.ok(kb.sent.indexOf(`-${SHIFT}`) < kb.sent.indexOf(`+${C}`), 'Shift lifted before the copy');
@@ -92,6 +97,36 @@ await test("price expiring does not cancel compare's wait", async () => {
   assert.equal(copies(), 1);
 });
 
+await test('compare: game lost focus during the wait after the Shift release, nothing is sent', async () => {
+  for (const k of [CTRL, SHIFT, C]) kb.down.add(k);
+  let focused = true;
+  win32.copyItemAfterRelease('Ctrl+Shift+C', () => {}, () => focused);
+  kb.down.delete(C);
+  await sleep(40);
+  focused = false;
+  await sleep(120);
+  assert.equal(copies(), 0);
+});
+
+await test('chat macro with Alt+F5: Alt lifted (masked), Enter Ctrl+V Enter sent after the wait', async () => {
+  kb.down.add(ALT);
+  const done = win32.sendChatPaste('Alt+F5');
+  assert.deepEqual(kb.sent, [`+${MASK}`, `-${MASK}`, `-${ALT}`]);
+  assert.equal(await done, true);
+  assert.deepEqual(kb.sent.slice(3), ['+13', '-13', `+${CTRL}`, '+86', '-86', `-${CTRL}`, '+13', '-13']);
+});
+
+await test('chat macro: game lost focus during the wait, nothing typed', async () => {
+  kb.down.add(ALT);
+  assert.equal(await win32.sendChatPaste('Alt+F5', () => false), false);
+  assert.ok(!kb.sent.includes('+13'));
+});
+
+await test('chat macro with F5: no wait, typed at once', async () => {
+  win32.sendChatPaste('F5');
+  assert.deepEqual(kb.sent, ['+13', '-13', `+${CTRL}`, '+86', '-86', `-${CTRL}`, '+13', '-13']);
+});
+
 await test('compare right after another copy: still copies once the first one finishes', async () => {
   win32.sendItemCopy();
   let sent = 0;
@@ -101,16 +136,44 @@ await test('compare right after another copy: still copies once the first one fi
   assert.equal(sent, 1);
 });
 
-await test('locked price Ctrl+Alt+D: hotkey keys lifted, then a clean Ctrl+C with no Alt', async () => {
+await test('locked price Ctrl+Alt+D: letter and Alt lifted (Alt masked), player Ctrl kept, C tapped after the wait', async () => {
   for (const k of [CTRL, ALT, 0x44]) kb.down.add(k);
   let rep = null;
   win32.copyItemForPrice('Ctrl+Alt+D', false, (r) => (rep = r));
-  assert.deepEqual(kb.sent, ['-68', `-${ALT}`, `-${CTRL}`, `+${CTRL}`, `+${C}`, `-${C}`]);
-  assert.ok(kb.down.has(CTRL), 'Ctrl still down right after C');
-  await sleep(30);
-  assert.ok(!kb.down.has(CTRL) && !kb.down.has(ALT), 'nothing left down');
+  assert.deepEqual(kb.sent, ['-68', `+${MASK}`, `-${MASK}`, `-${ALT}`]);
+  assert.equal(copies(), 0, 'no copy in the same instant as the Alt release');
+  await sleep(150);
+  assert.deepEqual(kb.sent, ['-68', `+${MASK}`, `-${MASK}`, `-${ALT}`, `+${C}`, `-${C}`]);
+  assert.ok(kb.down.has(CTRL), 'player Ctrl untouched');
   assert.ok(!kb.sent.includes(`+${ALT}`), 'Alt never pressed');
-  assert.deepEqual(rep, { held: [], pressedCtrl: true });
+  assert.deepEqual(rep, { atPress: [], held: ['ctrl'], pressedCtrl: false });
+});
+
+await test('locked price Alt+D: Ctrl pressed by the app after the wait and let go after', async () => {
+  for (const k of [ALT, 0x44]) kb.down.add(k);
+  win32.copyItemForPrice('Alt+D', false);
+  await sleep(150);
+  assert.deepEqual(kb.sent, ['-68', `+${MASK}`, `-${MASK}`, `-${ALT}`, `+${CTRL}`, `+${C}`, `-${C}`, `-${CTRL}`]);
+});
+
+await test('locked price: game lost focus during the wait, nothing is sent', async () => {
+  for (const k of [CTRL, ALT, 0x44]) kb.down.add(k);
+  let rep = null;
+  win32.copyItemForPrice('Ctrl+Alt+D', false, (r) => (rep = r), () => false);
+  await sleep(150);
+  assert.equal(copies(), 0);
+  assert.equal(rep.cancelled, true);
+});
+
+await test('locked price: a key call that throws during the wait is reported, not thrown', async () => {
+  for (const k of [CTRL, ALT, 0x44]) kb.down.add(k);
+  let rep = null;
+  win32.copyItemForPrice('Ctrl+Alt+D', false, (r) => (rep = r), () => {
+    throw new Error('boom');
+  });
+  await sleep(150);
+  assert.equal(rep.cancelled, true);
+  assert.equal(rep.error, 'boom');
 });
 
 await test('hold price Ctrl+D with Ctrl held (keep the held keys): only the letter lifted and C tapped', async () => {
@@ -120,7 +183,7 @@ await test('hold price Ctrl+D with Ctrl held (keep the held keys): only the lett
   assert.deepEqual(kb.sent, ['-68', `+${C}`, `-${C}`]);
   await sleep(30);
   assert.ok(kb.down.has(CTRL), 'player Ctrl untouched');
-  assert.deepEqual(rep, { held: ['ctrl'], pressedCtrl: false });
+  assert.deepEqual(rep, { atPress: [], held: ['ctrl'], pressedCtrl: false });
 });
 
 await test('hold price Ctrl+D with Ctrl already let go: Ctrl pressed for the copy and let go 10 ms later', async () => {

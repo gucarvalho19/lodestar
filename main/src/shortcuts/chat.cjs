@@ -60,7 +60,11 @@ async function sendOne(command, heldAccelerator) {
     await restoreClipboard(saved);
     return false;
   }
-  sendChatPaste(heldAccelerator);
+  if (!(await sendChatPaste(heldAccelerator, () => foregroundInfo().poeFocused))) {
+    dlog('chat macro cancelada (jogo sem foco)');
+    await restoreClipboard(saved);
+    return false;
+  }
   dlog('chat macro', { command: text.startsWith('@') ? 'whisper' : text.split(' ')[0] });
   const timer = setTimeout(async () => {
     clipRestore = null;

@@ -11,7 +11,7 @@ import { TimerService } from './leveling/timer.service';
 import { UpdateService } from './background/update.service';
 
 // Overlay windows only display data and must skip the full start: it would run twice, and in OBS it breaks the page.
-const isHudWindow = () => /^#\/(hud|item|compare|macros|price|widget|regex-quick|layouts|gems|tree|stash-prices|runes|follow|notice|live-card)\b/.test(location.hash);
+const isHudWindow = () => /^#\/(hud|item|compare|macros|price|widget|regex-quick|layouts|gems|tree|stash-prices|runes|follow|notice|live-card|castles-card)\b/.test(location.hash);
 
 export const appConfig: ApplicationConfig = {
   providers: [
