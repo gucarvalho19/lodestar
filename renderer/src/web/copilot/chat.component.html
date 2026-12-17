@@ -106,11 +106,7 @@
       (keydown.control.enter)="send()"
     ></textarea>
     <div class="row">
-      <span class="grow">
-        @if (voice()) {
-          <copilot-voice-button [speak]="speak()" (transcript)="send($event)" />
-        }</span
-      ><button class="primary" [disabled]="session.busy() || !draft.trim()" (click)="send()">
+      <span class="grow"></span><button class="primary" [disabled]="session.busy() || !draft.trim()" (click)="send()">
         {{ 'cp.send' | t }}
       </button>
     </div>

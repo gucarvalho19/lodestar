@@ -1,4 +1,7 @@
-<h3 class="set-group gap">{{ 'set.ui.g.app' | t }}</h3>
+<header class="set-head">
+  <h2>{{ 'set.nav.interface' | t }}</h2>
+  <p>{{ 'set.interface.sub' | t }}</p>
+</header>
 
 <div class="set-row">
   <div class="set-label">
@@ -6,15 +9,6 @@
   </div>
   <div class="set-ctrl">
     <app-select [options]="langOptions" [value]="state.c().ui.lang" (valueChange)="cfg.patch('ui', { lang: $any($event) })" />
-  </div>
-</div>
-
-<div class="set-row">
-  <div class="set-label">
-    <span class="t">{{ 'set.gameLang' | t }}</span>
-  </div>
-  <div class="set-ctrl">
-    <app-select [options]="gameNameOptions()" [value]="state.c().ui.gameNames" (valueChange)="cfg.patch('ui', { gameNames: $any($event), gameNamesManual: true })" />
   </div>
 </div>
 
@@ -29,3 +23,11 @@
     <button class="icon-btn" [title]="'set.reset' | t" (click)="cfg.patch('ui', { appScale: appScaleDefault })"><app-icon name="reset" [size]="17" /></button>
   </div>
 </div>
+
+<label class="set-row">
+  <div class="set-label">
+    <span class="t">{{ 'set.noGpu' | t }}</span>
+    <span class="d">{{ 'set.noGpu.d' | t }}</span>
+  </div>
+  <div class="set-ctrl"><input type="checkbox" class="toggle" [checked]="state.c().window.disableGpu === true" (change)="state.patchBool('window', 'disableGpu', $event)" /></div>
+</label>

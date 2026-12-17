@@ -1,8 +1,8 @@
 :host {
   display: grid;
-  // minmax(0, 1fr): a wide header never makes the whole app wider than the window (the right side got cut).
+  // minmax(0, 1fr): a wide header never makes the whole app wider than the window.
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
   background:
     radial-gradient(1100px 600px at 75% 20%, rgba(120, 70, 35, 0.14), transparent 60%),
@@ -16,14 +16,13 @@
   -webkit-app-region: drag;
 }
 
-// First row: brand, groups and the buttons on the right.
 .toprow {
   display: flex;
   align-items: stretch;
   gap: 28px;
   height: 52px; /* main-window.cjs TOPBAR_PX: the window buttons get the same height */
   /* The window buttons' width at the current interface scale (shell.component.ts captionWidth). */
-  padding: 0 var(--caption-w, 138px) 0 26px;
+  padding: 0 calc(var(--caption-w, 138px) + 12px) 0 26px;
   border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, #1f1b17, rgba(24, 22, 19, 0.6));
 }
@@ -33,6 +32,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  text-decoration: none;
+  -webkit-app-region: no-drag;
   .emblem {
     width: 26px;
     height: 52px;
@@ -47,6 +48,21 @@
     color: var(--title);
     white-space: nowrap;
   }
+  .product {
+    padding-left: 12px;
+    border-left: 1px solid var(--line);
+    font-family: var(--font-title);
+    font-size: var(--fs-xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--copper-2);
+    white-space: nowrap;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: -4px;
+    border-radius: 6px;
+  }
 }
 
 .topnav {
@@ -55,164 +71,12 @@
   min-width: 0;
   -webkit-app-region: no-drag;
 }
-.topnav .nav-item {
-  display: flex;
-  align-items: center;
-  padding-top: 0;
-  padding-bottom: 0;
-}
-// The active group's line sits on the row's bottom edge, as in the approved preview.
-.topnav .nav-item.active::after {
-  left: 12px;
-  right: 12px;
-  bottom: -1px;
-  background: var(--copper);
-  box-shadow: 0 0 10px rgba(255, 155, 74, 0.7);
-}
-
-.tools {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  -webkit-app-region: no-drag;
-}
-
-// Settings drawn like the window buttons beside it: same height, colour and hover.
-.caption-btn {
-  align-self: stretch;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  margin-left: 4px;
-  color: #c9a27a;
-  text-decoration: none;
-  transition: background 0.15s;
-  &:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
-  &.active {
-    background: rgba(201, 138, 82, 0.18);
-    color: #f1d2ad;
-  }
-  &:focus-visible {
-    outline: 2px solid var(--copper);
-    outline-offset: -2px;
-  }
-}
-.tool.alert {
-  border-color: rgba(224, 68, 52, 0.7);
-  background: rgba(224, 68, 52, 0.18);
-  color: #ff6b5a;
-  font-family: var(--font-body);
-  font-size: var(--fs-md, 1rem);
-  font-weight: 800;
-  line-height: 1;
-  &:hover {
-    background: rgba(224, 68, 52, 0.32);
-    color: #ff8a7c;
-  }
-}
-.tool {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-2);
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
-  &:hover {
-    background: rgba(255, 255, 255, 0.07);
-    color: var(--text);
-  }
-  &.active {
-    border-color: var(--copper-dim);
-    background: rgba(194, 122, 67, 0.22);
-    color: #f4ebde;
-  }
-}
-
-// Copper like the rest of the app, but with a pulsing glow: people kept missing the Help.
-.tool.help-btn {
-  width: auto;
-  padding: 0 14px;
-  border: 1px solid var(--copper);
-  background: linear-gradient(180deg, #34251a, #241a12);
-  color: #ffe6cc;
-  font-family: var(--font-title);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  box-shadow: 0 0 10px rgba(227, 140, 70, 0.45);
-  animation: help-glow 2.4s ease-in-out infinite;
-  &:hover,
-  &.active {
-    border-color: var(--copper-2);
-    background: linear-gradient(180deg, #45301f, #2e2016);
-    color: #fff3e2;
-  }
-}
-@keyframes help-glow {
-  50% {
-    box-shadow: 0 0 20px rgba(255, 155, 74, 0.75);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .nav-groups,
-  .nav-open {
-    animation: none;
-  }
-  .tool.help-btn {
-    animation: none;
-  }
-}
-
-// More compact below ~1480px.
-@media (max-width: 1480px) {
-  .toprow {
-    gap: 14px;
-    padding-left: 22px;
-  }
-}
-// Narrow windows, down to the minimum width (1200px).
-@media (max-width: 1340px) {
-  .toprow {
-    gap: 10px;
-    padding-left: 16px;
-  }
-  .brand {
-    gap: 8px;
-    .name {
-      font-size: var(--fs-md);
-    }
-  }
-  .tools {
-    gap: 6px;
-  }
-  .tool {
-    width: 32px;
-  }
-}
-// Minimum window with a large interface scale (150% leaves ~800px): the screens row wraps instead of running under the buttons.
-@media (max-width: 1100px) {
-  .brand .name {
-    display: none;
-  }
-}
-
-.tools {
-  flex: none;
-}
 
 .nav-item {
   position: relative;
-  padding: 14px clamp(6px, calc(0.75vw - 1px), 12px) 16px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
   white-space: nowrap;
   font-family: var(--font-title);
   font-size: var(--fs-xs);
@@ -224,105 +88,43 @@
   &:hover {
     color: var(--text);
   }
+  &:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: -4px;
+    border-radius: 6px;
+  }
   &.active {
     color: #fff3e2;
-    &::before {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: -10px;
-      height: 46px;
-      background: radial-gradient(60% 70% at 50% 0%, rgba(227, 140, 70, 0.55), transparent 75%);
-      pointer-events: none;
-    }
     &::after {
       content: '';
       position: absolute;
-      left: 18%;
-      right: 18%;
-      bottom: 4px;
+      left: 12px;
+      right: 12px;
+      bottom: -1px;
       height: 2px;
-      background: linear-gradient(90deg, transparent, var(--copper-2), transparent);
+      background: var(--copper);
+      box-shadow: 0 0 10px rgba(255, 155, 74, 0.7);
     }
   }
 }
 
-.nav-dot {
-  position: absolute;
-  top: 9px;
-  right: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--copper-2);
-  box-shadow: 0 0 8px rgba(227, 140, 70, 0.8);
-}
-
-.content {
-  min-height: 0;
-  overflow: auto;
-}
-
-.statusbar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  padding: 8px 34px 10px;
-  border-top: 1px solid var(--line);
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-  background: rgba(10, 9, 8, 0.6);
-}
-
-// The partner card takes the free space; the channel links sit right after it.
-.statusbar app-channel-badge {
-  margin-left: 0;
-}
-
-.st-item {
+.update {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-sm);
   white-space: nowrap;
-  strong {
-    font-family: var(--font-title);
-    color: var(--text);
-    font-weight: 600;
+  color: #f6e2cc;
+  -webkit-app-region: no-drag;
+  app-icon {
+    color: var(--copper-2);
   }
-  .val {
-    font-variant-numeric: tabular-nums;
-    color: var(--text);
-  }
-  &.update {
-    color: #f6e2cc;
-    app-icon {
-      color: var(--copper-2);
-    }
-  }
-}
-
-.reason {
-  font-style: italic;
 }
 
 .muted {
   color: var(--muted);
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-  &.on {
-    background: var(--ok);
-    box-shadow: 0 0 8px var(--ok);
-  }
-  &.bad {
-    background: var(--danger);
-  }
 }
 
 .link {
@@ -338,196 +140,14 @@
   }
 }
 
-// Groups row: buttons styled like the old tabs.
-button.nav-item {
-  border: none;
-  background: none;
-  cursor: pointer;
-  &:focus-visible {
-    outline: 2px solid var(--copper);
-    outline-offset: -4px;
-    border-radius: 6px;
-  }
+.content {
+  min-height: 0;
+  overflow: auto;
 }
 
-// Only four groups: they keep a roomy padding even where the old ten tabs had to squeeze.
-.topnav .nav-item {
-  padding-left: 14px;
-  padding-right: 14px;
-  letter-spacing: 0.08em;
-}
-
-// The four groups, or the open group's screens: both live on the same row.
-.nav-groups,
-.nav-open {
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-  height: 100%;
-  animation: nav-in 0.18s ease-out;
-}
-.nav-open {
-  align-items: center;
-  gap: 4px;
-}
-@keyframes nav-in {
-  from {
-    opacity: 0;
-    transform: translateX(10px);
-  }
-}
-
-// Back to the groups: copper, with arrow and word, so it reads as a button at a glance.
-.nav-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  margin-right: 6px;
-  padding: 6px 12px 6px 8px;
-  border: 1px solid var(--copper-dim);
-  border-radius: 8px;
-  background: linear-gradient(180deg, #2c2016, #1f1812);
-  color: var(--copper-2);
-  font-family: var(--font-title);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    color 0.15s,
-    box-shadow 0.15s;
-  svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition: transform 0.15s;
-  }
-  &:hover,
-  &:focus-visible {
-    border-color: var(--copper);
-    color: #fff3e2;
-    box-shadow: 0 0 12px rgba(227, 140, 70, 0.35);
-    outline: none;
-    svg {
-      transform: translateX(-3px);
-    }
-  }
-}
-// Which group is open, between Back and its screens.
-.nav-crumb {
-  flex: none;
-  margin-right: 8px;
-  padding-right: 14px;
-  border-right: 1px solid var(--line-2);
-  font-family: var(--font-title);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--copper);
-}
-
-.sub-item {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 12px;
-  border-radius: 7px;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background 0.15s,
-    color 0.15s;
-  app-icon {
-    color: var(--muted);
-  }
-  &:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text);
-  }
-  &.active {
-    background: var(--panel-2);
-    color: #fff3e2;
-    box-shadow: inset 0 -2px 0 var(--copper);
-    app-icon {
-      color: var(--copper-2);
-    }
-  }
-}
-.sub-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--copper-2);
-  box-shadow: 0 0 8px rgba(227, 140, 70, 0.8);
-}
-
-// Castles: a copper badge beside Settings while the league has a castle war.
-.tool.war {
-  position: relative;
-  width: auto;
-  gap: 7px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 12px 0 7px;
-  border-color: var(--copper-dim);
-  background: linear-gradient(180deg, #2c2016, #1f1812);
-  color: var(--copper-2);
-  font-family: var(--font-title);
-  font-size: var(--fs-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: none;
-  white-space: nowrap;
-  &:hover,
-  &.active {
-    border-color: var(--copper-2);
-    color: #fff3e2;
-  }
-  &.active {
-    box-shadow: 0 0 14px rgba(227, 140, 70, 0.3);
-  }
-}
-.war-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 8px var(--danger);
-}
-
-// Near the minimum width the banner alone stands for the name: the screens and Castles need the room.
-@media (max-width: 1300px) {
-  .brand .name {
-    display: none;
-  }
-}
-// Narrow windows: the crumb goes (Back already says where you are) and the screens get tighter.
-@media (max-width: 1340px) {
-  .nav-crumb {
-    display: none;
-  }
-  .nav-open .sub-item {
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-}
-// Minimum window at 150% scale (~800px): the row grows and the screens wrap instead of running under the buttons.
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   .toprow {
-    height: auto;
-    min-height: 52px;
-  }
-  .nav-open {
-    flex-wrap: wrap;
-    padding: 8px 0;
+    gap: 16px;
+    padding-left: 16px;
   }
 }

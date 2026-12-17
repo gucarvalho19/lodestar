@@ -1,5 +1,4 @@
 import { Component, inject, signal } from '@angular/core';
-import { CopilotVoiceSettingsComponent } from './voice/copilot-voice-settings.component';
 import { FormsModule } from '@angular/forms';
 import { bridge } from '../background/bridge';
 import { I18n, TPipe } from '../i18n/i18n';
@@ -7,7 +6,7 @@ import type { Status, Config, Poe2dbTest } from '../../../../ipc/copilot';
 import { counted, errorText, when } from './adapter';
 @Component({
   selector: 'app-copilot-settings',
-  imports: [FormsModule, TPipe, CopilotVoiceSettingsComponent],
+  imports: [FormsModule, TPipe],
   styleUrl: './common.scss',
   styles: `
     label {
@@ -48,7 +47,6 @@ export class CopilotSettingsComponent {
   message = signal('');
   detail = signal('');
   /** The last save also wrote the PoB2 folder to the app settings, for the Upgrader (docs/decisoes.md D23). */
-  pobShared = signal(false);
   // PoE2DB through Firecrawl (docs/copiloto/integracao-ui.md §2.4). The typed key lives only in this field until it
   // is saved or the screen closes; the saved one never comes back from the main process.
   fcKey = '';
@@ -163,7 +161,6 @@ export class CopilotSettingsComponent {
     this.busy.set(true);
     this.message.set('');
     this.detail.set('');
-    this.pobShared.set(false);
     try {
       this.message.set(await fn());
     } catch {
@@ -204,7 +201,6 @@ export class CopilotSettingsComponent {
       const next = { ...this.cfg, enabled: !remove && !!this.cfg.provider && this.cfg.enabled };
       const saved = await this.api.save(next, remove ? null : this.key.trim() || undefined);
       this.apply(saved);
-      this.pobShared.set(saved.pobShared === true);
       if (action === 'test') {
         const result = await this.api.test();
         this.detail.set(errorText(this.i, { ...result, message: result.error }));

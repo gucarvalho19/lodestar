@@ -165,10 +165,4 @@
       {{ 'cp.' + message() | t }} {{ detail() }}
     </p>
   }
-  @if (pobShared()) {
-    <p id="cp-pob-shared" role="status" class="good">{{ 'cp.pobShared' | t }}</p>
-  }
 </section>
-@if (state() && !state()?.mock && !state()?.error) {
-  <copilot-voice-settings />
-}

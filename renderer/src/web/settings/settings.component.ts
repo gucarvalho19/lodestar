@@ -5,20 +5,10 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { TPipe } from '../i18n/i18n';
 import { IconComponent } from '../ui/icon.component';
-import { CampaignSettingsComponent } from '../leveling/campaign-settings.component';
-import { MapsSettingsComponent } from '../map-check/maps-settings.component';
-import { RegexSettingsComponent } from '../stash-search/regex-settings.component';
-import { COMMUNITY_SECTION, SECTIONS, SUPPORT_SECTION, SettingsState, sectionAlias } from './settings.state';
+import { SECTIONS, SettingsState, sectionFromUrl } from './settings.state';
 import { CopilotSettingsComponent } from '../copilot/settings.component';
-import { SettingsGameComponent } from './settings-game.component';
-import { SettingsHotkeysComponent } from './settings-hotkeys.component';
-import { SettingsOverlaysComponent } from './settings-overlays.component';
-import { SettingsPriceComponent } from './settings-price.component';
-import { SettingsObsComponent } from './settings-obs.component';
+import { SettingsAppearanceComponent } from './settings-appearance.component';
 import { SettingsVersionComponent } from './settings-version.component';
-import { SettingsAboutComponent } from './settings-about.component';
-import { SettingsSupportComponent } from './settings-support.component';
-import { SettingsCommunityComponent } from './settings-community.component';
 import { applySettingsFilter } from './settings-search';
 
 @Component({
@@ -27,19 +17,9 @@ import { applySettingsFilter } from './settings-search';
     NgTemplateOutlet,
     TPipe,
     IconComponent,
-    CampaignSettingsComponent,
-    RegexSettingsComponent,
-    MapsSettingsComponent,
     CopilotSettingsComponent,
-    SettingsGameComponent,
-    SettingsHotkeysComponent,
-    SettingsOverlaysComponent,
-    SettingsPriceComponent,
-    SettingsObsComponent,
+    SettingsAppearanceComponent,
     SettingsVersionComponent,
-    SettingsAboutComponent,
-    SettingsSupportComponent,
-    SettingsCommunityComponent,
   ],
   providers: [SettingsState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,8 +30,6 @@ import { applySettingsFilter } from './settings-search';
 export class SettingsComponent {
   protected readonly state = inject(SettingsState);
   protected readonly sections = SECTIONS;
-  protected readonly support = SUPPORT_SECTION;
-  protected readonly community = COMMUNITY_SECTION;
   // -1 while not searching.
   protected readonly found = signal(-1);
   private router = inject(Router);
@@ -75,10 +53,10 @@ export class SettingsComponent {
       });
     });
 
-    // Links like ?s=hotkeys open their section even with Settings already open.
+    // Links like ?s=copilot open their section even with Settings already open.
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
-      const s = sectionAlias(/[?&]s=([a-z]+)/.exec(location.hash)?.[1]);
-      if (s && (s === COMMUNITY_SECTION.id || SECTIONS.some((x) => x.id === s))) this.state.section.set(s);
+      const s = sectionFromUrl();
+      if (s) this.state.section.set(s);
     });
   }
 

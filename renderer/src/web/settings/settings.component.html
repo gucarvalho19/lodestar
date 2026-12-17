@@ -18,15 +18,6 @@
         <span>{{ 'set.nav.' + s.id | t }}</span>
       </button>
     }
-    <div class="side-sep" role="separator"></div>
-    <button class="side-item support" [class.on]="state.section() === support.id" (click)="state.go(support.id)">
-      <app-icon [name]="support.icon" [size]="18" />
-      <span>{{ 'set.nav.support' | t }}</span>
-    </button>
-    <button class="side-item" [class.on]="state.section() === community.id" (click)="state.go(community.id)">
-      <app-icon [name]="community.icon" [size]="18" />
-      <span>{{ 'set.nav.community' | t }}</span>
-    </button>
   </nav>
 
   <div class="body" #body>
@@ -54,30 +45,8 @@
 
 <ng-template #sectionTpl let-id>
   @switch (id) {
-    @case ('interface') { <app-settings-overlays /> }
     @case ('copilot') { <app-copilot-settings /> }
-    @case ('game') { <app-settings-game /> }
-    @case ('hotkeys') { <app-settings-hotkeys /> }
-    @case ('campaign') {
-      <header class="set-head">
-        <h2>{{ 'set.nav.campaign' | t }}</h2>
-        <p>{{ 'set.campaign.sub' | t }}</p>
-      </header>
-      <app-campaign-settings />
-    }
-    @case ('regex') {
-      <header class="set-head">
-        <h2>{{ 'set.nav.regex' | t }}</h2>
-        <p>{{ 'set.regex.sub' | t }}</p>
-      </header>
-      <app-regex-settings />
-      <app-maps-settings />
-    }
-    @case ('price') { <app-settings-price /> }
-    @case ('obs') { <app-settings-obs /> }
+    @case ('interface') { <app-settings-appearance /> }
     @case ('version') { <app-settings-version /> }
-    @case ('about') { <app-settings-about /> }
-    @case ('support') { <app-settings-support /> }
-    @case ('community') { <app-settings-community /> }
   }
 </ng-template>

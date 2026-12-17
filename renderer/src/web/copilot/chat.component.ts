@@ -8,7 +8,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { CopilotVoiceButtonComponent } from './voice/copilot-voice-button.component';
 import { JsonPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MarkdownComponent } from './markdown.component';
@@ -21,7 +20,7 @@ import { externalUrl } from './markdown';
 import { bridge } from '../background/bridge';
 @Component({
   selector: 'app-copilot-chat',
-  imports: [MarkdownComponent, FormsModule, TPipe, JsonPipe, CopilotVoiceButtonComponent],
+  imports: [MarkdownComponent, FormsModule, TPipe, JsonPipe],
   styleUrl: './common.scss',
   styles: `
     :host {
@@ -118,8 +117,6 @@ export class ChatComponent {
       data?.player.notes.find((n) => n.id === id) ?? data?.build?.notes.find((n) => n.id === id)
     );
   }
-  speak = signal('');
-  voice = input(false);
   item = input('');
   slot = input('');
   toolLabel(name: string) {
@@ -172,7 +169,6 @@ export class ChatComponent {
   session = inject(ChatSession);
   busy = this.session.busy;
   constructor() {
-    this.session.spoken.pipe(takeUntilDestroyed()).subscribe((text) => this.speak.set(text));
     this.session.updated.pipe(takeUntilDestroyed()).subscribe(() => this.updated.emit());
     this.session.restore();
     effect(() => {

@@ -1,0 +1,44 @@
+<div class="about">
+  <section class="block hero">
+    <h1>Lodestar <span>Build Lab</span></h1>
+    <p class="para">{{ 'about.purpose' | t }}</p>
+    <p class="para dim">{{ 'about.numbers' | t }}</p>
+  </section>
+
+  <section class="block">
+    <h2><app-icon name="route" [size]="17" /> {{ 'about.startTitle' | t }}</h2>
+    <ol class="steps">
+      @for (k of steps; track k) {
+        <li>{{ k | t }}</li>
+      }
+    </ol>
+    <a class="btn small" routerLink="/configuracoes" [queryParams]="{ s: 'copilot' }">{{ 'about.openSettings' | t }}</a>
+  </section>
+
+  <section class="block">
+    <h2><app-icon name="shield" [size]="17" /> {{ 'about.safetyTitle' | t }}</h2>
+    <p class="para">{{ 'about.safetyIntro' | t }}</p>
+    <ul class="checks">
+      @for (k of limits; track k) {
+        <li><app-icon name="check" [size]="16" /> {{ k | t }}</li>
+      }
+    </ul>
+    <p class="para dim">{{ 'about.privacy' | t }}</p>
+  </section>
+
+  <section class="block">
+    <h2><app-icon name="book" [size]="17" /> {{ 'about.credits' | t }}</h2>
+    <p class="para">{{ 'about.fork' | t }}</p>
+    <p class="para">{{ 'about.pob' | t }}</p>
+    <div class="links">
+      <button type="button" class="link" (click)="open(repoUrl)"><app-icon name="github" [size]="16" /> {{ 'about.repo' | t }}</button>
+      <button type="button" class="link" (click)="open(licenseUrl)">{{ 'about.license' | t }}</button>
+      <button type="button" class="link" (click)="open(noticeUrl)">{{ 'about.notice' | t }}</button>
+      <button type="button" class="link" (click)="open(guiaUrl)">Guia do Exilado</button>
+      <button type="button" class="link" (click)="open(pobUrl)">Path of Building (PoE2)</button>
+    </div>
+  </section>
+
+  <p class="ggg">This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  <p class="ggg dim">{{ 'about.ggg' | t }}</p>
+</div>

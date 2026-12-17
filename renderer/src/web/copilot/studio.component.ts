@@ -1,8 +1,6 @@
-import { Component, computed, effect, signal, inject, untracked, viewChild } from '@angular/core';
+import { Component, computed, signal, inject, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { PobService } from '../background/pob.service';
-import { FollowService } from '../builds/follow/follow.service';
 import { bridge } from '../background/bridge';
 import { PageHeadComponent } from '../ui/page-head.component';
 import { IconComponent } from '../ui/icon.component';
@@ -75,25 +73,10 @@ export class StudioComponent {
   restoring = false;
   exported = '';
   imported = false;
-  importedKey = 'cp.importedUpgrader';
-  readonly follow = inject(FollowService);
+  importedKey = 'cp.importedNew';
   notesRevision = signal(0);
   private refreshPending = false;
   constructor() {
-    const pob = inject(PobService);
-    // config:changed also replaces the profiles array on unrelated settings changes.
-    const profiles = computed(() => JSON.stringify([pob.profiles(), pob.activeProfile()?.id]));
-    effect(() => {
-      profiles();
-      this.follow.build();
-      untracked(() => {
-        const s = this.status();
-        if (s && !s.error && !s.mock) {
-          if (s.config.pobPath) this.requestRefresh();
-          else this.notesRevision.update(value => value + 1);
-        }
-      });
-    });
     this.run(async () => {
       if (!this.api) throw Error('engine');
       const s = await this.api.status();
@@ -185,7 +168,7 @@ export class StudioComponent {
           ? 'cp.importedUpdated'
           : done?.outcome === 'unchanged'
             ? 'cp.importedSame'
-            : 'cp.importedUpgrader';
+            : 'cp.importedNew';
       this.imported = name === 'import_build' && !this.status()?.mock && !!this.active;
     });
   }
@@ -195,14 +178,6 @@ export class StudioComponent {
       if (!f) return;
       if (f.size > 1500000) throw Error('INVALID');
       this.input = await f.text();
-    });
-  }
-  last() {
-    this.run(async () => {
-      const raw = await this.api.lastItem();
-      if (!raw) throw Error('noItem');
-      this.item = raw;
-      this.result = undefined;
     });
   }
   query(name: string, args: Args = {}) {

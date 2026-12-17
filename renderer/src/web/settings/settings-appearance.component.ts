@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { APP_SCALE_DEFAULT, ConfigService } from '../background/config.service';
 import { IconComponent } from '../ui/icon.component';
 import { SelectComponent, type SelectOption } from '../ui/select.component';
-import { I18n, TPipe } from '../i18n/i18n';
+import { TPipe } from '../i18n/i18n';
 import { SettingsState } from './settings.state';
 
 @Component({
@@ -16,7 +16,6 @@ import { SettingsState } from './settings.state';
 export class SettingsAppearanceComponent {
   protected readonly state = inject(SettingsState);
   protected readonly cfg = inject(ConfigService);
-  private i18n = inject(I18n);
 
   protected readonly appScaleDefault = APP_SCALE_DEFAULT;
   protected readonly appScale = computed(() => this.cfg.config().ui.appScale ?? APP_SCALE_DEFAULT);
@@ -24,8 +23,4 @@ export class SettingsAppearanceComponent {
     { value: 'pt-BR', label: 'Português (Brasil)' },
     { value: 'en', label: 'English' },
   ];
-  protected readonly gameNameOptions = computed<SelectOption[]>(() => [
-    { value: 'en', label: this.i18n.t('set.gameLang.en') },
-    { value: 'pt', label: this.i18n.t('set.gameLang.pt') },
-  ]);
 }

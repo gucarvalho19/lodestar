@@ -8,7 +8,6 @@ import { chatHistory, lastChat, rememberChat } from './chat-history';
 @Injectable({ providedIn: 'root' })
 export class ChatSession {
   private api = bridge.copilot!;
-  readonly spoken = new Subject<string>();
   readonly updated = new Subject<void>();
   id = '';
   history = signal<{ id: string; title: string }[]>([]);
@@ -22,7 +21,6 @@ export class ChatSession {
     const off = this.api.listen(({ conversationId, event }) => {
       if (this.id !== conversationId || !this.streaming()) return;
       if (event.type === 'start') rememberChat(conversationId);
-      if (event.type === 'done') this.spoken.next(event.message);
       if (event.type === 'confirm_request') this.pending.set(event.id);
       if (
         event.type === 'tool_result' &&
