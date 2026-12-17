@@ -927,8 +927,13 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0 };
         if (!save) return base;
         if (!r.applied || !r.xml) throw new CopilotError(CODES.CONFLICT, 'None of the changes could be applied; nothing was saved.', { ops: r.ops || [] });
+        // The node name PoB2 resolved goes with the recorded change: the version graph reads it without the engine.
+        const recorded = ops.map((op, i) => {
+          const name = (r.ops || [])[i]?.detail?.name;
+          return name && !op.name && (op.op === 'allocate' || op.op === 'deallocate') ? { ...op, name: String(name).slice(0, 80) } : op;
+        });
         const xml = xmlFromText(r.xml);
-        const added = builds.addRevision(meta.id, xml, { branch: target || undefined, parents: [rev.id, ...(Array.isArray(mergeParents) ? mergeParents : [])], label: label || 'lab change', reason: mergeParents?.length ? 'merge' : 'lab', changes: ops, extra, info: infoFromXml(xml) });
+        const added = builds.addRevision(meta.id, xml, { branch: target || undefined, parents: [rev.id, ...(Array.isArray(mergeParents) ? mergeParents : [])], label: label || 'lab change', reason: mergeParents?.length ? 'merge' : 'lab', changes: recorded, extra, info: infoFromXml(xml) });
         let verified = null;
         try {
           verified = await snapshotUnlocked(meta.id, { revision: added.revision.id, simulation });
@@ -936,6 +941,26 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
           throw new CopilotError(CODES.ENGINE_ERROR, `Saved revision ${added.revision.id}, but PoB2 could not load it back: ${err?.message || err}. Use restore_revision to go back.`, { revision: added.revision.id });
         }
         return { ...base, saved: { build: briefMeta(added.meta), revision: added.revision, branch: added.revision.branch, snapshot: verified } };
+      }),
+
+    /**
+     * The facts of a revision as PoB2 itself writes the build (loaded and saved again, no change). An imported file
+     * and a revision saved by PoB2 differ in group order, renamed bases and nodes that no longer exist; comparing
+     * both in this form leaves only real differences.
+     */
+    canonicalFacts: ({ build, revision } = {}) =>
+      exclusive(async () => {
+        const { meta, rev } = resolveBuild(build, revision);
+        const { session } = sessionFor(meta, rev);
+        const inputs = configInputsOf(meta, rev);
+        const restore = { set: {}, unset: [] };
+        for (const k of new Set([...CONTEXT_KEYS, ...Object.keys(session.config.set), ...session.config.unset])) {
+          if (inputs[k] !== undefined) restore.set[k] = inputs[k];
+          else restore.unset.push(k);
+        }
+        const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops: [], with_xml: true, force_xml: true, restore } });
+        const xml = xmlFromText(out.result?.xml || '');
+        return { meta, rev, xml, skillSets: parseSkillSets(xml), treeSpecs: parseTreeSpecs(xml), items: parseItems(xml), config: xmlUtil.parseConfigInputs(xml) };
       }),
 
     /**

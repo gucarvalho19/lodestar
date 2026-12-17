@@ -699,6 +699,7 @@ function createLab({ engine, store, log = () => {}, now = () => new Date() } = {
     };
   }
 
+  const canonical = new Map();
   function gemKey(g) {
     return String(g.name || g.gemId || '?');
   }
@@ -708,8 +709,18 @@ function createLab({ engine, store, log = () => {}, now = () => new Date() } = {
     const meta = engine.getBuild(build);
     const cmp = await engine.compare({ a: { build: meta.id, revision: a }, b: { build: meta.id, revision: b } });
     if (cmp.a.revision.id === cmp.b.revision.id) throw new CopilotError(CODES.INVALID_ARGS, 'a and b are the same revision.');
-    const fa = engine.xmlFacts(meta.id, { revision: cmp.a.revision.id });
-    const fb = engine.xmlFacts(meta.id, { revision: cmp.b.revision.id });
+    // Both sides as PoB2 writes them: a raw import against a saved revision would show reordered groups as changes.
+    const facts = async (id) => {
+      const rev = cmp.a.revision.id === id ? cmp.a.revision : cmp.b.revision;
+      const key = `${meta.id}:${rev.sha256 || id}`;
+      if (!canonical.has(key)) {
+        if (canonical.size > 40) canonical.clear();
+        canonical.set(key, await engine.canonicalFacts({ build: meta.id, revision: id }));
+      }
+      return canonical.get(key);
+    };
+    const fa = await facts(cmp.a.revision.id);
+    const fb = await facts(cmp.b.revision.id);
     const activeSpec = (f) => f.treeSpecs.find((s) => s.active) || f.treeSpecs[0] || { nodes: [] };
     const na = new Set(activeSpec(fa).nodes);
     const nb = new Set(activeSpec(fb).nodes);

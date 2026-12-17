@@ -1560,7 +1560,7 @@ function M.apply_changes(params)
 		build = info,
 		unrecognized_gems = unrecognized_gems_in(build.skillsTab.socketGroupList),
 	}
-	if params.with_xml and applied > 0 then
+	if params.with_xml and (applied > 0 or params.force_xml) then
 		local restore = params.restore or {}
 		local input = build.configTab.input
 		for k, v in pairs(restore.set or {}) do
