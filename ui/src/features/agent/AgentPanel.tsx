@@ -129,6 +129,18 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
     setDraft('');
   }, [draft, send, session.streaming]);
 
+  // The lab area asks the agent through a window event (features/lab/hooks.ts); claiming it sends the sentence.
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const text = (e as CustomEvent<{ text?: string }>).detail?.text;
+      if (!text || session.streaming) return;
+      e.preventDefault();
+      send(text);
+    };
+    window.addEventListener('lodestar:agent-ask', onAsk);
+    return () => window.removeEventListener('lodestar:agent-ask', onAsk);
+  }, [send, session.streaming]);
+
   const openView = useCallback((view: LabViewRef) => navigate(labHref(view, buildId)), [navigate, buildId]);
 
   const actions = useMemo<TurnActions>(

@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Link } from 'react-router';
-import { CircleAlertIcon, NotebookPenIcon, SquareArrowOutUpRightIcon } from 'lucide-react';
+import { CircleAlertIcon, NotebookPenIcon } from 'lucide-react';
 import type { Turn } from '@ipc/copilot';
 import { LabView, type LabViewRef } from '@/features/lab/LabView';
 import { useI18n } from '@/i18n/i18n';
@@ -115,14 +115,6 @@ export const TurnBlock = memo(function TurnBlock({
               return (
                 <div key={s.call.id} className="flex flex-col gap-1">
                   <LabView view={ref} compact revision={revision} onAsk={actions.ask} onOpen={actions.openView} onChanged={actions.changed} />
-                  <button
-                    type="button"
-                    onClick={() => actions.openView(ref)}
-                    className="inline-flex items-center gap-1 self-end rounded-sm text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                  >
-                    <SquareArrowOutUpRightIcon aria-hidden className="size-3" />
-                    {t('agent.lab.open')}
-                  </button>
                 </div>
               );
             })}
