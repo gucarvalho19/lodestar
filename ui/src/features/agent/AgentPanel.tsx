@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CircleAlertIcon,
+  FlaskConicalIcon,
   HistoryIcon,
   MessageSquarePlusIcon,
   PlugZapIcon,
@@ -17,6 +18,7 @@ import { ErrorState } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useExperimentList } from '@/features/lab/hooks';
 import type { LabViewRef } from '@/features/lab/LabView';
 import { useI18n } from '@/i18n/i18n';
 import { useSelectedBuild } from '@/lib/selection';
@@ -33,17 +35,25 @@ interface Suggestion {
   key: string;
   /** Put in the box to be completed (an item text, a build code) instead of sent at once. */
   fill?: boolean;
+  /** Starts an experiment: the way to the board with every idea measured by PoB2, so it leads the list. */
+  experiment?: boolean;
 }
 
-/** The first questions, by where the player is and whether a build is selected. */
-function suggestionsFor(path: string, hasBuild: boolean): Suggestion[] {
+/**
+ * The first questions, by where the player is and whether a build is selected. With a build, an experiment comes
+ * first: it is what turns the chat into measured results. "Refine/explain the last experiment" only when one exists.
+ */
+function suggestionsFor(path: string, hasBuild: boolean, hasExperiments: boolean): Suggestion[] {
   if (!hasBuild) return [{ key: 'agent.s.import', fill: true }, { key: 'agent.s.what' }];
-  if (path.startsWith('/copilot/lab')) return [{ key: 'cp.experiment' }, { key: 'agent.s.labRefine' }, { key: 'agent.s.labExplain' }];
+  if (path.startsWith('/copilot/lab'))
+    return hasExperiments
+      ? [{ key: 'cp.experiment', experiment: true }, { key: 'agent.s.labRefine' }, { key: 'agent.s.labExplain' }]
+      : [{ key: 'cp.experiment', experiment: true }, { key: 'ui.agent.s2' }, { key: 'agent.s.what' }];
   if (path.startsWith('/copilot/revisions')) return [{ key: 'agent.s.revDiff' }, { key: 'agent.s.revGraph' }, { key: 'agent.s.revWhy' }];
   if (path.startsWith('/copilot/item')) return [{ key: 'agent.s.item', fill: true }, { key: 'agent.s.itemSlot' }];
   if (path.startsWith('/copilot/progression')) return [{ key: 'agent.s.plan' }, { key: 'cp.suggest_passives' }];
   if (path.startsWith('/copilot/market')) return [{ key: 'agent.s.market' }, { key: 'agent.s.budget' }];
-  return [{ key: 'ui.agent.s1' }, { key: 'ui.agent.s2' }, { key: 'ui.agent.s3' }];
+  return [{ key: 'cp.experiment', experiment: true }, { key: 'ui.agent.s1' }, { key: 'ui.agent.s3' }];
 }
 
 function Banner({ tone, icon: Icon, children }: { tone: 'warn' | 'info' | 'loss'; icon: typeof CircleAlertIcon; children: React.ReactNode }) {
@@ -95,6 +105,10 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
   const problem = providerProblem(status.data);
   const noBuild = !build && !list.isPending;
   const off = problem?.off ?? false;
+  // Only on the lab, to know whether "the last experiment" exists (same query the lab list uses: no extra call).
+  const onLab = location.pathname.startsWith('/copilot/lab');
+  const experiments = useExperimentList(onLab ? buildId : null);
+  const hasExperiments = (experiments.data?.experiments.length ?? 0) > 0;
 
   // Open the build's last conversation once the build list is known, then follow the selected build.
   useEffect(() => {
@@ -134,14 +148,15 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
     const onAsk = (e: Event) => {
       // Two senders, two ways to know it was taken: the lab cancels the event, the build areas read `handled`.
       const detail = (e as CustomEvent<{ text?: string; context?: Args; handled?: boolean }>).detail;
-      if (!detail?.text || session.streaming) return;
+      // Off or busy: leave it unclaimed, so the sender copies the text instead of losing it.
+      if (!detail?.text || session.streaming || off) return;
       e.preventDefault();
       detail.handled = true;
       send(detail.text, detail.context);
     };
     window.addEventListener('lodestar:agent-ask', onAsk);
     return () => window.removeEventListener('lodestar:agent-ask', onAsk);
-  }, [send, session.streaming]);
+  }, [send, session.streaming, off]);
 
   const openView = useCallback((view: LabViewRef) => navigate(labHref(view, buildId)), [navigate, buildId]);
 
@@ -291,7 +306,7 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <p className="text-xs text-muted-foreground">{t('cp.suggest')}</p>
-                  {suggestionsFor(location.pathname, !noBuild).map((s) => (
+                  {suggestionsFor(location.pathname, !noBuild, hasExperiments).map((s) => (
                     <button
                       key={s.key}
                       type="button"
@@ -301,9 +316,22 @@ export function AgentPanel({ onClose }: { onClose(): void }) {
                           focusInput();
                         } else send(t(s.key));
                       }}
-                      className="rounded-md border bg-card px-3 py-2 text-left text-[0.8125rem] transition-colors hover:border-border-strong hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      className={cn(
+                        'rounded-md border bg-card px-3 py-2 text-left text-[0.8125rem] transition-colors hover:border-border-strong hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none',
+                        s.experiment && 'flex items-start gap-2 border-primary/40 hover:border-primary/60',
+                      )}
                     >
-                      {t(s.key)}
+                      {s.experiment ? (
+                        <>
+                          <FlaskConicalIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                          <span className="flex flex-col gap-0.5">
+                            {t(s.key)}
+                            <span className="text-xs text-muted-foreground">{t('agent.s.expHint')}</span>
+                          </span>
+                        </>
+                      ) : (
+                        t(s.key)
+                      )}
                     </button>
                   ))}
                 </div>
