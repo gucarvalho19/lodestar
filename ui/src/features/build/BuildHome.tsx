@@ -1,18 +1,23 @@
-import { toast } from 'sonner';
-import { CircleDotIcon, GitBranchIcon, StarIcon, TriangleAlertIcon } from 'lucide-react';
+import { useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { ArrowRightIcon, CircleDotIcon, DownloadIcon, GitBranchIcon, StarIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { Metric } from '@/components/metric';
-import { ErrorState, Page, Section } from '@/components/page';
+import { Page, Section } from '@/components/page';
 import { useI18n } from '@/i18n/i18n';
-import { engineWord, splitWarning, warningText } from '@/lib/engine-text';
-import { formatDateTime, formatRelative } from '@/lib/format';
-import { useTool, useToolAction } from '@/lib/query';
+import { formatRelative } from '@/lib/format';
+import { useTool } from '@/lib/query';
 import { useSelectedBuild } from '@/lib/selection';
 import type { BuildRow, BuildSummary, CalcStats } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
+import { ActivateButton, DeleteBuildButton } from './BuildActions';
+import { useBuildCommands } from './commands';
+import { engineText, slotText, splitWarning } from './engine-text';
+import { ImportPanel } from './ImportPanel';
+import { EngineNotices, SourceLine, ToolErrorState, WarningList } from './shared';
 
 /**
  * Build Lab home (#/copilot): the builds from `list_builds` and the selected one summarized from `get_build_summary`
@@ -22,37 +27,72 @@ import { cn } from '@/lib/utils';
 export function BuildHome() {
   const { t } = useI18n();
   const { id, builds, list, select } = useSelectedBuild();
+  const [params, setParams] = useSearchParams();
+  const importOpen = params.has('import');
+  const setImport = useCallback(
+    (open: boolean) =>
+      setParams((prev) => {
+        const p = new URLSearchParams(prev);
+        if (open) p.set('import', '1');
+        else p.delete('import');
+        return p;
+      }),
+    [setParams],
+  );
+  useBuildCommands();
+  const empty = list.isSuccess && builds.length === 0;
 
   return (
-    <Page title={t('ui.overview')} sub={t('ui.overview.sub')}>
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(240px,300px)_1fr]">
-        <Section title={t('cp.builds')} aside={list.data ? builds.length : undefined}>
-          {list.isPending ? (
-            <div className="flex flex-col gap-2">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-[68px] rounded-lg" />
-              ))}
-            </div>
-          ) : list.isError ? (
-            <ErrorState error={list.error} onRetry={() => void list.refetch()} />
-          ) : builds.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-4 text-center">
-              <p className="font-medium">{t('ui.builds.empty')}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{t('ui.builds.emptyHint')}</p>
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-1.5">
-              {builds.map((b) => (
-                <li key={b.id}>
-                  <BuildListRow build={b} selected={b.id === id} onSelect={() => select(b.id)} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
+    <Page
+      title={t('ui.overview')}
+      sub={t('ui.overview.sub')}
+      actions={
+        !empty && (
+          <Button size="sm" variant={importOpen ? 'secondary' : 'outline'} aria-expanded={importOpen} onClick={() => setImport(!importOpen)}>
+            <DownloadIcon /> {t('build.import.open')}
+          </Button>
+        )
+      }
+      className="flex flex-col gap-6"
+    >
+      <EngineNotices />
+      {empty ? (
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-6">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight">{t('build.welcome.title')}</h2>
+            <p className="mt-1 max-w-prose text-[0.8125rem] text-muted-foreground">{t('build.welcome.body')}</p>
+          </div>
+          <ImportPanel />
+        </div>
+      ) : (
+        <>
+          {importOpen && <ImportPanel onClose={() => setImport(false)} />}
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(240px,300px)_1fr]">
+            <Section title={t('cp.builds')} aside={list.data ? builds.length : undefined}>
+              {list.isPending ? (
+                <div className="flex flex-col gap-2">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} className="h-[68px] rounded-lg" />
+                  ))}
+                </div>
+              ) : list.isError ? (
+                <ToolErrorState error={list.error} onRetry={() => void list.refetch()} />
+              ) : (
+                <ul className="flex flex-col gap-1.5">
+                  {builds.map((b) => (
+                    <li key={b.id}>
+                      <BuildListRow build={b} selected={b.id === id} onSelect={() => select(b.id)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {list.data && <SourceLine source={list.data.source} asOf={list.data.as_of} />}
+            </Section>
 
-        {id ? <BuildSummaryView buildId={id} /> : !list.isPending && <p className="text-muted-foreground">{t('ui.summary.pick')}</p>}
-      </div>
+            {id ? <BuildSummaryView buildId={id} /> : !list.isPending && <p className="text-muted-foreground">{t('ui.summary.pick')}</p>}
+          </div>
+        </>
+      )}
     </Page>
   );
 }
@@ -96,9 +136,8 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
   const summary = useTool<BuildSummary>('get_build_summary', { build: buildId, include_notables: false });
   const calc = useTool<CalcStats>('calc_stats', { build: buildId });
   const { build } = useSelectedBuild();
-  const activate = useToolAction('load_build', ['list_builds']);
 
-  if (summary.isError) return <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />;
+  if (summary.isError) return <ToolErrorState error={summary.error} onRetry={() => void summary.refetch()} />;
   const s = summary.data;
   const st = calc.data?.stats;
   const primary = st?.offense.primary;
@@ -131,30 +170,14 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
               {build.current_branch} · {build.current_revision}
             </Badge>
           )}
-          {build && !build.active && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={activate.isPending}
-              onClick={() =>
-                activate.mutate(
-                  { build: buildId },
-                  {
-                    onSuccess: () => toast.success(build.name, { description: t('ui.builds.active') }),
-                    onError: (e) => toast.error(t('ui.error.title'), { description: e.message }),
-                  },
-                )
-              }
-            >
-              {t('ui.builds.makeActive')}
-            </Button>
-          )}
+          {build && <ActivateButton build={build} />}
+          {build && <DeleteBuildButton build={build} />}
         </div>
       </div>
 
       {/* Headline numbers */}
       {calc.isError ? (
-        <ErrorState error={calc.error} onRetry={() => void calc.refetch()} />
+        <ToolErrorState error={calc.error} onRetry={() => void calc.refetch()} />
       ) : (
         <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] grid-rows-2 overflow-hidden rounded-xl border bg-card">
           {st ? (
@@ -171,7 +194,7 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
               <Metric className="border-r p-4" label={t('cp.es')} value={st.defense.energy_shield} />
               <Metric
                 className="p-4"
-                label={`${t('cp.maxHit')}${st.defense.worst_max_hit ? ` · ${engineWord(t, st.defense.worst_max_hit.type)}` : ''}`}
+                label={`${t('cp.maxHit')}${st.defense.worst_max_hit ? ` · ${engineText(t, st.defense.worst_max_hit.type)}` : ''}`}
                 value={st.defense.worst_max_hit?.value}
               />
             </>
@@ -195,7 +218,7 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
               const low = lowResists.has(el);
               return (
                 <div key={el} className={cn('flex items-baseline justify-between rounded-lg border bg-card px-3 py-2', low && 'border-loss/40 bg-loss-soft')}>
-                  <span className="text-xs text-muted-foreground">{engineWord(t, el)}</span>
+                  <span className="text-xs text-muted-foreground">{engineText(t, el)}</span>
                   <span className={cn('text-base font-medium tabular-nums', low && 'text-loss')}>{v == null ? '—' : `${v.toLocaleString(locale)}%`}</span>
                 </div>
               );
@@ -243,7 +266,7 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
                     .filter(([, item]) => item)
                     .map(([slot, item]) => (
                       <TableRow key={slot}>
-                        <TableCell className="w-28 truncate text-xs text-muted-foreground">{slot}</TableCell>
+                        <TableCell className="w-28 truncate text-xs text-muted-foreground">{slotText(t, slot)}</TableCell>
                         <TableCell className="truncate font-medium" title={item!.name}>{item!.name}</TableCell>
                         <TableCell className="w-[32%] truncate text-xs text-muted-foreground" title={item!.base ?? undefined}>{item!.base}</TableCell>
                         <TableCell className="w-16 text-right font-mono text-[0.6875rem] text-subtle-foreground lowercase">{item!.rarity}</TableCell>
@@ -252,7 +275,7 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
                 </TableBody>
               </Table>
               {s.empty_main_slots.length > 0 && (
-                <p className="border-t px-3 py-2 text-xs text-muted-foreground">{t('ui.summary.emptySlots', { list: s.empty_main_slots.join(', ') })}</p>
+                <p className="border-t px-3 py-2 text-xs text-muted-foreground">{t('ui.summary.emptySlots', { list: s.empty_main_slots.map((x) => slotText(t, x)).join(', ') })}</p>
               )}
             </div>
           </Section>
@@ -285,23 +308,18 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
 
       {warnings.length > 0 && (
         <Section title={t('ui.summary.warnings')}>
-          <ul className="flex flex-col gap-1.5">
-            {warnings.map((w) => (
-              <li key={w} className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-[0.8125rem]">
-                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warn" />
-                <span className="flex-1">{warningText(t, locale, w)}</span>
-                <code className="font-mono text-[0.625rem] text-subtle-foreground">{splitWarning(w).code}</code>
-              </li>
-            ))}
-          </ul>
+          <WarningList warnings={warnings} />
         </Section>
       )}
 
-      {(calc.data ?? s) && (
-        <p className="text-[0.6875rem] text-subtle-foreground">
-          {t('ui.summary.source', { source: (calc.data ?? s)?.source ?? '—', when: formatDateTime(locale, (calc.data ?? s)?.as_of) })}
-        </p>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SourceLine source={(calc.data ?? s)?.source} asOf={(calc.data ?? s)?.as_of} />
+        <Button size="sm" variant="ghost" asChild>
+          <Link to={{ pathname: '/copilot/build', search: `?build=${encodeURIComponent(buildId)}` }}>
+            {t('build.overview.details')} <ArrowRightIcon />
+          </Link>
+        </Button>
+      </div>
     </div>
   );
 }
