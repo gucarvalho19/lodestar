@@ -2,7 +2,7 @@
 // skills, items and numbers are not game data and must stay that way (CLAUDE.md, clean-room and GGG rules).
 // It answers the same shapes as the real tools (see ./tool-types.ts) so screens built against it work in the app.
 // Tools it does not know answer `ok: false` with code MOCK_UNSUPPORTED: add them here when a screen needs them.
-import type { Args, Config, EventData, Note, NotesChange, Status } from '@ipc/copilot';
+import type { Args, Config, EventData, Note, NotesChange, Status, Turn } from '@ipc/copilot';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
 import type { BuildRow, BuildSummary, CalcStats } from './tool-types';
 
@@ -318,16 +318,113 @@ export function createMockBridge(): ExiladoBridge {
     }
   }
 
-  /** A canned answer, streamed like the real agent: start, a few text deltas, done. */
+  // ---- Simulated agent (features/agent owns this block: send, list, get, delete, confirm, cancel) ----
+  // A scripted turn streamed like the real agent (docs/copiloto/integracao-ui.md §4): start, text, tool calls with
+  // `info`, a lab view, a confirmation, an error. Which script runs depends on words in the message.
+  interface MockConversation {
+    id: string;
+    title: string;
+    mode: 'chat';
+    createdAt: string;
+    updatedAt: string;
+    turns: Turn[];
+  }
+  const conversations = (): MockConversation[] => store.get<MockConversation[]>('conversations', []);
+  const saveConversation = (conv: MockConversation) =>
+    store.set('conversations', [conv, ...conversations().filter((c) => c.id !== conv.id)]);
+  const confirmations = new Map<string, (yes: boolean) => void>();
+  const cancelled = new Set<string>();
+
   async function send(conversationId: string, text: string) {
-    const emit = (event: EventData) => eventListeners.forEach((cb) => cb({ conversationId, event }));
-    emit({ type: 'start', provider: 'mock', model: 'simulado' });
-    const reply = `Resposta simulada para: “${text.slice(0, 80)}”. No app, o agente chama as ferramentas do Build Lab e os números vêm do PoB2.`;
-    for (const word of reply.split(/(?<= )/)) {
-      await wait(35);
-      emit({ type: 'text_delta', text: word });
+    const events: EventData[] = [];
+    const emit = (event: EventData) => {
+      events.push(event);
+      eventListeners.forEach((cb) => cb({ conversationId, event }));
+    };
+    const stop = () => cancelled.has(conversationId);
+    const say = async (reply: string) => {
+      for (const word of reply.split(/(?<= )/)) {
+        if (stop()) return;
+        await wait(28);
+        emit({ type: 'text_delta', text: word });
+      }
+    };
+    let n = 0;
+    const tool = async (name: string, args: Args, ms: number, result: Partial<Extract<EventData, { type: 'tool_result' }>>) => {
+      if (stop()) return;
+      const id = `tc_mock_${Date.now().toString(36)}_${n++}`;
+      emit({ type: 'tool_call', id, name, args });
+      await wait(ms);
+      if (stop()) return;
+      emit({ type: 'tool_result', id, name, ok: true, summary: '', durationMs: ms, ...result });
+    };
+    const b = find(active)!;
+    const lower = text.toLowerCase();
+    const cfg = config();
+    const prior = conversations().find((c) => c.id === conversationId);
+    const turn: Turn = { text, at: now(), events };
+    const conv: MockConversation = prior ?? { id: conversationId, title: text.slice(0, 60), mode: 'chat', createdAt: now(), updatedAt: now(), turns: [] };
+    conv.turns = [...conv.turns, turn];
+    cancelled.delete(conversationId);
+
+    emit({
+      type: 'start',
+      provider: cfg.provider || 'mock',
+      model: cfg.model || 'simulado',
+      notes: { player: notes.filter((x) => x.scope === 'player').length, build: notes.filter((x) => x.scope === 'build' && x.build_id === active).length, build_id: active },
+    });
+    await wait(350);
+    if (/erro|error|falh/.test(lower)) {
+      await say('Vou consultar o provedor… ');
+      emit({ type: 'error', code: 'PROVIDER_ERROR', message: 'O provedor de IA não aceitou o modelo escolhido.', details: { reason: 'MODEL_UNAVAILABLE', detail: 'model "simulado-x" not found (simulado)' } });
+    } else if (/salv|save|guard|revis/.test(lower)) {
+      await say('Para guardar, preciso da sua confirmação.\n\n');
+      if (!stop()) {
+        const id = `tc_mock_${Date.now().toString(36)}_save`;
+        const args = { label: 'Antes do experimento', build: b.row.id };
+        emit({ type: 'tool_call', id, name: 'save_revision', args });
+        await wait(150);
+        emit({ type: 'confirm_request', id, name: 'save_revision', args, summary: `Salvar a revisão atual de ${b.row.name} como "Antes do experimento".` });
+        const yes = await new Promise<boolean>((resolve) => confirmations.set(id, resolve));
+        confirmations.delete(id);
+        if (yes) {
+          emit({ type: 'tool_result', id, name: 'save_revision', ok: true, summary: '', durationMs: 640, info: { kind: 'fields', keys: ['build', 'revision', 'label'], source: SOURCE, as_of: now() } });
+          await say('Revisão salva como **r8**. Ela aparece em Revisões.');
+        } else {
+          emit({ type: 'tool_result', id, name: 'save_revision', ok: false, code: 'DENIED_BY_USER', summary: 'recusado pelo jogador', durationMs: 0, info: { detail: '' } });
+          await say('Certo, não salvei nada.');
+        }
+      }
+    } else if (/experiment|ideias|ideas|teste|test/.test(lower)) {
+      await say('Vou medir quatro ideias isoladas sobre a mesma revisão, uma delas fora do comum.\n\n');
+      await tool('get_build_summary', {}, 300, { info: { kind: 'fields', keys: ['build', 'class', 'main_skill', 'skill_groups'], source: SOURCE, as_of: now() } });
+      await tool('optimize_supports', { group: 1, top: 4 }, 900, { info: { kind: 'fields', keys: ['current_supports', 'ranking', 'combos'], source: SOURCE, as_of: now() } });
+      await tool(
+        'run_experiment',
+        { title: 'Dano sem perder defesa', objective: 'balanced', candidates: [{ title: 'Crítico' }, { title: 'Conversão' }, { title: 'Ignição' }, { title: 'Eco duplo (exótico)' }] },
+        4200,
+        { data: { experiment: 'exp-mock-1', status: 'done', progress: { done: 4, total: 4 } }, info: { kind: 'fields', keys: ['experiment', 'status', 'candidates', 'finalists'], source: SOURCE, as_of: now(), view: { type: 'experiment', experiment: 'exp-mock-1', build: b.row.id } } },
+      );
+      await say('Os quatro candidatos foram medidos. **Dois** passaram nas restrições; o quadro acima mostra os números do PoB2 (simulado). Quer que eu guarde o melhor como branch?');
+    } else if (/compar|diff|mudou|changed/.test(lower)) {
+      await tool('list_revisions', { build: b.row.id }, 280, { info: { kind: 'list', count: 7, source: SOURCE, as_of: now() } });
+      await tool('diff_build_revisions', { a: 'r6', b: 'r7' }, 700, { info: { kind: 'fields', keys: ['a', 'b', 'changes', 'stats'], source: SOURCE, as_of: now(), view: { type: 'comparison', build: b.row.id, a: 'r6', b: 'r7' } } });
+      await say('Entre **r6** e **r7** mudaram dois suportes da skill principal. A comparação acima tem os números do PoB2.');
+    } else {
+      await say('Vou olhar a build e calcular. ');
+      await tool('get_build_summary', {}, 320, { info: { kind: 'fields', keys: ['build', 'class', 'level', 'main_skill', 'skill_groups'], source: SOURCE, as_of: now() } });
+      await tool('calc_stats', {}, 520, { info: { kind: 'fields', keys: ['build', 'main_skill', 'stats'], source: SOURCE, as_of: now() } });
+      await tool('search_wiki', { query: 'Faísca Encadeada' }, 610, { info: { kind: 'list', count: 3, source: 'poe2wiki.net (simulado)', as_of: now(), url: 'https://www.poe2wiki.net/wiki/Path_of_Exile_2_Wiki' } });
+      await say(
+        `\n\nResumo de **${b.row.name}** (números do PoB2, simulado):\n\n| Métrica | Valor |\n|---|---:|\n| DPS | ${b.stats.offense.primary?.value?.toLocaleString('pt-BR') ?? '—'} |\n| Vida | ${b.stats.defense.life?.toLocaleString('pt-BR') ?? '—'} |\n| EHP | ${b.stats.defense.ehp?.toLocaleString('pt-BR') ?? '—'} |\n\n- A maior perda de dano está na \`Cadência\` do grupo 1.\n- Fonte da mecânica: https://www.poe2wiki.net/wiki/Path_of_Exile_2_Wiki\n\nResposta simulada: no app, o agente chama as ferramentas do Build Lab.`,
+      );
     }
-    emit({ type: 'done', message: reply });
+    if (stop()) emit({ type: 'error', code: 'CANCELLED', message: 'Cancelado.', details: {} });
+    else if (!events.some((e) => e.type === 'error'))
+      emit({ type: 'done', message: events.filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text).join('') });
+    cancelled.delete(conversationId);
+    conv.updatedAt = now();
+    saveConversation(conv);
   }
 
   const notesOverview = () => ({
@@ -365,14 +462,34 @@ export function createMockBridge(): ExiladoBridge {
       jevKey: async () => status(),
       jevTest: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED' }),
       call,
-      list: async () => [],
-      get: async () => [],
-      delete: async () => {},
-      send: async (conversationId, text) => {
-        void send(conversationId, text);
+      list: async () => {
+        await wait(150);
+        return conversations().map((c) => ({ id: c.id, title: c.title, mode: c.mode, createdAt: c.createdAt, updatedAt: c.updatedAt, messageCount: c.turns.length * 2 }));
       },
-      confirm: async () => {},
-      cancel: async () => {},
+      get: async (id) => {
+        await wait(200);
+        // Read back like copilot-ipc.cjs `history`: calls first, the whole text in `done`, no `data`.
+        return (conversations().find((c) => c.id === id)?.turns ?? []).map((turn) => {
+          const calls: EventData[] = turn.events.flatMap((e): EventData[] =>
+            e.type === 'tool_call' ? [e] : e.type === 'tool_result' ? [{ ...e, data: undefined }] : [],
+          );
+          const text = turn.events.flatMap((e) => (e.type === 'text_delta' ? [e.text] : [])).join('');
+          const error = turn.events.find((e) => e.type === 'error');
+          const end: EventData[] = [...(text || !error ? [{ type: 'done' as const, message: text }] : []), ...(error ? [error] : [])];
+          return { ...turn, events: [...calls, ...end] };
+        });
+      },
+      delete: async (id) => {
+        store.set('conversations', conversations().filter((c) => c.id !== id));
+      },
+      send: (conversationId, text) => send(conversationId, text),
+      confirm: async (id, yes) => {
+        confirmations.get(id)?.(yes);
+      },
+      cancel: async (id) => {
+        cancelled.add(id);
+        for (const resolve of confirmations.values()) resolve(false);
+      },
       listen: (cb) => {
         eventListeners.add(cb);
         return () => eventListeners.delete(cb);
