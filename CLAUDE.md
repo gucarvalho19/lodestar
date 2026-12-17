@@ -25,7 +25,8 @@ Pendências, não mexa sem combinar com o usuário:
 - `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades da v0.8.0 e da v0.9.x) e comparação com o MultiTool.
 - `docs/pesquisa/apis-oficiais-poe2.md`: APIs oficiais da GGG (OAuth, endpoints, rate limits, política de UA, regras para ferramentas).
 - Código: `main/src/main.cjs` e `main/src/app/` (processo main do Electron, CommonJS), `main/src/copilot/` (backend do
-  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `renderer/src` (Angular),
+  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `renderer/src` (Angular, interface atual), `ui/` (interface nova em
+  React, D30: `ui/README.md` e `ui/DESIGN.md`),
   `ipc/` (contratos de IPC tipados), `scripts/` (testes `npm run test:*`).
 - **Especificação do MultiTool (engenharia reversa): repositório privado `gucarvalho19/lodestar-docs`** (clone local ao lado
   deste, em `../lodestar-docs`; o README dele explica como consultar a análise). Este repositório é público: nunca traga

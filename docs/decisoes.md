@@ -1015,3 +1015,25 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   modelo não tem a opção (`build-lab.md` §4.3).
 - **Observado:** no app com `claude-code`, a troca pelo seletor grava e volta no estado.
 - **Não conferido:** efeito na qualidade da resposta, e `reasoning_effort` contra um servidor compatível de verdade.
+
+## D30: Interface nova em React, numa pasta própria (`ui/`) (fase 1 feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge e remoção do Angular dependem do usuário)
+
+- **Contexto:** a interface herdada do Guia (Angular 22, `renderer/`) tem a cara do fork (escuro marrom e dourado,
+  serifa). O dono quer uma direção visual e de UX própria e pediu, se possível, as bibliotecas do ecossistema React
+  (shadcn/ui, Radix ou Base UI, Sonner, Vaul, cmdk, NumberFlow e efeitos de Magic UI/Aceternity/React Bits).
+- **Decisão (do coordenador, a pedido do dono):** interface nova em React 19 + Vite + TypeScript estrito + Tailwind
+  v4 + shadcn/ui (Radix) em `ui/`, com `package.json` próprio. O backend não muda: a ponte `window.exilado`
+  (`main/src/preload.cjs`, tipos em `ipc/`) é a mesma. Rotas em hash com os mesmos caminhos que o processo main abre
+  (`#/copilot`, `#/configuracoes?s=copilot`, `#/ajuda`). O `renderer/` fica intacto até o dono aprovar a troca.
+- **Direção de design:** "instrumento de laboratório": grafite e papel, um acento ciano, cor só com significado, três
+  zonas (trilho, canvas, agente redimensionável), paleta Ctrl+K, claro e escuro desenhados. Contrato em `ui/DESIGN.md`.
+- **Fase 1 (esta):** casca, ponte tipada e simulada (`ui/src/lib/bridge*.ts`), i18n pt-BR/en reaproveitando as chaves
+  do Angular, uma pasta por área (`ui/src/features/{agent,build,lab,settings}`, cada uma com rotas e textos próprios)
+  e a Visão geral do Build Lab como tela de prova (`list_builds`, `get_build_summary`, `calc_stats`).
+- **Observado (2026-12-17):** `npm run ui:build` e `npm run ui:lint` passam; no navegador (ponte simulada) e no
+  Electron com o backend real (`npm run ui:electron`, PoB2 0.26.0, duas builds de `scripts/fixtures`), a Visão geral
+  lista as builds e mostra os números do PoB2. Nada em `main/` mudou.
+- **Pendente:** empacotar `ui/dist` no lugar de `dist/lodestar/browser` (`main/src/app/constants.cjs`,
+  `electron-builder`); cor dos botões da janela (`symbolColor` dourado e `backgroundColor` marrom em
+  `main/src/windowing/main-window.cjs`); as áreas além da Visão geral; remover o `renderer/` em Angular.
+

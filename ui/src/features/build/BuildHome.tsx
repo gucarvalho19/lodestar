@@ -1,0 +1,307 @@
+import { toast } from 'sonner';
+import { CircleDotIcon, GitBranchIcon, StarIcon, TriangleAlertIcon } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { Metric } from '@/components/metric';
+import { ErrorState, Page, Section } from '@/components/page';
+import { useI18n } from '@/i18n/i18n';
+import { engineWord, splitWarning, warningText } from '@/lib/engine-text';
+import { formatDateTime, formatRelative } from '@/lib/format';
+import { useTool, useToolAction } from '@/lib/query';
+import { useSelectedBuild } from '@/lib/selection';
+import type { BuildRow, BuildSummary, CalcStats } from '@/lib/tool-types';
+import { cn } from '@/lib/utils';
+
+/**
+ * Build Lab home (#/copilot): the builds from `list_builds` and the selected one summarized from `get_build_summary`
+ * (structure) and `calc_stats` (numbers). This is the reference pattern for the other areas: read through useTool,
+ * show loading with skeletons, failures with ErrorState, numbers with Metric, and the source and date of every result.
+ */
+export function BuildHome() {
+  const { t } = useI18n();
+  const { id, builds, list, select } = useSelectedBuild();
+
+  return (
+    <Page title={t('ui.overview')} sub={t('ui.overview.sub')}>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(240px,300px)_1fr]">
+        <Section title={t('cp.builds')} aside={list.data ? builds.length : undefined}>
+          {list.isPending ? (
+            <div className="flex flex-col gap-2">
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-[68px] rounded-lg" />
+              ))}
+            </div>
+          ) : list.isError ? (
+            <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+          ) : builds.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-4 text-center">
+              <p className="font-medium">{t('ui.builds.empty')}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t('ui.builds.emptyHint')}</p>
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {builds.map((b) => (
+                <li key={b.id}>
+                  <BuildListRow build={b} selected={b.id === id} onSelect={() => select(b.id)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        {id ? <BuildSummaryView buildId={id} /> : !list.isPending && <p className="text-muted-foreground">{t('ui.summary.pick')}</p>}
+      </div>
+    </Page>
+  );
+}
+
+function BuildListRow({ build, selected, onSelect }: { build: BuildRow; selected: boolean; onSelect(): void }) {
+  const { t, tn, locale } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-current={selected || undefined}
+      className={cn(
+        'group relative flex w-full flex-col gap-1 rounded-lg border bg-card px-3 py-2.5 text-left transition-[border-color,background-color] hover:border-border-strong',
+        selected && 'border-primary/50 bg-signal-soft hover:border-primary/60',
+      )}
+    >
+      <span className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium">{build.name}</span>
+        {build.active && (
+          <span className="flex items-center gap-1 text-[0.6875rem] text-primary">
+            <CircleDotIcon className="size-3" />
+            {t('ui.builds.active')}
+          </span>
+        )}
+      </span>
+      <span className="truncate text-xs text-muted-foreground">
+        {[build.ascendancy ?? build.class, build.level != null ? t('ui.summary.level', { n: build.level }) : null].filter(Boolean).join(' · ')}
+      </span>
+      <span className="flex items-center gap-2 text-[0.6875rem] text-subtle-foreground tabular-nums">
+        <span>{tn('ui.builds.revs', build.revision_count)}</span>
+        <span>·</span>
+        <span>{tn('ui.builds.branches', build.branch_count)}</span>
+        <span className="ml-auto">{formatRelative(locale, build.updated_at)}</span>
+      </span>
+    </button>
+  );
+}
+
+function BuildSummaryView({ buildId }: { buildId: string }) {
+  const { t, tn, locale } = useI18n();
+  const summary = useTool<BuildSummary>('get_build_summary', { build: buildId, include_notables: false });
+  const calc = useTool<CalcStats>('calc_stats', { build: buildId });
+  const { build } = useSelectedBuild();
+  const activate = useToolAction('load_build', ['list_builds']);
+
+  if (summary.isError) return <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />;
+  const s = summary.data;
+  const st = calc.data?.stats;
+  const primary = st?.offense.primary;
+  const warnings = [...new Set([...(s?.warnings ?? []), ...(calc.data?.warnings ?? [])])];
+  const lowResists = new Set(warnings.map(splitWarning).filter((w) => w.code === 'RESIST_BELOW_CAP').map((w) => w.detail.split(' ')[0]));
+
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      {/* Identity */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          {s ? (
+            <>
+              <h2 className="truncate text-xl font-semibold tracking-tight">{s.build.name}</h2>
+              <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
+                {[s.class, s.ascendancy, s.level != null ? t('ui.summary.level', { n: s.level }) : null].filter(Boolean).join(' · ')}
+              </p>
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-7 w-56" />
+              <Skeleton className="mt-2 h-4 w-40" />
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {build && (
+            <Badge variant="outline" className="gap-1 font-mono text-[0.6875rem] font-normal">
+              <GitBranchIcon className="size-3" />
+              {build.current_branch} · {build.current_revision}
+            </Badge>
+          )}
+          {build && !build.active && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={activate.isPending}
+              onClick={() =>
+                activate.mutate(
+                  { build: buildId },
+                  {
+                    onSuccess: () => toast.success(build.name, { description: t('ui.builds.active') }),
+                    onError: (e) => toast.error(t('ui.error.title'), { description: e.message }),
+                  },
+                )
+              }
+            >
+              {t('ui.builds.makeActive')}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Headline numbers */}
+      {calc.isError ? (
+        <ErrorState error={calc.error} onRetry={() => void calc.refetch()} />
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] grid-rows-2 overflow-hidden rounded-xl border bg-card">
+          {st ? (
+            <>
+              <Metric
+                className="row-span-2 justify-center border-r bg-signal-soft/40 p-5"
+                size="lg"
+                label={t(`cp.${primary?.field ?? 'dps'}`)}
+                value={primary?.value}
+                unverified={primary?.unresolved || primary?.confidence === 'low'}
+              />
+              <Metric className="border-r border-b p-4" label={t('cp.ehp')} value={st.defense.ehp} />
+              <Metric className="border-b p-4" label={t('cp.life')} value={st.defense.life} />
+              <Metric className="border-r p-4" label={t('cp.es')} value={st.defense.energy_shield} />
+              <Metric
+                className="p-4"
+                label={`${t('cp.maxHit')}${st.defense.worst_max_hit ? ` · ${engineWord(t, st.defense.worst_max_hit.type)}` : ''}`}
+                value={st.defense.worst_max_hit?.value}
+              />
+            </>
+          ) : (
+            [0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className={cn('flex flex-col gap-2 p-4', i === 0 && 'row-span-2 justify-center border-r')}>
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-7 w-28" />
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Resistances: the value from PoB2; red only where the engine itself warned. */}
+      {st && (
+        <Section title={t('ui.summary.resists')}>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {(['fire', 'cold', 'lightning', 'chaos'] as const).map((el) => {
+              const v = st.defense.resists[el];
+              const low = lowResists.has(el);
+              return (
+                <div key={el} className={cn('flex items-baseline justify-between rounded-lg border bg-card px-3 py-2', low && 'border-loss/40 bg-loss-soft')}>
+                  <span className="text-xs text-muted-foreground">{engineWord(t, el)}</span>
+                  <span className={cn('text-base font-medium tabular-nums', low && 'text-loss')}>{v == null ? '—' : `${v.toLocaleString(locale)}%`}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+      )}
+
+      {s && (
+        <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+          <Section title={t('ui.summary.groups')} aside={s.main_skill ?? undefined}>
+            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+              {s.skill_groups.map((g) => (
+                <li key={g.index} className={cn('flex flex-col gap-1.5 px-3 py-2.5', !g.enabled && 'opacity-55')}>
+                  <span className="flex items-center gap-2">
+                    {g.main && <StarIcon className="size-3.5 fill-primary text-primary" aria-label={t('ui.summary.mainSkill')} />}
+                    <span className="font-medium">{g.skills.join(', ') || g.label || '—'}</span>
+                    {g.granted_by && <span className="text-xs text-muted-foreground">· {g.granted_by}</span>}
+                    {!g.enabled && (
+                      <Badge variant="outline" className="text-[0.625rem]">
+                        {t('ui.summary.disabled')}
+                      </Badge>
+                    )}
+                    <span className="ml-auto text-[0.6875rem] text-subtle-foreground tabular-nums">{tn('ui.summary.supports', g.supports.length)}</span>
+                  </span>
+                  {g.supports.length > 0 && (
+                    <span className="flex flex-wrap gap-1">
+                      {g.supports.map((sup) => (
+                        <Badge key={sup} variant="secondary" className="font-normal">
+                          {sup}
+                        </Badge>
+                      ))}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Section>
+
+          <Section title={t('ui.summary.items')}>
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <Table className="table-fixed">
+                <TableBody>
+                  {Object.entries(s.items)
+                    .filter(([, item]) => item)
+                    .map(([slot, item]) => (
+                      <TableRow key={slot}>
+                        <TableCell className="w-28 truncate text-xs text-muted-foreground">{slot}</TableCell>
+                        <TableCell className="truncate font-medium" title={item!.name}>{item!.name}</TableCell>
+                        <TableCell className="w-[32%] truncate text-xs text-muted-foreground" title={item!.base ?? undefined}>{item!.base}</TableCell>
+                        <TableCell className="w-16 text-right font-mono text-[0.6875rem] text-subtle-foreground lowercase">{item!.rarity}</TableCell>
+                      </TableRow>
+                    ))}
+                </TableBody>
+              </Table>
+              {s.empty_main_slots.length > 0 && (
+                <p className="border-t px-3 py-2 text-xs text-muted-foreground">{t('ui.summary.emptySlots', { list: s.empty_main_slots.join(', ') })}</p>
+              )}
+            </div>
+          </Section>
+        </div>
+      )}
+
+      {s && (
+        <Section title={t('ui.summary.tree')}>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-4 py-3">
+            <Metric size="sm" label={t('ui.summary.treePoints')} value={s.tree.points_used} />
+            <Metric size="sm" label={t('ui.summary.ascPoints')} value={s.tree.ascendancy_points_used} />
+            <Metric size="sm" label={t('ui.summary.notableCount')} value={s.tree.notable_count} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-xs text-muted-foreground">{t('ui.summary.keystones')}</span>
+              <span className="flex flex-wrap gap-1">
+                {s.tree.keystones.length ? (
+                  s.tree.keystones.map((k) => (
+                    <Badge key={k} variant="outline" className="font-normal">
+                      {k}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-subtle-foreground">—</span>
+                )}
+              </span>
+            </div>
+          </div>
+        </Section>
+      )}
+
+      {warnings.length > 0 && (
+        <Section title={t('ui.summary.warnings')}>
+          <ul className="flex flex-col gap-1.5">
+            {warnings.map((w) => (
+              <li key={w} className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-[0.8125rem]">
+                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warn" />
+                <span className="flex-1">{warningText(t, locale, w)}</span>
+                <code className="font-mono text-[0.625rem] text-subtle-foreground">{splitWarning(w).code}</code>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {(calc.data ?? s) && (
+        <p className="text-[0.6875rem] text-subtle-foreground">
+          {t('ui.summary.source', { source: (calc.data ?? s)?.source ?? '—', when: formatDateTime(locale, (calc.data ?? s)?.as_of) })}
+        </p>
+      )}
+    </div>
+  );
+}

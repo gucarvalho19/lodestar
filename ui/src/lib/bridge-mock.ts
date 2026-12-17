@@ -1,0 +1,416 @@
+// Simulated window.exilado for the browser (`npm run ui:dev`). Everything here is invented: build names, classes,
+// skills, items and numbers are not game data and must stay that way (CLAUDE.md, clean-room and GGG rules).
+// It answers the same shapes as the real tools (see ./tool-types.ts) so screens built against it work in the app.
+// Tools it does not know answer `ok: false` with code MOCK_UNSUPPORTED: add them here when a screen needs them.
+import type { Args, Config, EventData, Note, NotesChange, Status } from '@ipc/copilot';
+import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
+import type { BuildRow, BuildSummary, CalcStats } from './tool-types';
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const now = () => new Date().toISOString();
+const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+const SOURCE = 'PoB2 · simulado';
+
+interface MockBuild {
+  row: Omit<BuildRow, 'active'>;
+  summary: Omit<BuildSummary, 'build' | 'source' | 'as_of'>;
+  stats: CalcStats['stats'];
+}
+
+const BUILDS: MockBuild[] = [
+  {
+    row: {
+      id: 'mock-prisma',
+      name: 'Prisma de Faíscas',
+      class: 'Arcanista',
+      ascendancy: 'Guardiã da Tormenta',
+      level: 91,
+      current_revision: 'r7',
+      current_branch: 'main',
+      branch_count: 3,
+      revision_count: 7,
+      created_at: daysAgo(12),
+      updated_at: daysAgo(0.2),
+    },
+    summary: {
+      class: 'Arcanista',
+      ascendancy: 'Guardiã da Tormenta',
+      level: 91,
+      main_skill: 'Faísca Encadeada',
+      skill_groups: [
+        { index: 1, label: null, main: true, enabled: true, granted_by: null, skills: ['Faísca Encadeada'], supports: ['Eco Rápido', 'Perfuração', 'Foco Elemental', 'Cadência'] },
+        { index: 2, label: 'Auras', main: false, enabled: true, granted_by: null, skills: ['Aura de Condutância'], supports: ['Eficiência'] },
+        { index: 3, label: null, main: false, enabled: true, granted_by: 'Cajado', skills: ['Orbe Estático'], supports: [] },
+        { index: 4, label: 'Movimento', main: false, enabled: false, granted_by: null, skills: ['Passo Fantasma'], supports: ['Rapidez'] },
+      ],
+      items: {
+        'Weapon 1': { name: 'Agulha do Vendaval', base: 'Cajado de Quartzo', rarity: 'RARE', type: 'Staff' },
+        'Body Armour': { name: 'Manto Sereno', base: 'Túnica de Seda', rarity: 'RARE', type: 'Body Armour' },
+        Helmet: { name: 'Coroa Fria', base: 'Tiara Simples', rarity: 'RARE', type: 'Helmet' },
+        Gloves: { name: 'Toque Partido', base: 'Luvas de Linho', rarity: 'MAGIC', type: 'Gloves' },
+        Boots: { name: 'Passos de Vidro', base: 'Sapatilhas', rarity: 'RARE', type: 'Boots' },
+        Amulet: { name: 'Elo Quieto', base: 'Pingente de Âmbar', rarity: 'UNIQUE', type: 'Amulet' },
+        'Ring 1': { name: 'Aro Duplo', base: 'Anel de Ferro', rarity: 'RARE', type: 'Ring' },
+      },
+      empty_main_slots: ['Ring 2', 'Belt'],
+      tree: {
+        version: '0_4',
+        points_used: 112,
+        ascendancy_points_used: 8,
+        keystones: ['Mente Dividida', 'Fluxo Constante'],
+        ascendancy_nodes: ['Tempestade Contida', 'Cabo de Cobre'],
+        notable_count: 24,
+        jewel_sockets_allocated: 2,
+      },
+      notes_excerpt: null,
+      warnings: ['RESIST_BELOW_CAP: lightning 68% (cap 75%, missing 7)'],
+    },
+    stats: {
+      character_level: 91,
+      offense: {
+        primary: { field: 'CombinedDPS', value: 482_760.4, confidence: 'high' },
+        combined_dps: 482_760.4,
+        total_hit_dps: 451_200.1,
+        uses_per_second: 6.82,
+        crit_chance_pct: 41.3,
+      },
+      defense: {
+        life: 3_940,
+        energy_shield: 2_210,
+        armour: 1_180,
+        evasion: 6_420,
+        block_chance_pct: 18,
+        ehp: 28_430,
+        resists: { fire: 75, cold: 75, lightning: 68, chaos: 21 },
+        worst_max_hit: { type: 'chaos', value: 5_820 },
+      },
+      resources: { mana: 1_480, spirit: 230, spirit_unreserved: 30 },
+    },
+  },
+  {
+    row: {
+      id: 'mock-bastiao',
+      name: 'Bastião de Brasa',
+      class: 'Sentinela',
+      ascendancy: 'Forjador',
+      level: 84,
+      current_revision: 'r3',
+      current_branch: 'main',
+      branch_count: 1,
+      revision_count: 3,
+      created_at: daysAgo(30),
+      updated_at: daysAgo(4),
+    },
+    summary: {
+      class: 'Sentinela',
+      ascendancy: 'Forjador',
+      level: 84,
+      main_skill: 'Golpe de Bigorna',
+      skill_groups: [
+        { index: 1, label: null, main: true, enabled: true, granted_by: null, skills: ['Golpe de Bigorna'], supports: ['Peso Extra', 'Brasa Viva', 'Impacto'] },
+        { index: 2, label: null, main: false, enabled: true, granted_by: null, skills: ['Grito de Muralha'], supports: ['Eco'] },
+      ],
+      items: {
+        'Weapon 1': { name: 'Martelo Lento', base: 'Malho de Pedra', rarity: 'RARE', type: 'Two Hand Mace' },
+        'Body Armour': { name: 'Couraça Morna', base: 'Placa Batida', rarity: 'RARE', type: 'Body Armour' },
+        Helmet: { name: 'Elmo Opaco', base: 'Elmo de Ferro', rarity: 'MAGIC', type: 'Helmet' },
+      },
+      empty_main_slots: ['Gloves', 'Boots', 'Ring 1', 'Ring 2', 'Belt'],
+      tree: {
+        version: '0_4',
+        points_used: 101,
+        ascendancy_points_used: 6,
+        keystones: ['Pele de Pedra'],
+        ascendancy_nodes: ['Fole Interno'],
+        notable_count: 19,
+        jewel_sockets_allocated: 0,
+      },
+      notes_excerpt: null,
+      warnings: ['ATTRIBUTE_REQUIREMENT_UNMET: str 146/155 (missing 9)'],
+    },
+    stats: {
+      character_level: 84,
+      offense: {
+        primary: { field: 'TotalDPS', value: 126_904, confidence: 'medium' },
+        combined_dps: 126_904,
+        total_hit_dps: 126_904,
+        uses_per_second: 1.94,
+        crit_chance_pct: 12.5,
+      },
+      defense: {
+        life: 5_210,
+        energy_shield: 0,
+        armour: 21_400,
+        evasion: 420,
+        block_chance_pct: 31,
+        ehp: 41_870,
+        resists: { fire: 76, cold: 75, lightning: 75, chaos: -8 },
+        worst_max_hit: { type: 'chaos', value: 4_690 },
+      },
+      resources: { mana: 620, spirit: 100, spirit_unreserved: 0 },
+    },
+  },
+  {
+    row: {
+      id: 'mock-veu',
+      name: 'Véu de Espinhos',
+      class: 'Andarilha',
+      ascendancy: null,
+      level: 38,
+      current_revision: 'r1',
+      current_branch: 'main',
+      branch_count: 1,
+      revision_count: 1,
+      created_at: daysAgo(2),
+      updated_at: daysAgo(2),
+    },
+    summary: {
+      class: 'Andarilha',
+      ascendancy: null,
+      level: 38,
+      main_skill: 'Flecha de Espinho',
+      skill_groups: [{ index: 1, label: null, main: true, enabled: true, granted_by: null, skills: ['Flecha de Espinho'], supports: ['Ramificar'] }],
+      items: { 'Weapon 1': { name: 'Arco Curvo', base: 'Arco Curvo', rarity: 'NORMAL', type: 'Bow' } },
+      empty_main_slots: ['Helmet', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt'],
+      tree: {
+        version: '0_4',
+        points_used: 41,
+        ascendancy_points_used: 0,
+        keystones: [],
+        ascendancy_nodes: [],
+        notable_count: 6,
+        jewel_sockets_allocated: 0,
+      },
+      notes_excerpt: null,
+      warnings: [],
+    },
+    stats: {
+      character_level: 38,
+      offense: {
+        primary: { field: 'TotalDPS', value: 3_214.6, confidence: 'low', unresolved: true },
+        combined_dps: 3_214.6,
+        total_hit_dps: 3_214.6,
+        uses_per_second: 2.4,
+        crit_chance_pct: 9.1,
+      },
+      defense: {
+        life: 820,
+        energy_shield: 0,
+        armour: 140,
+        evasion: 1_390,
+        block_chance_pct: 0,
+        ehp: 2_310,
+        resists: { fire: 12, cold: 30, lightning: 5, chaos: 0 },
+        worst_max_hit: { type: 'lightning', value: 905 },
+      },
+      resources: { mana: 310, spirit: 0, spirit_unreserved: 0 },
+    },
+  },
+];
+
+type Listener<T> = (payload: T) => void;
+
+export function createMockBridge(): ExiladoBridge {
+  let active = BUILDS[0]!.row.id;
+  const find = (ref: unknown) => BUILDS.find((b) => b.row.id === (ref || active) || b.row.name === ref);
+  const eventListeners = new Set<Listener<{ conversationId: string; event: EventData }>>();
+  const noteListeners = new Set<Listener<NotesChange>>();
+  const notes: Note[] = [];
+  const updateListeners = new Set<Listener<UpdateStatus>>();
+
+  const store = {
+    get<T>(key: string, fallback: T): T {
+      try {
+        const raw = localStorage.getItem(`lodestar-mock:${key}`);
+        return raw ? (JSON.parse(raw) as T) : fallback;
+      } catch {
+        return fallback;
+      }
+    },
+    set(key: string, value: unknown) {
+      localStorage.setItem(`lodestar-mock:${key}`, JSON.stringify(value));
+    },
+  };
+
+  const config = (): Config =>
+    store.get<Config>('copilot', {
+      enabled: true,
+      wiki: true,
+      repoe: true,
+      poe2db: false,
+      provider: 'claude-code',
+      model: 'sonnet',
+      url: '',
+      pobPath: 'C:\\PoB2 (simulado)',
+      language: 'pt-BR',
+    });
+
+  const status = (): Status => ({
+    config: config(),
+    effort: { value: store.get('effort', ''), options: ['', 'low', 'medium', 'high', 'xhigh', 'max'] },
+    pob: {
+      path: config().pobPath,
+      version: '0.26.0',
+      tested: 'yes',
+      tested_latest: '0.26.0',
+      build_planner_export: true,
+      build_planner_export_since: '0.21.0',
+    },
+    pobChange: null,
+    keys: [],
+    models: { 'claude-code': 'sonnet' },
+    providers: [
+      { id: 'claude-code', ready: true },
+      { id: 'anthropic', ready: false, reasonCode: 'NO_KEY' },
+      { id: 'openai-compatible', ready: false, reasonCode: 'NO_URL' },
+    ],
+    mock: true,
+    error: '',
+    tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status'],
+  });
+
+  const ok = (data: object) => ({ ok: true as const, data: { source: SOURCE, as_of: now(), ...data } });
+  const fail = (code: string, error: string) => ({ ok: false as const, code, error });
+
+  async function call(name: string, args: Args) {
+    await wait(220 + Math.random() * 260);
+    if (name === 'list_builds')
+      return ok({ builds: BUILDS.map((b) => ({ ...b.row, active: b.row.id === active })), active });
+    if (name === 'get_engine_status')
+      return ok({ pob: status().pob, pob_error: null, pob_change: null, build_source: 'mock', build_count: BUILDS.length });
+    const b = find(args.build);
+    if (!b) return args.build ? fail('NOT_FOUND', 'Build not found.') : fail('NO_BUILD_LOADED', 'No active build.');
+    const ref = { id: b.row.id, name: b.row.name, revision: b.row.current_revision };
+    switch (name) {
+      case 'load_build':
+        active = b.row.id;
+        return ok({ build: ref, summary: { class: b.row.class, level: b.row.level } });
+      case 'get_build_summary':
+        return ok({ build: ref, ...b.summary });
+      case 'calc_stats':
+        return ok({ build: ref, main_skill: b.summary.main_skill, stats: b.stats, warnings: b.summary.warnings });
+      default:
+        return fail('MOCK_UNSUPPORTED', `The simulated bridge has no answer for ${name}.`);
+    }
+  }
+
+  /** A canned answer, streamed like the real agent: start, a few text deltas, done. */
+  async function send(conversationId: string, text: string) {
+    const emit = (event: EventData) => eventListeners.forEach((cb) => cb({ conversationId, event }));
+    emit({ type: 'start', provider: 'mock', model: 'simulado' });
+    const reply = `Resposta simulada para: “${text.slice(0, 80)}”. No app, o agente chama as ferramentas do Build Lab e os números vêm do PoB2.`;
+    for (const word of reply.split(/(?<= )/)) {
+      await wait(35);
+      emit({ type: 'text_delta', text: word });
+    }
+    emit({ type: 'done', message: reply });
+  }
+
+  const notesOverview = () => ({
+    ok: true as const,
+    limits: { note_chars: 500, scope_notes: 40, scope_chars: 8000 },
+    player: { notes: notes.filter((n) => n.scope === 'player'), chars: 0, unreadable: false },
+    build: { id: active, name: find(active)?.row.name ?? '', notes: notes.filter((n) => n.scope === 'build' && n.build_id === active), chars: 0, unreadable: false },
+    active_build_id: active,
+    orphans: [],
+  });
+
+  const appConfig = (): AppConfig =>
+    store.get<AppConfig>('app', { version: 1, updates: { autoCheck: false }, ui: { lang: 'pt-BR', appScale: 1 }, window: { disableGpu: false } });
+
+  const update: UpdateStatus = { state: 'idle', current: '0.0.0-ui', kind: 'dev' };
+
+  return {
+    isElectron: false,
+    copilot: {
+      status: async () => status(),
+      dismissPobChange: async () => status(),
+      providers: async () => ['claude-code', 'anthropic', 'openai-compatible'],
+      save: async (cfg) => {
+        store.set('copilot', cfg);
+        return status();
+      },
+      test: async () => ({ ok: true }),
+      poe2dbKey: async () => status(),
+      poe2dbTest: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED' }),
+      effort: async (value) => {
+        store.set('effort', value);
+        return status();
+      },
+      jevSet: async () => status(),
+      jevKey: async () => status(),
+      jevTest: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED' }),
+      call,
+      list: async () => [],
+      get: async () => [],
+      delete: async () => {},
+      send: async (conversationId, text) => {
+        void send(conversationId, text);
+      },
+      confirm: async () => {},
+      cancel: async () => {},
+      listen: (cb) => {
+        eventListeners.add(cb);
+        return () => eventListeners.delete(cb);
+      },
+      notes: {
+        list: async () => notesOverview(),
+        add: async (req) => {
+          const note: Note = { id: crypto.randomUUID(), text: req.text, origin: 'player', created_at: now(), updated_at: now(), scope: req.scope, ...(req.scope === 'build' ? { build_id: active } : {}) };
+          notes.push(note);
+          noteListeners.forEach((cb) => cb({ action: 'add', scope: note.scope, build_id: note.build_id ?? null, build_name: null, note, previous: null, by: 'player', at: now() }));
+          return { ok: true, note, duplicate: false };
+        },
+        update: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
+        remove: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
+        restore: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
+        clearOrphan: async () => ({ ok: false, code: 'MOCK_UNSUPPORTED', error: 'Not simulated.' }),
+        listen: (cb) => {
+          noteListeners.add(cb);
+          return () => noteListeners.delete(cb);
+        },
+      },
+    },
+    config: {
+      get: async () => appConfig(),
+      set: async (cfg) => {
+        store.set('app', cfg);
+        return true;
+      },
+    },
+    state: {
+      get: async () => store.get<Record<string, unknown> | null>('state', null),
+      set: async (data) => {
+        store.set('state', data);
+        return true;
+      },
+    },
+    clipboard: {
+      write: async (text) => {
+        await navigator.clipboard?.writeText(text);
+        return true;
+      },
+    },
+    files: {
+      saveExport: async (fileName) => `C:\\Users\\simulado\\Documents\\Lodestar\\${fileName}`,
+      openExports: async () => '',
+      openExternal: async (url) => {
+        window.open(url, '_blank', 'noopener');
+        return true;
+      },
+    },
+    pob: {
+      validate: async (pobPath) => ({ ok: true, data: { valid: true, path: pobPath, version: '0.26.0', tested: 'yes' } }),
+      pickFolder: async () => null,
+    },
+    update: {
+      get: async () => update,
+      check: async () => ({ ...update, state: 'none', checkedAt: Date.now() }),
+      install: async () => {},
+      onStatus: (cb) => {
+        updateListeners.add(cb);
+        return () => updateListeners.delete(cb);
+      },
+    },
+  };
+}

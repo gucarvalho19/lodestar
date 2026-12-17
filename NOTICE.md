@@ -241,3 +241,30 @@ HTTP). O Lodestar não tem ligação com o PoE2DB nem com o Firecrawl. Detalhes 
 
 Path of Exile é marca registrada da Grinding Gear Games. Este projeto não é afiliado, endossado nem patrocinado pela Grinding Gear Games.
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+## Interface nova (`ui/`): dependências
+
+A interface em React (`ui/`, D30 em `docs/decisoes.md`) usa estes pacotes, instalados pelo npm em `ui/node_modules` e
+embutidos no build (`ui/dist`). Cada pacote leva o próprio texto de licença na sua pasta. Os componentes em
+`ui/src/components/ui/` foram gerados pelo CLI do [shadcn/ui](https://github.com/shadcn-ui/ui) (MIT) e ficam no projeto.
+
+| Pacote | Versão | Licença | Para quê |
+|---|---|---|---|
+| [React](https://github.com/facebook/react) (`react`, `react-dom`) | 19.3.1 | MIT | Interface |
+| [Radix UI](https://github.com/radix-ui/primitives) (`radix-ui`) | 1.9.0 | MIT | Primitivos acessíveis dos componentes shadcn |
+| [cmdk](https://github.com/pacocoursey/cmdk) | 1.1.1 | MIT | Paleta de comandos |
+| [Sonner](https://github.com/emilkowalski/sonner) | 2.0.8 | MIT | Avisos |
+| [Vaul](https://github.com/emilkowalski/vaul) | 1.1.2 | MIT | Gavetas |
+| [NumberFlow](https://github.com/barvian/number-flow) (`@number-flow/react`) | 0.6.2 | MIT | Números animados |
+| [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels) | 4.27.5 | MIT | Painéis redimensionáveis |
+| [Recharts](https://github.com/recharts/recharts) | 3.8.0 | MIT | Gráficos |
+| [Motion](https://github.com/motiondivision/motion) | 15.0.3 | MIT | Animações pontuais |
+| [Lucide](https://github.com/lucide-icons/lucide) (`lucide-react`) | 1.94.0 | ISC | Ícones |
+| [TanStack Query](https://github.com/TanStack/query) | 5.108.8 | MIT | Cache das chamadas à ponte |
+| [React Router](https://github.com/remix-run/react-router) | 8.5.5 | MIT | Rotas |
+| [class-variance-authority](https://github.com/joe-bell/cva) | 0.7.1 | Apache-2.0 | Variantes dos componentes |
+| [cn](https://github.com/shadcn-ui/cn) | 0.5.2 | MIT | Junção de classes Tailwind |
+| [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | 1.5.0 | MIT | Animações de entrada/saída dos componentes |
+| [Geist e Geist Mono](https://github.com/vercel/geist-font) (`@fontsource-variable/geist`, `@fontsource-variable/geist-mono`) | 5.3.1 | SIL OFL 1.1 | Fontes, empacotadas no app (nenhuma fonte vem da internet) |
+
+Ferramentas de build (não vão no app): Vite, TypeScript, Tailwind CSS (MIT), oxlint (MIT), shadcn CLI (MIT).
