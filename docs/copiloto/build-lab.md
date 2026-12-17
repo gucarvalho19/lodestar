@@ -144,6 +144,50 @@ simulou e com isso reordena os finalistas. Tudo fica em `main/src/copilot/lab/je
 - **Não feito:** a rota da Vercel não foi chamada de verdade (só a documentação e a rede simulada). O benchmark Jev
   contra heurística não foi feito: por isso o padrão é desligado.
 
+### 4.2 Catálogo de dados do jogo (RePoE)
+
+O documento de visão põe o RePoE como primeira fonte de catálogo (§5.1 dele). No Build Lab ele fica ao lado do PoB2: o
+PoB2 calcula, o RePoE diz o que existe. Tudo em `main/src/copilot/knowledge/repoe.cjs` (D28).
+
+- **Fonte:** https://repoe-fork.github.io/poe2/ (tabelas extraídas dos arquivos do jogo pelo projeto RePoE).
+- **Ferramentas** (grupo `knowledge`):
+
+  | Ferramenta | Para quê |
+  |---|---|
+  | `search_game_data` | busca por texto em palavras-chave, mods, bases, runas e soul cores, buffs e gemas |
+  | `get_game_data_entry` | um registro inteiro: definição da palavra-chave, mod com stats, faixas e tags, base, runa |
+  | `get_base_item_mods` | as famílias de mod que uma base pode rolar, com os tiers e o nível de item de cada um |
+
+  `get_game_version_info` passa a trazer `game_data_export`, com a versão do export.
+- **Versão:** lida do título da página do export (em 2026-12-17, `1.0.0.5.2`) e conferida de novo a cada 12 h. Toda
+  resposta traz `game_version` e `as_of`. Ela não é tratada como igual à do PoB2 nem à do jogo: o agente é instruído
+  a dizer quando divergem e a ficar com o PoB2 para o que é calculado.
+- **Download e cache:** só quando uma ferramenta pede; cada tabela uma vez por versão do export, para
+  `<pasta de dados>/copilot/repoe`. São 7 tabelas, cerca de 20 MB no total (a de mods tem 9,6 MB). Versão nova baixa
+  de novo na próxima pergunta. Sem rede, vale a cópia que houver, e a resposta diz de que versão é.
+- **O que sai da máquina:** só o pedido dos arquivos fixos, com o User-Agent do app. Nada da build nem do jogador.
+- **Ligar e desligar:** Configurações, "Usar o catálogo de dados do jogo (RePoE)". Ligado por padrão, como a wiki;
+  desligado, as três ferramentas saem da oferta e nenhum pedido é feito.
+- **Limites:** os pesos de mod no export só valem 0 ou 1, então ele diz o que pode rolar, não a chance. As tabelas
+  `skills` (19 MB) e `uniques` (só nome e arte) não são usadas: skills e únicos continuam vindo do PoB2.
+- **Direitos:** o código do RePoE é MIT; a licença dele diz que os dados gerados são da GGG. Por isso nenhuma tabela
+  entra no repositório nem no instalador, e os testes usam tabelas inventadas.
+
+### 4.3 Esforço de raciocínio no chat
+
+Ao lado do botão Enviar há o seletor "Raciocínio" (Padrão, Baixo, Médio, Alto, Muito alto, Máximo). Vale a partir da
+próxima mensagem e fica salvo por provedor.
+
+| Provedor | Opções | Como vai |
+|---|---|---|
+| `claude-code` | low, medium, high, xhigh, max | `--effort` do CLI |
+| `anthropic` | as mesmas, nos modelos que aceitam | `output_config.effort` |
+| `openai-compatible` | low, medium, high | `reasoning_effort` no corpo do pedido |
+
+"Padrão" não manda nada e deixa o provedor decidir. O seletor some quando o provedor ou o modelo não tem essa opção.
+Não conferido: nenhum servidor `openai-compatible` foi testado com `reasoning_effort`; um servidor que recuse o campo
+devolve erro, e a saída é voltar para "Padrão".
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | a, b }`, só com ids. O agente
@@ -194,6 +238,7 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 
 | Comando | O que cobre |
 |---|---|
+| `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
 | `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC |

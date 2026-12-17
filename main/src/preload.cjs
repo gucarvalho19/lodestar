@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('exilado', {
     test: (...args) => ipcRenderer.invoke('copilot:test', ...args),
     poe2dbKey: (key) => ipcRenderer.invoke('copilot:poe2db-key', key),
     poe2dbTest: (key) => ipcRenderer.invoke('copilot:poe2db-test', key),
+    effort: (value) => ipcRenderer.invoke('copilot:effort', value),
     jevSet: (cfg) => ipcRenderer.invoke('copilot:jev-set', cfg),
     jevKey: (key) => ipcRenderer.invoke('copilot:jev-key', key),
     jevTest: (key) => ipcRenderer.invoke('copilot:jev-test', key),

@@ -982,3 +982,36 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   e o julgamento só reordena dentro dela. Tirar um finalista por risco alto seria decisão nova.
 - **Desconhecido / pendente:** a rota da Vercel não foi chamada de verdade. O benchmark Jev contra heurística continua por fazer; os pesos são
   um ponto de partida, não um resultado medido. `docs/PRIVACIDADE.md` (a reescrever, D26) precisa citar o Jev.
+
+## D28: RePoE como catálogo de dados do jogo, baixado para o cache do jogador (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** o documento de visão do Build Lab lista o RePoE (https://repoe-fork.github.io/poe2/) como prioridade 1
+  de catálogo de dados e pede a versão detectada e guardada automaticamente. O MVP tinha saído sem ele: o conhecimento
+  vinha só dos arquivos do PoB2, da wiki e do PoE2DB opcional. O usuário apontou a falta.
+- **Decisão:**
+  1. **Catálogo, não calculadora.** O RePoE responde "o que existe" (texto de palavra-chave, mods com tags e níveis,
+     o que cada base pode rolar, runas, buffs, gemas). Número de build continua só do PoB2 (D24).
+  2. **Nada no repositório nem no instalador.** A licença do RePoE diz que os dados gerados são da GGG. O app baixa
+     cada tabela para `<pasta de dados>/copilot/repoe` quando uma ferramenta pede, uma vez por versão do export.
+  3. **Versão detectada, nunca presumida:** lida da página do export, conferida a cada 12 h, carimbada em toda
+     resposta e mostrada ao lado da do PoB2 em `get_game_version_info`.
+  4. **Ligado por padrão**, com chave nas Configurações, como a wiki (D17): não há chave, custo nem dado do jogador
+     no pedido, só o GET de arquivos fixos com o User-Agent do app.
+  5. **Tabelas usadas:** `keywords`, `mods`, `mods_by_base`, `base_items`, `augments`, `buffs`, `skill_gems`. Ficam
+     fora `skills` (19 MB; o PoB2 cobre) e `uniques` (só nome e arte).
+- **Observado (2026-12-17):** export na versão 1.0.0.5.2; 7 tabelas somam cerca de 20 MB; no app, `get_base_item_mods`
+  para "Sapphire Ring" e `get_game_data_entry` para a palavra-chave "Glory" responderam com dados reais.
+  `test:copilot-repoe` passa 7 de 7 com tabelas inventadas. Os pesos de mod no export são só 0 ou 1 (já visto na D19).
+- **Inferido:** a versão do export (1.0.0.5.2) e a do PoB2 instalado (0.26.0) usam numerações diferentes; não há como
+  comparar uma com a outra automaticamente, por isso o agente só mostra as duas.
+- **Pendente:** traduções de stats por idioma (`stat_translations/`) e a árvore de passivas do export não foram ligadas;
+  nenhum turno do agente usando as ferramentas novas foi avaliado ainda.
+
+## D29: Esforço de raciocínio escolhido no chat (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** o backend já aceitava `effort` nos provedores `claude-code` e `anthropic`, mas nenhuma tela o expunha.
+- **Decisão:** seletor "Raciocínio" ao lado do Enviar, salvo por provedor, valendo da próxima mensagem. "Padrão" não
+  manda nada. `openai-compatible` ganha `reasoning_effort` (low, medium, high). O seletor some quando o provedor ou o
+  modelo não tem a opção (`build-lab.md` §4.3).
+- **Observado:** no app com `claude-code`, a troca pelo seletor grava e volta no estado.
+- **Não conferido:** efeito na qualidade da resposta, e `reasoning_effort` contra um servidor compatível de verdade.

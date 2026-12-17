@@ -14,7 +14,7 @@ import { MarkdownComponent } from './markdown.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChatSession } from './chat-session';
 import { I18n, TPipe } from '../i18n/i18n';
-import type { EventData, Turn, NotesOverview } from '../../../../ipc/copilot';
+import type { EventData, Turn, NotesOverview, EffortStatus, Effort } from '../../../../ipc/copilot';
 import { answer, counted, engineText, resultSummary, when } from './adapter';
 import { externalUrl } from './markdown';
 import { bridge } from '../background/bridge';
@@ -45,6 +45,17 @@ import { LabViewComponent, type LabViewRef } from './lab/lab-view.component';
     }
     h2 {
       margin-right: auto;
+    }
+    .effort {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-dim, inherit);
+    }
+    .effort select {
+      width: auto;
+      padding: 4px 8px;
     }
     footer {
       display: grid;
@@ -167,6 +178,9 @@ export class ChatComponent {
   opened = output<LabViewRef>();
   /** Bumped by the host when the build changed: the drawn lab results read their data again. */
   labRevision = input(0);
+  /** Reasoning effort of the provider in use; the select is hidden when the provider has none. */
+  effort = input<EffortStatus | undefined>();
+  effortChanged = output<Effort>();
   i = inject(I18n);
   log = viewChild<ElementRef>('log');
   answer = (turn: Turn) => answer(turn, this.i);

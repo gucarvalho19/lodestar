@@ -54,6 +54,7 @@ function defaultDataDir(env = process.env) {
  * @param {object} [opts.engineOptions] extra options for createEngine (worker, env, timeouts, importer)
  * @param {boolean} [opts.knowledge] build the knowledge service (default true)
  * @param {boolean} [opts.market] build the market service (default true)
+ * @param {boolean|Function} [opts.repoe] RePoE game data export (default true); false, or a function returning false, turns it off
  * @param {boolean|Function} [opts.wiki] wiki lookups (default true); false, or a function returning false, turns them
  *   off (the tools then answer UNAVAILABLE)
  * @param {object} [opts.jev] Jev as the lab's decision provider: { enabled: boolean|Function, getKey: () => string, settings: () => ({ route, baseUrl, model }) }.
@@ -72,6 +73,7 @@ function createCopilot({
   knowledge: withKnowledge = true,
   market: withMarket = true,
   wiki: withWiki = true,
+  repoe: withRepoe = true,
   poe2db: poe2dbOptions = null,
   jev: jevOptions = null,
   fetchImpl,
@@ -104,6 +106,11 @@ function createCopilot({
     // Community wiki, asked only when a tool calls it; `wiki: false` (or a getter returning false) keeps it off.
     const { createWiki } = require('./knowledge/wiki.cjs');
     services.wiki = createWiki({ dataDir: root, fetchImpl, log: logFn, enabled: withWiki });
+  }
+  if (services.repoe === undefined && withKnowledge) {
+    // RePoE game data export, downloaded to the player's cache only when a tool asks; `repoe: false` keeps it off.
+    const { createRepoe } = require('./knowledge/repoe.cjs');
+    services.repoe = createRepoe({ dataDir: root, fetchImpl, log: logFn, enabled: withRepoe });
   }
   if (services.poe2db === undefined && withKnowledge) {
     // PoE2DB through Firecrawl, with the player's own key: off unless the app passes the switch and the key getter.

@@ -449,7 +449,7 @@ await test('tools: names, schemas, paging limits, missing service = UNAVAILABLE'
   const tools = knowledgeTools.createTools();
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page', 'get_game_version_info'],
+    ['search_game_knowledge', 'get_skill_gem', 'list_support_gems', 'get_passive_node', 'search_passives', 'get_item_base', 'get_unique_item', 'search_mods', 'search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page', 'search_game_data', 'get_game_data_entry', 'get_base_item_mods', 'get_game_version_info'],
   );
   for (const t of tools) {
     assert.equal(t.inputSchema.type, 'object');

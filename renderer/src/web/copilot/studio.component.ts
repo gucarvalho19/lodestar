@@ -19,7 +19,7 @@ import {
   tool,
   type Block,
 } from './adapter';
-import type { Status, Args } from '../../../../ipc/copilot';
+import type { Status, Args, Effort } from '../../../../ipc/copilot';
 @Component({
   imports: [FormsModule, RouterLink, PageHeadComponent, IconComponent, TPipe, ChatComponent, NotesComponent, LabWorkspaceComponent],
   templateUrl: './studio.component.html',
@@ -111,6 +111,13 @@ export class StudioComponent {
       });
   }
   gemVersion = computed(() => versionLabel(this.status()?.pob?.version));
+  async setEffort(value: Effort) {
+    try {
+      this.status.set(await this.api.effort(value));
+    } catch {
+      this.error.set('failed');
+    }
+  }
   async dismissChange() {
     try {
       this.status.set(await this.api.dismissPobChange());

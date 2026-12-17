@@ -42,7 +42,8 @@
     "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste",
     "icon": "electron scripts/make-icon.cjs",
     "test:copilot-lab-engine": "node --no-warnings scripts/test-copilot-lab-engine.mjs",
-    "test:copilot-jev": "node --no-warnings scripts/test-copilot-jev.mjs"
+    "test:copilot-jev": "node --no-warnings scripts/test-copilot-jev.mjs",
+    "test:copilot-repoe": "node --no-warnings scripts/test-copilot-repoe.mjs"
   },
   "private": true,
   "packageManager": "npm@11.20.0",

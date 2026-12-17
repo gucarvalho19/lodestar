@@ -21,6 +21,7 @@ exports.registerCopilot = ({
   let config = {
     enabled: false,
     wiki: true,
+    repoe: true,
     poe2db: false,
     provider: '',
     url: '',
@@ -48,7 +49,7 @@ exports.registerCopilot = ({
           typeof saved.config.enabled === 'boolean' &&
           ['', ...providers].includes(saved.config.provider),
       );
-      config = { ...saved.config, wiki: saved.config.wiki !== false, poe2db: saved.config.poe2db === true };
+      config = { ...saved.config, wiki: saved.config.wiki !== false, repoe: saved.config.repoe !== false, poe2db: saved.config.poe2db === true };
       keys = saved.keys;
       firecrawl = typeof saved.firecrawl === 'string' ? saved.firecrawl : '';
     }
@@ -103,6 +104,14 @@ exports.registerCopilot = ({
       });
     }
   }
+  // Reasoning effort the player can pick in the chat, per provider. Anthropic models that refuse the field get none.
+  const effortOptions = (provider, model) => {
+    if (provider === 'claude-code') return ['low', 'medium', 'high', 'xhigh', 'max'];
+    if (provider === 'anthropic') return !model || require('./agent/providers/anthropic.cjs').supportsEffort(model) ? ['low', 'medium', 'high', 'xhigh', 'max'] : [];
+    if (provider === 'openai-compatible') return ['low', 'medium', 'high'];
+    return [];
+  };
+  let mockEffort = '';
   const section = {
     'claude-code': 'claudeCode',
     anthropic: 'anthropic',
@@ -132,6 +141,7 @@ exports.registerCopilot = ({
       config = {
         enabled: state.enabled,
         wiki: c.wiki,
+        repoe: c.repoe !== false,
         poe2db: c.poe2db === true,
         provider: c.provider || '',
         model: models[c.provider] || '',
@@ -159,8 +169,12 @@ exports.registerCopilot = ({
     // Jev as the lab's decision provider: the switch, the route and whether a key is saved; never the key.
     const jv = host?.jev?.status?.() ?? null;
     const jev = jv ? { enabled: jv.enabled, switch: jv.switch, key: jv.key, reason: jv.reason, route: jv.route, model: jv.model, usage: jv.usage, last: jv.last } : undefined;
+    const effortList = effortOptions(config.provider, config.model);
+    const savedEffort = host ? host.config.get()[section[config.provider]]?.effort || '' : mockEffort;
+    const effort = { value: effortList.includes(savedEffort) ? savedEffort : '', options: effortList };
     return {
       poe2db,
+      effort,
       ...(jev ? { jev } : {}),
       pob: pobOf(engine),
       pobChange: engine?.pob_change ?? null,
@@ -209,6 +223,7 @@ exports.registerCopilot = ({
       record(c) &&
         typeof c.enabled === 'boolean' &&
         typeof c.wiki === 'boolean' &&
+        (c.repoe === undefined || typeof c.repoe === 'boolean') &&
         (c.poe2db === undefined || typeof c.poe2db === 'boolean') &&
         ['pt-BR', 'en'].includes(c.language) &&
         ['', ...providers].includes(c.provider) &&
@@ -244,6 +259,7 @@ exports.registerCopilot = ({
         provider,
         enabled: c.enabled,
         wiki: c.wiki,
+        ...(typeof c.repoe === 'boolean' ? { repoe: c.repoe } : {}),
         ...(typeof c.poe2db === 'boolean' ? { poe2db: c.poe2db } : {}),
         language: c.language,
         pobPath: c.pobPath,
@@ -283,6 +299,7 @@ exports.registerCopilot = ({
     const clean = {
       enabled: c.enabled,
       wiki: c.wiki,
+      repoe: typeof c.repoe === 'boolean' ? c.repoe : config.repoe !== false,
       poe2db: typeof c.poe2db === 'boolean' ? c.poe2db : config.poe2db === true,
       provider: c.provider,
       model: c.model,
@@ -320,6 +337,18 @@ exports.registerCopilot = ({
     check(key === null || (string(key, 512) && key.trim() && !/\s/.test(key.trim())));
     check(host?.jev && !runs.size);
     host.jev.setKey(key === null ? '' : key.trim());
+    return status();
+  });
+  // Reasoning effort for the provider in use ('' = the provider's default). It applies from the next message on.
+  handle('effort', async (_, value) => {
+    check(typeof value === 'string' && !runs.size);
+    const provider = host ? host.config.get().provider : config.provider;
+    const model = host ? host.config.get()[section[provider]]?.model : config.model;
+    check(value === '' || effortOptions(provider, model).includes(value));
+    if (host) {
+      check(section[provider]);
+      host.config.set({ [section[provider]]: { effort: value } });
+    } else mockEffort = value;
     return status();
   });
   handle('jev-test', async (_, key) => {
@@ -515,6 +544,7 @@ exports.registerCopilot = ({
   ipcMain.handle('copilot:test', handlers.test);
   ipcMain.handle('copilot:poe2db-key', handlers['poe2db-key']);
   ipcMain.handle('copilot:poe2db-test', handlers['poe2db-test']);
+  ipcMain.handle('copilot:effort', handlers.effort);
   ipcMain.handle('copilot:jev-set', handlers['jev-set']);
   ipcMain.handle('copilot:jev-key', handlers['jev-key']);
   ipcMain.handle('copilot:jev-test', handlers['jev-test']);

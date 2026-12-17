@@ -2,6 +2,8 @@ export type Provider = '' | 'claude-code' | 'anthropic' | 'openai-compatible';
 export interface Config {
   enabled: boolean;
   wiki: boolean;
+  /** Read the RePoE game data export when the model asks (docs/copiloto/build-lab.md §4.2). On by default; `save()` without this field keeps the saved value. */
+  repoe?: boolean;
   /**
    * Read poe2db.tw pages through Firecrawl when the model asks (docs/copiloto/integracao-ui.md §2.4). Off by default;
    * `save()` without this field keeps the saved value.
@@ -71,8 +73,15 @@ export interface JevStatus {
   last: { ok: boolean; code?: string; error?: string; at: string } | null;
 }
 export type JevTest = { ok: true; model: string } | { ok: false; code: string; error?: string };
+/** Reasoning effort of the provider in use: `value` '' = the provider's default; `options` empty = the provider or model has no such setting. */
+export type Effort = '' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export interface EffortStatus {
+  value: Effort;
+  options: Effort[];
+}
 export interface Status {
   config: Config;
+  effort?: EffortStatus;
   poe2db?: Poe2dbStatus;
   /** Absent in the simulated backend. */
   jev?: JevStatus;
@@ -272,6 +281,8 @@ export interface CopilotApi {
    */
   poe2dbTest(key?: string): Promise<Poe2dbTest>;
   /** Saves Jev's switch, route and model ('' = the route's default). Answers with the new status. */
+  /** Sets the reasoning effort of the provider in use ('' = default); valid from the next message. Refused while a turn runs. */
+  effort(value: Effort): Promise<Status>;
   jevSet(cfg: { enabled: boolean; route: JevRoute; model: string }): Promise<Status>;
   /** Saves the player's TypeSafe or Vercel AI Gateway key (encrypted), or deletes it with `null`. */
   jevKey(key: string | null): Promise<Status>;

@@ -79,6 +79,11 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   jogador (`safeStorage`; TypeSafe direto ou Vercel AI Gateway). Julga candidatos já simulados e reordena finalistas;
   nunca produz número de build. Perguntas e pesos ficam só em `QUESTIONS`/`WEIGHTS`. Nunca embuta chave;
   `test:copilot-jev` usa rede simulada.
+- RePoE (D28, `knowledge/repoe.cjs`, `build-lab.md` §4.2): catálogo de dados do jogo (mods, mods por base, palavras-chave,
+  runas), baixado de `repoe-fork.github.io/poe2` para o cache do jogador quando uma ferramenta pede. Os dados são da
+  GGG: nunca traga tabela para o repositório; `test:copilot-repoe` usa tabelas inventadas. A versão do export é lida da
+  página dele e não é presumida igual à do PoB2.
+- Esforço de raciocínio (D29): seletor no chat, salvo por provedor (`copilot:effort`).
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.

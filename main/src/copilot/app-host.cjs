@@ -58,9 +58,10 @@ const DEFAULT_SETTINGS = Object.freeze({
   provider: null, // one of PROVIDERS, or null = not chosen yet (copilot off)
   claudeCode: { path: '', model: '', effort: '' },
   anthropic: { model: '', effort: '', baseUrl: '' },
-  openaiCompatible: { baseUrl: '', model: '' },
+  openaiCompatible: { baseUrl: '', model: '', effort: '' },
   pobPath: '', // PoB2 folder for the copilot; empty = the app's PoB2 setting, then LODESTAR_POB_PATH, then discovery
   league: '', // market league; empty = the app's price league, then the current trade league
+  repoe: true, // read the RePoE game data export when the model asks (fixed files from repoe-fork.github.io; nothing about the player goes out); false = never
   wiki: true, // look mechanics up in poe2wiki.net when the model asks (only the search term goes out); false = never
   poe2db: false, // read poe2db.tw pages through Firecrawl when the model asks (the page URL goes to Firecrawl, with the player's key; each page costs the player credits); off until the player turns it on
   jev: { enabled: false, route: 'typesafe', model: '' }, // Jev judges simulated candidates of an experiment (the goal, the hypothesis, the changes and PoB2's numbers of each go to TypeSafe or to Vercel AI Gateway, with the player's key); off until the player turns it on
@@ -103,10 +104,11 @@ function normalizeSettings(raw, extraProviders = []) {
     provider: PROVIDERS.includes(r.provider) || extraProviders.includes(r.provider) ? r.provider : null,
     claudeCode: { path: str(cc.path, 1000), model: str(cc.model, 100), effort: pick(cc.effort, EFFORTS, '') },
     anthropic: { model: str(an.model, 100), effort: pick(an.effort, EFFORTS, ''), baseUrl: cleanUrl(an.baseUrl) },
-    openaiCompatible: { baseUrl: cleanUrl(oa.baseUrl), model: str(oa.model, 200) },
+    openaiCompatible: { baseUrl: cleanUrl(oa.baseUrl), model: str(oa.model, 200), effort: pick(oa.effort, ['', 'low', 'medium', 'high'], '') },
     pobPath: str(r.pobPath, 1000),
     league: str(r.league, 80),
     wiki: r.wiki !== false,
+    repoe: r.repoe !== false,
     poe2db: r.poe2db === true,
     jev: { enabled: isObj(r.jev) && r.jev.enabled === true, route: isObj(r.jev) && r.jev.route === 'vercel' ? 'vercel' : 'typesafe', model: isObj(r.jev) ? str(r.jev.model, 100) : '' },
     language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
@@ -327,6 +329,7 @@ function createCopilotHost({
     log: logFn,
     fetchImpl,
     wiki: () => settings.wiki !== false,
+    repoe: () => settings.repoe !== false,
     poe2db: { enabled: () => settings.poe2db === true, getKey: () => secrets.get(SECRET_NAMES.firecrawl) },
     jev: { enabled: () => settings.jev?.enabled === true, getKey: () => secrets.get(SECRET_NAMES.jev), settings: () => settings.jev || {} },
     ...copilotOptions,
@@ -424,6 +427,7 @@ function createCopilotHost({
       tools: { count: copilot.toolbox.list().length, groups: copilot.toolbox.groups() },
       market: copilot.services.market?.status?.() ?? null,
       wiki: copilot.services.wiki?.status?.() ?? null,
+      repoe: copilot.services.repoe?.status?.() ?? null,
       // PoE2DB through Firecrawl: { enabled, switch, key (only whether one is saved), reason, usage, ... }.
       poe2db: copilot.services.poe2db?.status?.() ?? null,
       // Jev as decision provider: { enabled, switch, key (only whether one is saved), reason, route, model, usage, last }.

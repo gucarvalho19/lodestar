@@ -396,6 +396,8 @@
           [build]="active"
           [overview]="notes.data()"
           [labRevision]="notesRevision()"
+          [effort]="s.effort"
+          (effortChanged)="setEffort($event)"
           (opened)="openLab($event)"
           (updated)="requestRefresh()"
         />

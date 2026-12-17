@@ -109,6 +109,17 @@
       (keydown.control.enter)="send()"
     ></textarea>
     <div class="row">
+      @if (effort()?.options?.length) {
+        <label class="effort">
+          <span>{{ 'cp.effort' | t }}</span>
+          <select [disabled]="session.busy()" [ngModel]="effort()?.value ?? ''" (ngModelChange)="effortChanged.emit($event)" [attr.aria-label]="'cp.effort' | t" [title]="'cp.effortHint' | t">
+            <option value="">{{ 'cp.effort.default' | t }}</option>
+            @for (e of effort()!.options; track e) {
+              <option [value]="e">{{ 'cp.effort.' + e | t }}</option>
+            }
+          </select>
+        </label>
+      }
       <span class="grow"></span><button class="primary" [disabled]="session.busy() || !draft.trim()" (click)="send()">
         {{ 'cp.send' | t }}
       </button>

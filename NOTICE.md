@@ -9,8 +9,9 @@ v0.8.0. O código, os guias e a identidade visual herdados vêm de lá; a licen�
 - [poe.re](https://github.com/veiset/poe.re)
 - [ExileLens](https://github.com/arewoz/ExileLens)
 - [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
-- [RePoE (fork)](https://github.com/repoe-fork/RePoE): de onde vêm os nomes dos itens da bolsa oficial
-  (`main/src/economy/cx-items.json`, gerado por `dataParser/import-cx-items.mjs`). Os dados são da GGG (ver abaixo).
+- [RePoE (fork)](https://github.com/repoe-fork/RePoE): catálogo de dados do jogo que o agente consulta
+  (`main/src/copilot/knowledge/repoe.cjs`). Nada dele vem no app: as tabelas são baixadas para o cache do jogador. Os
+  dados são da GGG (ver abaixo).
 - Dependências do copiloto (`main/src/copilot/`): ver "Copiloto: dependências" no fim deste arquivo.
 
 ## Guia do Exilado (MIT)
@@ -145,8 +146,9 @@ SOFTWARE.
 
 ## RePoE (MIT)
 
-Usamos só o export `base_items` do PoE2 (`https://repoe-fork.github.io/poe2/base_items.min.json`), não o código. A
-licença diz que o conteúdo gerado pertence à Grinding Gear Games.
+Usamos os exports do PoE2 em `https://repoe-fork.github.io/poe2/` (palavras-chave, mods, mods por base, bases, runas,
+buffs e gemas), não o código, e não os redistribuímos: o app baixa cada tabela para o computador do jogador quando o
+agente precisa. A licença diz que o conteúdo gerado pertence à Grinding Gear Games.
 
 ```
 MIT License

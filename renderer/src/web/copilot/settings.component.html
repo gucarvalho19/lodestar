@@ -67,6 +67,12 @@
       <p class="hint" id="cp-wiki-hint">{{ 'cp.wikiHint' | t }}</p>
       <small>{{ 'cp.wikiCredit' | t }}</small>
     </div>
+    <div>
+      <input id="cp-repoe" type="checkbox" aria-describedby="cp-repoe-hint" [(ngModel)]="cfg.repoe" (ngModelChange)="message.set('')" />
+      <label style="display: inline" for="cp-repoe">{{ 'cp.repoe' | t }}</label>
+      <p class="hint" id="cp-repoe-hint">{{ 'cp.repoeHint' | t }}</p>
+      <small>{{ 'cp.repoeCredit' | t }}</small>
+    </div>
     @if (s.poe2db; as fc) {
       <hr />
       <div class="source" id="cp-poe2db-block">

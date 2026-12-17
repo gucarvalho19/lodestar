@@ -21,6 +21,7 @@ const DEFAULTS = Object.freeze({
   openaiCompatible: {
     baseUrl: '', // e.g. https://api.openai.com/v1 or http://localhost:11434/v1 (Ollama)
     model: '',
+    effort: '', // low | medium | high, sent as reasoning_effort; empty = not sent
     maxTokens: 4096,
   },
   limits: {

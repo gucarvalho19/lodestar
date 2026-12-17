@@ -54,6 +54,7 @@ export interface ExiladoBridge {
     test: CopilotApi['test'];
     poe2dbKey: CopilotApi['poe2dbKey'];
     poe2dbTest: CopilotApi['poe2dbTest'];
+    effort: CopilotApi['effort'];
     jevSet: CopilotApi['jevSet'];
     jevKey: CopilotApi['jevKey'];
     jevTest: CopilotApi['jevTest'];
