@@ -180,10 +180,61 @@ export function ExperimentBoard({ id, compact, onAsk, onOpen, onChanged }: { id:
   }
 
   const current = d.candidates.find((c) => c.id === selected) ?? null;
+  const finalists = d.finalists.map((fid) => d.candidates.find((c) => c.id === fid)).filter((c): c is CandidateRow => !!c);
   return (
     <div className="@container flex flex-col gap-5">
       {header}
       {progress}
+
+      {/* The result first: the finalists the backend picked, each one a click away from its detail and "keep". */}
+      {finalists.length > 0 ? (
+        <Section title={L('finalists')} aside={L('candidatesCount', { sim, total: d.candidates.length })}>
+          <ul className="grid grid-cols-1 gap-2 @[520px]:grid-cols-3">
+            {finalists.slice(0, 3).map((c) => (
+              <li key={c.id} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => toggle(c.id)}
+                  aria-pressed={selected === c.id}
+                  className={cn(
+                    'flex h-full w-full flex-col gap-2 rounded-xl border bg-card px-3 py-2.5 text-left transition-[border-color,background-color] outline-none hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring',
+                    selected === c.id && 'border-primary/50 bg-signal-soft hover:border-primary/60',
+                  )}
+                >
+                  <span className="flex min-w-0 items-baseline gap-1.5">
+                    <code className="font-mono text-[0.6875rem] text-subtle-foreground">{c.id}</code>
+                    <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">{c.title}</span>
+                  </span>
+                  <span className="flex items-baseline gap-4 text-xs">
+                    <span className="flex flex-col">
+                      <span className="text-[0.6875rem] text-muted-foreground">{L('damage')}</span>
+                      <Pct value={c.damage_change_pct} className="text-[0.9375rem] font-medium" />
+                    </span>
+                    <span className="flex flex-col">
+                      <span className="text-[0.6875rem] text-muted-foreground">{L('defense')}</span>
+                      <Pct value={c.defense_change_pct} className="text-[0.9375rem] font-medium" />
+                    </span>
+                    {/* Plain icon here: RiskIcon is a tooltip button, and a button cannot sit inside this one. */}
+                    {(c.judgment?.upkeep_risk ?? 0) > RISK && <TriangleAlertIcon className="size-3.5 self-center text-warn" role="img" aria-label={L('jv.risk')} />}
+                  </span>
+                  {c.promoted && (
+                    <span className="flex items-center gap-1 font-mono text-[0.6875rem] text-gain">
+                      <GitBranchIcon className="size-3" aria-hidden /> {c.promoted.branch} · {c.promoted.revision}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">
+            {finalists.length > 3 && <span className="mr-1">{L('moreCandidates', { n: finalists.length - 3 })}</span>}
+            {L('finalistsNext')}
+          </p>
+        </Section>
+      ) : (
+        !running &&
+        sim > 0 && <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">{L('noFinalists')}</p>
+      )}
 
       <Section title={L('baselineOf', { rev: d.base.revision })}>
         <div className="flex flex-wrap gap-x-8 gap-y-3 rounded-xl border bg-card px-4 py-3">
