@@ -70,14 +70,29 @@ export function FirstRun({ status, onLeave }: { status: Status; onLeave(): void 
                 {aiDone ? t('settings.first.done.ai', { p: t(`settings.provider.${status.config.provider}`) }) : t('settings.first.done.noAi')}
               </li>
             </ul>
+            <ol className="flex flex-col gap-1 border-t pt-3 text-[0.8125rem] text-muted-foreground">
+              {(aiDone ? ['import', 'ask', 'keep'] : ['import', 'screens']).map((k, i) => (
+                <li key={k} className="flex gap-2">
+                  <span className="w-4 shrink-0 text-right text-subtle-foreground tabular-nums">{i + 1}.</span>
+                  {t(`settings.first.path.${k}`)}
+                </li>
+              ))}
+            </ol>
             <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm">
-                <Link to="/copilot">
-                  {t('settings.first.go')} <ArrowRightIcon />
-                </Link>
-              </Button>
-              <Button asChild size="sm" variant="outline">
-                <Link to="/copilot/notes">{t('settings.first.notes')}</Link>
+              {pobDone ? (
+                <Button asChild size="sm">
+                  <Link to="/copilot?import=1">
+                    {t('settings.first.import')} <ArrowRightIcon />
+                  </Link>
+                </Button>
+              ) : (
+                // Without PoB2 an import cannot be computed: the first thing to do is still step 1.
+                <Button size="sm" onClick={() => setStep(0)}>
+                  <ArrowLeftIcon /> {t('settings.first.pobFirst')}
+                </Button>
+              )}
+              <Button asChild size="sm" variant="ghost">
+                <Link to="/copilot">{t('settings.first.go')}</Link>
               </Button>
             </div>
           </div>
