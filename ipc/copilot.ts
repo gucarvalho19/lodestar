@@ -66,11 +66,6 @@ export interface Status {
   mock: boolean;
   error: string;
   tools: string[];
-  /**
-   * Only in the answer of `save()`: the PoB2 folder just saved was also written to the app settings, so the Upgrader
-   * uses it too. Happens only when the app had no folder and this one is a valid PoB2 (docs/decisoes.md D23).
-   */
-  pobShared?: boolean;
 }
 export type Args = Record<string, unknown>;
 export type EventData =
@@ -256,7 +251,6 @@ export interface CopilotApi {
     name: string,
     args: Args,
   ): Promise<{ ok: true; data: unknown } | { ok: false; error: string; code: string }>;
-  lastItem(): Promise<string>;
   send(conversationId: string, text: string, context: Args): Promise<void>;
   listen(cb: (payload: { conversationId: string; event: EventData }) => void): () => void;
   confirm(id: string, yes: boolean): Promise<void>;
