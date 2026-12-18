@@ -2,7 +2,7 @@
 // The HUD window reads them with translate() in the language the main window sends (HudPage.tsx).
 export const PT: Record<string, string> = {
   title: 'Campanha',
-  rail: 'Campanha',
+  rail: 'Atos',
   sub: 'Rota dos atos 1 a 6, que avança sozinha pela zona lida do Client.txt do jogo, e o tempo de cada ato.',
   loading: 'Carregando a rota…',
   unavailable: 'Esta versão do app não tem o acompanhamento da campanha.',
@@ -126,7 +126,7 @@ export const PT: Record<string, string> = {
 
 export const EN: Record<string, string> = {
   title: 'Campaign',
-  rail: 'Campaign',
+  rail: 'Acts',
   sub: 'Route of acts 1 to 6, moving on by itself with the zone read from the game Client.txt, and the time of each act.',
   loading: 'Loading the route…',
   unavailable: 'This version of the app has no campaign tracker.',

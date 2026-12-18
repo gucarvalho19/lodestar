@@ -51,7 +51,7 @@ export function RewardChips({ items }: { items: RewardItem[] }) {
   return (
     <>
       {items.map((it, i) => (
-        <Badge key={i} variant="outline" className={cn('h-5 px-1.5 text-[0.6875rem] font-normal', (it.kind === 'gem' || it.kind === 'passive' || it.kind === 'book') && 'border-primary/30 text-foreground')}>
+        <Badge key={i} variant="outline" className={cn('h-auto min-h-5 px-1.5 py-0.5 text-left text-[0.6875rem] font-normal whitespace-normal', (it.kind === 'gem' || it.kind === 'passive' || it.kind === 'book') && 'border-primary/30 text-foreground')}>
           {it.label}
         </Badge>
       ))}

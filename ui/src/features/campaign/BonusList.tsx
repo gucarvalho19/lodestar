@@ -68,7 +68,7 @@ export function BonusList({ c, onGo }: { c: CampaignHook; onGo(): void }) {
                     {b.options?.length ? (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {b.options.map((o) => (
-                          <Badge key={o} variant="outline" className="h-5 px-1.5 text-[0.6875rem] font-normal">
+                          <Badge key={o} variant="outline" className="h-auto min-h-5 px-1.5 py-0.5 text-left text-[0.6875rem] font-normal whitespace-normal">
                             {o}
                           </Badge>
                         ))}
