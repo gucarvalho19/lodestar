@@ -255,7 +255,7 @@ export interface CopilotApi {
   call(
     name: string,
     args: Args,
-  ): Promise<{ ok: true; data: unknown } | { ok: false; error: string; code: string }>;
+  ): Promise<{ ok: true; data: unknown } | { ok: false; error: string; code: string; details?: ErrorDetails | null }>;
   lastItem(): Promise<string>;
   send(conversationId: string, text: string, context: Args): Promise<void>;
   listen(cb: (payload: { conversationId: string; event: EventData }) => void): () => void;

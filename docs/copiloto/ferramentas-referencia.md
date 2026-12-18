@@ -94,7 +94,7 @@ Forma de `data`:
 }
 ```
 
-Exemplo real: `import_build({"input":"<XML ou código do PoB2, ou link pobb.in/poe.ninja/maxroll/mobalytics>","activate":true})` em 1845 ms
+Exemplo real: `import_build({"input":"<XML ou código do PoB2, ou link pobb.in/mobalytics/poe-vault>","activate":true})` em 1845 ms
 
 ```json
 {

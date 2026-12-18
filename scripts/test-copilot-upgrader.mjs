@@ -453,9 +453,9 @@ await test('host: createCopilotHost repassa a fonte de builds ao motor', async (
   await plain.shutdown();
 });
 
-// ---- links only the app reads (poe.ninja character, Mobalytics, PoE Vault): site-importer.cjs ----------------------
+// ---- links only the app reads (Mobalytics, PoE Vault): site-importer.cjs; poe.ninja links are refused (D24) --------
+const MOBA_LINK = 'https://mobalytics.gg/poe-2/builds/meu-guia';
 const NINJA_LINK = 'https://poe.ninja/poe2/profile/Conta-1234/Liga%20Nova/character/MeuArqueiro';
-const NINJA_URL = 'https://poe.ninja/poe2/profile/Conta-1234/Liga%20Nova/character/MeuArqueiro';
 
 // The host as main.cjs builds it, with the real follow readers and a fake network under them (`site` holds the calls).
 function hostWithImporter(app, site = {}, importerOptions = {}) {
@@ -486,50 +486,51 @@ function hostWithImporter(app, site = {}, importerOptions = {}) {
   return { host, calls, logs, call: (name, args = {}) => host.toolbox.call(name, args) };
 }
 
-const ninjaModel = (code) => ({ status: 200, body: JSON.stringify({ charModel: { pathOfBuildingExport: code } }) });
+// A Mobalytics guide as the page capture returns it: stages of its own and, when given, the PoB code.
+const mobaDoc = (code) => ({ id: 'doc-1', data: { name: 'Guia', ...(code === undefined ? {} : { pobCode: code }), buildVariants: { values: [{ id: 'v1', skillGems: { gems: [{ activeSkill: { gemSlug: 'spark', name: 'Spark' } }] } }] } } });
 
-await test('importador do app: link de personagem do poe.ninja entra em Minhas builds', async () => {
+await test('importador do app: guia do Mobalytics com PoB entra em Minhas builds', async () => {
   const app = fakeApp();
-  const { host, calls, logs, call } = hostWithImporter(app, { pageFetch: async () => ninjaModel(xmlUtil.encodePobCode(DEADEYE)) });
-  const r = await call('import_build', { input: `  ${NINJA_LINK}  ` });
+  const { host, calls, logs, call } = hostWithImporter(app, { pageCapture: async () => mobaDoc(xmlUtil.encodePobCode(DEADEYE)) });
+  const r = await call('import_build', { input: `  ${MOBA_LINK}  ` });
   assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(calls.page, [{ siteKey: 'ninja', pageUrl: NINJA_URL, apiPath: '/api/protected/characters/poe2/profile/characters/Conta-1234/Liga%20Nova/MeuArqueiro/model/1' }], "one request, inside the site's page");
-  assert.deepEqual(calls.plain, [], 'no plain request to poe.ninja');
+  assert.deepEqual(calls.capture, [{ siteKey: 'mobalytics', pageUrl: MOBA_LINK }], "one request, inside the site's page");
+  assert.deepEqual(calls.plain, [], 'no plain request');
   assert.equal(app.profiles().length, 1);
   const profile = app.profiles()[0];
-  assert.equal(profile.sourceRef, NINJA_URL);
+  assert.equal(profile.sourceRef, MOBA_LINK);
   assert.equal(profile.sourceKind, 'code');
   assert.equal(profile.meta.className, 'Ranger');
   assert.equal(fs.readFileSync(profile.xmlPath, 'utf8').trim(), DEADEYE.trim());
   assert.equal(r.data.imported.id, profile.id);
   assert.equal(app.source.activeId(), profile.id, 'active in the Upgrader too');
-  assert.ok(!JSON.stringify(logs).includes('Conta-1234') && !JSON.stringify(logs).includes('MeuArqueiro'), 'the link never goes to the log');
-  // The link from the builds list of the site is the same character.
-  const again = await call('import_build', { input: 'poe.ninja/poe2/builds/Liga%20Nova/character/Conta-1234/MeuArqueiro' });
-  assert.equal(again.code, CODES.RATE_LIMITED, 'same character twice in a row: asked to wait, no second request');
+  assert.ok(!JSON.stringify(logs).includes('meu-guia'), 'the link never goes to the log');
+  // The same guide written another way is the same link.
+  const again = await call('import_build', { input: 'mobalytics.gg/poe-2/builds/meu-guia' });
+  assert.equal(again.code, CODES.RATE_LIMITED, 'same guide twice in a row: asked to wait, no second request');
   assert.equal(again.details.reason, 'wait');
-  assert.equal(calls.page.length, 1);
+  assert.equal(calls.capture.length, 1);
   await host.shutdown();
 });
 
 await test('importador do app: erros dos leitores chegam como CopilotError e nada é gravado', async () => {
   const cases = [
-    [{ pageFetch: async () => ({ status: 404, body: '' }) }, CODES.NOT_FOUND, 'not-found'],
-    [{ pageFetch: async () => ({ status: 403, body: '' }) }, CODES.IMPORT_FAILED, 'blocked'],
-    [{ pageFetch: async () => ({ status: 500, body: '' }) }, CODES.IMPORT_FAILED, 'network'],
-    [{ pageFetch: async () => ({ status: 200, body: '<html>' }) }, CODES.IMPORT_FAILED, 'invalid'],
-    [{ pageFetch: async () => ninjaModel('') }, CODES.NOT_FOUND, 'not-found'],
-    [{ pageFetch: async () => { throw new FollowError('cancelled', 'Importação cancelada.'); } }, CODES.CANCELLED, 'cancelled'],
-    [{ pageFetch: async () => { throw new TypeError('boom'); } }, CODES.IMPORT_FAILED, 'error'],
+    [{ pageCapture: async () => null }, CODES.NOT_FOUND, 'not-found'],
+    [{ pageCapture: async () => { throw new FollowError('blocked', 'Bloqueado.'); } }, CODES.IMPORT_FAILED, 'blocked'],
+    [{ pageCapture: async () => { throw new FollowError('network', 'Sem rede.'); } }, CODES.IMPORT_FAILED, 'network'],
+    [{ pageCapture: async () => ({}) }, CODES.IMPORT_FAILED, 'invalid'],
+    [{ pageCapture: async () => mobaDoc('') }, CODES.IMPORT_FAILED, 'no-pob'],
+    [{ pageCapture: async () => { throw new FollowError('cancelled', 'Importação cancelada.'); } }, CODES.CANCELLED, 'cancelled'],
+    [{ pageCapture: async () => { throw new TypeError('boom'); } }, CODES.IMPORT_FAILED, 'error'],
   ];
   for (const [site, code, reason] of cases) {
     const app = fakeApp();
     const { host, call } = hostWithImporter(app, site);
-    const r = await call('import_build', { input: NINJA_LINK });
+    const r = await call('import_build', { input: MOBA_LINK });
     assert.equal(r.ok, false, reason);
     assert.equal(r.code, code, `${reason}: ${JSON.stringify(r)}`);
     assert.equal(r.details.reason, reason);
-    assert.equal(r.details.kind, 'ninja');
+    assert.equal(r.details.kind, 'mobalytics-build');
     assert.ok(r.error && !/undefined/.test(r.error), 'a message the player can read');
     assert.equal(app.profiles().length, 0);
     assert.equal(app.imports, 0);
@@ -538,10 +539,10 @@ await test('importador do app: erros dos leitores chegam como CopilotError e nad
   // After a failure the importer is free again (another link goes through).
   const app = fakeApp();
   let fail = true;
-  const { host, call } = hostWithImporter(app, { pageFetch: async () => (fail ? { status: 404, body: '' } : ninjaModel(xmlUtil.encodePobCode(TITAN))) });
-  assert.equal((await call('import_build', { input: NINJA_LINK })).code, CODES.NOT_FOUND);
+  const { host, call } = hostWithImporter(app, { pageCapture: async () => (fail ? null : mobaDoc(xmlUtil.encodePobCode(TITAN))) });
+  assert.equal((await call('import_build', { input: MOBA_LINK })).code, CODES.NOT_FOUND);
   fail = false;
-  const ok = await call('import_build', { input: NINJA_LINK.replace('MeuArqueiro', 'Outro') });
+  const ok = await call('import_build', { input: MOBA_LINK.replace('meu-guia', 'outro-guia') });
   assert.equal(ok.ok, true, JSON.stringify(ok));
   await host.shutdown();
 });
@@ -551,8 +552,7 @@ await test('importador do app: guia sem PoB, link não aceito e importação em 
   let release;
   const site = {
     // A Mobalytics guide with stages of its own and no PoB code.
-    pageCapture: async () => ({ id: 'doc-1', data: { name: 'Guia', buildVariants: { values: [{ id: 'v1', skillGems: { gems: [{ activeSkill: { gemSlug: 'spark', name: 'Spark' } }] } }] } } }),
-    pageFetch: () => new Promise((resolve) => (release = () => resolve(ninjaModel(xmlUtil.encodePobCode(DEADEYE))))),
+    pageCapture: async () => mobaDoc(),
   };
   const { host, calls, call } = hostWithImporter(app, site);
 
@@ -584,7 +584,8 @@ await test('importador do app: guia sem PoB, link não aceito e importação em 
   assert.equal(calls.page.length, 0);
 
   // A slow site does not break the import.
-  const first = call('import_build', { input: NINJA_LINK });
+  site.pageCapture = () => new Promise((resolve) => (release = () => resolve(mobaDoc(xmlUtil.encodePobCode(DEADEYE)))));
+  const first = call('import_build', { input: 'https://mobalytics.gg/poe-2/builds/guia-lento' });
   while (!release) await new Promise((r) => setTimeout(r, 5));
   release();
   assert.equal((await first).ok, true);
@@ -594,27 +595,54 @@ await test('importador do app: guia sem PoB, link não aceito e importação em 
   // One site import at a time (called directly: the engine's own queue would only make the second one wait).
   let open;
   const slow = createSiteImporter({ importBuild: () => new Promise((resolve) => (open = resolve)), pobXmlOf: () => DEADEYE, gapMs: 0 });
-  const running = slow(NINJA_LINK);
-  await assert.rejects(() => slow(NINJA_LINK.replace('MeuArqueiro', 'Outro')), (e) => e.name === 'CopilotError' && e.code === CODES.CONFLICT && e.details.reason === 'busy');
+  const running = slow(MOBA_LINK);
+  await assert.rejects(() => slow(MOBA_LINK.replace('meu-guia', 'outro-guia')), (e) => e.name === 'CopilotError' && e.code === CODES.CONFLICT && e.details.reason === 'busy');
   open({});
   assert.equal(await running, DEADEYE);
   // Called directly with something else, it still refuses: the list of sites is the app's.
   await assert.rejects(() => slow('https://example.com/build'), (e) => e.code === CODES.IMPORT_FAILED && e.details.reason === 'unsupported');
   await assert.rejects(() => slow('https://pobb.in/abc123'), (e) => e.details.reason === 'unsupported', 'paste sites stay with the engine');
+  // poe.ninja is not one of its sites either (D24), even if something called it directly.
+  for (const link of [NINJA_LINK, 'https://poe.ninja/poe2/pob/abc123']) await assert.rejects(() => slow(link), (e) => e.code === CODES.IMPORT_FAILED && e.details.reason === 'unsupported', link);
 });
 
-await test('importador do app: link de PoB do poe.ninja usa a página quando o pedido direto é barrado', async () => {
+// poe.ninja keeps its character and Path of Building endpoints for its own site (https://poe.ninja/docs/api; D24).
+const NINJA_LINKS = [
+  [NINJA_LINK, 'ninja'],
+  ['poe.ninja/poe2/builds/Liga%20Nova/character/Conta-1234/MeuArqueiro', 'ninja'],
+  ['https://poe.ninja/poe2/pob/abc123', 'paste-ninja'],
+  ['https://www.poe.ninja/poe2/pob/raw/abc123', 'paste-ninja'],
+];
+function assertNinjaRefused(r, link, kind) {
+  assert.equal(r.ok, false, link);
+  assert.equal(r.code, CODES.IMPORT_FAILED, `${link}: ${JSON.stringify(r)}`);
+  assert.deepEqual([r.details.reason, r.details.kind], ['ninja-link', kind], link);
+  assert.match(r.error, /PoB code/, 'tells the model what to ask for');
+  assert.ok(!r.error.includes('Conta-1234') && !r.error.includes('abc123'), 'the link is not echoed');
+}
+
+await test('links do poe.ninja (personagem e PoB) são recusados antes de qualquer pedido (D24)', async () => {
   const app = fakeApp();
-  const { host, calls, call } = hostWithImporter(app, {
-    fetchText: async () => { throw new FollowError('blocked', 'bloqueado'); },
-    pageFetch: async () => ({ status: 200, body: xmlUtil.encodePobCode(TITAN) }),
-  });
-  const r = await call('import_build', { input: 'https://poe.ninja/poe2/pob/abc123' });
-  assert.equal(r.ok, true, JSON.stringify(r));
-  assert.deepEqual(calls.plain, ['https://poe.ninja/poe2/pob/raw/abc123']);
-  assert.deepEqual(calls.page, [{ siteKey: 'ninja', pageUrl: 'https://poe.ninja/poe2/pob/abc123', apiPath: '/poe2/pob/raw/abc123' }]);
-  assert.equal(app.profiles()[0].sourceRef, 'https://poe.ninja/poe2/pob/abc123');
-  await host.shutdown();
+  const nope = async () => {
+    throw new Error('no request expected');
+  };
+  const { host, calls, logs, call } = hostWithImporter(app, { pageFetch: nope, pageCapture: nope, fetchText: nope, fetchJson: nope }, { gapMs: 0 });
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    throw new Error('no request expected');
+  };
+  try {
+    for (const [link, kind] of NINJA_LINKS) assertNinjaRefused(await call('import_build', { input: link }), link, kind);
+    assert.deepEqual([calls.page, calls.plain, calls.capture, asked], [[], [], [], []], 'not one request');
+    assert.equal(app.profiles().length, 0);
+    assert.equal(app.imports, 0);
+    assert.ok(!JSON.stringify(logs).includes('Conta-1234'), 'the link never goes to the log');
+  } finally {
+    globalThis.fetch = realFetch;
+    await host.shutdown();
+  }
 });
 
 // ---- the same link again updates the build it came from (docs/decisoes.md D14) -------------------------------------
@@ -626,8 +654,8 @@ await test('mesmo link de novo: atualiza a build (uma build, duas revisões), se
   assert.notEqual(OLDER, NEWER);
   const app = fakeApp();
   let onSite = OLDER;
-  const { host, call } = hostWithImporter(app, { pageFetch: async () => ninjaModel(xmlUtil.encodePobCode(onSite)) }, { gapMs: 0 });
-  const first = await call('import_build', { input: NINJA_LINK });
+  const { host, call } = hostWithImporter(app, { pageCapture: async () => mobaDoc(xmlUtil.encodePobCode(onSite)) }, { gapMs: 0 });
+  const first = await call('import_build', { input: MOBA_LINK });
   assert.equal(first.ok, true, JSON.stringify(first));
   assert.equal(first.data.import_outcome, 'created');
   const id = first.data.imported.id;
@@ -638,7 +666,7 @@ await test('mesmo link de novo: atualiza a build (uma build, duas revisões), se
   await new Promise((r) => setTimeout(r, 20));
 
   onSite = NEWER;
-  const second = await call('import_build', { input: NINJA_LINK });
+  const second = await call('import_build', { input: MOBA_LINK });
   assert.equal(second.ok, true, JSON.stringify(second));
   assert.equal(second.data.import_outcome, 'updated');
   assert.equal(second.data.imported.id, id, 'same build');
@@ -647,7 +675,7 @@ await test('mesmo link de novo: atualiza a build (uma build, duas revisões), se
   assert.equal(profile.id, id);
   assert.equal(profile.name, 'Meu arqueiro', "the player's name stays");
   assert.equal(profile.xmlPath, file);
-  assert.equal(profile.sourceRef, NINJA_URL);
+  assert.equal(profile.sourceRef, MOBA_LINK);
   assert.equal(profile.meta.level, '97', 'class and level are the new ones');
   assert.ok(profile.updatedAt > stamp);
   assert.equal(fs.readFileSync(file, 'utf8').trim(), NEWER.trim(), "written by the Upgrader's import");
@@ -667,11 +695,11 @@ await test('mesmo link de novo: atualiza a build (uma build, duas revisões), se
   assert.equal((await revisionsOf(call, id)).length, 2);
   assert.deepEqual(fs.readdirSync(buildsFolder(app.dir)), [id]);
 
-  // The same character written in other ways is the same link.
+  // The same guide written in other ways is the same link.
   const forms = [
-    'HTTPS://WWW.POE.NINJA/poe2/profile/Conta-1234/Liga%20Nova/character/MeuArqueiro/?utm_source=discord&ref=x#i=3',
-    'http://poe.ninja/poe2/builds/Liga%20Nova/character/Conta-1234/MeuArqueiro/',
-    'poe.ninja/poe2/profile/Conta-1234/Liga Nova/character/MeuArqueiro',
+    'HTTPS://WWW.MOBALYTICS.GG/poe-2/builds/meu-guia/?utm_source=discord&ref=x#top',
+    'http://mobalytics.gg/pt/poe-2/builds/meu-guia/',
+    'mobalytics.gg/poe-2/builds/meu-guia',
   ];
   for (const [i, form] of forms.entries()) {
     onSite = NEWER.replace(/(<Build\b[^>]*\blevel=")\d+(")/, `$1${98 + i}$2`);
@@ -688,13 +716,13 @@ await test('mesmo link de novo: atualiza a build (uma build, duas revisões), se
 
 await test('mesmo link com a mesma build no site: nada é gravado e a resposta diz que já estava atualizada', async () => {
   const app = fakeApp();
-  const { host, call } = hostWithImporter(app, { pageFetch: async () => ninjaModel(xmlUtil.encodePobCode(DEADEYE)) }, { gapMs: 0 });
-  const first = await call('import_build', { input: NINJA_LINK });
+  const { host, call } = hostWithImporter(app, { pageCapture: async () => mobaDoc(xmlUtil.encodePobCode(DEADEYE)) }, { gapMs: 0 });
+  const first = await call('import_build', { input: MOBA_LINK });
   const id = first.data.imported.id;
   const file = app.profiles()[0].xmlPath;
   const before = { mtime: fs.statSync(file).mtimeMs, stamp: app.profiles()[0].updatedAt, writes: app.configWrites };
   await new Promise((r) => setTimeout(r, 20));
-  const again = await call('import_build', { input: NINJA_LINK });
+  const again = await call('import_build', { input: MOBA_LINK });
   assert.equal(again.ok, true, JSON.stringify(again));
   assert.equal(again.data.import_outcome, 'unchanged');
   assert.equal(again.data.imported.id, id);
@@ -712,14 +740,14 @@ await test('mesmo link com a mesma build no site: nada é gravado e a resposta d
 await test('mesmo link: arquivo do jogador nunca é sobrescrito; link diferente e código colado criam build nova', async () => {
   const app = fakeApp();
   let onSite = OLDER;
-  const { host, call } = hostWithImporter(app, { pageFetch: async () => ninjaModel(xmlUtil.encodePobCode(onSite)) }, { gapMs: 0 });
+  const { host, call } = hostWithImporter(app, { pageCapture: async () => mobaDoc(xmlUtil.encodePobCode(onSite)) }, { gapMs: 0 });
 
   // The player's own file, and a file outside the Upgrader folder, both carrying the link: not the copilot's to write.
   const own = app.addOwnFile('pob-meu', 'Arquivo do jogador', TITAN);
-  app.config.pob.profiles[0].sourceRef = NINJA_URL;
+  app.config.pob.profiles[0].sourceRef = MOBA_LINK;
   const outside = app.addOwnFile('pob-fora', 'Fora da pasta', TITAN);
-  Object.assign(app.config.pob.profiles[1], { sourceKind: 'code', sourceRef: NINJA_URL });
-  const first = await call('import_build', { input: NINJA_LINK, activate: false });
+  Object.assign(app.config.pob.profiles[1], { sourceKind: 'code', sourceRef: MOBA_LINK });
+  const first = await call('import_build', { input: MOBA_LINK, activate: false });
   assert.equal(first.ok, true, JSON.stringify(first));
   assert.equal(first.data.import_outcome, 'created', 'a new build, next to the two it may not write');
   assert.equal(app.profiles().length, 3);
@@ -730,7 +758,7 @@ await test('mesmo link: arquivo do jogador nunca é sobrescrito; link diferente 
 
   // Now the link has a build the app wrote: that one is updated, with the same activate rule as a new import.
   onSite = NEWER;
-  const second = await call('import_build', { input: NINJA_LINK, activate: false });
+  const second = await call('import_build', { input: MOBA_LINK, activate: false });
   assert.equal(second.data.import_outcome, 'updated', JSON.stringify(second).slice(0, 300));
   assert.equal(second.data.imported.id, id);
   assert.equal(app.profiles().length, 3);
@@ -738,12 +766,12 @@ await test('mesmo link: arquivo do jogador nunca é sobrescrito; link diferente 
   assert.equal(fs.readFileSync(own, 'utf8'), TITAN);
   assert.equal(fs.readFileSync(outside, 'utf8'), TITAN);
   onSite = OLDER;
-  const third = await call('import_build', { input: NINJA_LINK });
+  const third = await call('import_build', { input: MOBA_LINK });
   assert.equal(third.data.import_outcome, 'updated');
   assert.equal(app.source.activeId(), id, 'activate (default) follows the updated build');
 
-  // Another character is another build.
-  const other = await call('import_build', { input: NINJA_LINK.replace('MeuArqueiro', 'OutroBoneco'), activate: false });
+  // Another guide is another build.
+  const other = await call('import_build', { input: MOBA_LINK.replace('meu-guia', 'outro-guia'), activate: false });
   assert.equal(other.data.import_outcome, 'created', JSON.stringify(other).slice(0, 300));
   assert.notEqual(other.data.imported.id, id);
   assert.equal(app.profiles().length, 4);
@@ -790,14 +818,27 @@ await test('mesmo link do pobb.in (baixado pelo motor) também atualiza a build'
   }
 });
 
-await test('sem o importador do app (CLI, MCP), o link de site continua recusado', async () => {
+await test('sem o importador do app (CLI, MCP), o link de site continua recusado e o do poe.ninja também', async () => {
   const app = fakeApp();
   const { call, copilot } = newCopilot(app);
-  const r = await call('import_build', { input: NINJA_LINK });
-  assert.equal(r.code, CODES.UNAVAILABLE);
-  assert.match(r.error, /need the app's site importer/);
-  assert.equal(app.profiles().length, 0);
-  await copilot.shutdown();
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    throw new Error('no request expected');
+  };
+  try {
+    const r = await call('import_build', { input: MOBA_LINK });
+    assert.equal(r.code, CODES.UNAVAILABLE);
+    assert.match(r.error, /need the app's site importer/);
+    // A poe.ninja PoB link used to be downloaded by the engine itself outside the app.
+    for (const [link, kind] of NINJA_LINKS) assertNinjaRefused(await call('import_build', { input: link }), link, kind);
+    assert.deepEqual(asked, [], 'not one request');
+    assert.equal(app.profiles().length, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    await copilot.shutdown();
+  }
 });
 
 // ---- with the real PoB2 and the real Upgrader worker (skipped without LODESTAR_POB_PATH) ---------------------------

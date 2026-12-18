@@ -374,6 +374,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   como internos, "not available for third-party use" (NINJA, em `pesquisa/apis-oficiais-poe2.md`, tabela de lacunas).
   A aba Minha build, herdada do Guia, já fazia esse pedido; a D14 abre o mesmo pedido pelo Copiloto, inclusive pelo
   chat quando o jogador dá o link. `copiloto/dados.md` dizia que o Copiloto não usava essas páginas e foi corrigido.
+  **Atualização (D24, 2026-12-18):** o `import_build` do Copiloto deixou de aceitar links do poe.ninja; só a aba
+  Minha build continua fazendo esse pedido.
 - **Observado (2026-12-14, app em dev, pasta de dados descartável):** um personagem público do poe.ninja entrou pela
   caixa de importar do Copiloto em cerca de 10 s e apareceu em Upgrader › Minhas builds como build ativa. Link do
   Maxroll, personagem inexistente e link de outro site devolveram as mensagens esperadas.
@@ -900,6 +902,18 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
       página. Se o jogador manda um link de personagem do poe.ninja mesmo assim, o Copiloto pede o código daquela
       página em vez de importar o link. É instrução ao modelo, não trava: o `import_build` continua aceitando o link
       (D14), e a aba Minha build também. Tirar o poe.ninja do `import_build` ou de Minha build segue pendente.
+    - **Complemento 2 (decisão do usuário, 2026-12-18): poe.ninja fora do `import_build`.** O motor
+      (`main/src/copilot/engine/engine.cjs`, `fetchBuildText`) recusa links do poe.ninja, de personagem e de PoB
+      (`/poe2/pob/...`), antes de qualquer pedido, no app, na CLI e no MCP: `IMPORT_FAILED` com
+      `details.reason: 'ninja-link'` (`details.kind` `ninja` ou `paste-ninja`) e uma mensagem que manda pedir o código
+      do PoB. O importador do app (`site-importer.cjs`) tirou o poe.ninja da lista dele, como segunda barreira. Fora do
+      app, o motor baixava o link de PoB do poe.ninja direto; isso também acabou. A tela Studio mostra `cp.NINJA_LINK`
+      (pt-BR e en); no chat, a falha aparece como as outras das ferramentas, e o modelo explica. A aba Minha build
+      (herdada do Guia) continua importando e atualizando personagem do poe.ninja: segue pendente. Builds já
+      importadas por link do poe.ninja continuam em Minhas builds; só o mesmo link de novo é recusado.
+      Testes: `test:copilot-upgrader` (os testes genéricos do importador passaram a usar o Mobalytics; recusa dos
+      quatro formatos de link sem nenhum pedido, no app e sem o importador), `test:copilot-ui` (frase do Studio),
+      `test:copilot-engine` e a parte com o PoB2 real do `test:copilot-upgrader`.
 - **Testes:** `npm run test:copilot-market` (lista documentada, primeira entrada como atual, HC pelo nome, cache antigo
   sem `current`; só caminhos `/poe2/api/economy/`), `test:copilot-agent` (seção nova do prompt),
   `test:copilot-market-live` (ao vivo, 2026-12-18: liga Conquerors of Wraeclast, 3 pedidos). `trade.cjs` não tem teste

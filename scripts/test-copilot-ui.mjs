@@ -265,6 +265,12 @@ assert.equal(
   'AB',
 );
 await assert.rejects(tool({ call: async () => ({ ok: false, error: 'BAD' }) }, 'example'), /BAD/);
+// A poe.ninja link refused by import_build (D24): the Studio asks for the PoB code in the interface language.
+const ninjaRefused = { call: async () => ({ ok: false, code: 'IMPORT_FAILED', error: 'poe.ninja links are not imported', details: { kind: 'ninja', reason: 'ninja-link' } }) };
+await assert.rejects(tool(ninjaRefused, 'import_build', { input: 'https://poe.ninja/poe2/pob/abc123' }), (e) => e.message === 'NINJA_LINK');
+assert.equal(warningText(pt, 'NINJA_LINK'), PT_BR['cp.NINJA_LINK']);
+assert.equal(warningText(en, 'NINJA_LINK'), EN['cp.NINJA_LINK']);
+await assert.rejects(tool({ call: async () => ({ ok: false, code: 'IMPORT_FAILED', error: 'other', details: { reason: 'no-pob' } }) }, 'import_build', { input: 'x' }), /other/, 'other reasons keep the message');
 console.log('OK adapter: deltas, caps, requirements, malformed data, stream, failure');
 
 const live = overview(
