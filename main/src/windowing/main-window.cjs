@@ -28,7 +28,7 @@ function appZoom() {
   return Math.max(0.8, Math.min(1.6, Number(shared.config?.ui?.appScale) || 1));
 }
 
-// Height of the app's top bar in CSS px (shell.component.scss .topbar); the window buttons match it at any interface scale.
+// Height of the app's top bar in CSS px (--topbar-h in ui/src/index.css); the window buttons match it at any interface scale.
 const TOPBAR_PX = 52;
 const titleBarHeight = () => Math.round(TOPBAR_PX * appZoom());
 
@@ -58,10 +58,11 @@ function createMainWindow() {
     minWidth: 1100,
     minHeight: 680,
     show: false,
-    backgroundColor: '#181613',
+    // The dark background of the interface, shown until the page paints.
+    backgroundColor: '#0f1216',
     title: 'Lodestar',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#00000000', symbolColor: '#c9a27a', height: titleBarHeight() },
+    titleBarOverlay: { color: '#00000000', symbolColor: '#8b93a1', height: titleBarHeight() },
     webPreferences: {
       preload: PRELOAD,
       contextIsolation: true,

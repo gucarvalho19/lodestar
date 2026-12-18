@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
-// Same policy as renderer/src/index.html, without remote images: the new UI loads nothing from outside.
+// The interface loads nothing from outside: scripts, styles, fonts and images come from the package.
 const CSP_BUILD =
   "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' blob:; script-src 'self'; connect-src 'self'"
 // Dev only: React Refresh injects an inline module script and HMR talks over a websocket to the Vite server.

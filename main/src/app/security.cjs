@@ -5,7 +5,7 @@ const { fileURLToPath } = require('node:url');
 
 // --- navigation ---------------------------------------------------------------------------------
 
-// Development: the Angular dev server, splash (data:) and the built files.
+// Development: the Vite dev server, splash (data:) and the built files.
 const DEV_NAV = /^(file:\/\/|data:|https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/)/i;
 
 // Installed app: only the built renderer folder; a local web server never gets the preload bridge.

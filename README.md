@@ -26,11 +26,12 @@ Status: MVP em desenvolvimento. Ainda não há release do Lodestar.
   [docs/PRIVACIDADE.md](docs/PRIVACIDADE.md), [docs/POLITICAS_GGG.md](docs/POLITICAS_GGG.md)
 
 ## Para desenvolvedores
-Requisitos: Windows e Node.js >= 24.15 (ou 22.22.3), exigência do Angular CLI.
+Requisitos: Windows e Node.js >= 24. A interface (React + Vite) fica em `ui/`, com dependências próprias.
 
     npm ci
-    npm run dev     # sobe o Angular na porta 4300 e abre o Electron
-    npm run build   # build da interface em dist/lodestar/browser
+    npm run ui:install   # dependências da interface
+    npm run dev     # sobe o Vite na porta 4310 e abre o Electron
+    npm run build   # build da interface em ui/dist
     npm run dist    # instalador e portátil em release/
 
 O `npm run dist` gera `release/Lodestar-<versão>-instalador.exe` e `release/Lodestar-<versão>-portatil.exe`.

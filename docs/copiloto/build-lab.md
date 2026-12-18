@@ -18,7 +18,7 @@ resultado; quem mede é o motor (`main/src/copilot/engine/engine.cjs`, sobre `ma
 | Merge de branch, sempre recalculado | `merge_build_branch` |
 | Campanha de experimento com candidatos isolados, fronteira de Pareto e finalistas | `run_experiment`, `get_experiment`, `cancel_experiment` |
 | Guardar um candidato numa branch | `promote_experiment_candidate` |
-| Telas geradas a partir do resultado das ferramentas | `renderer/src/web/copilot/lab/` |
+| Telas geradas a partir do resultado das ferramentas | `ui/src/features/lab/` |
 
 O que **não** entra no MVP (seção 6): sandbox de mecânicas, banco de builds públicas, busca evolutiva própria, Jev,
 OAuth da GGG, automação do jogo.

@@ -1,34 +1,35 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 import { createCopilotHost } from '../main/src/copilot/app-host.cjs';
-import { PT_BR } from '../renderer/src/web/i18n/pt-BR.ts';
-import { EN } from '../renderer/src/web/i18n/en.ts';
-import {
-  adapt,
-  answer,
-  tool,
-  comparison,
-  overview,
-  warningText,
-  issueText,
-  displayNumber,
-  passiveSteps,
-  resultSummary,
-  errorText,
-  counted,
-  when,
-} from '../renderer/src/web/copilot/adapter.ts';
 import { registerCopilot, history } from '../main/src/copilot/copilot-ipc.cjs';
 import { safeExternalUrl } from '../main/src/app/external-url.cjs';
 
-import { inverse, noteLength } from '../renderer/src/web/copilot/notes.ts';
-assert.equal(noteLength('  🏹  \t mapa   '), 6);
-assert.equal(noteLength('🏹'.repeat(280)), 280);
+// The UI's TypeScript imports its neighbours without an extension: resolve those to .ts. Only modules without
+// `@/` value imports and without JSX load here (type-only imports are erased by Node).
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context);
+    } catch (e) {
+      if (/^\.{1,2}\//.test(specifier) && context.parentURL?.includes('/ui/src/')) return next(specifier + '.ts', context);
+      throw e;
+    }
+  },
+});
+const { PT_BR } = await import('../ui/src/i18n/legacy/pt-BR.ts');
+const { EN } = await import('../ui/src/i18n/legacy/en.ts');
+const agentText = await import('../ui/src/features/agent/text.ts');
+const buildText = await import('../ui/src/features/build/text.ts');
+const { markdown, inline } = await import('../ui/src/features/agent/markdown-parse.ts');
+const { externalUrl, resultSummary, sourceName, errorText, counted, when } = await import('../ui/src/features/agent/summary.ts');
+const { turnView } = await import('../ui/src/features/agent/segments.ts');
+const { warningText, issueText } = await import('../ui/src/features/build/engine-text.ts');
+const { formatNumber } = await import('../ui/src/lib/format.ts');
 
-import { markdown, inline, externalUrl } from '../renderer/src/web/copilot/markdown.ts';
 assert.deepEqual(
   markdown(
     '**A**\n- b\n- c\n1. d\n|x|y|\n|---|---|\n|1|2|\n\x60\x60\x60js\nalert(1)\n\x60\x60\x60',
@@ -74,18 +75,25 @@ assert.deepEqual(inline('http://example.org/a e https://user@example.org/b'), [
   { kind: 'text', text: 'https://user@example.org/b' },
 ], 'a bare address that is not a clean https one stays as text');
 assert.equal(inline('\x60https://example.org/a\x60')[0].kind, 'code');
-console.log('OK markdown: blocks, emphasis, https-only external links (renderer and main), bare addresses, inert HTML');
+console.log('OK markdown: blocks, emphasis, https-only external links (UI and main), bare addresses, inert HTML');
+// The UI's dictionary: the legacy keys, then each feature's texts under its prefix (as ui/src/i18n/i18n.tsx merges them).
+const prefixed = (dict, prefix) => Object.fromEntries(Object.entries(dict).map(([k, v]) => [prefix + k, v]));
 const language = (dict, locale) => ({
-  locale: () => locale,
-  t: (key, params = {}) => (dict[key] || key).replace(/\{(\w+)\}/g, (_, k) => params[k]),
+  locale,
+  t: (key, params = {}) => (dict[key] ?? key).replace(/\{(\w+)\}/g, (_, k) => params[k]),
 });
-const pt = language(PT_BR, 'pt-BR'),
-  en = language(EN, 'en-US');
+const pt = language({ ...PT_BR, ...prefixed(agentText.PT, 'agent.'), ...prefixed(buildText.PT, 'build.') }, 'pt-BR'),
+  en = language({ ...EN, ...prefixed(agentText.EN, 'agent.'), ...prefixed(buildText.EN, 'build.') }, 'en-US');
+const summary = (lang, e) => resultSummary(lang.t, lang.locale, e);
+// A turn as the chat panel draws it: its text and the sentence of its error.
+const shown = (lang, turn) =>
+  turnView(turn).segments.map((s) => (s.kind === 'text' ? s.text : s.kind === 'error' ? errorText(lang.t, s.error) : s.kind));
 // The chat names every tool the model may call, in both languages, and the fixed parts of a tool's short result.
 for (const name of ['search_wiki', 'get_wiki_page', 'search_poe2db', 'get_poe2db_page'])
   for (const dict of [PT_BR, EN]) assert.ok(dict['cp.' + name] && !dict['cp.' + name].includes('_'), name);
 assert.notEqual(PT_BR['cp.get_poe2db_page'], EN['cp.get_poe2db_page']);
 // The short result is written here from the fields the backend sends (`code`, `info`); its pt-BR `summary` is not read.
+// The source and the dates are drawn next to it, from the same fields.
 const page = {
   kind: 'fields',
   keys: ['title', 'url', 'lang', 'found_at', 'text', 'total_chars'],
@@ -96,88 +104,94 @@ const page = {
   url: 'https://poe2db.tw/us/Test_Page',
   credits_used: 1,
 };
-const pagePt = resultSummary(pt, { ok: true, name: 'get_poe2db_page', summary: 'em português, ignorado', info: page });
-const pageEn = resultSummary(en, { ok: true, name: 'get_poe2db_page', summary: 'em português, ignorado', info: page });
-assert.match(pagePt, /^title, url, lang, found_at, text, total_chars · fonte: PoE2DB \(poe2db\.tw\), lido pelo Firecrawl · cópia da página de 10\/12\/2026,? \d\d:00 · lida pelo app em 10\/12\/2026,? \d\d:05$/);
-assert.match(pageEn, /^title, url, lang, found_at, text, total_chars · source: PoE2DB \(poe2db\.tw\), read through Firecrawl · page copy from 12\/10\/26, \d\d?:00 [AP]M · read by the app on 12\/10\/26, \d\d?:05 [AP]M$/);
-assert.ok(!pagePt.includes('read through') && !pagePt.includes('…'), 'the source in the interface language, not cut');
-assert.ok(!/ · de \d|as of/.test(pagePt + pageEn), 'the date of the copy is not shown as a bare "de <date>"');
+for (const lang of [pt, en])
+  assert.equal(summary(lang, { ok: true, name: 'get_poe2db_page', summary: 'em português, ignorado', info: page }), 'title, url, lang, found_at, text, total_chars');
+assert.equal(sourceName(pt.t, page), 'PoE2DB (poe2db.tw), lido pelo Firecrawl', 'the source in the interface language, not cut');
+assert.equal(sourceName(en.t, page), 'PoE2DB (poe2db.tw), read through Firecrawl');
+const pageDates = (lang) => [lang.t('cp.sumPageCopy', { date: when(page.page_copy_at, lang.locale) }), lang.t('cp.sumAppRead', { date: when(page.read_by_app_at, lang.locale) })].join(' · ');
+assert.match(pageDates(pt), /^cópia da página de 10\/12\/2026,? \d\d:00 · lida pelo app em 10\/12\/2026,? \d\d:05$/);
+assert.match(pageDates(en), /^page copy from 12\/10\/26, \d\d?:00 [AP]M · read by the app on 12\/10\/26, \d\d?:05 [AP]M$/);
 // A source without a fixed id is a proper name: shown whole, as the backend gave it.
-assert.equal(resultSummary(pt, { ok: true, info: { kind: 'fields', keys: ['stats'], source: 'PoB2 headless 0.25.0 (Path of Building Community)', as_of: '2026-12-10' } }), 'stats · fonte: PoB2 headless 0.25.0 (Path of Building Community) · de 10/12/2026');
-assert.equal(resultSummary(en, { ok: true, info: { kind: 'fields', keys: ['a'], source_id: 'unknown-id', source: 'Some Source' } }), 'a · source: Some Source');
-assert.deepEqual([1, 3, 0].map((count) => resultSummary(pt, { ok: true, info: { kind: 'list', count } })), ['1 item', '3 itens', '0 itens']);
-assert.deepEqual([1, 3].map((count) => resultSummary(en, { ok: true, info: { kind: 'list', count } })), ['1 item', '3 items']);
-assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'DPS 1 · EHP 2 · MOCK' } }), 'DPS 1 · EHP 2 · MOCK');
-assert.equal(resultSummary(en, { ok: true, info: { kind: 'empty' } }), 'ok');
+assert.equal(sourceName(pt.t, { kind: 'fields', keys: ['stats'], source: 'PoB2 headless 0.25.0 (Path of Building Community)', as_of: '2026-12-10' }), 'PoB2 headless 0.25.0 (Path of Building Community)');
+assert.equal(pt.t('cp.sumAsOf', { date: when('2026-12-10', pt.locale) }), 'de 10/12/2026');
+assert.equal(sourceName(en.t, { kind: 'fields', keys: ['a'], source_id: 'unknown-id', source: 'Some Source' }), 'Some Source');
+assert.deepEqual([1, 3, 0].map((count) => summary(pt, { ok: true, info: { kind: 'list', count } })), ['1 item', '3 itens', '0 itens']);
+assert.deepEqual([1, 3].map((count) => summary(en, { ok: true, info: { kind: 'list', count } })), ['1 item', '3 items']);
+assert.equal(summary(en, { ok: true, info: { kind: 'text', text: 'DPS 1 · EHP 2 · MOCK' } }), 'DPS 1 · EHP 2 · MOCK');
+assert.equal(summary(en, { ok: true, info: { kind: 'empty' } }), agentText.EN['result.empty']);
 // A summary that came as an id and values (the notes tools): written in the interface language, not the pt-BR text.
 const noteInfo = { kind: 'text', text: 'nota salva (jogador): "Prefere respostas curtas."', text_id: 'note_saved', values: { scope: 'player', text: 'Prefere respostas curtas.' } };
-assert.equal(resultSummary(en, { ok: true, name: 'add_note', info: noteInfo }), 'Note saved (about you): "Prefere respostas curtas."');
-assert.equal(resultSummary(pt, { ok: true, name: 'add_note', info: noteInfo }), 'Nota salva (sobre você): "Prefere respostas curtas."');
-assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'x', text_id: 'note_unchanged', values: { scope: 'build', build: 'Stormweaver' } } }), 'Note unchanged (build Stormweaver)');
+assert.equal(summary(en, { ok: true, name: 'add_note', info: noteInfo }), 'Note saved (about you): "Prefere respostas curtas."');
+assert.equal(summary(pt, { ok: true, name: 'add_note', info: noteInfo }), 'Nota salva (sobre você): "Prefere respostas curtas."');
+assert.equal(summary(en, { ok: true, info: { kind: 'text', text: 'x', text_id: 'note_unchanged', values: { scope: 'build', build: 'Stormweaver' } } }), 'Note unchanged (build Stormweaver)');
 for (const id of ['note_saved', 'note_duplicate', 'note_updated', 'note_unchanged', 'note_removed']) {
-  const [a, b] = [pt, en].map((lang) => resultSummary(lang, { ok: true, info: { kind: 'text', text: 'reserva', text_id: id, values: { scope: 'player', text: 't' } } }));
+  const [a, b] = [pt, en].map((lang) => summary(lang, { ok: true, info: { kind: 'text', text: 'reserva', text_id: id, values: { scope: 'player', text: 't' } } }));
   assert.ok(a !== 'reserva' && b !== 'reserva' && a !== b && !/[{}]/.test(a + b), id);
 }
-assert.equal(resultSummary(en, { ok: true, info: { kind: 'text', text: 'reserva em pt-BR', text_id: 'not_known_here', values: {} } }), 'reserva em pt-BR', 'an id this screen does not know: the backend text');
-
+assert.equal(summary(en, { ok: true, info: { kind: 'text', text: 'reserva em pt-BR', text_id: 'not_known_here', values: {} } }), 'reserva em pt-BR', 'an id this screen does not know: the backend text');
 
 // Refusals and failures: the code decides the sentence, in both languages; the backend's pt-BR text is not parsed.
 for (const [lang, dict] of [[pt, PT_BR], [en, EN]]) {
-  assert.equal(resultSummary(lang, { ok: false, code: 'DENIED_BY_USER', summary: 'qualquer texto', info: { detail: '' } }), dict['cp.denied']);
-  assert.equal(resultSummary(lang, { ok: false, code: 'UNKNOWN_TOOL', summary: 'qualquer texto', info: { detail: 'foo' } }), dict['cp.unknownTool'].replace('{name}', 'foo'));
-  assert.equal(resultSummary(lang, { ok: false, code: 'INVALID_ARGS', summary: 'qualquer texto', info: { detail: '/name: required' } }), dict['cp.invalidArgs'].replace('{detail}', '/name: required'));
-  assert.equal(resultSummary(lang, { ok: false, code: 'TIMEOUT', summary: 'TIMEOUT: The tool did not answer within 30 s.', info: { detail: 'The tool did not answer within 30 s.' } }), dict['cp.toolErr.TIMEOUT']);
+  assert.equal(summary(lang, { ok: false, code: 'DENIED_BY_USER', summary: 'qualquer texto', info: { detail: '' } }), dict['cp.denied']);
+  assert.equal(summary(lang, { ok: false, code: 'UNKNOWN_TOOL', summary: 'qualquer texto', info: { detail: 'foo' } }), dict['cp.unknownTool'].replace('{name}', 'foo'));
+  assert.equal(summary(lang, { ok: false, code: 'INVALID_ARGS', summary: 'qualquer texto', info: { detail: '/name: required' } }), dict['cp.invalidArgs'].replace('{detail}', '/name: required'));
+  assert.equal(summary(lang, { ok: false, code: 'TIMEOUT', summary: 'TIMEOUT: The tool did not answer within 30 s.', info: { detail: 'The tool did not answer within 30 s.' } }), dict['cp.toolErr.TIMEOUT']);
 }
 assert.notEqual(PT_BR['cp.toolErr.TIMEOUT'], EN['cp.toolErr.TIMEOUT']);
-assert.equal(resultSummary(en, { ok: false, code: 'NOT_FOUND', summary: 'x', info: { detail: 'PoE2DB has no page named "X".' } }), 'NOT_FOUND: PoE2DB has no page named "X".', 'a tool\'s own failure: its code and its message');
+assert.equal(summary(en, { ok: false, code: 'NOT_FOUND', summary: 'x', info: { detail: 'PoE2DB has no page named "X".' } }), 'PoE2DB has no page named "X".', 'a tool\'s own failure: its message');
+assert.equal(summary(en, { ok: false, code: 'NOT_FOUND', summary: 'x', info: {} }), 'NOT_FOUND', 'without a message: its code');
 // One thing or several, in both languages (the credit of a page read, the pages of the month).
-assert.deepEqual([1, 2, 0].map((n) => counted(pt, 'cp.creditUsed', n)), ['1 crédito do Firecrawl', '2 créditos do Firecrawl', '0 créditos do Firecrawl']);
-assert.deepEqual([1, 2].map((n) => counted(en, 'cp.creditUsed', n)), ['1 Firecrawl credit', '2 Firecrawl credits']);
-assert.deepEqual([1, 2, 0, 1500].map((n) => counted(pt, 'cp.fc.pages', n)), ['1 página nova', '2 páginas novas', '0 páginas novas', '1.500 páginas novas']);
-assert.deepEqual([1, 2, 0, 1500].map((n) => counted(en, 'cp.fc.pages', n)), ['1 new page', '2 new pages', '0 new pages', '1,500 new pages']);
-const usage = (lang, pages) => lang.t('cp.fc.usage', { month: 'M', credits: pages, pages: counted(lang, 'cp.fc.pages', pages), session: pages });
+assert.deepEqual([1, 2, 0].map((n) => counted(pt.t, pt.locale, 'cp.creditUsed', n)), ['1 crédito do Firecrawl', '2 créditos do Firecrawl', '0 créditos do Firecrawl']);
+assert.deepEqual([1, 2].map((n) => counted(en.t, en.locale, 'cp.creditUsed', n)), ['1 Firecrawl credit', '2 Firecrawl credits']);
+assert.deepEqual([1, 2, 0, 1500].map((n) => counted(pt.t, pt.locale, 'cp.fc.pages', n)), ['1 página nova', '2 páginas novas', '0 páginas novas', '1.500 páginas novas']);
+assert.deepEqual([1, 2, 0, 1500].map((n) => counted(en.t, en.locale, 'cp.fc.pages', n)), ['1 new page', '2 new pages', '0 new pages', '1,500 new pages']);
+const usage = (lang, pages) => lang.t('cp.fc.usage', { month: 'M', credits: pages, pages: counted(lang.t, lang.locale, 'cp.fc.pages', pages), session: pages });
 assert.equal(usage(pt, 1), 'Créditos gastos por este app em M: 1 (1 página nova). Desde que o app abriu: 1.');
 assert.equal(usage(en, 1), 'Credits spent by this app in M: 1 (1 new page). Since the app opened: 1.');
 assert.equal(usage(pt, 3), 'Créditos gastos por este app em M: 3 (3 páginas novas). Desde que o app abriu: 3.');
 for (const dict of [PT_BR, EN]) for (const [k, v] of Object.entries(dict)) if (k.startsWith('cp.fc.') || k.startsWith('cp.creditUsed') || k.startsWith('cp.sum')) assert.ok(!/\(s\)/.test(v), 'no "(s)" plural: ' + k);
 // Agent errors: the screen's sentence for the code (a finer reason first), then the provider's own words.
-assert.equal(errorText(en, { code: 'PROVIDER_NOT_READY', message: 'Provedor não está pronto.', details: {} }), EN['cp.err.PROVIDER_NOT_READY']);
+assert.equal(errorText(en.t, { code: 'PROVIDER_NOT_READY', message: 'Provedor não está pronto.', details: {} }), EN['cp.err.PROVIDER_NOT_READY']);
 // A model the provider refused: what to do in the app, then the provider's words once.
 assert.equal(
-  errorText(en, { code: 'PROVIDER_ERROR', message: 'pt-BR', details: { reason: 'MODEL_UNAVAILABLE', detail: "There's an issue with the selected model (x)." } }),
+  errorText(en.t, { code: 'PROVIDER_ERROR', message: 'pt-BR', details: { reason: 'MODEL_UNAVAILABLE', detail: "There's an issue with the selected model (x)." } }),
   "The AI provider did not accept the selected model. Change the model in the Copilot settings. Details: There's an issue with the selected model (x).",
 );
-assert.match(errorText(pt, { code: 'PROVIDER_ERROR', message: 'x', details: { reason: 'MODEL_UNAVAILABLE' } }), /^O provedor de IA não aceitou o modelo escolhido\. Troque o modelo nas configurações do Copiloto\.$/);
-assert.equal(errorText(en, { code: 'PROVIDER_NOT_READY', message: 'Falta a chave da API.', details: { reason: 'NO_API_KEY' } }), EN['cp.err.NO_API_KEY']);
-assert.equal(errorText(pt, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'A mensagem passa de 20000 caracteres.');
-assert.equal(errorText(en, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'The message is longer than 20000 characters.');
-assert.equal(errorText(en, { code: 'INTERNAL', message: 'Erro interno: boom', details: { detail: 'boom' } }), 'Copilot internal error. Details: boom');
-assert.equal(errorText(pt, { code: 'AUTH_FAILED', message: 'A Anthropic recusou a chave: 401', details: { detail: '401' } }), 'O provedor de IA recusou a chave ou o login. Detalhe: 401');
-assert.equal(errorText(en, { code: 'COPILOT_DISABLED', message: 'x', details: { reason: 'NO_PROVIDER' } }), EN['cp.err.COPILOT_DISABLED.NO_PROVIDER']);
-assert.equal(errorText(en, { code: 'SOMETHING_NEW', message: 'Texto do backend.', details: {} }), 'Texto do backend.', 'a code without a sentence here: the backend\'s text');
-assert.equal(errorText(en, { code: 'INTERNAL', message: 'Erro interno: boom' }), 'Erro interno: boom', 'saved before the fields existed: the saved text, with its detail');
+assert.match(errorText(pt.t, { code: 'PROVIDER_ERROR', message: 'x', details: { reason: 'MODEL_UNAVAILABLE' } }), /^O provedor de IA não aceitou o modelo escolhido\. Troque o modelo nas configurações do Copiloto\.$/);
+assert.equal(errorText(en.t, { code: 'PROVIDER_NOT_READY', message: 'Falta a chave da API.', details: { reason: 'NO_API_KEY' } }), EN['cp.err.NO_API_KEY']);
+assert.equal(errorText(pt.t, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'A mensagem passa de 20000 caracteres.');
+assert.equal(errorText(en.t, { code: 'BAD_INPUT', message: 'x', details: { reason: 'TOO_LONG', limit: 20000 } }), 'The message is longer than 20000 characters.');
+assert.equal(errorText(en.t, { code: 'INTERNAL', message: 'Erro interno: boom', details: { detail: 'boom' } }), 'Copilot internal error. Details: boom');
+assert.equal(errorText(pt.t, { code: 'AUTH_FAILED', message: 'A Anthropic recusou a chave: 401', details: { detail: '401' } }), 'O provedor de IA recusou a chave ou o login. Detalhe: 401');
+assert.equal(errorText(en.t, { code: 'COPILOT_DISABLED', message: 'x', details: { reason: 'NO_PROVIDER' } }), EN['cp.err.COPILOT_DISABLED.NO_PROVIDER']);
+assert.equal(errorText(en.t, { code: 'SOMETHING_NEW', message: 'Texto do backend.', details: {} }), 'Texto do backend.', 'a code without a sentence here: the backend\'s text');
+assert.equal(errorText(en.t, { code: 'INTERNAL', message: 'Erro interno: boom' }), 'Erro interno: boom', 'saved before the fields existed: the saved text, with its detail');
 for (const code of ['BAD_ID', 'BAD_INPUT', 'BUSY', 'INTERNAL', 'COPILOT_DISABLED', 'PROVIDER_NOT_READY', 'NO_PROVIDER_READY', 'UNKNOWN_PROVIDER', 'AUTH_FAILED', 'RATE_LIMITED', 'BAD_REQUEST', 'NETWORK', 'PROVIDER_ERROR', 'MAX_TOKENS', 'TIMEOUT', 'CANCELLED', 'CLI_NOT_FOUND', 'CLI_UNSUPPORTED', 'CLI_FAILED', 'ISOLATION_FAILED', 'NO_API_KEY', 'NO_BASE_URL', 'NO_MODEL', 'BAD_MODEL'])
   for (const dict of [PT_BR, EN]) assert.ok(dict['cp.err.' + code], 'a sentence for ' + code);
-assert.equal(answer({ text: 'q', at: '', events: [{ type: 'done', message: 'parcial' }, { type: 'error', code: 'RATE_LIMITED', message: 'devagar', details: {} }] }, en), 'parcial ' + EN['cp.err.RATE_LIMITED']);
-assert.equal(answer({ text: 'q', at: '', events: [{ type: 'error', code: 'RATE_LIMITED', message: 'devagar', details: {} }] }), ' devagar', 'without a translator: the backend\'s text');
+assert.deepEqual(shown(en, { text: 'q', at: '', events: [{ type: 'done', message: 'parcial' }, { type: 'error', code: 'RATE_LIMITED', message: 'devagar', details: {} }] }), ['parcial', EN['cp.err.RATE_LIMITED']]);
+assert.deepEqual(
+  shown(en, { text: 'q', at: '', events: [{ type: 'text_delta', text: 'A' }, { type: 'done', message: 'AB' }] }),
+  ['A'],
+  'a live turn already showed its text: `done` does not repeat it',
+);
 console.log('OK chat texts from fields: result summary, source and the two dates by language, plurals, refusals, agent errors');
 // Conversations saved before `info` existed only have the pt-BR line: its fixed parts still follow the language.
-assert.equal(resultSummary(en, { ok: false, summary: 'recusado pelo jogador' }), EN['cp.denied'], 'read back from disk, without the code');
-assert.equal(resultSummary(en, { ok: false, summary: 'x', code: 'DENIED_BY_USER' }), EN['cp.denied']);
-assert.equal(resultSummary(pt, { ok: false, summary: 'recusado pelo jogador', code: 'DENIED_BY_USER' }), PT_BR['cp.denied']);
-assert.equal(resultSummary(en, { ok: false, summary: 'ferramenta desconhecida: foo' }), 'Unknown tool: foo');
-assert.equal(resultSummary(en, { ok: false, summary: 'argumentos inválidos: /name: required' }), 'Invalid arguments: /name: required');
-assert.equal(resultSummary(en, { ok: false, summary: 'TIMEOUT: The tool did not answer within 30 s.' }), 'TIMEOUT: The tool did not answer within 30 s.');
-assert.equal(resultSummary(en, { ok: true, summary: '3 itens' }), '3 items');
-assert.match(resultSummary(en, { ok: true, summary: 'results, next · fonte: PoE2 Wiki · de 2026-12-10T12:00:00.000Z' }), /^results, next · source: PoE2 Wiki · as of 12\/10\/26, /);
-assert.equal(resultSummary(pt, { ok: true, summary: 'title, text · fonte: PoE2DB · de 2026-12-10' }), 'title, text · fonte: PoE2DB · de 10/12/2026');
-assert.equal(resultSummary(pt, { ok: true, summary: '1 itens' }), '1 item');
+assert.equal(summary(en, { ok: false, summary: 'recusado pelo jogador' }), EN['cp.denied'], 'read back from disk, without the code');
+assert.equal(summary(en, { ok: false, summary: 'x', code: 'DENIED_BY_USER' }), EN['cp.denied']);
+assert.equal(summary(pt, { ok: false, summary: 'recusado pelo jogador', code: 'DENIED_BY_USER' }), PT_BR['cp.denied']);
+assert.equal(summary(en, { ok: false, summary: 'ferramenta desconhecida: foo' }), 'Unknown tool: foo');
+assert.equal(summary(en, { ok: false, summary: 'argumentos inválidos: /name: required' }), 'Invalid arguments: /name: required');
+assert.equal(summary(en, { ok: false, summary: 'TIMEOUT: The tool did not answer within 30 s.' }), 'TIMEOUT: The tool did not answer within 30 s.');
+assert.equal(summary(en, { ok: true, summary: '3 itens' }), '3 items');
+assert.match(summary(en, { ok: true, summary: 'results, next · fonte: PoE2 Wiki · de 2026-12-10T12:00:00.000Z' }), /^results, next · source: PoE2 Wiki · as of 12\/10\/26, /);
+assert.equal(summary(pt, { ok: true, summary: 'title, text · fonte: PoE2DB · de 2026-12-10' }), 'title, text · fonte: PoE2DB · de 10/12/2026');
+assert.equal(summary(pt, { ok: true, summary: '1 itens' }), '1 item');
 assert.equal(
-  resultSummary(pt, { ok: true, name: 'get_poe2db_page', summary: 'title, url · fonte: PoE2DB (poe2db.tw), read through Firecr… · de 2026-12-10' }),
+  summary(pt, { ok: true, name: 'get_poe2db_page', summary: 'title, url · fonte: PoE2DB (poe2db.tw), read through Firecr… · de 2026-12-10' }),
   'title, url · fonte: PoE2DB (poe2db.tw), lido pelo Firecrawl · cópia da página de 10/12/2026',
   'an old PoE2DB line: the source whole and in the language, the date named as the copy of the page',
 );
-assert.equal(resultSummary(en, { ok: true, summary: 'DPS 1 · EHP 2 · MOCK' }), 'DPS 1 · EHP 2 · MOCK');
+assert.equal(summary(en, { ok: true, summary: 'DPS 1 · EHP 2 · MOCK' }), 'DPS 1 · EHP 2 · MOCK');
 assert.equal(when('', 'en-US'), '');
 assert.equal(when('soon', 'en-US'), 'soon');
 const sent = { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' };
@@ -185,151 +199,20 @@ assert.match(when('2026-12-10T12:00:00.000Z', 'pt-BR', sent), /^\d\d\/12,? \d\d:
 assert.match(when('2026-12-10T12:00:00.000Z', 'en-US', sent), /^12\/\d\d, \d\d:00 [AP]M$/);
 console.log('OK chat texts: tool names in both languages, refusal and result summary, dates by language');
 const warning = 'RES_CAP_LOST: cold_res drops below cap (75 -> 66, cap 75)';
-assert.match(warningText(pt, warning), /frio cai de 75% para 66%/);
-assert.match(warningText(en, warning), /drops from 75% to 66%/);
-assert.equal(warningText(pt, 'OTHER: unknown'), 'OTHER: unknown');
-assert.equal(issueText(pt, { code: 'OTHER', message: 'original' }), 'original');
+assert.match(warningText(pt.t, pt.locale, warning), /frio cai de 75% para 66%/);
+assert.match(warningText(en.t, en.locale, warning), /drops from 75% to 66%/);
+assert.equal(warningText(pt.t, pt.locale, 'OTHER: unknown'), 'OTHER: unknown');
+assert.equal(issueText(pt.t, pt.locale, { code: 'OTHER', message: 'original' }), 'original');
 assert.match(
-  issueText(pt, { code: 'OVER_RESERVED', data: { field: 'SpiritUnreserved', value: -91 } }),
+  issueText(pt.t, pt.locale, { code: 'OVER_RESERVED', data: { field: 'SpiritUnreserved', value: -91 } }),
   /Espírito.*91/,
 );
-assert.equal(displayNumber(2529885.431, 'pt-BR'), '2.529.885');
-assert.equal(displayNumber(12.34, 'pt-BR', true, true), '+12,3%');
-assert.equal(adapt({ before: { life: 0 }, after: { life: 1 } }).changes[0].pct, null);
-const rings = comparison({
-  recommended_slot: 'Ring 2',
-  results: [
-    { slot: 'Ring 1', warnings: ['a'] },
-    { slot: 'Ring 2', warnings: ['b'] },
-  ],
-});
-assert.deepEqual(comparison(rings.rawComparison, 'Ring 1').warnings, ['a']);
-console.log('OK localization: engine codes, fallback, percentages, slot-specific warnings');
-const profiles = [{ id: 'profile-1', name: 'Titan' }];
-const upgraderApi = {
-  async call(name, args) {
-    if (name === 'list_builds') {
-      assert.deepEqual(args, {});
-      return { ok: true, data: { builds: profiles, active: null } };
-    }
-    assert.deepEqual(args, { build: 'profile-1' });
-    if (name === 'load_build') return { ok: true, data: {} };
-    assert.equal(name, 'list_revisions');
-    return {
-      ok: true,
-      data: {
-        revisions: [
-          { id: 'r2', reason: 'upgrader', label: 'updated in upgrader' },
-          { id: 'r1', reason: 'import', label: 'Original' },
-        ],
-      },
-    };
-  },
-};
-const saved = await tool(upgraderApi, 'list_builds', { buildId: 'removed' });
-assert.equal(saved.active, '');
-assert.deepEqual(saved.rows, profiles);
-await tool(upgraderApi, 'load_build', { buildId: saved.rows[0].id });
-for (const [locale, label] of [[pt, 'atualizada pelo link'], [en, 'updated from the link']]) {
-  const revisions = await tool(upgraderApi, 'list_revisions', { buildId: 'profile-1' }, false, locale);
-  assert.deepEqual(revisions.rows.map((r) => r.name), ['r2 · ' + label, 'r1 · Original']);
-}
-console.log('OK Upgrader: no active profile, explicit selection, localized revisions');
-const block = adapt({
-  before: { life: 20, es: 0, cold: 60 },
-  after: { life: 0, es: 20, cold: null },
-  stats: { fire: 90, str: 20, es: NaN },
-  caps: { fire: 75 },
-  requirements: { str: 21 },
-  as_of: 'invalid',
-});
-assert.deepEqual(
-  block.changes.map((x) => x.delta),
-  [-20, 20],
+assert.match(
+  warningText(pt.t, pt.locale, 'STRONG_TRADEOFFS: 1 candidate(s) with a measured gain were set aside because they drop damage, EHP or max hit by more than 5%; see strong_tradeoffs.'),
+  /^1 candidato\(s\) com ganho .* mais de 5%\.$/,
 );
-assert.equal(block.metrics.length, 2);
-assert.equal(block.metrics[0].extra, 15);
-assert.equal(block.metrics[1].required, 21);
-assert.equal(block.at, '');
-assert.throws(() => adapt(null));
-assert.equal(
-  answer({
-    events: [
-      { type: 'text_delta', text: 'A' },
-      { type: 'done', message: 'AB' },
-    ],
-  }),
-  'AB',
-);
-await assert.rejects(tool({ call: async () => ({ ok: false, error: 'BAD' }) }, 'example'), /BAD/);
-console.log('OK adapter: deltas, caps, requirements, malformed data, stream, failure');
-
-const live = overview(
-  {
-    main_skill: 'Spark',
-    skill_groups: [{ enabled: true, skills: ['Spark'], supports: ['Pierce'] }],
-    items: { Helmet: { name: 'A' } },
-  },
-  {
-    stats: {
-      offense: { primary: { field: 'CombinedDPS', value: 423.1 } },
-      requirements: { dex: 12 },
-      attributes: { dex: 16 },
-    },
-  },
-  {
-    defenses: {
-      ehp: 4567,
-      pools: { life: 1234 },
-      resistances: { fire: { value: 75, cap: 75, total_uncapped: 91 } },
-    },
-  },
-  { issues: [{ message: 'warning' }] },
-);
-assert.equal(live.metrics.find((m) => m.key === 'dps').n, 423.1);
-assert.equal(live.metrics.find((m) => m.key === 'fire').extra, 16);
-assert.deepEqual(live.skills, ['Spark · Pierce']);
-assert.deepEqual(live.items, ['Helmet · A']);
-assert.deepEqual(live.warnings, ['warning']);
-const result = {
-  recommended_slot: 'Ring 2',
-  results: [
-    { slot: 'Ring 1', primary: { field: 'CombinedDPS', before: 42, after: 0 } },
-    { slot: 'Ring 2', deltas: [{ field: 'TotalEHP', before: 10, after: 13 }] },
-  ],
-};
-assert.equal(comparison(result).changes[0].delta, 3);
-assert.equal(comparison(result, 'Ring 1').changes[0].delta, -42);
-console.log('OK PoB2: overview, warnings, overcap, primary metric, slot selection');
-const passives = {
-  objective: 'balanced',
-  tradeoff_limit_pct: 5,
-  damage_metric: { field: 'CombinedDPS' },
-  total: { defense: { field: 'TotalEHP' } },
-  steps: [
-    {
-      target: { name: 'Evasion and Energy Shield' },
-      damage: { field: 'CombinedDPS', pct: 0 },
-      defense: { field: 'TotalEHP', pct: 3.59 },
-      max_hit: { type: 'chaos', pct: 1.73 },
-    },
-  ],
-  strong_tradeoffs: [
-    { target: { name: 'Chaos Inoculation' }, damage_pct: 8.31, defense_pct: -32.89, max_hit_pct: -46.62, max_hit_type: 'fire' },
-  ],
-  warnings: ['STRONG_TRADEOFFS: 1 candidate(s) with a measured gain were set aside because they drop damage, EHP or max hit by more than 5%; see strong_tradeoffs.'],
-};
-const ptLines = passiveSteps(passives, pt).lines;
-assert.deepEqual(ptLines, [
-  'Objetivo: Equilibrado',
-  'Evasion and Energy Shield · DPS combinado 0,0% · EHP +3,6% · Golpe máximo (caos) +1,7%',
-  'Com contrapartida forte, fora da sugestão (queda acima de 5%):',
-  'Chaos Inoculation · DPS combinado +8,3% · EHP -32,9% · Golpe máximo (fogo) -46,6%',
-]);
-assert.match(passiveSteps(passives, en).lines[3], /Chaos Inoculation · .* · EHP -32\.9% · Max hit \(fire\) -46\.6%/);
-assert.match(warningText(pt, passives.warnings[0]), /^1 candidato\(s\) com ganho .* mais de 5%\.$/);
-assert.equal(adapt(passiveSteps(passives, pt)).warnings[0], 'limited');
-console.log('OK passives: objective, effects next to the gain, strong trade-offs apart');
+assert.equal(formatNumber('pt-BR', 2529885.431), '2.529.885');
+console.log('OK localization: engine codes, fallback, whole numbers');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-ui-'));
 const handlers = new Map();
 const ipcMain = { handle: (name, fn) => handlers.set(name, fn) };
@@ -467,7 +350,8 @@ try {
     const live = seen.find((e) => e.type === 'tool_result');
     assert.deepEqual([live.name, live.ok, live.info.source_id, live.info.url, live.info.credits_used], ['get_poe2db_page', true, 'poe2db', 'https://poe2db.tw/us/The_Mock_Warden', 1]);
     assert.ok(Date.parse(live.info.read_by_app_at) - Date.parse(live.info.page_copy_at) > 3600_000, 'the copy is older than the read');
-    assert.match(resultSummary(pt, live), /fonte: PoE2DB \(poe2db\.tw\), lido pelo Firecrawl · cópia da página de .+ · lida pelo app em /);
+    assert.equal(sourceName(pt.t, live.info), 'PoE2DB (poe2db.tw), lido pelo Firecrawl');
+    assert.equal(summary(pt, live), live.info.keys.join(', '), 'the short line is the field names');
     st = await invoke('status');
     assert.deepEqual([st.poe2db.usage.session_credits, st.poe2db.usage.month_credits, st.poe2db.usage.month_pages], [1, 1, 1]);
     const saved = (await invoke('get', 'fc'))[0].events.find((e) => e.type === 'tool_result');
@@ -521,17 +405,15 @@ try {
   assert.deepEqual([byModel.action, byModel.by, byModel.conversation_id, byModel.note.text], ['add', 'copilot', 'three', 'prefiro builds de arco']);
   const final = await invoke('notes');
   assert.deepEqual(final.player.notes.map((n) => [n.text, n.origin]), [['Jogo trade', 'player'], ['prefiro builds de arco', 'copilot']]);
-  const uiNotes = {
-    remove: (req) => invoke('note-remove', req),
-    restore: (req) => invoke('note-restore', req),
-  };
-  assert.deepEqual((await inverse(uiNotes, byModel)).removed, byModel.note);
-  const editEvent = noteChanges.find(c => c.action === 'update');
-  assert.deepEqual((await inverse(uiNotes, editEvent)).note, added.note);
+  // Undo, as the notes screen does it from a change event: an add is removed, an edit or a removal is restored.
+  assert.deepEqual((await invoke('note-remove', { scope: 'player', id: byModel.note.id })).removed, byModel.note);
+  const editEvent = noteChanges.find((c) => c.action === 'update');
+  assert.deepEqual((await invoke('note-restore', { scope: 'player', note: editEvent.previous })).note, added.note);
   await invoke('note-remove', { scope: 'build', id: onBuild.note.id });
   const deletion = noteChanges.at(-1);
+  assert.deepEqual([deletion.action, deletion.build_id], ['remove', view.build.id]);
   await invoke('call', 'import_build', { input: 'other' });
-  assert.deepEqual((await inverse(uiNotes, deletion)).note, onBuild.note);
+  assert.deepEqual((await invoke('note-restore', { scope: 'build', build: deletion.build_id, note: deletion.previous })).note, onBuild.note);
   assert.deepEqual((await invoke('notes')).build.notes, [], 'undo targets original build');
   assert.deepEqual((await invoke('notes', { build: view.build.id })).build.notes, [onBuild.note]);
   assert.ok(fs.existsSync(path.join(dataDir, 'mock-notes', 'player.json')));
@@ -560,24 +442,17 @@ try {
   assert.ok(exported.warnings.some((w) => w.startsWith('UNRECOGNIZED_GEMS_NOT_EXPORTED:')));
   const validation = (await call('validate_build')).data;
   const gem = validation.issues[0];
-  const diagnosis = { problems: [{ code: gem.code, evidence: gem.data, severity: 'high' }], warnings: skills.warnings };
-  for (const [lang, ignored, omitted] of [
-    [pt, /não conta nos números/, /fora do arquivo/],
-    [en, /does not count/, /left out of the file/],
+  assert.deepEqual([gem.data.name, gem.data.group, gem.data.gem_index], ['Lightning Penetration', 1, 2]);
+  const summaryData = (await call('get_build_summary')).data;
+  assert.ok(summaryData, 'the build summary still answers with a gem PoB2 does not know');
+  // The sentence the build screen writes for that issue, with the PoB2 version in it.
+  for (const [lang, ignored] of [
+    [pt, /não conta nos números/],
+    [en, /does not count/],
   ]) {
-    const summary = overview(skills, skills, skills, validation, lang, st.pob.version);
-    assert.equal(summary.warnings.length, 1);
-    assert.match(summary.warnings[0], ignored);
-    assert.match(summary.warnings[0], /0\.27\.0.*Lightning Penetration/);
-    const mockBuild = await tool({ call }, 'get_build_summary', {}, true, lang, st.pob.version);
-    assert.deepEqual(mockBuild.gemGroups[0].map((g) => g.unknown), [false, true, false]);
-    assert.ok(mockBuild.warnings.includes(summary.warnings[0]));
-    const diag = await tool({ call: async () => ({ ok: true, data: diagnosis }) }, 'diagnose_build', {}, false, lang, st.pob.version);
-    assert.deepEqual(diag.warnings, []);
-    assert.match(diag.lines[0], ignored);
-    const planner = await tool({ call }, 'export_build_planner', {}, true, lang, st.pob.version);
-    assert.equal(planner.warnings.length, 1);
-    assert.match(planner.warnings[0], omitted);
+    const text = issueText(lang.t, lang.locale, gem, st.pob.version);
+    assert.match(text, ignored);
+    assert.match(text, /0\.27\.0.*Lightning Penetration/);
   }
   const engineTool = (await call('get_engine_status')).data;
   assert.deepEqual([engineTool.pob.tested, engineTool.pob_change.from], ['newer', '0.26.0']);
@@ -633,7 +508,7 @@ try {
   assert(saved.keys.includes('anthropic'));
   assert(!JSON.stringify(saved).includes('fake-key'));
   assert(!(await invoke('save', saved.config, null)).keys.includes('anthropic'));
-  // Executable paths: the renderer cannot set the claude CLI path (copilot:save passes only the model on), and a
+  // Executable paths: the screen cannot set the claude CLI path (copilot:save passes only the model on), and a
   // PoB2 folder it sends is validated (Launch.lua, Modules, lua51.dll, manifest) before the engine loads anything.
   const evilDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-not-pob-'));
   fs.writeFileSync(path.join(evilDir, 'lua51.dll'), 'MZ');
@@ -645,7 +520,7 @@ try {
     claudeCode: { path: path.join(evilDir, 'claude.exe') },
     path: path.join(evilDir, 'claude.exe'),
   });
-  assert.equal(host.config.get().claudeCode.path, '', 'the claude CLI path is not taken from the renderer');
+  assert.equal(host.config.get().claudeCode.path, '', 'the claude CLI path is not taken from the screen');
   const engineState = (await host.status()).engine;
   assert.notEqual(engineState?.pob?.path, evilDir, 'a folder without PoB2 is never used by the engine');
   const { validatePobPath } = await import('../main/src/pob/pob-discovery.cjs');
@@ -705,13 +580,7 @@ try {
 }
 
 const { createScriptedProvider } = await import('../main/src/copilot/agent/index.cjs');
-const { chatHistory, lastChat, rememberChat } = await import('../renderer/src/web/copilot/chat-history.ts');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-chat-'));
-const storage = new Map();
-Object.defineProperty(globalThis, 'localStorage', {
-  configurable: true,
-  value: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
-});
 function startChat() {
   const provider = createScriptedProvider({ script: () => [{ text: ['Resposta'] }] });
   const real = createCopilotHost({ userDataDir: profile, agentProviders: [provider] });
@@ -720,7 +589,6 @@ function startChat() {
 }
 let closeChat = startChat();
 try {
-  assert.equal(lastChat([]), '');
   await invoke('send', 'chat_first', 'Primeira', { mode: 'chat' });
   await invoke('send', 'chat_second', 'Segunda', { mode: 'chat' });
   // A janela de item já usou ids sem prefixo: o que as separa do chat é o modo. E um chat com o texto da pergunta
@@ -729,8 +597,6 @@ try {
   await invoke('send', 'legacy1', 'Explain the swap in one short sentence.', { mode: 'overlay', item: 'ring' });
   await invoke('send', 'same_title', 'Explique a troca em uma frase curta.', { mode: 'chat' });
   await invoke('send', 'overlay_new', 'Item', { mode: 'overlay', item: 'ring' });
-  rememberChat('chat_first');
-  rememberChat('');
   await closeChat();
   closeChat = startChat();
   const all = await invoke('list');
@@ -739,19 +605,17 @@ try {
     Object.fromEntries(all.map((c) => [c.id, c.mode])),
     { chat_first: 'chat', chat_second: 'chat', same_title: 'chat', legacy0: 'overlay', legacy1: 'overlay', overlay_new: 'overlay' },
   );
-  const rows = chatHistory(all);
-  assert.deepEqual(rows.map((c) => c.id).sort(), ['chat_first', 'chat_second', 'same_title']);
-  assert.deepEqual(chatHistory([{ id: 'overlay_x' }, { id: 'antiga' }]).map((c) => c.id), ['antiga']);
-  assert.equal(lastChat(rows), 'chat_first');
-  const turns = await invoke('get', lastChat(rows));
+  // The chat history is the rows with mode chat: the item window's evaluations stay out of it.
+  const chats = (rows) => rows.filter((c) => c.mode === 'chat').map((c) => c.id).sort();
+  assert.deepEqual(chats(all), ['chat_first', 'chat_second', 'same_title']);
+  const turns = await invoke('get', 'chat_first');
   assert.equal(turns[0].text, 'Primeira');
   assert.equal(turns[0].events.at(-1).message, 'Resposta');
   await invoke('delete', 'chat_first');
   await invoke('delete', 'same_title');
-  assert.equal(lastChat(chatHistory(await invoke('list'))), 'chat_second');
-  console.log('OK chat: real store restart, selected history, empty new chat, item exclusion, deletion');
+  assert.deepEqual(chats(await invoke('list')), ['chat_second']);
+  console.log('OK chat: real store restart, history by mode, item exclusion, deletion');
 } finally {
-  delete globalThis.localStorage;
   await closeChat();
   fs.rmSync(profile, { recursive: true, force: true });
 }
@@ -868,14 +732,14 @@ try {
     const back = turns[0].events.filter((e) => e.type === 'tool_result');
     assert.deepEqual(back.map((e) => [e.name, e.ok, e.code, e.info]), live.map((e) => [e.name, e.ok, e.code, e.info]), 'the same code and fields as the live turn');
     assert.ok(back.every((e) => e.data === undefined), 'the full result is not kept for the screen');
-    for (const lang of [pt, en]) assert.deepEqual(back.map((e) => resultSummary(lang, e)), live.map((e) => resultSummary(lang, e)), 'the same line as live');
-    assert.equal(resultSummary(en, back[1]), 'Unknown tool: nope');
-    assert.match(resultSummary(en, back[2]), /^Invalid arguments: .*name/);
+    for (const lang of [pt, en]) assert.deepEqual(back.map((e) => summary(lang, e)), live.map((e) => summary(lang, e)), 'the same line as live');
+    assert.equal(summary(en, back[1]), 'Unknown tool: nope');
+    assert.match(summary(en, back[2]), /^Invalid arguments: .*name/);
     assert.equal(turns[0].events.at(-1).message, 'Vou ler.\n\nPronto.');
     assert.deepEqual(turns[1].events.map((e) => e.type), ['done', 'error']);
     assert.deepEqual(turns[1].events[1], liveError, 'the error of the turn comes back with its code and fields');
-    assert.equal(answer(turns[1], en), 'parcial The AI provider refused the key or the login. Details: 401 invalid x-api-key');
-    assert.equal(answer(turns[1], pt), 'parcial O provedor de IA recusou a chave ou o login. Detalhe: 401 invalid x-api-key');
+    assert.deepEqual(shown(en, turns[1]), ['parcial', 'The AI provider refused the key or the login. Details: 401 invalid x-api-key']);
+    assert.deepEqual(shown(pt, turns[1]), ['parcial', 'O provedor de IA recusou a chave ou o login. Detalhe: 401 invalid x-api-key']);
     // The file does not grow with the page: what the screen needs is a few hundred characters per call.
     const file = path.join(dir, 'copilot', 'conversations', 'chat_page.json');
     const conv = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -914,11 +778,11 @@ try {
     assert.equal(old.length, 2);
     const oldResults = old[0].events.filter((e) => e.type === 'tool_result');
     assert.deepEqual(oldResults.map((e) => [e.code, e.info]), [[undefined, undefined], ['DENIED_BY_USER', undefined]]);
-    assert.match(resultSummary(en, oldResults[0]), /^title, url · source: PoE2DB \(poe2db\.tw\), read through Firecrawl · page copy from 12\/1\/26, /);
-    assert.equal(resultSummary(en, oldResults[1]), EN['cp.denied']);
+    assert.match(summary(en, oldResults[0]), /^title, url · source: PoE2DB \(poe2db\.tw\), read through Firecrawl · page copy from 12\/1\/26, /);
+    assert.equal(summary(en, oldResults[1]), EN['cp.denied']);
     assert.equal(old[0].events.at(-1).message, 'Li.');
     assert.deepEqual(old[1].events, [{ type: 'error', code: 'INTERNAL', message: 'Erro interno: boom' }]);
-    assert.equal(answer(old[1], en), ' Erro interno: boom', 'the saved text, as before');
+    assert.deepEqual(shown(en, old[1]), ['Erro interno: boom'], 'the saved text, as before');
     assert.deepEqual(await history(null), [], 'a conversation that is gone is an empty one');
     console.log('OK history: tool results come back with code and info (source, dates, address, credit), errors with their fields, old files still open');
   } finally {

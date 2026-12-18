@@ -6,6 +6,7 @@ const { app } = require('electron');
 const DEV_URL = app.isPackaged ? '' : process.env.ELECTRON_DEV_URL || '';
 
 const PRELOAD = path.join(__dirname, '..', 'preload.cjs');
-const RENDERER_DIR = path.join(__dirname, '..', '..', '..', 'dist', 'lodestar', 'browser');
+// The built interface (ui/, Vite): `npm run build` writes it and electron-builder packs it.
+const RENDERER_DIR = path.join(__dirname, '..', '..', '..', 'ui', 'dist');
 
 module.exports = { DEV_URL, PRELOAD, RENDERER_DIR };

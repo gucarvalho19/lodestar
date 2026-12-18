@@ -30,7 +30,6 @@ yarn-error.log
 .history/*
 
 # Miscellaneous
-/.angular/cache
 .sass-cache/
 /connect.lock
 /coverage
@@ -48,7 +47,6 @@ Thumbs.db
 # Electron
 /release
 /release-teste
-/.angular
 /.claude/settings.local.json
 /scripts/.privacy-patterns.txt
 /.claude/

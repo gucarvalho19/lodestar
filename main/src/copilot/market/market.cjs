@@ -112,7 +112,7 @@ function createMarket({ dataDir, fetchImpl, log = () => {}, league, now = () => 
   const catalogFile = dir ? path.join(dir, 'catalog.json') : null;
   const catalog = new Map(Object.entries((catalogFile && readJson(catalogFile)?.names) || {}));
   let catalogDirty = false;
-  const ptNames = loadPtNames(namesDirs || [path.join(REPO, 'renderer', 'public', 'data'), path.join(REPO, 'dist', 'lodestar', 'browser', 'data')]);
+  const ptNames = loadPtNames(namesDirs || [path.join(REPO, 'content', 'data')]);
 
   const ua = userAgent || require('../../app/user-agent.cjs').APP_USER_AGENT;
   const client =

@@ -3,7 +3,7 @@
 Guia para agentes trabalhando neste repositório.
 
 ## O projeto
-**Lodestar Build Lab**: aplicativo desktop (Windows, Electron 45 + Angular 22), separado do jogo, para planejar,
+**Lodestar Build Lab**: aplicativo desktop (Windows, Electron 45; interface em React 19 + Vite, em `ui/`), separado do jogo, para planejar,
 modificar, comparar e otimizar builds de **Path of Exile 2** por conversa. O agente propõe hipóteses e o Path of
 Building 2 calcula; nenhum número vem do modelo. Em português (pt-BR primeiro, en depois). Rumo desde 2026-12-17
 (`docs/decisoes.md` D24); como funciona e como testar: **`docs/copiloto/build-lab.md`**.
@@ -25,8 +25,8 @@ Pendências, não mexa sem combinar com o usuário:
 - `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades da v0.8.0 e da v0.9.x) e comparação com o MultiTool.
 - `docs/pesquisa/apis-oficiais-poe2.md`: APIs oficiais da GGG (OAuth, endpoints, rate limits, política de UA, regras para ferramentas).
 - Código: `main/src/main.cjs` e `main/src/app/` (processo main do Electron, CommonJS), `main/src/copilot/` (backend do
-  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `renderer/src` (Angular, interface atual), `ui/` (interface nova em
-  React, D30: `ui/README.md` e `ui/DESIGN.md`),
+  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `ui/` (a interface, em React; D30 e D31: `ui/README.md` e
+  `ui/DESIGN.md`, este último normativo para qualquer tela), `content/` (guias e tabelas de nomes que vão no pacote),
   `ipc/` (contratos de IPC tipados), `scripts/` (testes `npm run test:*`).
 - **Especificação do MultiTool (engenharia reversa): repositório privado `gucarvalho19/lodestar-docs`** (clone local ao lado
   deste, em `../lodestar-docs`; o README dele explica como consultar a análise). Este repositório é público: nunca traga
@@ -54,16 +54,19 @@ Pendências, não mexa sem combinar com o usuário:
   `docs/decisoes.md` D10; a lista do que conferir a cada sincronização está em D20). Pergunte antes de push na `main`, de reescrever histórico ou de mexer
   nos workflows. Trabalho que altera código: uma branch e um worktree do Orca por tarefa, merge na `main` só com aprovação.
   O workflow agendado "Twitch status" herdado do Guia fica desligado no GitHub (`gh workflow enable` reativa).
-- Dev: o Angular CLI exige **Node >= 24.15** (ou 22.22.3). Se o Node padrão for mais velho, use um Node novo (ex.: o 24.21.0
-  do fnm em `%APPDATA%\fnm\node-versions\v24.21.0\installation`) **sozinho no PATH**. `fnm exec` não basta, porque os
+- Dev: o Vite 8 pede **Node >= 22.12** (ou 20.19); os scripts de teste importam `.ts` direto e pedem o 24. Se o Node
+  padrão for mais velho, use um Node novo (ex.: o 24.21.0 do fnm em
+  `%APPDATA%\fnm\node-versions\v24.21.0\installation`) **sozinho no PATH**. `fnm exec` não basta, porque os
   filhos do `concurrently` acabam achando o Node do sistema. Nesta máquina o npm global em `%APPDATA%\npm` está quebrado;
   use o npm que vem com o Node escolhido.
-- Comandos: `npm ci`, `npm run dev` (sobe `ng serve` na porta 4300 e abre o Electron), `npm run build`, `npm run dist`.
+- Comandos: `npm ci` e `npm run ui:install` (a interface tem `package.json` próprio em `ui/`), `npm run dev` (sobe o
+  Vite na porta 4310 e abre o Electron), `npm run build` (`ui/dist`), `npm run ui:lint`, `npm run dist` (instalador e
+  portátil em `release/`). `npm run ui:dev` sozinho abre a interface no navegador com a ponte simulada.
   O Electron 45 baixa o binário na primeira execução para `%LOCALAPPDATA%\electron\Cache` (~150 MB por versão).
 
 ## Build Lab (backend em `main/src/copilot/`)
-Node puro (sem `require('electron')`); a interface está em `renderer/src/web/copilot/` e liga pelo
-`main/src/copilot/copilot-ipc.cjs`. Documentação em `docs/copiloto/`: **`build-lab.md`** (o que existe, formatos, como
+Node puro (sem `require('electron')`); a interface está em `ui/src/features/` e liga pelo
+`main/src/copilot/copilot-ipc.cjs` (`window.exilado` na página, tipado em `ipc/`). Documentação em `docs/copiloto/`: **`build-lab.md`** (o que existe, formatos, como
 testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e janela de item são históricas).
 - `app-host.cjs`: `createCopilotHost`, o único ponto que o app chama (configuração, chaves via `safeStorage`, agente,
   `status()`). Começa desligado: nada vai a serviço de IA até o jogador escolher um provedor.
@@ -72,13 +75,15 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   merge, provedor de decisão), `knowledge/`, `market/` (poe.ninja), `optimize/` e `planner/`, `notes/` (notas do
   jogador, D15), `tools/` (grupos `build`, `lab`, `knowledge`, `market`, `plan`, `notes`), `agent/` (provedores
   `claude-code`, `anthropic`, `openai-compatible`), `mcp/`.
-- Telas do laboratório: `renderer/src/web/copilot/lab/` (quadro de experimento, comparação, grafo de versões). Elas
+- Telas do laboratório: `ui/src/features/lab/` (quadro de experimento, comparação, grafo de versões). Elas
   desenham a partir de `tool_result.info.view` (só ids) e leem os dados de novo pela ferramenta; nada é calculado na tela.
 - Regras do produto: os números vêm do motor e das fontes, nunca do modelo; o que o PoB2 não modela é "não verificado",
   não "não funciona"; candidatos de experimento são medidos isolados e um merge é sempre recalculado.
+- Builds: importar, tornar ativa, renomear (`rename_build`) e excluir (`delete_build`, leva revisões e experimentos;
+  as notas ficam) pelo menu Gerenciar da Visão geral (`ui/src/features/build/BuildActions.tsx`).
 - Jev (D27, `lab/jev.cjs`, `build-lab.md` §4.1): provedor de decisão opcional, desligado por padrão, só com a chave do
   jogador (`safeStorage`; TypeSafe direto ou Vercel AI Gateway). Julga candidatos já simulados e reordena finalistas;
-  nunca produz número de build. Perguntas e pesos ficam só em `QUESTIONS`/`WEIGHTS`. Nunca embuta chave;
+  nunca produz número de build e nunca tira um candidato: risco alto é aviso (decisão do dono, D27). Perguntas e pesos ficam só em `QUESTIONS`/`WEIGHTS`. Nunca embuta chave;
   `test:copilot-jev` usa rede simulada.
 - RePoE (D28, `knowledge/repoe.cjs`, `build-lab.md` §4.2): catálogo de dados do jogo (mods, mods por base, palavras-chave,
   runas), baixado de `repoe-fork.github.io/poe2` para o cache do jogador quando uma ferramenta pede. Os dados são da

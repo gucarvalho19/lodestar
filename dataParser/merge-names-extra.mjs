@@ -10,7 +10,7 @@ function fixEnglish(slug) {
     .replace(/^([A-Z][a-z]+)s (Soul Core of|Thesis)/, "$1's $2");
 }
 
-const file = 'renderer/public/data/names-pt.json';
+const file = 'content/data/names-pt.json';
 const data = JSON.parse(fs.readFileSync(file, 'utf8'));
 data.items ??= {};
 let added = 0;

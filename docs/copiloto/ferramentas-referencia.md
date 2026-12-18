@@ -4100,7 +4100,7 @@ Exemplo real: `get_game_version_info({})` em 2169 ms
  },
  "sources": [
   "Path of Building 2 (player folder): Data/Gems.lua, Data/Skills, Data/Bases, Data/Uniques, Data/Mod*.lua, TreeData",
-  "App: renderer/public/data/names-pt.json and gem-names-pt.json (Portuguese names, from poe2db.tw)",
+  "App: content/data/names-pt.json and gem-names-pt.json (Portuguese names, from poe2db.tw)",
   "App: content/guides (guides in pt-BR and en)"
  ],
  "notes": [

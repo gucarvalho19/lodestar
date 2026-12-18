@@ -5,7 +5,7 @@ import { USER_AGENT } from './user-agent.mjs';
 
 const PAGES = ['Skill_Gems', 'Support_Gems', 'Spirit_Gems', 'Lineage_Supports'];
 const UA = { 'User-Agent': USER_AGENT };
-const OUT = path.resolve(import.meta.dirname, '..', 'renderer/public/data/gem-names-pt.json');
+const OUT = path.resolve(import.meta.dirname, '..', 'content/data/gem-names-pt.json');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const htmlArg = process.argv.indexOf('--html');

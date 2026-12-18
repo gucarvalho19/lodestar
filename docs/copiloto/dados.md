@@ -82,14 +82,14 @@ serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo t
 
 ### 2. Dados já embutidos no app
 
-- `renderer/public/data/gem-names-pt.json` e `names-pt.json`: nomes em português de gemas, bases, únicos e itens (moedas,
+- `content/data/gem-names-pt.json` e `names-pt.json`: nomes em português de gemas, bases, únicos e itens (moedas,
   runas, essências). O próprio arquivo diz a origem: poe2db.tw (`/pt/`), "que por sua vez vêm dos dados do jogo".
   **Termos do poe2db: desconhecidos** (`docs/pesquisa/apis-oficiais-poe2.md` não achou termos publicados). O copiloto não
   baixa nada do poe2db: reaproveita o arquivo que o app já distribui desde o Guia do Exilado.
 - `content/guides/<id>/{pt,en}.json`: guias do app (mecânicas, defesas, craft, farm), indexados por capítulo como `guide`.
   São conteúdo do próprio projeto (MIT, herdado do Guia). **No app empacotado `content/` não entra no pacote**
   (`package.json` → `build.files`); ver Pendências.
-- Procura dos nomes: `renderer/public/data` (dev) e `dist/lodestar/browser/data` (empacotado), relativo ao código.
+- Procura dos nomes: `content/data`, relativo ao código (mesmo lugar no repositório e no pacote; D31).
 
 ### 3. poe.ninja (mercado)
 

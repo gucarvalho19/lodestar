@@ -980,6 +980,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Observado com chamada real (2026-12-17, rota TypeSafe):** chave aceita, 4 de 4 candidatos julgados; o candidato
   dependente de Glória recebeu `upkeep_risk` 0,99. Ele continuou em primeiro: domina os outros na fronteira de Pareto,
   e o julgamento só reordena dentro dela. Tirar um finalista por risco alto seria decisão nova.
+- **Decidido pelo dono (2026-12-17):** fica como aviso. Um candidato com risco de manutenção alto continua entre os
+  finalistas, com o julgamento à vista na coluna do Jev; o Jev não tira ninguém da lista.
 - **Desconhecido / pendente:** a rota da Vercel não foi chamada de verdade. O benchmark Jev contra heurística continua por fazer; os pesos são
   um ponto de partida, não um resultado medido. `docs/PRIVACIDADE.md` (a reescrever, D26) precisa citar o Jev.
 
@@ -1033,7 +1035,37 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Observado (2026-12-17):** `npm run ui:build` e `npm run ui:lint` passam; no navegador (ponte simulada) e no
   Electron com o backend real (`npm run ui:electron`, PoB2 0.26.0, duas builds de `scripts/fixtures`), a Visão geral
   lista as builds e mostra os números do PoB2. Nada em `main/` mudou.
-- **Pendente:** empacotar `ui/dist` no lugar de `dist/lodestar/browser` (`main/src/app/constants.cjs`,
-  `electron-builder`); cor dos botões da janela (`symbolColor` dourado e `backgroundColor` marrom em
-  `main/src/windowing/main-window.cjs`); as áreas além da Visão geral; remover o `renderer/` em Angular.
+- **Depois (mesma data):** as áreas além da Visão geral foram feitas na mesma branch (agente, laboratório, build e
+  configurações), o dono aprovou a direção e a troca do empacotamento com a remoção do Angular: ver D31.
 
+## D31: A interface em React passa a ser a única; o Angular sai (feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** com as áreas da D30 prontas, o dono aprovou a direção de design, a troca do empacotamento para a
+  interface nova e a remoção do `renderer/`. No mesmo pedido, perguntou onde gerenciar uma build já importada: não
+  havia onde.
+- **Decisão:**
+  1. **Pacote:** `RENDERER_DIR` é `ui/dist` (`main/src/app/constants.cjs`); o `electron-builder` leva `ui/dist/**`
+     e `content/data/*.json`. `npm run build` constrói `ui/`; `npm run dev` sobe o Vite (4310) e o Electron.
+  2. **Sai do repositório:** `renderer/`, `angular.json`, `tsconfig.app.json`, as dependências do Angular, RxJS e
+     as fontes do visual antigo (Cinzel, EB Garamond, Source Sans 3). Continuam no histórico do Git.
+  3. **Dados que o backend lia da pasta do Angular** (`names-pt.json`, `gem-names-pt.json`, `gem-catalog.json`,
+     `item-catalog.json`) passam para `content/data/`, mesmo caminho no repositório e no pacote.
+  4. **Janela:** fundo e botões da janela nas cores da interface nova; tela de abertura refeita (marca e nome, fonte
+     do sistema, nenhum arquivo de fora).
+  5. **Verificações:** `check:i18n` confere os dicionários de `ui/src`; `test:copilot-ui` continua testando a ponte
+     IPC com o host real e passou a conferir os módulos puros de `ui/src` (markdown, resumo de ferramenta, textos do
+     motor) no lugar dos do Angular.
+  6. **Gerenciar builds:** ferramentas `rename_build` e `delete_build` e o menu Gerenciar em cada build da Visão
+     geral. Excluir apaga a build, as revisões, as branches e os experimentos dela; as notas ficam até o jogador
+     limpar. No chat, `delete_build` pede confirmação (`writeTools`, padrão `delete_*`); pela tela, o diálogo
+     confirma.
+- **Observado (2026-12-17):** `npm test` 27/27 com PoB2 0.26.0, `check:ipc`, `check:i18n`, `ui:lint` e o build
+  passam. O pacote de `npm run dist:dir` (`release/win-unpacked`, 349 MB) abre em
+  `file:///…/app.asar/ui/dist/index.html#/copilot`, sem nada do Angular dentro; nele uma build importada foi
+  calculada pelo PoB2 e a busca por "Orbe Exaltado" achou o nome em português (prova de que `content/data` está no
+  pacote). No app de desenvolvimento, renomear e excluir uma build pela tela funcionaram com o backend real.
+- **Não conferido:** o instalador NSIS instalado de fato (só o pacote aberto foi executado) e a cor dos botões da
+  janela no tema claro, que usa um cinza único para os dois temas.
+- **Pendente:** a interface nova não tem escala da interface, aceleração por hardware nem o aviso de atualização que
+  o rodapé do Angular mostrava (o updater do processo main continua igual); progresso da importação; traduzir o que
+  `docs/copiloto/integracao-ui.md` ainda descreve com caminhos do `renderer/` (histórico).

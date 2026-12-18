@@ -25,7 +25,7 @@ const test = (name, fn) => {
   }
 };
 
-const RENDERER = path.join('C:\\', 'App', 'resources', 'app.asar', 'dist', 'lodestar', 'browser');
+const RENDERER = path.join('C:\\', 'App', 'resources', 'app.asar', 'ui', 'dist');
 const rel = { packaged: true, rendererDir: RENDERER };
 const dev = { packaged: false, rendererDir: RENDERER };
 const fileUrl = (p) => pathToFileURL(p).toString();
