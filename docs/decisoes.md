@@ -896,6 +896,10 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - O import de personagem do poe.ninja (D14) usa endpoint interno. A seção nova do prompt manda o jogador ao
     poe.ninja e aceita o link que ele trouxer, o que pode aumentar esse uso; preferir o código do PoB que a página
     oferece evitaria o endpoint de personagem.
+    - **Complemento (decisão do usuário, 2026-12-18):** o prompt passou a pedir o código do PoB em vez do link da
+      página. Se o jogador manda um link de personagem do poe.ninja mesmo assim, o Copiloto pede o código daquela
+      página em vez de importar o link. É instrução ao modelo, não trava: o `import_build` continua aceitando o link
+      (D14), e a aba Minha build também. Tirar o poe.ninja do `import_build` ou de Minha build segue pendente.
 - **Testes:** `npm run test:copilot-market` (lista documentada, primeira entrada como atual, HC pelo nome, cache antigo
   sem `current`; só caminhos `/poe2/api/economy/`), `test:copilot-agent` (seção nova do prompt),
   `test:copilot-market-live` (ao vivo, 2026-12-18: liga Conquerors of Wraeclast, 3 pedidos). `trade.cjs` não tem teste
