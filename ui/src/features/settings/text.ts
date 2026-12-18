@@ -106,6 +106,7 @@ export const PT: Record<string, string> = {
   'version.devNote': 'Em desenvolvimento a atualização não é instalada.',
 
   // First use
+  'help.step.experiment': 'Peça ao agente um experimento: o PoB2 mede cada ideia e você guarda a melhor numa branch. As abas simulam itens, comparam revisões e planejam a progressão.',
   'first.title': 'Primeiros passos',
   'first.sub': 'Duas escolhas e o Build Lab está pronto. Dá para mudar tudo depois em Configurações.',
   'first.step': 'Passo {n} de {total}',
@@ -294,6 +295,7 @@ export const EN: Record<string, string> = {
   'version.error': 'Could not check right now.',
   'version.devNote': 'In development the update is not installed.',
 
+  'help.step.experiment': 'Ask the agent for an experiment: PoB2 measures each idea and you keep the best in a branch. The tabs simulate items, compare revisions and plan the progression.',
   'first.title': 'First steps',
   'first.sub': 'Two choices and the Build Lab is ready. Everything can be changed later in Settings.',
   'first.step': 'Step {n} of {total}',
