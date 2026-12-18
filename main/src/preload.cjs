@@ -41,6 +41,28 @@ contextBridge.exposeInMainWorld('exilado', {
       listen: on('copilot:notes-changed'),
     },
   },
+  // Campaign tracker (D32). The HUD window uses only hud.ready, hud.command and hud.onSnapshot.
+  campaign: {
+    status: () => ipcRenderer.invoke('campaign:status'),
+    start: () => ipcRenderer.invoke('campaign:start'),
+    data: () => ipcRenderer.invoke('campaign:data'),
+    candidates: () => ipcRenderer.invoke('campaign:candidates'),
+    setSettings: (patch) => ipcRenderer.invoke('campaign:set-settings', patch),
+    pickLog: () => ipcRenderer.invoke('campaign:pick-log'),
+    loadProgress: () => ipcRenderer.invoke('campaign:load-progress'),
+    saveProgress: (progress) => ipcRenderer.invoke('campaign:save-progress', progress),
+    resetHudPosition: () => ipcRenderer.invoke('campaign:hud-reset-position'),
+    onChanged: on('campaign:changed'),
+    onLog: on('campaign:log-event'),
+    hud: {
+      publish: (snapshot) => ipcRenderer.send('campaign:hud-state', snapshot),
+      onRequest: on('campaign:hud-request'),
+      onAction: on('campaign:hud-action'),
+      ready: () => ipcRenderer.send('campaign:hud-ready'),
+      command: (cmd) => ipcRenderer.send('campaign:hud-command', cmd),
+      onSnapshot: on('campaign:hud-snapshot'),
+    },
+  },
   config: {
     get: () => ipcRenderer.invoke('config:get'),
     set: (cfg) => ipcRenderer.invoke('config:set', cfg),

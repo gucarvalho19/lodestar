@@ -224,6 +224,14 @@ export function registerMockTools(tools: Record<string, MockTool>) {
   for (const [name, fn] of Object.entries(tools)) mockTools.set(name, fn);
 }
 
+// The campaign tracker's simulated bridge lives with the feature (features/campaign/mock.ts) and registers itself here.
+type MockCampaign = NonNullable<ExiladoBridge['campaign']>;
+let campaignFactory: (() => MockCampaign) | null = null;
+let campaignMock: MockCampaign | undefined;
+export function registerMockCampaign(factory: () => MockCampaign) {
+  campaignFactory = factory;
+}
+
 export function createMockBridge(): ExiladoBridge {
   let active = BUILDS[0]!.row.id;
   const find = (ref: unknown) => BUILDS.find((b) => b.row.id === (ref || active) || b.row.name === ref);
@@ -696,6 +704,10 @@ export function createMockBridge(): ExiladoBridge {
           return () => noteListeners.delete(cb);
         },
       },
+    },
+    get campaign() {
+      campaignMock ??= campaignFactory?.();
+      return campaignMock;
     },
     config: {
       get: async () => appConfig(),

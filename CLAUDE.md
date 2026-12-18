@@ -9,8 +9,11 @@ Building 2 calcula; nenhum número vem do modelo. Em português (pt-BR primeiro,
 (`docs/decisoes.md` D24); como funciona e como testar: **`docs/copiloto/build-lab.md`**.
 
 Origem: fork do Guia do Exilado (MIT), sincronizado até a **v0.9.4** (D25) e depois reduzido ao que o Build Lab usa
-(D26): saíram overlays, atalhos, price check, trade, economia, craft, filtro, campanha, regex, castelos, Upgrader, voz e
-o modo de gravação. O que saiu continua no histórico do Git. O app não lê nem toca o jogo.
+(D26): saíram overlays, atalhos, price check, trade, economia, craft, filtro, regex, castelos, Upgrader, voz e o modo de
+gravação. O que saiu continua no histórico do Git. A campanha voltou na D32 (`docs/campanha.md`): o app lê, só para
+leitura, as linhas de zona, nível, morte e login do `Client.txt` do PoE2 (chat e o resto são descartados; nenhuma linha é
+gravada nem vai ao agente) e a classe e o título da janela em primeiro plano, para saber se o PoE2 está na frente. Fora
+isso não lê nem toca o jogo: nada de memória, injeção, arquivo do jogo alterado, tecla ou clique enviado.
 
 Pendências, não mexa sem combinar com o usuário:
 - Updater e `scripts/publish-release.ps1` apontam para `gucarvalho19/lodestar` (`PROJECT_REPO` em
@@ -25,7 +28,7 @@ Pendências, não mexa sem combinar com o usuário:
 - `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades da v0.8.0 e da v0.9.x) e comparação com o MultiTool.
 - `docs/pesquisa/apis-oficiais-poe2.md`: APIs oficiais da GGG (OAuth, endpoints, rate limits, política de UA, regras para ferramentas).
 - Código: `main/src/main.cjs` e `main/src/app/` (processo main do Electron, CommonJS), `main/src/copilot/` (backend do
-  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `ui/` (a interface, em React; D30 e D31: `ui/README.md` e
+  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `main/src/campaign/` (leitura do `Client.txt`, janela do jogo e HUD da campanha, D32), `ui/` (a interface, em React; D30 e D31: `ui/README.md` e
   `ui/DESIGN.md`, este último normativo para qualquer tela), `content/` (guias e tabelas de nomes que vão no pacote),
   `ipc/` (contratos de IPC tipados), `scripts/` (testes `npm run test:*`).
 - **Especificação do MultiTool (engenharia reversa): repositório privado `gucarvalho19/lodestar-docs`** (clone local ao lado
@@ -99,14 +102,15 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   `-knowledge`, `-market`, `-plan`, `-ui` (ponte IPC com o host real), `test:security`, `check:ipc`, `check:i18n`. Com
   rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-poe2db-live`,
   `test:copilot-agent-live`, `test:copilot-e2e`. `node scripts/copilot-tools-doc.mjs` regenera
-  `docs/copiloto/ferramentas-referencia.md`.
+  `docs/copiloto/ferramentas-referencia.md`. Campanha: `test:campaign-log`, `-route` e `-timer`.
 - Para dirigir a janela num teste: abra o Electron com `--remote-debugging-port=<porta>` e use o CDP
   (`Runtime.evaluate`, `Page.captureScreenshot`); a ponte do app na página é `window.exilado.copilot`.
 - PoE2DB pelo Firecrawl (D18): desligado por padrão e só com a chave do próprio jogador; nunca embuta chave nem texto do
   site.
 - Variáveis: `LODESTAR_POB_PATH`, `LODESTAR_COPILOT_DATA`, `LODESTAR_CLAUDE_PATH`, `LODESTAR_E2E_MODEL` (padrão
   `haiku`), `LODESTAR_LIVE_MODEL`, `LODESTAR_CHAT_DEBUG`, `LODESTAR_COPILOT_MOCK=1` (backend simulado da UI, só fora do
-  empacotado).
+  empacotado), `LODESTAR_FAKE_GAME=focused|running|closed` ou o caminho de um arquivo com uma dessas palavras (janela do
+  PoE2 simulada para testar a campanha, só fora do empacotado; nunca abra o jogo para testar, ver `docs/campanha.md`).
 
 ## Convenções de documentação
 - Português; afirmações técnicas com fonte (arquivo ou URL).

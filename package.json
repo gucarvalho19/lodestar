@@ -46,7 +46,10 @@
     "icon": "electron scripts/make-icon.cjs",
     "test:copilot-lab-engine": "node --no-warnings scripts/test-copilot-lab-engine.mjs",
     "test:copilot-jev": "node --no-warnings scripts/test-copilot-jev.mjs",
-    "test:copilot-repoe": "node --no-warnings scripts/test-copilot-repoe.mjs"
+    "test:copilot-repoe": "node --no-warnings scripts/test-copilot-repoe.mjs",
+    "test:campaign-log": "node --no-warnings scripts/test-campaign-log.mjs",
+    "test:campaign-route": "node --no-warnings scripts/test-campaign-route.mjs",
+    "test:campaign-timer": "node --no-warnings scripts/test-campaign-timer.mjs"
   },
   "private": true,
   "packageManager": "npm@11.20.0",
@@ -88,6 +91,7 @@
       "main/src/**",
       "content/guides/**/*.json",
       "content/data/*.json",
+      "content/campaign/*.json",
       "ui/dist/**",
       "package.json",
       "LICENSE",

@@ -23,7 +23,9 @@ function senderInfo(channel, e) {
   }
   const main = shared.mainWin;
   const isMainWindow = !!main && !main.isDestroyed() && main.webContents === wc;
-  return { channel, frameUrl, isTopFrame, isMainWindow };
+  const hud = shared.hudWin;
+  const isHudWindow = !!hud && !hud.isDestroyed() && hud.webContents === wc;
+  return { channel, frameUrl, isTopFrame, isMainWindow, isHudWindow };
 }
 
 function trusted(channel, e) {
@@ -33,7 +35,7 @@ function trusted(channel, e) {
   const key = channel + '|' + String(info.frameUrl).slice(0, 40);
   if (!refusedOnce.has(key) && refusedOnce.size < 100) {
     refusedOnce.add(key);
-    require('./debug-log.cjs').dlog('ipc recusado', { channel, url: String(info.frameUrl).slice(0, 80), top: info.isTopFrame, main: info.isMainWindow });
+    require('./debug-log.cjs').dlog('ipc recusado', { channel, url: String(info.frameUrl).slice(0, 80), top: info.isTopFrame, main: info.isMainWindow, hud: info.isHudWindow });
   }
   return false;
 }
