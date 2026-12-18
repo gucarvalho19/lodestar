@@ -1,13 +1,36 @@
 import { useState } from 'react';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CircleDotIcon, Trash2Icon } from 'lucide-react';
+import { CircleDotIcon, FlaskConicalIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useI18n } from '@/i18n/i18n';
-import { callTool } from '@/lib/bridge';
+import { bridge, callTool } from '@/lib/bridge';
 import type { BuildRow } from '@/lib/tool-types';
+import { askAgent } from './agent-ask';
 import { toastToolError, useActivateBuild, useToolAvailable } from './hooks';
+
+/**
+ * From the numbers to the lab in one click: hands the agent the standard experiment request for this build. The
+ * agent creates the experiment (run_experiment); this screen only passes the sentence.
+ */
+export function ExperimentButton({ build }: { build: BuildRow }) {
+  const { t } = useI18n();
+  const ask = async () => {
+    const question = t('cp.experiment');
+    if (askAgent(question, { build: build.id })) {
+      toast.success(t('build.item.asked'));
+      return;
+    }
+    await bridge.clipboard.write(question);
+    toast(t('build.item.copied'), { description: t('build.item.copiedHint') });
+  };
+  return (
+    <Button size="sm" variant="outline" onClick={() => void ask()}>
+      <FlaskConicalIcon /> {t('build.experiment')}
+    </Button>
+  );
+}
 
 export function ActivateButton({ build }: { build: BuildRow }) {
   const { t } = useI18n();

@@ -12,7 +12,7 @@ import { useTool } from '@/lib/query';
 import { useSelectedBuild } from '@/lib/selection';
 import type { CalcStats } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
-import { ActivateButton } from './BuildActions';
+import { ActivateButton, ExperimentButton } from './BuildActions';
 import { ItemsTab, SkillsTab, TreeTab } from './BuildLoadout';
 import { useBuildCommands } from './commands';
 import { engineText, issueText } from './engine-text';
@@ -66,7 +66,18 @@ export function BuildPage() {
   const { build } = useSelectedBuild();
 
   return (
-    <BuildAreaPage title={t('cp.build')} sub={t('ui.area.build.sub')} actions={build && <ActivateButton build={build} />}>
+    <BuildAreaPage
+      title={t('cp.build')}
+      sub={t('ui.area.build.sub')}
+      actions={
+        build && (
+          <>
+            <ActivateButton build={build} />
+            <ExperimentButton build={build} />
+          </>
+        )
+      }
+    >
       {(buildId) => (
         <Tabs value={tab} onValueChange={setTab} className="gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
