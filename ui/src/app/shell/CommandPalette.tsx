@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { CheckIcon, LanguagesIcon, MoonIcon, PanelRightIcon, SunIcon, UserRoundIcon } from 'lucide-react';
+import { toast } from 'sonner';
+import { CheckIcon, LanguagesIcon, MessageSquareTextIcon, MoonIcon, PanelRightIcon, SunIcon, UserRoundIcon } from 'lucide-react';
 import {
   Command as CommandRoot,
   CommandDialog,
@@ -14,6 +15,7 @@ import {
 } from '@/components/ui/command';
 import { ALL_AREAS } from '@/app/areas';
 import { useCommands, useRegisterCommands, type Command } from '@/app/commands';
+import { askAgent } from '@/features/build/agent-ask';
 import { useTheme } from '@/app/theme';
 import { useI18n } from '@/i18n/i18n';
 import { useSelectedBuild } from '@/lib/selection';
@@ -26,6 +28,7 @@ export function CommandPalette({ onToggleAgent }: { onToggleAgent(): void }) {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { id: selected, builds, select } = useSelectedBuild();
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -40,6 +43,21 @@ export function CommandPalette({ onToggleAgent }: { onToggleAgent(): void }) {
 
   // Any navigation (rail, link, back) closes the palette.
   useEffect(() => setOpen(false), [pathname, setOpen]);
+  // A closed palette forgets what was typed (adjusted during render, not in an effect).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) setQuery('');
+  }
+
+  // Whatever was typed can always go to the agent: the palette is also the quickest way to ask for an experiment.
+  const question = query.trim();
+  const ask = () => {
+    setOpen(false);
+    if (askAgent(question, selected ? { build: selected } : {})) return;
+    void navigator.clipboard?.writeText(question);
+    toast(t('ui.command.askCopied'), { description: question });
+  };
 
   const go = useMemo<Command[]>(
     () =>
@@ -101,9 +119,9 @@ export function CommandPalette({ onToggleAgent }: { onToggleAgent(): void }) {
     <CommandDialog open={open} onOpenChange={setOpen} title={t('ui.command.trigger')} description={t('ui.command.placeholder')} className="sm:max-w-xl">
       {/* shadcn's CommandDialog no longer includes the cmdk root: it must wrap the input and list. */}
       <CommandRoot>
-        <CommandInput placeholder={t('ui.command.placeholder')} />
+        <CommandInput placeholder={t('ui.command.placeholder')} value={query} onValueChange={setQuery} />
         <CommandList className="scrollbar-thin">
-          <CommandEmpty>{t('ui.command.empty')}</CommandEmpty>
+          {question.length < 3 && <CommandEmpty>{t('ui.command.empty')}</CommandEmpty>}
           {entries.map(([key, group], i) => (
             <div key={key}>
               {i > 0 && <CommandSeparator />}
@@ -128,6 +146,18 @@ export function CommandPalette({ onToggleAgent }: { onToggleAgent(): void }) {
               </CommandGroup>
             </div>
           ))}
+          {question.length >= 3 && (
+            <>
+              <CommandSeparator />
+              {/* forceMount on both: cmdk would hide a group whose only item is not scored by its own filter. */}
+              <CommandGroup forceMount heading={t('ui.command.agent')}>
+                <CommandItem forceMount value={`ask-agent ${question}`} onSelect={ask}>
+                  <MessageSquareTextIcon />
+                  <span className="min-w-0 truncate">{t('ui.command.ask', { q: question })}</span>
+                </CommandItem>
+              </CommandGroup>
+            </>
+          )}
         </CommandList>
       </CommandRoot>
     </CommandDialog>

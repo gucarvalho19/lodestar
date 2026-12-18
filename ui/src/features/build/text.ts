@@ -4,7 +4,7 @@ export const PT: Record<string, string> = {
   // Entry, import, delete
   'welcome.title': 'Traga sua primeira build',
   'welcome.body':
-    'Cole o código ou o XML do Path of Building 2, escolha um arquivo .xml ou cole o link da build. O PoB2 calcula os números; o agente trabalha em cima deles.',
+    'Cole o código ou o XML do Path of Building 2, escolha um arquivo .xml ou cole o link da build. Depois, peça ao agente um experimento: o PoB2 mede cada ideia e você guarda a melhor numa branch.',
   'import.open': 'Importar build',
   'import.title': 'Importar build',
   'import.hint': 'Código ou XML do PoB2, arquivo .xml, ou link (pobb.in, poe.ninja, Mobalytics, PoE Vault, poe2db, pastebin, rentry). Ctrl+Enter importa.',
@@ -31,6 +31,9 @@ export const PT: Record<string, string> = {
   'noBuild.hint': 'Importe uma build na Visão geral para ver esta área.',
   'overview.details': 'Ver tudo da build',
   'engine.openSettings': 'Abrir configurações',
+  'engine.noPath': 'Falta apontar a pasta do Path of Building 2. Sem ele nenhuma build é calculada, nem importada.',
+  'engine.setPob': 'Apontar o PoB2',
+  experiment: 'Pedir experimento',
   // Palette
   'cmd.group': 'Build',
   'cmd.import': 'Importar build',
@@ -212,6 +215,7 @@ export const PT: Record<string, string> = {
   'market.suggested': 'atual',
   'market.disclaimer': 'Preços agregados do mercado para moedas e únicos; um item raro tem o preço dos próprios mods e não entra aqui.',
   'market.interval': 'atualiza {v}',
+  'market.interval.hourly': 'atualiza mais ou menos de hora em hora (documentação do poe.ninja)',
   'market.prices': 'Preços',
   'market.category': 'Categoria',
   'market.search': 'Filtrar por nome',
@@ -286,7 +290,7 @@ export const PT: Record<string, string> = {
 
 export const EN: Record<string, string> = {
   'welcome.title': 'Bring your first build',
-  'welcome.body': 'Paste a Path of Building 2 code or XML, pick an .xml file, or paste the build link. PoB2 computes the numbers; the agent works on top of them.',
+  'welcome.body': 'Paste a Path of Building 2 code or XML, pick an .xml file, or paste the build link. Then ask the agent for an experiment: PoB2 measures each idea and you keep the best in a branch.',
   'import.open': 'Import build',
   'import.title': 'Import build',
   'import.hint': 'PoB2 code or XML, .xml file, or a link (pobb.in, poe.ninja, Mobalytics, PoE Vault, poe2db, pastebin, rentry). Ctrl+Enter imports.',
@@ -313,6 +317,9 @@ export const EN: Record<string, string> = {
   'noBuild.hint': 'Import a build in the Overview to see this area.',
   'overview.details': 'See everything in the build',
   'engine.openSettings': 'Open settings',
+  'engine.noPath': 'The Path of Building 2 folder is not set. Without it no build is computed or imported.',
+  'engine.setPob': 'Point to PoB2',
+  experiment: 'Ask for an experiment',
   'cmd.group': 'Build',
   'cmd.import': 'Import build',
   'cmd.activate': 'Make active: {name}',
@@ -486,6 +493,7 @@ export const EN: Record<string, string> = {
   'market.suggested': 'current',
   'market.disclaimer': 'Aggregate market prices for currency and uniques; a rare item is priced by its own mods and is not here.',
   'market.interval': 'updates {v}',
+  'market.interval.hourly': 'updates about hourly (poe.ninja docs)',
   'market.prices': 'Prices',
   'market.category': 'Category',
   'market.search': 'Filter by name',

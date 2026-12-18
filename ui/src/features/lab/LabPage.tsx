@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { FlaskConicalIcon, GitBranchIcon, MessageSquareTextIcon, RefreshCwIcon, SquareIcon } from 'lucide-react';
+import { ChartScatterIcon, FlaskConicalIcon, GitBranchIcon, GitBranchPlusIcon, MessageSquareTextIcon, RefreshCwIcon, SquareIcon, Table2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState, Page, Section } from '@/components/page';
@@ -12,6 +12,51 @@ import { useSelectedBuild } from '@/lib/selection';
 import { ExperimentList } from './ExperimentList';
 import { LabView, type LabViewRef } from './LabView';
 import { errorText, labViewSearch, useAskAgent, useExperimentList, useLab, viewFromParams } from './hooks';
+
+const STARTERS = ['cp.experiment', 'ui.agent.s2', 'ui.agent.s3'];
+
+/**
+ * A build without experiments: what an experiment gives (the board this area draws) and three ways to ask for one.
+ * The agent creates experiments (run_experiment), so the buttons hand the sentence to the chat.
+ */
+function FirstExperiment({ onAsk }: { onAsk(text: string): void }) {
+  const { t } = useI18n();
+  const { L } = useLab();
+  const parts = [
+    { icon: Table2Icon, key: 'start.candidates' },
+    { icon: ChartScatterIcon, key: 'start.frontier' },
+    { icon: GitBranchPlusIcon, key: 'start.keep' },
+  ];
+  return (
+    <section aria-labelledby="lab-start" className="flex flex-col gap-5 rounded-xl border bg-card p-5">
+      <div className="flex flex-col gap-1">
+        <h2 id="lab-start" className="flex items-center gap-2 text-[0.9375rem] font-semibold tracking-tight">
+          <FlaskConicalIcon aria-hidden className="size-4 text-primary" /> {L('start.title')}
+        </h2>
+        <p className="max-w-prose text-[0.8125rem] text-muted-foreground">{L('start.body')}</p>
+      </div>
+      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        {parts.map(({ icon: Icon, key }) => (
+          <li key={key} className="flex items-start gap-2 text-[0.8125rem]">
+            <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span>{L(key)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col gap-2 border-t pt-4">
+        <p className="text-xs text-muted-foreground">{L('start.ask')}</p>
+        <div className="flex flex-col items-start gap-1.5">
+          {STARTERS.map((key, i) => (
+            <Button key={key} size="sm" variant={i === 0 ? 'default' : 'outline'} className="h-auto max-w-full justify-start py-1.5 text-left whitespace-normal" onClick={() => onAsk(t(key))}>
+              <MessageSquareTextIcon /> {t(key)}
+            </Button>
+          ))}
+        </div>
+        <p className="text-[0.6875rem] text-subtle-foreground">{L('start.note')}</p>
+      </div>
+    </section>
+  );
+}
 
 /** #/copilot/lab: the experiments of the selected build, and the lab result in focus (from the address). */
 export function LabPage() {
@@ -95,6 +140,8 @@ export function LabPage() {
         <div className="min-w-0">
           {focus ? (
             <LabView key={focusKey} view={focus} onAsk={ask} onOpen={open} />
+          ) : experiments.isSuccess && experiments.data.experiments.length === 0 ? (
+            <FirstExperiment onAsk={ask} />
           ) : experiments.isPending || list.isPending ? (
             <div className="flex flex-col gap-3">
               <Skeleton className="h-6 w-64" />

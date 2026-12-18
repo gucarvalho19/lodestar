@@ -109,12 +109,8 @@ export function RevisionsPage() {
     <Page
       title={t('cp.revisions')}
       sub={g ? `${g.build.name} · ${g.current_branch} · ${g.current_revision}` : t('ui.area.revisions.sub')}
-      actions={
-        <Button size="sm" variant="outline" disabled={!g} onClick={() => setCreating(true)}>
-          <GitBranchPlusIcon /> {L('newBranch')}
-        </Button>
-      }
     >
+      {/* "Nova branch" lives once, beside the branch list (VersionGraph); the palette keeps its command. */}
       <div className="flex flex-col gap-8">
         {build ? <LabView view={{ type: 'version_graph', build }} onOpen={open} /> : <Skeleton className="h-64 rounded-xl" />}
 

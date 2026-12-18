@@ -70,7 +70,7 @@ export function HelpPage() {
 
             <Section title={t('about.startTitle')}>
               <ol className="flex flex-col gap-2">
-                {['about.step.pob', 'about.step.provider', 'about.step.build', 'about.step.ask'].map((k, i) => (
+                {['about.step.pob', 'about.step.provider', 'about.step.build', 'settings.help.step.experiment'].map((k, i) => (
                   <li key={k} className="flex gap-3 rounded-lg border bg-card px-3 py-2.5">
                     <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-signal-soft text-[0.6875rem] font-medium text-primary tabular-nums">{i + 1}</span>
                     <span>{t(k)}</span>

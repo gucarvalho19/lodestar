@@ -38,6 +38,17 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleAgent]);
 
+  // A screen that hands a question to the agent ("Explicar", "Perguntar ao agente") must show the answer: open the
+  // panel if it is collapsed, otherwise the question goes out and the player sees nothing.
+  useEffect(() => {
+    const onAsk = () => {
+      const panel = agentRef.current;
+      if (panel?.isCollapsed()) panel.expand();
+    };
+    window.addEventListener('lodestar:agent-ask', onAsk);
+    return () => window.removeEventListener('lodestar:agent-ask', onAsk);
+  }, []);
+
   return (
     <div className="flex h-full flex-col">
       <TopBar agentOpen={agentOpen} onToggleAgent={toggleAgent} />

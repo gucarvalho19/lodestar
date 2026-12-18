@@ -1,7 +1,7 @@
 // Texts of features/agent, prefix `agent.`. pt-BR first; en has the same keys. Merged by src/i18n/i18n.tsx.
 // The chat also uses the Angular keys it shares (`cp.err.*`, `cp.sum*`, `cp.<tool>`, `cp.effort*`, `cp.note*`).
 export const PT: Record<string, string> = {
-  intro: 'Peça uma análise, uma troca ou um experimento. Os números vêm do PoB2; o agente só propõe.',
+  intro: 'Peça uma análise ou um experimento: o agente propõe as ideias, o PoB2 mede cada uma e você escolhe qual guardar numa branch.',
   log: 'Conversa com o agente',
   thinking: 'Pensando…',
   'turn.incomplete': 'Esta resposta parou no meio.',
@@ -16,6 +16,7 @@ export const PT: Record<string, string> = {
 
   's.import': 'Importe esta build: ',
   's.what': 'O que dá para fazer no Build Lab?',
+  's.expHint': 'Abre um quadro com cada ideia medida pelo PoB2.',
   's.labRefine': 'Refine o melhor candidato do último experimento',
   's.labExplain': 'Explique os finalistas do último experimento',
   's.revDiff': 'O que mudou entre a revisão atual e a anterior?',
@@ -109,7 +110,7 @@ export const PT: Record<string, string> = {
 };
 
 export const EN: Record<string, string> = {
-  intro: 'Ask for an analysis, a swap or an experiment. The numbers come from PoB2; the agent only proposes.',
+  intro: 'Ask for an analysis or an experiment: the agent proposes the ideas, PoB2 measures each one and you choose which to keep in a branch.',
   log: 'Conversation with the agent',
   thinking: 'Thinking…',
   'turn.incomplete': 'This answer stopped midway.',
@@ -124,6 +125,7 @@ export const EN: Record<string, string> = {
 
   's.import': 'Import this build: ',
   's.what': 'What can I do in the Build Lab?',
+  's.expHint': 'Opens a board with every idea measured by PoB2.',
   's.labRefine': 'Refine the best candidate of the last experiment',
   's.labExplain': 'Explain the finalists of the last experiment',
   's.revDiff': 'What changed between the current revision and the previous one?',

@@ -114,9 +114,9 @@ export function EngineNotices() {
       {!s.error && !s.mock && !s.config.pobPath && !s.pob?.path && (
         <output className="flex items-start gap-2 rounded-lg border px-3 py-2 text-[0.8125rem]">
           <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />
-          <span className="flex-1">{t('cp.noPath')}</span>
-          <Button size="xs" variant="outline" asChild>
-            <Link to="/configuracoes?s=copilot&focus=pob">{t('build.engine.openSettings')}</Link>
+          <span className="flex-1">{t('build.engine.noPath')}</span>
+          <Button size="xs" asChild>
+            <Link to="/configuracoes?s=copilot&focus=pob">{t('build.engine.setPob')}</Link>
           </Button>
         </output>
       )}

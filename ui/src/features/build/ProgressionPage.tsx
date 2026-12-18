@@ -401,7 +401,8 @@ function PlannerExportCard({ buildId, planId }: { buildId: string; planId: strin
           <p className="text-[0.8125rem] text-warn">{t('cp.noPlanner', { since: status.data?.pob?.build_planner_export_since ?? '—' })}</p>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <Button disabled={run.isPending} onClick={() => run.mutate()}>
+            {/* Outline: "Criar plano" is the page's main action; two filled buttons would compete. */}
+            <Button variant="outline" disabled={run.isPending} onClick={() => run.mutate()}>
               {run.isPending ? <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" /> : <FileOutputIcon />}
               {t('build.export.run')}
             </Button>

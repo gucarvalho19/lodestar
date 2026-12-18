@@ -13,7 +13,7 @@ import { useTool } from '@/lib/query';
 import { useSelectedBuild } from '@/lib/selection';
 import type { BuildRow, BuildSummary, CalcStats } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
-import { ActivateButton, BuildMenu } from './BuildActions';
+import { ActivateButton, BuildMenu, ExperimentButton } from './BuildActions';
 import { useBuildCommands } from './commands';
 import { engineText, slotText, splitWarning } from './engine-text';
 import { ImportPanel } from './ImportPanel';
@@ -171,6 +171,7 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
               {build.current_branch} · {build.current_revision}
             </Badge>
           )}
+          {build && <ExperimentButton build={build} />}
           {build && <ActivateButton build={build} />}
           {build && <BuildMenu build={build} labeled />}
         </div>
