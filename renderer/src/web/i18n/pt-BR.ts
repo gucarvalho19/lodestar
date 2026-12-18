@@ -2388,6 +2388,7 @@ export const PT_BR: Record<string, string> = {
   'cp.after': 'Depois',
   'cp.explain': 'Explique esta simulação',
   'cp.NO_BUILD': 'Importe uma build para começar.',
+  'cp.NINJA_LINK': 'O poe.ninja não permite que apps leiam as páginas de personagem e de PoB. Copie o código do PoB nessa página e cole aqui.',
   'cp.disabled': 'Escolha um provedor e ative o copiloto nas configurações para conversar.',
   'cp.noItem': 'Nenhum item lido pelo atalho.',
   'cp.INVALID': 'Dados inválidos ou arquivo muito grande.',

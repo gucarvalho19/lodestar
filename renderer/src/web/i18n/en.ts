@@ -2389,6 +2389,7 @@ export const EN: Record<string, string> = {
   'cp.after': 'After',
   'cp.explain': 'Explain this simulation',
   'cp.NO_BUILD': 'Import a build to get started.',
+  'cp.NINJA_LINK': 'poe.ninja does not allow apps to read its character and PoB pages. Copy the PoB code from that page and paste it here.',
   'cp.disabled': 'Choose a provider and enable copilot in settings to chat.',
   'cp.noItem': 'No item captured by the shortcut.',
   'cp.INVALID': 'Invalid data or file too large.',

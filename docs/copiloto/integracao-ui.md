@@ -247,9 +247,10 @@ Upgrader".
 1. **Lista de builds do Copiloto**: continua vindo de `list_builds`, mas agora é a do Upgrader. Trocar o título/ajuda
    para deixar isso claro (ex.: "Builds do Upgrader") e tirar qualquer texto que fale em "builds do Copiloto".
 2. **Importar**: o botão continua e chama `import_build` como hoje. O texto de sucesso pode dizer que a build entrou em
-   Upgrader › Minhas builds. Links de personagem do poe.ninja e guias do Mobalytics ou do
-   PoE Vault que trazem PoB também entram por aqui desde 2026-12-14 (`ferramentas.md`, "Importador do app"). Para o
-   que não tem PoB (Maxroll, parte do Mobalytics e do PoE Vault), mandar o jogador para a aba Minha build.
+   Upgrader › Minhas builds. Guias do Mobalytics ou do PoE Vault que trazem PoB também entram por aqui desde
+   2026-12-14 (`ferramentas.md`, "Importador do app"). Para o que não tem PoB (Maxroll, parte do Mobalytics e do PoE
+   Vault), mandar o jogador para a aba Minha build. Links do poe.ninja são recusados (`reason: 'ninja-link'`, D24): a
+   tela mostra `cp.NINJA_LINK`, que pede o código do PoB da página.
 3. **Excluir**: não oferecer no Copiloto. Pôr um atalho **Gerenciar builds** ao lado da lista, que navega para
    Upgrader › Minhas builds (a mesma rota que a tela do Upgrader usa; renomear e excluir ficam lá).
 4. **Trocar de build**: ao escolher uma build na lista, chamar `load_build` (já é assim). Avisar no texto que isso troca

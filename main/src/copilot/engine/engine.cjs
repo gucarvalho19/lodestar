@@ -67,6 +67,11 @@ function unrecognizedGemWarnings(gems, pobVersion) {
   ];
 }
 
+/** A poe.ninja character link or a poe.ninja PoB link, as classifyInput (main/src/follow/import-input.cjs) reads it. */
+function isNinjaLink(target) {
+  return target?.kind === 'ninja' || (target?.kind === 'paste' && target.sourceKind === 'ninja');
+}
+
 function engineError(res, fallback = CODES.ENGINE_ERROR) {
   const engineCode = String(res?.code || 'ENGINE_ERROR');
   let code = fallback;
@@ -426,13 +431,22 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     const { classifyInput } = require('../../follow/import-input.cjs');
     const target = classifyInput(input);
     if (target.error) {
-      const sites = typeof importer === 'function' ? 'pobb.in / poe.ninja (PoB or character) / Mobalytics / PoE Vault / poe2db / pastebin / rentry' : 'pobb.in / poe.ninja PoB / poe2db / pastebin / rentry';
+      const sites = typeof importer === 'function' ? 'pobb.in / Mobalytics / PoE Vault / poe2db / pastebin / rentry' : 'pobb.in / poe2db / pastebin / rentry';
       throw new CopilotError(CODES.IMPORT_FAILED, `Unsupported build input (${target.error}). Use a PoB2 code, PoB2 XML or a ${sites} link.`);
+    }
+    // poe.ninja keeps its character and Path of Building endpoints for its own site ("not available for third-party use",
+    // https://poe.ninja/docs/api; docs/decisoes.md D24): refused before any request, the player pastes the PoB code instead.
+    if (isNinjaLink(target)) {
+      throw new CopilotError(
+        CODES.IMPORT_FAILED,
+        'poe.ninja links are not imported: poe.ninja does not allow apps to read its character and Path of Building pages. Ask the player to copy the PoB code from that page and paste it.',
+        { kind: target.kind === 'paste' ? 'paste-ninja' : 'ninja', reason: 'ninja-link' },
+      );
     }
     if (target.kind === 'pob-code') return { text: target.code, kind: 'code' };
     if (target.kind === 'pob-xml') return { text: target.xml, kind: 'xml' };
-    // The app's importer first for the links a plain request rarely gets (it retries them inside the site's page).
-    const viaImporter = typeof importer === 'function' && (target.kind !== 'paste' || require('../site-importer.cjs').prefersImporter(target));
+    // Paste sites are downloaded here; the other sites only the app's importer reads (inside the site's page).
+    const viaImporter = typeof importer === 'function' && target.kind !== 'paste';
     if (target.kind === 'paste' && !viaImporter) {
       const { fetchText } = require('../../follow/import-net.cjs');
       try {
@@ -883,4 +897,4 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   return api;
 }
 
-module.exports = { createEngine, DEFAULT_SIMULATION, CONTEXT_KEYS };
+module.exports = { createEngine, isNinjaLink, DEFAULT_SIMULATION, CONTEXT_KEYS };

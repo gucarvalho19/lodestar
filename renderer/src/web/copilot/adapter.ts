@@ -215,6 +215,8 @@ async function raw(api: CopilotApi, name: string, args: Args) {
   const r = await api.call(name, args);
   if (!r.ok && name === 'simulate_item' && ['INVALID_ARGS', 'ITEM_PARSE_FAILED'].includes(r.code))
     throw Error('badItem');
+  // poe.ninja links are refused by the backend (docs/decisoes.md D24): the screen asks for the PoB code instead.
+  if (!r.ok && name === 'import_build' && r.details?.reason === 'ninja-link') throw Error('NINJA_LINK');
   if (!r.ok) throw Error(r.code === 'NO_BUILD_LOADED' ? 'NO_BUILD' : r.error);
   return object(r.data);
 }
