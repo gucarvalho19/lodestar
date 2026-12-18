@@ -5,6 +5,7 @@ import {
   FlaskConicalIcon,
   GitBranchIcon,
   LayoutGridIcon,
+  RouteIcon,
   type LucideIcon,
   NotebookPenIcon,
   ScanSearchIcon,
@@ -40,6 +41,7 @@ export const LAB_AREAS: Area[] = [
 ];
 
 export const APP_AREAS: Area[] = [
+  { id: 'campaign', short: 'campaign.rail', path: '/campanha', label: 'campaign.title', sub: 'campaign.sub', icon: RouteIcon, owner: 'features/campaign', calls: ['campaign.*'] },
   { id: 'settings', short: 'ui.rail.settings', path: '/configuracoes', label: 'nav.settings', sub: 'ui.settings.sub', icon: Settings2Icon, owner: 'features/settings', calls: ['copilot.status', 'copilot.save', 'pob.validate', 'config.set'] },
   { id: 'help', short: 'ui.rail.help', path: '/ajuda', label: 'nav.about', sub: 'about.purpose', icon: CircleHelpIcon, owner: 'features/settings', calls: ['update.get'] },
 ];

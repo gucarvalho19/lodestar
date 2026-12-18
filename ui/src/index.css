@@ -188,6 +188,10 @@
     @apply bg-background text-foreground overflow-hidden text-sm;
     text-rendering: optimizeLegibility;
   }
+  /* The campaign HUD window (#/hud) is transparent around its card. */
+  html.hud body {
+    background: transparent;
+  }
   ::selection {
     background: var(--signal-soft);
   }

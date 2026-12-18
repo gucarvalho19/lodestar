@@ -4,6 +4,7 @@ import type { PanelImperativeHandle } from 'react-resizable-panels';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { Toaster } from '@/components/ui/sonner';
 import { AgentPanel } from '@/features/agent/AgentPanel';
+import { CampaignRuntime } from '@/features/campaign/hooks';
 import { CommandPalette } from './CommandPalette';
 import { NavRail } from './NavRail';
 import { TopBar } from './TopBar';
@@ -76,6 +77,7 @@ export function AppShell() {
         </ResizablePanelGroup>
       </div>
       <CommandPalette onToggleAgent={toggleAgent} />
+      <CampaignRuntime />
       <Toaster />
     </div>
   );
