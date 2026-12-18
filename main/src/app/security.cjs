@@ -29,7 +29,8 @@ function isAllowedNavigation(url, { packaged, rendererDir }) {
 }
 
 // Test switches that loosen checks or fake data; a release build ignores them.
-const TEST_ENV = ['GDE_SNAPSHOT_DIR', 'GDE_FAKE_VERSION', 'GDE_USER_DATA'];
+// LODESTAR_FAKE_GAME pretends PoE2 is in front/open/closed for the campaign HUD (main/src/campaign/game-window.cjs).
+const TEST_ENV = ['GDE_SNAPSHOT_DIR', 'GDE_FAKE_VERSION', 'GDE_USER_DATA', 'LODESTAR_FAKE_GAME'];
 
 function stripTestEnv(env) {
   // Windows env names are case-insensitive: gde_snapshot_dir still reads as GDE_SNAPSHOT_DIR.
@@ -42,14 +43,28 @@ function stripTestEnv(env) {
 
 // --- IPC senders ---------------------------------------------------------------------------------
 
-// Channels only the main window uses: the ones that open a folder or a link outside the app.
-const MAIN_WINDOW_ONLY = new Set(['shell:openExports', 'shell:openExternal', 'pob:pick-folder']);
+// Channels only the main window uses: the ones that open a folder, a file dialog or a link outside the app, and the
+// campaign tracker's settings, progress and the HUD state it publishes.
+const MAIN_WINDOW_ONLY = new Set([
+  'shell:openExports',
+  'shell:openExternal',
+  'pob:pick-folder',
+  'campaign:pick-log',
+  'campaign:set-settings',
+  'campaign:save-progress',
+  'campaign:hud-state',
+]);
 
-// IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window.
-function isTrustedSender({ channel, frameUrl, isTopFrame, isMainWindow }, rules) {
+// The campaign HUD window (main/src/campaign/hud-window.cjs) uses only these: it shows what the main window publishes.
+const HUD_WINDOW_CHANNELS = new Set(['campaign:hud-ready', 'campaign:hud-command']);
+
+// IPC only from the top frame of an app page (same rule as navigation); a few channels only from the main window; the
+// HUD only its own.
+function isTrustedSender({ channel, frameUrl, isTopFrame, isMainWindow, isHudWindow }, rules) {
   if (!isTopFrame || !frameUrl) return false;
   if (!isAllowedNavigation(frameUrl, rules)) return false;
   if (MAIN_WINDOW_ONLY.has(channel) && !isMainWindow) return false;
+  if (isHudWindow && !HUD_WINDOW_CHANNELS.has(channel)) return false;
   return true;
 }
 
@@ -96,6 +111,7 @@ module.exports = {
   isAllowedNavigation,
   isTrustedSender,
   MAIN_WINDOW_ONLY,
+  HUD_WINDOW_CHANNELS,
   sanitizeConfig,
   stripTestEnv,
   TEST_ENV,

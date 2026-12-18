@@ -1,5 +1,6 @@
 // Contract between the renderer and the Electron main process (window.exilado, exposed by main/src/preload.cjs).
 // `npm run check:ipc` compares this file, the preload and the channels the main process answers.
+import type { CampaignApi } from './campaign';
 import type { CopilotApi, NotesApi } from './copilot';
 
 type Unsub = () => void;
@@ -75,6 +76,28 @@ export interface ExiladoBridge {
       restore: NotesApi['restore'];
       clearOrphan: NotesApi['clearOrphan'];
       listen: NotesApi['listen'];
+    };
+  };
+  /** Campaign tracker (ipc/campaign.ts, D32). Missing in an old preload. */
+  campaign?: {
+    status: CampaignApi['status'];
+    start: CampaignApi['start'];
+    data: CampaignApi['data'];
+    candidates: CampaignApi['candidates'];
+    setSettings: CampaignApi['setSettings'];
+    pickLog: CampaignApi['pickLog'];
+    loadProgress: CampaignApi['loadProgress'];
+    saveProgress: CampaignApi['saveProgress'];
+    resetHudPosition: CampaignApi['resetHudPosition'];
+    onChanged: CampaignApi['onChanged'];
+    onLog: CampaignApi['onLog'];
+    hud: {
+      publish: CampaignApi['hud']['publish'];
+      onRequest: CampaignApi['hud']['onRequest'];
+      onAction: CampaignApi['hud']['onAction'];
+      ready: CampaignApi['hud']['ready'];
+      command: CampaignApi['hud']['command'];
+      onSnapshot: CampaignApi['hud']['onSnapshot'];
     };
   };
   config: {

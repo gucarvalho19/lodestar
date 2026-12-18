@@ -51,7 +51,7 @@ test('dev: the Angular dev server still works', () => {
 
 // --- test switches ---
 test('release drops every test switch', () => {
-  const env = { GDE_USER_DATA: 'x', GDE_FAKE_VERSION: '0.1', GDE_SNAPSHOT_DIR: 'x', GDE_SNAPSHOT_ROUTES: 'copilot', gde_snapshot_dir: 'x', Gde_Fake_Version: '1', PATH: 'keep' };
+  const env = { GDE_USER_DATA: 'x', GDE_FAKE_VERSION: '0.1', GDE_SNAPSHOT_DIR: 'x', GDE_SNAPSHOT_ROUTES: 'copilot', gde_snapshot_dir: 'x', Gde_Fake_Version: '1', LODESTAR_FAKE_GAME: 'focused', lodestar_fake_game: 'x', PATH: 'keep' };
   stripTestEnv(env);
   assert.deepEqual(env, { PATH: 'keep' });
 });
@@ -98,6 +98,22 @@ test('IPC: folder pickers and outside links only from the main window', () => {
     assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: false }, rel), false, channel);
     assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: true }, rel), true, channel);
   }
+});
+
+test('IPC: campaign tracker settings, file dialog, progress and HUD state only from the main window', () => {
+  for (const channel of ['campaign:pick-log', 'campaign:set-settings', 'campaign:save-progress', 'campaign:hud-state']) {
+    assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: false }, rel), false, channel);
+    assert.equal(isTrustedSender({ channel, frameUrl: page, isTopFrame: true, isMainWindow: true }, rel), true, channel);
+  }
+});
+test('IPC: the campaign HUD window only reaches its own channels, with the same page rules', () => {
+  const hudPage = fileUrl(path.join(RENDERER, 'index.html')) + '#/hud';
+  const hud = (channel, extra = {}) => isTrustedSender({ channel, frameUrl: hudPage, isTopFrame: true, isMainWindow: false, isHudWindow: true, ...extra }, rel);
+  assert.equal(hud('campaign:hud-ready'), true);
+  assert.equal(hud('campaign:hud-command'), true);
+  for (const channel of ['copilot:call', 'copilot:send', 'config:get', 'config:set', 'state:set', 'campaign:status', 'campaign:set-settings', 'campaign:hud-state', 'shell:openExternal']) assert.equal(hud(channel), false, channel);
+  assert.equal(hud('campaign:hud-command', { frameUrl: 'http://127.0.0.1:4316/#/hud' }), false, 'a local server never, even for the HUD');
+  assert.equal(hud('campaign:hud-command', { isTopFrame: false }), false, 'sub-frames never');
 });
 
 // --- config from the page ---
