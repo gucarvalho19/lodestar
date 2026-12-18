@@ -1069,3 +1069,61 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Pendente:** a interface nova não tem escala da interface, aceleração por hardware nem o aviso de atualização que
   o rodapé do Angular mostrava (o updater do processo main continua igual); progresso da importação; traduzir o que
   `docs/copiloto/integracao-ui.md` ainda descreve com caminhos do `renderer/` (histórico).
+
+## D32: O acompanhamento da campanha volta, com HUD sobre o jogo (feita na branch `gucarvalho19/act-tracker`, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** a D26 tirou a campanha junto com os overlays. O dono sentiu falta só do act tracker e escolheu o
+  essencial: HUD sobre o jogo com o passo atual, avanço sozinho pela zona lida do `Client.txt`, cronômetro por ato e a
+  aba Campanha na janela, com o HUD visível só com o PoE2 em primeiro plano, arrastável e com botão para esconder.
+  Ficam de fora o gráfico de desempenho e os recordes por ato, os mapas de layout das zonas, os outros overlays, price
+  check, trade, craft, filtro, regex, castelos, Upgrader, voz e o modo de gravação.
+- **Decisão:**
+  1. **Processo main** (`main/src/campaign/`, CommonJS, portado do Guia do Exilado, MIT, removido em `f66481b`):
+     leitura incremental do `Client.txt` (achado nas pastas de instalação conhecidas ou escolhido pelo jogador),
+     detecção da janela do PoE2 na frente pelo `user32` (`koffi`), janela do HUD e o IPC. O app sem o jogo e sem o log
+     continua funcionando: a aba diz "Client.txt não encontrado" ou "leitura desligada" e o HUD não aparece.
+  2. **Privacidade:** o leitor devolve só área e nível da área, nível do personagem, morte e login; o nome do
+     personagem vira uma chave opaca (HMAC-SHA256 com sal aleatório guardado em `campaign.json`). Linha nenhuma do
+     log atravessa a ponte, é gravada, entra no `debug.log` (só estados) ou chega ao agente e às ferramentas do
+     copiloto (`main/src/copilot/` não foi tocado).
+  3. **Estado na janela principal:** o motor da rota e o cronômetro são TypeScript puro em `ui/src/features/campaign/`
+     (`model.ts`, `route.ts`, `timer.ts`, `tracker.ts`, sem React nem alias, testados direto no Node). O tracker roda
+     no shell (`<CampaignRuntime />`), salva o progresso pelo main em `<userData>/campaign.json` e manda ao HUD um
+     snapshot pronto (`ipc/campaign.ts` `HudSnapshot`); os botões do HUD voltam como comandos.
+  4. **Rotas:** a aba fica em `#/campanha` (ícone "Atos" no trilho, grupo de baixo, junto de Ajustes e Ajuda), fora de
+     `#/copilot/...`, porque não é parte do laboratório. O HUD é `#/hud` do mesmo `ui/dist`, desenhado sem o shell
+     (`ui/src/main.tsx`), sempre escuro e na linguagem do `ui/DESIGN.md`.
+  5. **Janela do HUD** (`hud-window.cjs`): 380×152, transparente, sem moldura, `focusable: false`, sempre por cima
+     (`screen-saver`), fora da barra de tarefas, criada quando há leitura ligada, HUD ligado e o jogo na frente.
+     Arrastada pelo corpo (`-webkit-app-region: drag`, botões `no-drag`); o evento `moved` salva a posição, que é
+     presa à área visível da tela. Esconder pelo botão grava `hud.enabled = false`; o interruptor da aba traz de volta.
+  6. **Segurança:** o HUD só pode usar `campaign:hud-ready` e `campaign:hud-command` (`HUD_WINDOW_CHANNELS` em
+     `main/src/app/security.cjs`); mudar configurações, escolher o log e salvar progresso são só da janela principal.
+  7. **Modo de teste:** `LODESTAR_FAKE_GAME` (`focused`, `running`, `closed` ou o caminho de um arquivo com uma dessas
+     palavras, relido a cada sondagem) simula a janela do jogo; está em `TEST_ENV` e é apagada no app empacotado.
+  8. **Dados** em `content/campaign/` (rota, tradução da rota, áreas, bônus, missões), levados pelo `build.files`.
+     Voltaram só os dois importadores de missões do poe2db (`dataParser/import-poe2db-quests.mjs` e
+     `apply-quest-rewards.mjs`), apontando para a pasta nova. Nomes do jogo ficam em inglês (DESIGN.md §9).
+  9. **Atalho global:** não foi feito. Precisaria escolher uma tecla que não brigue com o jogo, registrar e
+     desregistrar com o foco e mostrar o atalho na tela; o botão no HUD e o interruptor na aba cobrem o pedido.
+- **Observado (2026-12-17):** `npm test` 30/30 (com os novos `test:campaign-log`, `-route` e `-timer`), `check:ipc`,
+  `check:i18n`, `ui:lint`, `test:security` 18/18 e `npm run build` passam. No app de desenvolvimento (Vite em 4316,
+  Electron com `GDE_USER_DATA` próprio, `LODESTAR_FAKE_GAME` e CDP), com um `Client.txt` inventado: entrar em
+  `G1_1` ao vivo começou o cronômetro; entrar em `G1_town` levou a rota do passo 1 ao 2 na aba e no HUD; uma linha de
+  chat imitando "Generating level 99 area" foi ignorada. `running` escondeu o HUD com o cronômetro contando; `closed`
+  pausou com "jogo fechado"; `focused` trouxe o HUD de volta. O botão de esconder gravou `hud.enabled = false` e o
+  interruptor da aba trouxe o HUD de volta. Um caminho inexistente deu "Client.txt não encontrado" na aba e no HUD.
+  Mover a janela do HUD (pelo processo main, `setPosition` + `moved`) gravou a posição; "Recolocar no lugar padrão"
+  voltou ao centro de baixo e apagou a posição. Do HUD, `campaign:set-settings`, `campaign:status` e `copilot:status`
+  foram recusados. Depois disso, `debug.log` e `campaign.json` não tinham nome de personagem nem linha do log.
+  Telas em pt-BR e en, tema claro e escuro.
+- **Não conferido:** o HUD sobre o jogo de verdade (o PoE2 não foi aberto; a detecção `win32` real só foi exercitada
+  com o jogo fechado) e o arrasto com o mouse de verdade (a posição foi testada movendo a janela pelo processo main);
+  a busca automática achou um `Client.txt` real nesta máquina e o leu na primeira abertura (só eventos em memória,
+  nada gravado), mas o avanço com o jogo rodando não foi visto; tela cheia exclusiva do jogo (o HUD fica por cima em
+  janela e tela cheia sem borda; em exclusiva, não se sabe); vários monitores; o pacote (`npm run dist`) com a janela
+  nova.
+- **Pendente:** nomes de áreas e missões em português, se o dono quiser (hoje ficam em inglês, como o jogo escreve); atos 5 e 6 com rota
+  mais curta que os outros (5 passos no ato 6) e revisão da rota pela comunidade; decidir se a leitura do log deve
+  pausar o cronômetro quando estiver desligada (hoje ele segue o jogo aberto); `docs/PRIVACIDADE.md` e
+  `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D26).

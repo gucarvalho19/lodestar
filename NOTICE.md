@@ -218,6 +218,21 @@ Games. Os pesos dos modificadores não são dados oficiais: o jogo não publica 
 estimativa da comunidade. Por isso toda chance e todo custo de craft mostrados pelo app são estimativas, e o Copiloto
 diz a fonte e a data dos dados em cada resposta (`docs/decisoes.md` D19).
 
+## Campanha (`content/campaign/`, `main/src/campaign/`, `ui/src/features/campaign/`)
+
+O acompanhamento da campanha (`docs/decisoes.md` D32) foi portado do Guia do Exilado (MIT, aviso acima), onde existia
+até a redução da D26: leitura do `Client.txt`, caminhos de instalação do jogo, detecção da janela, janela do HUD,
+motor da rota e cronômetro foram reescritos a partir dessa fonte. Os dados vêm de lá também:
+
+- `guide.json`, `guide.en.json`, `bonuses.json` e `bonuses.en.json`: rota e bônus escritos à mão pelo Guia do
+  Exilado (MIT), conferidos pelo projeto de origem com as áreas e missões do poe2db.
+- `areas.json`: lista de áreas derivada do Exile-UI (MIT, aviso acima), cujos dados vêm do Path of Building e do
+  poedb.
+- `quests.json` e as recompensas de missão em `guide.json`: coletados do [poe2db.tw](https://poe2db.tw) pelo projeto de
+  origem (`dataParser/import-poe2db-quests.mjs` e `dataParser/apply-quest-rewards.mjs`). O poe2db não publica
+  licença nem termos de uso para esses dados, e o conteúdo de jogo neles (nomes de áreas, missões e itens) pertence à
+  Grinding Gear Games.
+
 ## Copiloto: Path of Exile 2 Wiki
 
 Para perguntas de mecânica, o copiloto consulta a [Path of Exile 2 Wiki](https://www.poe2wiki.net) pela API pública
