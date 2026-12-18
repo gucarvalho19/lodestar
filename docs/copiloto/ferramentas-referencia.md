@@ -3902,7 +3902,7 @@ Forma de `data`:
       id: string
       name: string
       hardcore: boolean
-      indexed: boolean
+      current: boolean
     }
   ]
   suggested: string
@@ -3929,37 +3929,37 @@ Exemplo real: `list_leagues({})` em 58 ms
    "id": "Conquerors of Wraeclast",
    "name": "Conquerors of Wraeclast",
    "hardcore": false,
-   "indexed": true
+   "current": true
   },
   {
    "id": "HC Conquerors of Wraeclast",
    "name": "HC Conquerors of Wraeclast",
    "hardcore": true,
-   "indexed": false
+   "current": false
   },
   {
    "id": "Standard",
    "name": "Standard",
    "hardcore": false,
-   "indexed": false
+   "current": false
   },
   {
    "id": "Hardcore",
    "name": "Hardcore",
    "hardcore": true,
-   "indexed": false
+   "current": false
   },
   {
    "id": "Early Access",
    "name": "Early Access",
    "hardcore": false,
-   "indexed": false
+   "current": false
   },
   {
    "id": "HC Early Access",
    "name": "HC Early Access",
    "hardcore": true,
-   "indexed": false
+   "current": false
   }
  ],
  "suggested": "Conquerors of Wraeclast",

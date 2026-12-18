@@ -266,12 +266,13 @@ class TradeClient {
     const failure = !force && this.recentFailure('leagues');
     if (failure) throw failure;
     const tradeList = this.http(`${GGG}/api/trade2/data/leagues`, { fresh: force, forceAnonymous: true }).catch((err) => { throw this.failed('leagues', err); });
-    const [j, st] = await Promise.all([tradeList, this.http(`${NINJA}/poe2/api/data/index-state`, { fresh: force }).catch((err) => { this.log('liga: index-state falhou, liga adivinhada', { msg: err.message }); return null; })]);
+    // poe.ninja's documented league list (https://poe.ninja/docs/api): the first entry is the current challenge league.
+    const [j, st] = await Promise.all([tradeList, this.http(`${NINJA}/poe2/api/economy/leagues`, { fresh: force }).catch((err) => { this.log('liga: economy/leagues do poe.ninja falhou, liga adivinhada', { msg: err.message }); return null; })]);
     const list = (j.result || []).map((l) => ({ id: l.id, text: l.text || l.id }));
     let suggested = '';
     try {
-      const cur = (st?.economyLeagues || []).find((l) => l.indexed && !l.hardcore && l.name !== 'Standard' && list.some((x) => x.id === l.name));
-      suggested = cur?.name || '';
+      const cur = Array.isArray(st) ? st[0]?.id : null;
+      suggested = cur && !/^(HC|Hardcore)\b|^Standard$/i.test(cur) && list.some((x) => x.id === cur) ? cur : '';
     } catch {
       /* without poe.ninja, use the first item that is neither Standard nor Hardcore */
     }

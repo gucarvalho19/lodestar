@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 const { createMarket, MAX_FETCH_PER_CALL } = require('../main/src/copilot/market/market.cjs');
 const { createHttpClient, retryAfterMs, rateLimitBlockMs } = require('../main/src/copilot/market/http-client.cjs');
 const { createCxProvider } = require('../main/src/copilot/market/providers/currency-exchange.cjs');
+const { parseLeagues } = require('../main/src/copilot/market/providers/ninja.cjs');
 const marketTools = require('../main/src/copilot/tools/market-tools.cjs');
 
 const FIX = path.join(import.meta.dirname, 'fixtures', 'copilot-market');
@@ -52,7 +53,7 @@ function fakeNet(clock) {
     }
     const u = new URL(url);
     let body = null;
-    if (u.pathname.endsWith('/data/index-state')) body = fixture('index-state.json');
+    if (u.pathname.endsWith('/economy/leagues')) body = fixture('economy-leagues.json');
     else if (u.pathname.includes('/exchange/current/overview') && u.searchParams.get('type') === 'Currency') body = fixture('ninja-currency.json');
     else if (u.pathname.includes('/stash/current/item/overview') && u.searchParams.get('type') === 'UniqueArmours') {
       const j = JSON.parse(fixture('ninja-unique-armours.json'));
@@ -92,6 +93,28 @@ await test('leagues: current trade league suggested; app User-Agent, only poe.ni
   assert.doesNotMatch(net.calls[0].ua, /Mozilla|Chrome/);
   assert.ok(net.calls.every((c) => new URL(c.url).hostname === 'poe.ninja'));
   assert.ok(net.calls.every((c) => !c.url.includes('/api/trade2')));
+  // Only the economy endpoints poe.ninja documents for third parties (https://poe.ninja/docs/api).
+  assert.ok(net.calls.every((c) => new URL(c.url).pathname.startsWith('/poe2/api/economy/')));
+});
+
+await test('leagues: documented list; first entry is current, HC told apart by name', async () => {
+  const l = parseLeagues(JSON.parse(fixture('economy-leagues.json')));
+  assert.deepEqual(l.map((x) => x.id), ['Conquerors of Wraeclast', 'HC Conquerors of Wraeclast', 'Standard', 'Hardcore', 'Early Access', 'HC Early Access']);
+  assert.deepEqual(l.filter((x) => x.current).map((x) => x.id), ['Conquerors of Wraeclast']);
+  assert.deepEqual(l.filter((x) => x.hardcore).map((x) => x.id), ['HC Conquerors of Wraeclast', 'Hardcore', 'HC Early Access']);
+  assert.deepEqual(parseLeagues({ economyLeagues: [] }), []);
+  assert.deepEqual(parseLeagues([{ name: 'sem id' }, null]), []);
+});
+
+await test('leagues: a cache written before the switch (no `current`) still suggests the challenge league', async () => {
+  const old = [
+    { id: 'Standard', name: 'Standard', hardcore: false, indexed: false },
+    { id: 'HC Conquerors of Wraeclast', name: 'HC Conquerors of Wraeclast', hardcore: true, indexed: false },
+    { id: 'Conquerors of Wraeclast', name: 'Conquerors of Wraeclast', hardcore: false, indexed: true },
+  ];
+  const provider = { id: 'old', label: 'old', categories: [], leagues: async () => ({ leagues: old, made_at: T0 }) };
+  const market = createMarket({ dataDir: tmp(), now: () => T0, providers: [provider] });
+  assert.equal((await market.listLeagues()).suggested, 'Conquerors of Wraeclast');
 });
 
 await test('prices: Divine is the unit, Exalted from the rate, aliases and Portuguese names', async () => {

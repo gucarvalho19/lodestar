@@ -860,3 +860,43 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - Vale o mesmo limite da D13 para gravações simultâneas da janela e do processo principal.
 - **Testes:** `npm run test:copilot-ui` (app vazio grava uma vez e preserva o resto da configuração; app com pasta
   não é tocado; pasta inválida ou vazia não grava; configuração sem a seção `pob`).
+
+## D24: Ligas pelo endpoint documentado do poe.ninja e resposta do Copiloto sobre meta (implementada na branch, 2026-12-18; merge depende do usuário)
+- **Origem:** o jogador pediu ao Copiloto "a melhor league starter" e ouviu que ele não tinha como saber. Correto pelo
+  prompt (números e fatos só de ferramenta; memória só declarada), mas a resposta não dizia onde olhar.
+- **Observado (https://poe.ninja/docs/api, lido em 2026-12-18):**
+  - A API de builds/perfis e "every other non-economy endpoint (character, Path of Building, authentication), are
+    internal. They are undocumented, unsupported, and not available for third-party use". Motivos dados: carga no
+    servidor e privacidade de quem esconde personagens. Clientes que abusam são bloqueados.
+  - A superfície pública é só economia: `/poe2/api/economy/leagues`, `exchange/current/overview` e
+    `stash/current/item/overview`. A lista de ligas é um array de `{id, name}`; "the first entry is the current
+    temporary challenge league".
+  - "Data dumps" do rodapé existe só para o PoE1 (`/poe1/data`); `/poe2/data` responde 404.
+  - Conclusão: não há fonte permitida que diga quais builds são jogadas ou fortes na liga. A ladder oficial da GGG
+    (top 1000, sem itens nem árvore) exige scope `service:*` com backend próprio (`pesquisa/apis-oficiais-poe2.md`).
+- **Decisão do usuário:**
+  1. Ligas pelo endpoint documentado. Antes o app lia `/poe2/api/data/index-state`, que não está na lista documentada,
+     em três lugares; os três mudaram:
+     - `main/src/copilot/market/providers/ninja.cjs` (`list_leagues` e a liga padrão do mercado do Copiloto): o campo
+       `indexed` virou `current` (primeira entrada da lista). `hardcore` passa a vir do prefixo do nome (`HC `,
+       `Hardcore`) [INFERIDO da forma dos nomes atuais; o endpoint não marca hardcore]. Cache antigo, sem `current`,
+       continua sugerindo a liga temporária (primeira softcore que não é Standard, Hardcore nem Early Access).
+     - `main/src/trade/trade.cjs` (`leagues()`, herdado do Guia): a liga sugerida é a primeira da lista do poe.ninja
+       quando ela existe no trade e não é HC nem Standard; sem o poe.ninja, o palpite de antes. Ponto a conferir na
+       próxima sincronização com o Guia (D20).
+     - `dataParser/import-icons.mjs` (`npm run icons`).
+  2. Prompt do Copiloto, seção "Meta, tier lists and \"the best build\"": não citar meta nem tier list de memória;
+     dizer em uma frase que nenhuma ferramenta ranqueia builds e que o poe.ninja fecha a API de builds para apps;
+     mandar o jogador olhar, no próprio navegador, https://poe.ninja/poe2/builds e os sites de guia; oferecer importar
+     a build que ele trouxer (`import_build`), comparar com a dele (`compare_builds`) e planejar (`create_progression_plan`).
+- **Continua pendente, para o usuário decidir:**
+  - A documentação pede que apps de desktop passem por um backend próprio ("should proxy these requests through their
+    own backend rather than calling the endpoints directly from end-user machines"). O app ainda chama o poe.ninja da
+    máquina do jogador (com cache em disco, User-Agent próprio e só sob pedido), como antes da D24.
+  - O import de personagem do poe.ninja (D14) usa endpoint interno. A seção nova do prompt manda o jogador ao
+    poe.ninja e aceita o link que ele trouxer, o que pode aumentar esse uso; preferir o código do PoB que a página
+    oferece evitaria o endpoint de personagem.
+- **Testes:** `npm run test:copilot-market` (lista documentada, primeira entrada como atual, HC pelo nome, cache antigo
+  sem `current`; só caminhos `/poe2/api/economy/`), `test:copilot-agent` (seção nova do prompt),
+  `test:copilot-market-live` (ao vivo, 2026-12-18: liga Conquerors of Wraeclast, 3 pedidos). `trade.cjs` não tem teste
+  automático; foi exercitado com o Electron simulado (poe.ninja ok, primeira liga fora do trade, poe.ninja fora do ar).

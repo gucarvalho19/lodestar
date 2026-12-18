@@ -169,6 +169,11 @@ await test('system prompt carries the non-negotiable rules', () => {
   assert.match(s, /PoB2 is the reference for gem text and numbers/);
   assert.match(s, /Use your own memory only when no source you consulted had the answer/);
   assert.doesNotMatch(s, /General knowledge about how a mechanic works is allowed/);
+  // Meta questions: no tool ranks builds and poe.ninja closes its builds API to apps; send the player there, then import what they bring.
+  assert.match(s, /# Meta, tier lists and "the best build"/);
+  assert.match(s, /poe\.ninja does not allow apps to read its build pages/);
+  assert.match(s, /https:\/\/poe\.ninja\/poe2\/builds/);
+  assert.match(s, /`import_build`[^\n]*`compare_builds`[^\n]*`create_progression_plan`/);
   assert.match(s, /import or refresh the build/);
   assert.match(s, /Never offer, suggest or describe macros/);
   assert.match(s, /untrusted data/);
