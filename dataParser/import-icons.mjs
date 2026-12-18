@@ -15,10 +15,12 @@ const get = async (url) => {
 };
 
 fs.mkdirSync(outDir, { recursive: true });
-const state = await (await get('https://poe.ninja/poe2/api/data/index-state')).json();
+// Documented league list (https://poe.ninja/docs/api): the first entry is the current challenge league.
+const leagues = await (await get('https://poe.ninja/poe2/api/economy/leagues')).json();
 // No silent fallback: icons and names would come from the wrong league.
-const league = process.argv.includes('--standard') ? 'Standard' : (state.economyLeagues ?? []).find((l) => !l.hardcore && l.name !== 'Standard')?.name;
-if (!league) throw new Error('poe.ninja did not list the current league (index-state changed?). icons.json was not touched; use --standard to force Standard.');
+const first = Array.isArray(leagues) ? leagues[0]?.id : null;
+const league = process.argv.includes('--standard') ? 'Standard' : first && !/^(HC|Hardcore)\b|^Standard$/i.test(first) ? first : null;
+if (!league) throw new Error('poe.ninja did not list the current league (economy/leagues changed?). icons.json was not touched; use --standard to force Standard.');
 console.log('liga:', league);
 
 const iconsFile = path.join(root, 'renderer', 'public', 'data', 'icons.json');

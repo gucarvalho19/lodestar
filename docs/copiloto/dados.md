@@ -95,7 +95,9 @@ serviços gravam dentro de `<dataDir>/copilot/`, com escrita atômica (arquivo t
 
 - **Endpoints usados** (só os de economia que o poe.ninja declara públicos em https://poe.ninja/docs/api, lido em 2026-12-05
   segundo `docs/pesquisa/apis-oficiais-poe2.md`):
-  - `GET https://poe.ninja/poe2/api/data/index-state`: ligas (`economyLeagues`, com `indexed` e `hardcore`). O app já usa.
+  - `GET https://poe.ninja/poe2/api/economy/leagues`: ligas, uma lista de `{id, name}` cuja primeira entrada é a liga
+    temporária atual (segundo a documentação). Não traz marca de hardcore: o app separa as ligas HC pelo prefixo do nome
+    (`HC `, `Hardcore`). Até a D24 o app lia `/poe2/api/data/index-state`, que não está entre os endpoints documentados.
   - `GET /poe2/api/economy/exchange/current/overview?league=&type=`: moedas e itens de troca (`Currency`, `Fragments`,
     `Abyss`, `UncutGems`, `LineageSupportGems`, `Essences`, `SoulCores`, `Idols`, `Runes`, `Ritual`, `Expedition`,
     `Delirium`, `Breach`, `Verisium`). O app já usa (`main/src/trade/trade.cjs`, `fetchPrices`).
