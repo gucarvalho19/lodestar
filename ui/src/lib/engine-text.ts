@@ -23,6 +23,8 @@ export function warningText(t: T, locale: string, value: string): string {
   const word = detail.split(' ')[0] ?? '';
   switch (code) {
     case 'RESIST_BELOW_CAP':
+      // "fire 75% -> 66% after the swap (cap 75%, …)": a resistance that dropped below the cap.
+      if (detail.includes('->') && nums[2] !== undefined) return t('cp.RES_CAP_LOST', { element: engineWord(t, word), before: n(nums[0]), after: n(nums[1]), cap: n(nums[2]) });
       if (nums[1] !== undefined) return t('cp.RESIST_BELOW_CAP', { element: engineWord(t, word), value: n(nums[0]), cap: n(nums[1]) });
       break;
     case 'ATTRIBUTE_REQUIREMENT_UNMET':
