@@ -80,7 +80,7 @@ export function MarketPage() {
         <>
           <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
             <p>{t('build.market.disclaimer')}</p>
-            <SourceLine source={leagues.data.categories[0]?.label ?? leagues.data.source} asOf={leagues.data.as_of} extra={leagues.data.categories[0]?.update_interval ? t('build.market.interval', { v: leagues.data.categories[0].update_interval }) : undefined} />
+            <SourceLine source={leagues.data.categories[0]?.label ?? leagues.data.source} asOf={leagues.data.as_of} extra={leagues.data.categories[0]?.update_interval ? intervalText(t, leagues.data.categories[0].update_interval) : undefined} />
           </div>
           <div className="grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
             <PriceBrowser key={`${current}-${refreshKey}`} league={current} categories={leagues.data.categories[0]?.categories ?? []} refresh={refreshKey > 0} />
@@ -90,6 +90,14 @@ export function MarketPage() {
       )}
     </Page>
   );
+}
+
+/**
+ * The provider's refresh note comes as free English text ("about hourly (poe.ninja docs)"): the known one is said in
+ * the player's language, anything else is shown as it came.
+ */
+function intervalText(t: (key: string, params?: Record<string, string | number>) => string, v: string): string {
+  return /^about hourly/i.test(v) ? t('build.market.interval.hourly') : t('build.market.interval', { v });
 }
 
 function PriceBrowser({ league, categories, refresh }: { league: string; categories: string[]; refresh: boolean }) {
@@ -345,7 +353,7 @@ function Converter({ league }: { league: string }) {
             <Input id={`${ids}-to`} list={`${ids}-units`} value={to} onChange={(e) => setTo(e.target.value)} className="h-8" />
           </div>
         </div>
-        <Button type="submit" disabled={bad || run.isPending || !from.trim() || !to.trim()}>
+        <Button type="submit" className="self-start" disabled={bad || run.isPending || !from.trim() || !to.trim()}>
           {run.isPending ? <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" /> : <ChartCandlestickIcon />}
           {t('build.market.convertRun')}
         </Button>
