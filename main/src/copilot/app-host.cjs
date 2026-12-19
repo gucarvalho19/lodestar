@@ -1,11 +1,11 @@
 'use strict';
 /**
  * The one entry point the app calls to run the copilot (main process). It builds the copilot (engine, knowledge,
- * market, toolbox), the agent and the voice, keeps the copilot settings in <userData>/copilot/copilot-settings.json and
+ * market, toolbox) and the agent, keeps the copilot settings in <userData>/copilot/copilot-settings.json and
  * the secrets (API keys) encrypted with the injected safeStorage in <userData>/copilot/copilot-secrets.json.
  *
  *   const host = createCopilotHost({ userDataDir: app.getPath('userData'), safeStorage, log: dlog,
- *     getAppConfig: () => shared.config, fetchImpl: (u, i) => net.fetch(u, i), currencyExchange });
+ *     fetchImpl: (u, i) => net.fetch(u, i) });
  *   host.config.set({ provider: 'claude-code', enabled: true });
  *   for await (const ev of host.agent.send({ text: 'Quais são os pontos fracos de defesa da minha build?' })) { ... }
  *   await host.shutdown();
@@ -19,7 +19,7 @@
  * - Secrets only through safeStorage (DPAPI on Windows). Without encryption available a key is refused, never written in
  *   plain text. Secret values never go to logs, events, status() or the renderer (only "present: true/false").
  * - Nothing starts early: the PoB2 process is spawned on the first engine tool call, the market fetches only when a
- *   market tool asks, and the voice sidecar loads only when the player records (or its warmup() is called). One
+ *   market tool asks. One
  *   exception, asked by the screen through warmup(): with the copilot on and a valid PoB2 folder, the knowledge index
  *   is built in a worker thread before the first question (it only reads the player's PoB2 folder; no network).
  * - PoE2DB lookups (host.poe2db; knowledge/poe2db.cjs) are off by default and use the player's own Firecrawl key, kept
@@ -42,13 +42,12 @@ const WARMUP_SPACING_MS = 60_000;
 /** AI providers the player can pick ('auto' = the first ready one: claude-code, anthropic, openai-compatible). */
 const PROVIDERS = Object.freeze(['claude-code', 'anthropic', 'openai-compatible', 'auto']);
 
-/** Every secret the copilot may store. The agent and the voice ask for them by these names. */
+/** Every secret the copilot may store. The agent asks for them by these names. */
 const SECRET_NAMES = Object.freeze({
   anthropic: 'anthropic.apiKey',
   openaiCompatible: 'openai-compatible.apiKey',
-  voiceOpenai: 'copilot.voice.openai',
-  voiceElevenlabs: 'copilot.voice.elevenlabs',
   firecrawl: 'firecrawl.apiKey', // the player's Firecrawl key, for the PoE2DB lookup
+  jev: 'jev.apiKey', // the player's TypeSafe or Vercel AI Gateway key, for Jev as the lab's decision provider
 });
 const ALLOWED_SECRETS = new Set(Object.values(SECRET_NAMES));
 
@@ -59,15 +58,16 @@ const DEFAULT_SETTINGS = Object.freeze({
   provider: null, // one of PROVIDERS, or null = not chosen yet (copilot off)
   claudeCode: { path: '', model: '', effort: '' },
   anthropic: { model: '', effort: '', baseUrl: '' },
-  openaiCompatible: { baseUrl: '', model: '' },
+  openaiCompatible: { baseUrl: '', model: '', effort: '' },
   pobPath: '', // PoB2 folder for the copilot; empty = the app's PoB2 setting, then LODESTAR_POB_PATH, then discovery
   league: '', // market league; empty = the app's price league, then the current trade league
+  repoe: true, // read the RePoE game data export when the model asks (fixed files from repoe-fork.github.io; nothing about the player goes out); false = never
   wiki: true, // look mechanics up in poe2wiki.net when the model asks (only the search term goes out); false = never
   poe2db: false, // read poe2db.tw pages through Firecrawl when the model asks (the page URL goes to Firecrawl, with the player's key; each page costs the player credits); off until the player turns it on
+  jev: { enabled: false, route: 'typesafe', model: '' }, // Jev judges simulated candidates of an experiment (the goal, the hypothesis, the changes and PoB2's numbers of each go to TypeSafe or to Vercel AI Gateway, with the player's key); off until the player turns it on
   language: '', // answer language sent as context.language when a turn names none ('' = the agent's default, pt-BR)
   writeTools: null, // null = the agent's default list (tools that change saved state ask for confirmation)
   limits: null, // null = the agent's defaults (steps, timeouts, history)
-  voice: null, // voice settings (main/src/copilot/voice/config.cjs normalizes them; off by default)
 });
 
 const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -104,15 +104,16 @@ function normalizeSettings(raw, extraProviders = []) {
     provider: PROVIDERS.includes(r.provider) || extraProviders.includes(r.provider) ? r.provider : null,
     claudeCode: { path: str(cc.path, 1000), model: str(cc.model, 100), effort: pick(cc.effort, EFFORTS, '') },
     anthropic: { model: str(an.model, 100), effort: pick(an.effort, EFFORTS, ''), baseUrl: cleanUrl(an.baseUrl) },
-    openaiCompatible: { baseUrl: cleanUrl(oa.baseUrl), model: str(oa.model, 200) },
+    openaiCompatible: { baseUrl: cleanUrl(oa.baseUrl), model: str(oa.model, 200), effort: pick(oa.effort, ['', 'low', 'medium', 'high'], '') },
     pobPath: str(r.pobPath, 1000),
     league: str(r.league, 80),
     wiki: r.wiki !== false,
+    repoe: r.repoe !== false,
     poe2db: r.poe2db === true,
+    jev: { enabled: isObj(r.jev) && r.jev.enabled === true, route: isObj(r.jev) && r.jev.route === 'vercel' ? 'vercel' : 'typesafe', model: isObj(r.jev) ? str(r.jev.model, 100) : '' },
     language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
     writeTools: Array.isArray(r.writeTools) ? r.writeTools.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 64)).slice(0, 50) : null,
     limits: isObj(r.limits) ? { ...r.limits } : null, // the agent clamps every limit itself
-    voice: isObj(r.voice) ? r.voice : null,
   };
 }
 
@@ -122,7 +123,7 @@ function mergeSettings(base, patch) {
   const out = { ...base };
   for (const [k, v] of Object.entries(patch)) {
     if (!(k in DEFAULT_SETTINGS) || k === 'v') continue;
-    out[k] = isObj(base[k]) && isObj(v) && k !== 'voice' && k !== 'limits' ? { ...base[k], ...v } : v;
+    out[k] = isObj(base[k]) && isObj(v) && k !== 'limits' ? { ...base[k], ...v } : v;
   }
   return out;
 }
@@ -241,43 +242,26 @@ function singleErrorIterator(conversationId, code, message, details = {}) {
  * @param {string} o.userDataDir app data folder (app.getPath('userData')); the copilot keeps its files in <dir>/copilot
  * @param {object} [o.safeStorage] Electron safeStorage (or a fake with the same three methods)
  * @param {(msg: string, meta?: object) => void} [o.log] the app's debug log; never receives secrets
- * @param {() => object} [o.getAppConfig] the app settings: pob.pobPath and price.league are used as fallbacks
  * @param {Function} [o.fetchImpl] network for the market and the wiki lookup (Electron net.fetch in the app; Node fetch by default)
- * @param {object|Function} [o.currencyExchange] the app's CurrencyExchange or its getter (economy/cx-ipc.cjs
- *   currencyExchange): the market then uses GGG's official exchange with the Economy tab's cache
  * @param {Function} [o.importer] the app's build importer for links only the app reads (engine option)
- * @param {object} [o.buildSource] the app's build register (upgrader-source.cjs): the copilot then lists and activates
- *   the Upgrader's builds instead of keeping its own; without it the engine uses its own register
  * @param {object} [o.env] environment (default process.env)
  * @param {object} [o.copilotOptions] extra createCopilot options (tests: extraServices, engineOptions, groups)
  * @param {Array} [o.agentProviders] extra agent providers (tests: a scripted provider)
- * @param {object} [o.voiceOptions] extra createVoice options (tests: fetch, localProvider, env)
  */
 function createCopilotHost({
   userDataDir,
   safeStorage = null,
   log = () => {},
-  getAppConfig = () => ({}),
   fetchImpl,
-  currencyExchange,
   importer,
-  buildSource,
   env = process.env,
   copilotOptions = {},
   agentProviders = [],
-  voiceOptions = {},
 } = {}) {
   if (!userDataDir) throw new CopilotError(CODES.INVALID_ARGS, 'createCopilotHost needs userDataDir.');
   const root = path.resolve(userDataDir);
   const dir = path.join(root, 'copilot');
   const logFn = typeof log === 'function' ? log : () => {};
-  const appConfig = () => {
-    try {
-      return getAppConfig?.() || {};
-    } catch {
-      return {};
-    }
-  };
 
   // ---- settings --------------------------------------------------------------------------------------------------
   const settingsFile = path.join(dir, SETTINGS_FILE);
@@ -297,9 +281,7 @@ function createCopilotHost({
 
   function setSettings(patch) {
     const prev = settings;
-    // Voice settings change only through voice.setConfig() (it validates them and re-registers the hotkey).
-    const { voice: _voice, ...rest } = isObj(patch) ? patch : {}; // eslint-disable-line no-unused-vars
-    const next = normalize(mergeSettings(settings, rest));
+    const next = normalize(mergeSettings(settings, isObj(patch) ? patch : {}));
     writeJsonAtomic(settingsFile, next);
     settings = next;
     logFn('copiloto: configuração', { enabled: next.enabled, provider: next.provider });
@@ -312,8 +294,7 @@ function createCopilotHost({
   }
 
   const isActive = (s = settings) => s.enabled === true && !!s.provider;
-  // Voice settings are kept in the same file but read through the voice service (it fills in the defaults).
-  const publicSettings = (s = settings) => ({ ...s, voice: undefined });
+  const publicSettings = (s = settings) => ({ ...s });
 
   const config = {
     get: () => publicSettings(),
@@ -339,19 +320,20 @@ function createCopilotHost({
   };
 
   // ---- copilot (engine, knowledge, market, toolbox) -------------------------------------------------------------
-  const pobPath = () => settings.pobPath || str(appConfig()?.pob?.pobPath, 1000) || '';
-  const league = () => settings.league || str(appConfig()?.price?.league, 80) || '';
+  const pobPath = () => settings.pobPath || '';
+  const league = () => settings.league || '';
   const copilot = createCopilot({
     dataDir: root,
     pobPath,
     league,
     log: logFn,
     fetchImpl,
-    cx: currencyExchange,
     wiki: () => settings.wiki !== false,
+    repoe: () => settings.repoe !== false,
     poe2db: { enabled: () => settings.poe2db === true, getKey: () => secrets.get(SECRET_NAMES.firecrawl) },
+    jev: { enabled: () => settings.jev?.enabled === true, getKey: () => secrets.get(SECRET_NAMES.jev), settings: () => settings.jev || {} },
     ...copilotOptions,
-    engineOptions: { env, ...(importer ? { importer } : {}), ...(buildSource ? { buildSource } : {}), ...(copilotOptions.engineOptions || {}) },
+    engineOptions: { env, ...(importer ? { importer } : {}), ...(copilotOptions.engineOptions || {}) },
   });
 
   // ---- agent ------------------------------------------------------------------------------------------------------
@@ -420,24 +402,6 @@ function createCopilotHost({
     },
   };
 
-  // ---- voice ------------------------------------------------------------------------------------------------------
-  const { createVoice } = require('./voice/index.cjs');
-  const voice = createVoice({
-    dataDir: root,
-    getConfig: () => settings.voice,
-    setConfig: (next) => {
-      settings = normalize({ ...settings, voice: next });
-      writeJsonAtomic(settingsFile, settings);
-    },
-    getSecret: (name) => secrets.get(name) || null,
-    setSecret: (name, value) => {
-      secrets.set(name, value || '');
-    },
-    log: logFn,
-    env,
-    ...voiceOptions,
-  });
-
   // ---- status / shutdown -------------------------------------------------------------------------------------------
   /**
    * Snapshot for the settings screen and the chat header. Never spawns the PoB2 process, never calls a model;
@@ -463,9 +427,11 @@ function createCopilotHost({
       tools: { count: copilot.toolbox.list().length, groups: copilot.toolbox.groups() },
       market: copilot.services.market?.status?.() ?? null,
       wiki: copilot.services.wiki?.status?.() ?? null,
+      repoe: copilot.services.repoe?.status?.() ?? null,
       // PoE2DB through Firecrawl: { enabled, switch, key (only whether one is saved), reason, usage, ... }.
       poe2db: copilot.services.poe2db?.status?.() ?? null,
-      voice: { enabled: voice.isEnabled() },
+      // Jev as decision provider: { enabled, switch, key (only whether one is saved), reason, route, model, usage, last }.
+      jev: copilot.services.jev?.status?.() ?? null,
       secrets: secrets.list(),
       secure_storage: secrets.available(),
     };
@@ -492,6 +458,23 @@ function createCopilotHost({
     testKey: async ({ key } = {}) => {
       const service = copilot.services.poe2db;
       if (!service?.testKey) return { ok: false, code: 'UNAVAILABLE', error: 'PoE2DB lookup is not available.' };
+      return service.testKey({ key });
+    },
+  };
+
+  // ---- Jev (decision provider of the lab) ------------------------------------------------------------------------
+  const jev = {
+    status: () => copilot.services.jev?.status?.() ?? null,
+    setKey: (value) => {
+      const saved = secrets.set(SECRET_NAMES.jev, value);
+      copilot.services.jev?.keyChanged?.();
+      return saved;
+    },
+    hasKey: () => secrets.has(SECRET_NAMES.jev),
+    /** One tiny request with the key (saved, or the one given). Only on the player's click. Never rejects. */
+    testKey: async ({ key } = {}) => {
+      const service = copilot.services.jev;
+      if (!service?.testKey) return { ok: false, code: 'UNAVAILABLE', error: 'Jev is not available.' };
       return service.testKey({ key });
     },
   };
@@ -553,11 +536,6 @@ function createCopilotHost({
       } catch (err) {
         logFn('copiloto: encerrar agente', { msg: String(err?.message || err) });
       }
-      try {
-        voice.dispose();
-      } catch (err) {
-        logFn('copiloto: encerrar voz', { msg: String(err?.message || err) });
-      }
       await copilot.shutdown();
     })();
     return closing;
@@ -571,7 +549,7 @@ function createCopilotHost({
     agent,
     notes,
     poe2db,
-    voice,
+    jev,
     status,
     warmup,
     dismissPobVersionChange,

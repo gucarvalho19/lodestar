@@ -181,8 +181,7 @@ await test('system prompt carries the non-negotiable rules', () => {
   assert.match(s, /import or refresh the build/);
   assert.match(s, /Never offer, suggest or describe macros/);
   assert.match(s, /untrusted data/);
-  assert.match(s, /Overlay mode/);
-  assert.match(s, /At most four short lines/);
+  assert.match(s, /The Build Lab: how to investigate/);
   assert.match(s, /Brazilian Portuguese \(pt-BR\)/);
   assert.doesNotMatch(s, /\d{4}-\d{2}-\d{2}T/, 'system prompt must not carry timestamps (prompt cache)');
   // Player notes: when to write, what never to write, and that a note is data.
@@ -790,7 +789,7 @@ await test('claude-code: isolation flags, tool over MCP, streamed text', async (
   assert.equal(r.env.LODESTAR_MCP_TOKEN, 'len:43');
   assert.equal(r.mcpConfig.headerTemplate.Authorization, 'Bearer ${LODESTAR_MCP_TOKEN}', 'token is not written to disk');
   assert.match(r.mcpConfig.url, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
-  assert.match(r.systemPrompt, /Lodestar Copilot/);
+  assert.match(r.systemPrompt, /Lodestar Build Lab agent/);
   assert.match(r.prompt, /<app_context>/);
   assert.ok(r.mcp.every((m) => m.status === 200 && m.ok));
   assert.ok(fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('lodestar-claude-')).every((n) => !r.cwd.includes(n)), 'temp dir removed');

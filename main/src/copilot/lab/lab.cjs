@@ -1,0 +1,939 @@
+'use strict';
+/**
+ * Build Lab: structured changes, branches and experiment campaigns on top of the PoB2 engine.
+ *
+ *   const lab = createLab({ engine, store, log });
+ *   await lab.applyChanges({ build, changes, save, branch })      // one change set, measured (and saved when asked)
+ *   const exp = await lab.startExperiment({ goal, candidates })   // a campaign: each candidate simulated alone
+ *   await lab.waitExperiment(exp.id, 60_000)                      // progress is saved after every candidate
+ *   await lab.promoteCandidate({ experiment, candidate, branch }) // the candidate becomes a revision on a branch
+ *   await lab.mergeBranch({ from, into })                         // changes applied again on the target and re-simulated
+ *
+ * Every number comes from PoB2 (engine.applyChanges / engine.snapshot). The lab never estimates: a candidate PoB2
+ * could not load or measure is reported as failed or unsupported, not as zero. Results carry the evidence status of
+ * the vision document: simulated, hypothesis, unsupported.
+ * Experiments live in <dataDir>/copilot/experiments/<id>.json, with the changed build of each simulated candidate in
+ * experiments/<id>/<candidate>.xml. Pure Node.js (no Electron).
+ */
+const crypto = require('node:crypto');
+const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
+const { requirementWarnings, defenseChange, maxHitChange, objectiveScore, change, OBJECTIVES } = require('../optimize/common.cjs');
+const { rankCandidates } = require('./decision.cjs');
+
+const CHANGE_TYPES = ['allocate_passive', 'deallocate_passive', 'set_gem', 'remove_gem', 'equip_item', 'unequip_item', 'set_config', 'set_level', 'set_main_skill'];
+const MAX_CANDIDATES = 24;
+const MAX_CHANGES = 40;
+const EXPERIMENT_ID_RE = /^exp-[a-z0-9]{6,20}$/;
+const NON_ENGLISH_ITEM = /^(?:Classe do Item|Raridade|Classe d'objet|Raret[ée]|Gegenstandsklasse|Seltenheit|Clase de objeto|Rareza|Класс предмета|Редкость|アイテムクラス|아이템 종류)\s*:/mu;
+// A change smaller than this (percent) on both axes is "no measured effect".
+const EFFECT_EPS_PCT = 0.05;
+const NO_EFFECT_NOTE =
+  'PoB2 shows no change for this candidate. Either the interaction has no effect under this simulation config, or PoB2 does not model it: the hypothesis is not confirmed and not refuted.';
+
+const round = (v, d = 2) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10 ** d) / 10 ** d);
+const clip = (s, n) => String(s ?? '').slice(0, n);
+
+function createLab({ engine, store, decision = null, log = () => {}, now = () => new Date() } = {}) {
+  // An optional decision provider (lab/jev.cjs): it judges simulated candidates and orders them. It never measures.
+  const judging = () => !!decision && typeof decision.judge === 'function' && decision.active?.() === true;
+  if (!engine || !store) throw new CopilotError(CODES.INVALID_ARGS, 'createLab needs the engine and the store.');
+  const iso = () => now().toISOString();
+  const m = engine.helpers.metrics;
+  const running = new Map(); // id -> { cancel: boolean, done: Promise }
+  const listeners = new Set();
+
+  const emit = (event) => {
+    for (const fn of listeners) {
+      try {
+        fn(event);
+      } catch (err) {
+        log('lab: listener failed', { error: String(err?.message || err) });
+      }
+    }
+  };
+
+  // ---- changes -> engine ops -------------------------------------------------------------------------------------------
+  /**
+   * Tool-level changes to the ops copilot_bridge.lua applies. Passive names are resolved to node ids on the base
+   * revision; an item without a slot goes to the first slot PoB2 accepts for it. What cannot be resolved is returned
+   * in `unresolved` (the change set is then not the one asked for, so callers treat it as invalid).
+   */
+  async function toOps(changes, { build, revision } = {}) {
+    if (!Array.isArray(changes) || !changes.length) throw new CopilotError(CODES.INVALID_ARGS, 'No changes given.');
+    if (changes.length > MAX_CHANGES) throw new CopilotError(CODES.INVALID_ARGS, `At most ${MAX_CHANGES} changes in one set.`);
+    const ops = [];
+    const unresolved = [];
+    const where = { build, revision };
+    const names = [];
+    for (const c of changes) {
+      if ((c.type === 'allocate_passive' || c.type === 'deallocate_passive') && typeof c.node === 'string' && !/^\d+$/.test(c.node.trim())) names.push(c.node.trim());
+    }
+    const byName = new Map();
+    if (names.length) {
+      const found = (await engine.lua('find_nodes', { queries: [...new Set(names)] }, where)).result.results || [];
+      for (const r of found) byName.set(String(r.query).toLowerCase(), r.matches || []);
+    }
+    for (let i = 0; i < changes.length; i++) {
+      const c = changes[i] || {};
+      const at = i + 1;
+      switch (c.type) {
+        case 'allocate_passive':
+        case 'deallocate_passive': {
+          const wantAllocated = c.type === 'deallocate_passive';
+          let id = typeof c.node === 'number' ? c.node : /^\d+$/.test(String(c.node || '').trim()) ? Number(String(c.node).trim()) : null;
+          let name = null;
+          if (id === null) {
+            const matches = byName.get(String(c.node || '').trim().toLowerCase()) || [];
+            const pool = matches.filter((n) => n.allocated === wantAllocated);
+            if (!pool.length) {
+              unresolved.push({ index: at, type: c.type, node: c.node, reason: matches.length ? (wantAllocated ? 'NOT_ALLOCATED' : 'ALREADY_ALLOCATED') : 'NODE_NOT_FOUND' });
+              continue;
+            }
+            id = pool[0].id;
+            name = pool[0].name || null;
+          }
+          ops.push({ op: wantAllocated ? 'deallocate' : 'allocate', node: id, ...(name ? { name } : {}) });
+          break;
+        }
+        case 'set_gem':
+          if (!Number.isInteger(c.group) || !c.gem) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_gem needs group and gem.`);
+          ops.push({ op: 'set_gem', group: c.group, ...(Number.isInteger(c.gem_index) ? { gem_index: c.gem_index } : {}), gem: String(c.gem), ...(c.level ? { level: c.level } : {}), ...(c.quality !== undefined ? { quality: c.quality } : {}) });
+          break;
+        case 'remove_gem':
+          if (!Number.isInteger(c.group) || !Number.isInteger(c.gem_index)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: remove_gem needs group and gem_index.`);
+          ops.push({ op: 'remove_gem', group: c.group, gem_index: c.gem_index });
+          break;
+        case 'equip_item': {
+          const text = String(c.item_text || '').replace(/\r\n/g, '\n').trim();
+          if (!text) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: equip_item needs item_text.`);
+          if (NON_ENGLISH_ITEM.test(text)) {
+            unresolved.push({ index: at, type: c.type, reason: 'UNSUPPORTED_GAME_LANGUAGE' });
+            continue;
+          }
+          let slot = c.slot ? String(c.slot) : '';
+          if (!slot) {
+            try {
+              const parsed = await engine.bridge('parse_item', { item_raw: text }, where);
+              slot = (parsed.compatible_slots || [])[0] || '';
+            } catch (err) {
+              unresolved.push({ index: at, type: c.type, reason: 'ITEM_PARSE_FAILED', detail: clip(err?.message, 200) });
+              continue;
+            }
+          }
+          if (!slot) {
+            unresolved.push({ index: at, type: c.type, reason: 'NO_COMPATIBLE_SLOT' });
+            continue;
+          }
+          if (/^Jewel /.test(slot)) {
+            unresolved.push({ index: at, type: c.type, slot, reason: 'JEWEL_SOCKETS_NOT_SUPPORTED' });
+            continue;
+          }
+          ops.push({ op: 'equip', slot, item_raw: text });
+          break;
+        }
+        case 'unequip_item':
+          if (!c.slot) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: unequip_item needs slot.`);
+          ops.push({ op: 'unequip', slot: String(c.slot) });
+          break;
+        case 'set_config':
+          if (!c.key) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_config needs key.`);
+          ops.push({ op: 'set_config', key: String(c.key), ...(c.value === null || c.value === undefined ? {} : { value: c.value }) });
+          break;
+        case 'set_level':
+          ops.push({ op: 'set_level', level: Number(c.level) });
+          break;
+        case 'set_main_skill':
+          ops.push({ op: 'set_main_skill', group: Number(c.group) });
+          break;
+        default:
+          throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: unknown type '${c.type}'. Use one of ${CHANGE_TYPES.join(', ')}.`);
+      }
+    }
+    return { ops, unresolved };
+  }
+
+  /** One line per change, for lists and the version graph. */
+  function describeOp(op, row) {
+    const d = row?.detail || {};
+    switch (op.op) {
+      case 'allocate':
+        return `+ ${d.name || op.name || `node ${op.node}`}${d.cost ? ` (${d.cost} pt)` : ''}`;
+      case 'deallocate':
+        return `- ${d.name || op.name || `node ${op.node}`}`;
+      case 'set_gem':
+        return d.replaced ? `${d.replaced.name} -> ${d.added?.name || op.gem} (group ${op.group})` : `+ ${d.added?.name || op.gem} (group ${op.group})`;
+      case 'remove_gem':
+        return `- ${d.removed?.name || `gem ${op.gem_index}`} (group ${op.group})`;
+      case 'equip':
+        return `${op.slot}: ${d.item || String(op.item_raw).split('\n').slice(1, 3).join(' ').trim() || 'item'}${d.replaced ? ` (was ${d.replaced})` : ''}`;
+      case 'unequip':
+        return `${op.slot}: empty`;
+      case 'set_config':
+        return `config ${op.key} = ${op.value === undefined ? 'default' : op.value}`;
+      case 'set_level':
+        return `level ${op.level}`;
+      case 'set_main_skill':
+        return `main skill = group ${op.group}`;
+      default:
+        return String(op.op);
+    }
+  }
+
+  // ---- measuring -------------------------------------------------------------------------------------------------------
+  function headline(info, raw) {
+    const primary = m.primaryMetric(info || {}, raw || {});
+    const res = m.resistances(raw || {});
+    return {
+      primary_dps: { field: primary.field, value: round(primary.value, 1), confidence: primary.confidence },
+      ehp: round(m.num(raw, 'TotalEHP'), 0),
+      life: m.num(raw, 'Life'),
+      energy_shield: m.num(raw, 'EnergyShield'),
+      mana: m.num(raw, 'Mana'),
+      spirit_unreserved: m.num(raw, 'SpiritUnreserved'),
+      resists: { fire: res.fire?.value ?? null, cold: res.cold?.value ?? null, lightning: res.lightning?.value ?? null, chaos: res.chaos?.value ?? null },
+      level: m.num(raw, 'CharacterLevel'),
+    };
+  }
+
+  /** New problems the change creates (never the ones the build already had). */
+  function newProblems(before, after) {
+    const out = requirementWarnings(after, '', before);
+    const rb = m.resistances(before);
+    const ra = m.resistances(after);
+    for (const el of ['fire', 'cold', 'lightning']) {
+      const b = rb[el];
+      const a = ra[el];
+      if (!a || !b || a.missing_to_cap === null || b.missing_to_cap === null) continue;
+      if (a.missing_to_cap > 0 && a.missing_to_cap > Math.max(0, b.missing_to_cap)) out.push(`${b.missing_to_cap > 0 ? 'RES_DEFICIT_WORSENED' : 'RES_CAP_LOST'}: ${el} ${b.value}% -> ${a.value}% (cap ${a.cap}%)`);
+    }
+    return out;
+  }
+
+  /** before/after of one applied change set, in the fields the lab compares. */
+  function measure(info, before, after) {
+    const primary = m.primaryMetric(info || {}, before);
+    const dmg = change(primary.field, before, after, 1);
+    const def = defenseChange(before, after);
+    return {
+      primary: { ...dmg, confidence: primary.confidence },
+      defense: def,
+      max_hit: maxHitChange(before, after),
+      deltas: m.deltas(before, after, { primaryField: primary.field }),
+      problems: newProblems(before, after),
+      after: headline(info, after),
+    };
+  }
+
+  function opWarnings(rows, ops) {
+    const out = [];
+    for (const r of rows || []) {
+      if (r.status === 'applied') continue;
+      out.push(`CHANGE_${r.status === 'skipped' ? 'SKIPPED' : 'FAILED'}: #${r.index} ${describeOp(ops[r.index - 1] || { op: r.op }, r)} (${r.reason || 'unknown'})`);
+    }
+    return out;
+  }
+
+  // ---- one change set ----------------------------------------------------------------------------------------------------
+  /**
+   * Applies a change set to a build revision. Without `save` nothing is written. With `save` the result becomes a new
+   * revision on `branch` (created from the base revision when it does not exist yet) and is loaded again from the file.
+   */
+  async function applyChanges({ build, revision, branch, changes, save = false, label, hypothesis } = {}) {
+    const meta = engine.getBuild(build);
+    let baseRevision = revision;
+    let targetBranch = branch || null;
+    let createdBranch = null;
+    const existing = targetBranch ? engine.listBranches(meta.id).branches.find((b) => b.name === String(targetBranch).toLowerCase()) : null;
+    // Resolved on the revision the changes will sit on, before anything is created: a bad change set leaves no trace.
+    const resolveAt = revision || existing?.head || undefined;
+    const { ops, unresolved } = await toOps(changes, { build: meta.id, revision: resolveAt });
+    if (unresolved.length && (save || !ops.length)) {
+      throw new CopilotError(CODES.INVALID_ARGS, 'Some changes could not be resolved; nothing was applied.', { unresolved });
+    }
+    if (save && targetBranch && !existing) {
+      const made = await engine.createBranch(meta.id, targetBranch, { from: revision, note: clip(hypothesis?.title || label || '', 200) });
+      targetBranch = made.branch.name;
+      createdBranch = targetBranch;
+      baseRevision = made.branch.head;
+    }
+    const out = await engine.applyChanges({
+      build: meta.id,
+      revision: baseRevision,
+      branch: targetBranch || undefined,
+      ops,
+      save,
+      label: label || clip(hypothesis?.title || '', 120) || undefined,
+      extra: hypothesis ? { hypothesis: slimHypothesis(hypothesis) } : undefined,
+    });
+    const r = out.result;
+    const measured = measure(r.build, r.before, r.after);
+    const warnings = [...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...measured.problems];
+    if ((r.unrecognized_gems || []).length) warnings.push(`UNRECOGNIZED_GEMS: ${r.unrecognized_gems.map((g) => g.name).join(', ')} count for nothing in PoB2.`);
+    const data = {
+      build: { id: out.meta.id, name: out.meta.name, revision: out.rev.id, branch: out.rev.branch || 'main' },
+      changes: ops.map((op, i) => ({ index: i + 1, text: describeOp(op, (r.ops || [])[i]), status: (r.ops || [])[i]?.status || 'unknown', reason: (r.ops || [])[i]?.reason || null })),
+      applied: r.applied || 0,
+      before: headline(r.build, r.before),
+      ...measured,
+      points_used_after: r.points_used ?? null,
+      evidence: 'simulated',
+      saved: false,
+      warnings,
+      assumptions: out.assumptions,
+      source: out.source,
+      as_of: out.as_of,
+    };
+    if (out.saved) {
+      const snap = out.saved.snapshot;
+      data.saved = true;
+      data.revision = { id: out.saved.revision.id, branch: out.saved.branch, parent: out.rev.id, label: out.saved.revision.label };
+      data.branch_created = createdBranch;
+      data.verified = headline(snap.info, snap.raw);
+      const drift = driftWarning(measured.after, data.verified);
+      if (drift) data.warnings.push(drift);
+    }
+    return data;
+  }
+
+  /** The saved file loaded again must show what the in-memory change showed; a real gap is said, never hidden. */
+  function driftWarning(expected, verified) {
+    const a = expected?.primary_dps?.value;
+    const b = verified?.primary_dps?.value;
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !a) return null;
+    const pct = Math.abs((b - a) / a) * 100;
+    return pct > 0.5 ? `VERIFY_DRIFT: the saved revision loads with primary DPS ${b} instead of ${a} (${round(pct, 2)}% apart). Trust the saved revision's numbers.` : null;
+  }
+
+  function slimHypothesis(h) {
+    if (!h || typeof h !== 'object') return null;
+    return {
+      title: clip(h.title, 120),
+      rationale: clip(h.rationale, 600),
+      mechanics: Array.isArray(h.mechanics) ? h.mechanics.slice(0, 8).map((x) => clip(x, 60)) : [],
+      success_condition: clip(h.success_condition, 240),
+      evidence: Array.isArray(h.evidence) ? h.evidence.slice(0, 6).map((x) => clip(x, 240)) : [],
+      exotic: !!h.exotic,
+    };
+  }
+
+  // ---- experiments -------------------------------------------------------------------------------------------------------
+  const expRel = (id) => `experiments/${id}.json`;
+  const candRel = (id, cid) => `experiments/${id}/${cid}.xml`;
+
+  function readExperiment(id) {
+    if (!EXPERIMENT_ID_RE.test(String(id || ''))) throw new CopilotError(CODES.INVALID_ARGS, `Invalid experiment id '${id}'.`);
+    const exp = store.readJson(expRel(id), null);
+    if (!exp || exp.id !== id) throw new CopilotError(CODES.NOT_FOUND, `Experiment '${id}' not found.`);
+    // A run that the app closed in the middle of: what was simulated stays, the rest never ran.
+    if ((exp.status === 'running' || exp.status === 'queued') && !running.has(id)) {
+      exp.status = 'interrupted';
+      for (const c of exp.candidates) if (c.status === 'pending' || c.status === 'running') c.status = 'skipped';
+    }
+    return exp;
+  }
+
+  function writeExperiment(exp) {
+    exp.updated_at = iso();
+    store.writeJson(expRel(exp.id), exp);
+    return exp;
+  }
+
+  /** Removes the experiments of a build that is being deleted (their candidates are copies of that build). */
+  function removeExperimentsOf(buildId) {
+    const ids = [];
+    for (const name of store.list('experiments')) {
+      const id = String(name).replace(/\.json$/, '');
+      if (!EXPERIMENT_ID_RE.test(id) || !String(name).endsWith('.json')) continue;
+      let exp;
+      try {
+        exp = store.readJson(expRel(id), null);
+      } catch {
+        continue;
+      }
+      if (exp?.build?.id === buildId) ids.push(id);
+    }
+    const busy = ids.find((id) => running.has(id));
+    if (busy) throw new CopilotError(CODES.CONFLICT, `Experiment '${busy}' of this build is still running: cancel it or wait before deleting the build.`, { experiment: busy });
+    for (const id of ids) {
+      store.remove(expRel(id));
+      store.remove(`experiments/${id}`);
+    }
+    return ids;
+  }
+
+  function listExperiments({ build } = {}) {
+    const out = [];
+    for (const name of store.list('experiments')) {
+      const id = String(name).replace(/\.json$/, '');
+      if (!EXPERIMENT_ID_RE.test(id) || !String(name).endsWith('.json')) continue;
+      try {
+        const e = readExperiment(id);
+        if (build && e.build.id !== build) continue;
+        out.push(brief(e));
+      } catch {
+        /* unreadable file: skip */
+      }
+    }
+    out.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return out;
+  }
+
+  function brief(e) {
+    const count = (s) => e.candidates.filter((c) => c.status === s).length;
+    return {
+      id: e.id,
+      title: e.title,
+      goal: e.goal,
+      status: e.status,
+      build: e.build,
+      base: e.base,
+      round: e.round,
+      parent_experiment: e.parent_experiment || null,
+      objective: e.objective,
+      candidates: e.candidates.length,
+      simulated: count('simulated'),
+      invalid: count('invalid'),
+      failed: count('failed') + count('unsupported'),
+      finalists: e.finalists || [],
+      created_at: e.created_at,
+      finished_at: e.finished_at || null,
+    };
+  }
+
+  /**
+   * Starts a campaign. Returns as soon as it is saved; the candidates run one after the other in the background
+   * (each alone on the base revision, under the same simulation config), and the file is rewritten after each.
+   */
+  async function startExperiment({ build, revision, branch, title, goal, objective = 'balanced', constraints = {}, candidates, parent_experiment, max_finalists = 5, time_limit_s = 240 } = {}) {
+    if (!OBJECTIVES.includes(objective)) throw new CopilotError(CODES.INVALID_ARGS, `objective must be one of ${OBJECTIVES.join(', ')}.`);
+    if (!Array.isArray(candidates) || !candidates.length) throw new CopilotError(CODES.INVALID_ARGS, 'An experiment needs at least one candidate.');
+    if (candidates.length > MAX_CANDIDATES) throw new CopilotError(CODES.INVALID_ARGS, `At most ${MAX_CANDIDATES} candidates per experiment; run another round for more.`);
+    const meta = engine.getBuild(build);
+    let baseRev = revision || null;
+    let baseBranch = meta.current_branch || 'main';
+    if (branch) {
+      const b = engine.listBranches(meta.id).branches.find((x) => x.name === String(branch).toLowerCase());
+      if (!b) throw new CopilotError(CODES.NOT_FOUND, `Branch '${branch}' not found.`, { branches: engine.listBranches(meta.id).branches.map((x) => x.name) });
+      baseBranch = b.name;
+      if (!baseRev) baseRev = b.head;
+    }
+    // The baseline, measured once: every candidate is compared with these numbers.
+    const snap = await engine.snapshot(meta.id, { revision: baseRev || undefined });
+    let parentRound = 0;
+    if (parent_experiment) parentRound = readExperiment(parent_experiment).round || 1;
+    const id = `exp-${crypto.randomBytes(5).toString('hex')}`;
+    const exp = {
+      schema: 1,
+      id,
+      title: clip(title || goal || 'Experiment', 120),
+      goal: clip(goal || '', 600),
+      objective,
+      constraints: {
+        min_damage_change_pct: Number.isFinite(constraints.min_damage_change_pct) ? constraints.min_damage_change_pct : null,
+        min_defense_change_pct: Number.isFinite(constraints.min_defense_change_pct) ? constraints.min_defense_change_pct : null,
+        allow_new_problems: constraints.allow_new_problems === true,
+      },
+      build: { id: snap.build.id, name: snap.build.name },
+      base: { revision: snap.revision.id, branch: baseBranch, sha256: snap.revision.sha256 },
+      round: parentRound + 1,
+      parent_experiment: parent_experiment || null,
+      simulation: snap.simulation,
+      assumptions: snap.assumptions,
+      source: snap.source,
+      pob_version: snap.pob?.version || null,
+      baseline: headline(snap.info, snap.raw),
+      baseline_warnings: snap.build_warnings || [],
+      status: 'queued',
+      stop_reason: null,
+      max_finalists: Math.max(1, Math.min(8, Number(max_finalists) || 5)),
+      time_limit_s: Math.max(20, Math.min(900, Number(time_limit_s) || 240)),
+      progress: { done: 0, total: candidates.length },
+      candidates: candidates.map((c, i) => ({
+        id: `c${i + 1}`,
+        title: clip(c.title || `Candidate ${i + 1}`, 120),
+        hypothesis: slimHypothesis({ ...c.hypothesis, title: c.title }) || {},
+        changes: c.changes,
+        status: 'pending',
+        evidence: 'hypothesis',
+      })),
+      finalists: [],
+      created_at: iso(),
+      started_at: null,
+      finished_at: null,
+    };
+    for (const c of exp.candidates) {
+      if (!Array.isArray(c.changes) || !c.changes.length) throw new CopilotError(CODES.INVALID_ARGS, `Candidate '${c.title}' has no changes.`);
+    }
+    writeExperiment(exp);
+    const state = { cancel: false, done: null };
+    running.set(id, state);
+    state.done = runExperiment(exp, state)
+      .catch((err) => {
+        log('lab: experiment crashed', { id, error: String(err?.message || err) });
+        exp.status = 'failed';
+        exp.stop_reason = clip(err?.message || err, 300);
+        exp.finished_at = iso();
+        writeExperiment(exp);
+      })
+      .finally(() => {
+        running.delete(id);
+        emit({ type: 'experiment', id, status: exp.status, progress: exp.progress });
+      });
+    emit({ type: 'experiment', id, status: exp.status, progress: exp.progress });
+    return exp;
+  }
+
+  async function runCandidate(exp, c) {
+    const t0 = Date.now();
+    const where = { build: exp.build.id, revision: exp.base.revision };
+    c.status = 'running';
+    try {
+      const { ops, unresolved } = await toOps(c.changes, where);
+      if (unresolved.length) {
+        c.status = 'invalid';
+        c.reasons = unresolved.map((u) => `#${u.index} ${u.type}${u.node ? ` '${u.node}'` : ''}: ${u.reason}`);
+        return;
+      }
+      const out = await engine.applyChanges({ ...where, ops, keepXml: true });
+      const r = out.result;
+      c.change_list = ops.map((op, i) => ({ text: describeOp(op, (r.ops || [])[i]), status: (r.ops || [])[i]?.status || 'unknown', reason: (r.ops || [])[i]?.reason || null }));
+      const bad = (r.ops || []).filter((row) => row.status !== 'applied');
+      if (bad.length) {
+        // A change set that only partly applies is not the hypothesis: its numbers would describe another build.
+        c.status = 'invalid';
+        c.reasons = opWarnings(r.ops, ops);
+        return;
+      }
+      const measured = measure(r.build, r.before, r.after);
+      c.ops = ops;
+      c.metrics = measured.after;
+      c.primary = measured.primary;
+      c.defense = measured.defense;
+      c.max_hit = measured.max_hit;
+      c.deltas = measured.deltas.slice(0, 24);
+      c.problems = measured.problems;
+      c.points_used = r.points_used ?? null;
+      c.warnings = [];
+      if ((r.unrecognized_gems || []).length) {
+        c.status = 'unsupported';
+        c.evidence = 'unsupported';
+        c.reasons = [`PoB2 does not know ${r.unrecognized_gems.map((g) => `'${g.name}'`).join(', ')}: it counts for nothing, so these numbers do not test the hypothesis.`];
+        return;
+      }
+      if (r.xml) {
+        store.writeText(candRel(exp.id, c.id), r.xml);
+        c.has_build = true;
+      }
+      c.status = 'simulated';
+      c.evidence = 'simulated';
+      const dp = measured.primary.pct;
+      const fp = measured.defense.pct;
+      if ((dp === null || Math.abs(dp) < EFFECT_EPS_PCT) && (fp === null || Math.abs(fp) < EFFECT_EPS_PCT) && !measured.deltas.some((d) => d.direction !== 'same')) {
+        c.verdict = 'no_measured_effect';
+        c.evidence = 'unsupported';
+        c.warnings.push(`NO_MEASURED_EFFECT: ${NO_EFFECT_NOTE}`);
+      }
+    } catch (err) {
+      const e = isCopilotError(err) ? err : new CopilotError(CODES.ENGINE_ERROR, String(err?.message || err));
+      c.status = 'failed';
+      c.evidence = 'hypothesis';
+      c.reasons = [`${e.code}: ${clip(e.message, 300)}`];
+      if (e.code === CODES.POB_NOT_CONFIGURED) throw e; // nothing else can run either
+    } finally {
+      c.duration_ms = Date.now() - t0;
+    }
+  }
+
+  /** Feasibility, score, Pareto frontier and finalists, from what was simulated so far. */
+  function evaluate(exp) {
+    const k = exp.constraints;
+    const sim = exp.candidates.filter((c) => c.status === 'simulated');
+    for (const c of sim) {
+      const dp = c.primary?.pct ?? 0;
+      const fp = c.defense?.pct ?? 0;
+      c.violations = [];
+      if (k.min_damage_change_pct !== null && dp < k.min_damage_change_pct) c.violations.push(`damage ${dp}% is below the limit of ${k.min_damage_change_pct}%`);
+      if (k.min_defense_change_pct !== null && fp < k.min_defense_change_pct) c.violations.push(`defense ${fp}% is below the limit of ${k.min_defense_change_pct}%`);
+      if (!k.allow_new_problems && (c.problems || []).length) c.violations.push(...c.problems);
+      c.feasible = !c.violations.length;
+      c.score = round(objectiveScore(exp.objective, dp, fp), 2);
+      if (c.verdict !== 'no_measured_effect') c.verdict = dp >= EFFECT_EPS_PCT && fp >= -EFFECT_EPS_PCT ? 'improves' : fp >= EFFECT_EPS_PCT && dp >= -EFFECT_EPS_PCT ? 'improves' : dp > 0 || fp > 0 ? 'tradeoff' : 'worse';
+    }
+    // Pareto over (damage %, defense %) among feasible candidates, with the baseline itself as the point (0, 0):
+    // keeping the build as it is costs nothing, so a candidate worse on both axes is dominated by it.
+    const points = sim.filter((c) => c.feasible && c.verdict !== 'no_measured_effect').map((c) => ({ id: c.id, d: c.primary?.pct ?? 0, f: c.defense?.pct ?? 0 }));
+    const all = [...points, { id: 'baseline', d: 0, f: 0 }];
+    for (const c of sim) {
+      c.pareto = false;
+      c.dominated_by = null;
+    }
+    for (const p of points) {
+      const dom = all.find((q) => q.id !== p.id && q.d >= p.d && q.f >= p.f && (q.d > p.d || q.f > p.f));
+      const c = sim.find((x) => x.id === p.id);
+      c.pareto = !dom;
+      c.dominated_by = dom ? dom.id : null;
+    }
+    const eligible = sim.filter((c) => c.feasible && c.verdict !== 'no_measured_effect');
+    // The provider's order applies only to candidates it judged; the measured score alone orders the rest.
+    const ranked = sim.some((c) => c.judgment) && typeof decision?.rank === 'function' ? decision.rank(eligible, { objective: exp.objective }) : rankCandidates(eligible, { objective: exp.objective });
+    const finalists = [];
+    for (const c of ranked) {
+      if (finalists.length >= exp.max_finalists) break;
+      if (c.pareto) finalists.push(c.id);
+    }
+    // Originality: the best exotic candidate that beats the baseline on some axis stays among the finalists even when
+    // a conventional one dominates it (vision document, 9.3).
+    const exotic = ranked.find((c) => c.hypothesis?.exotic && !finalists.includes(c.id) && c.dominated_by !== 'baseline');
+    if (exotic) {
+      if (finalists.length >= exp.max_finalists) finalists.pop();
+      finalists.push(exotic.id);
+      exotic.kept_as = 'exotic';
+    }
+    exp.finalists = finalists;
+    exp.frontier = points.filter((p) => sim.find((c) => c.id === p.id)?.pareto).map((p) => p.id);
+  }
+
+  async function runExperiment(exp, state) {
+    exp.status = 'running';
+    exp.started_at = iso();
+    writeExperiment(exp);
+    const deadline = Date.now() + exp.time_limit_s * 1000;
+    for (const c of exp.candidates) {
+      if (state.cancel) {
+        exp.stop_reason = 'cancelled';
+        break;
+      }
+      if (Date.now() > deadline) {
+        exp.stop_reason = 'time_limit';
+        break;
+      }
+      try {
+        await runCandidate(exp, c);
+      } catch (err) {
+        exp.stop_reason = `${err?.code || 'ENGINE_ERROR'}: ${clip(err?.message, 240)}`;
+        break;
+      }
+      exp.progress.done += 1;
+      evaluate(exp);
+      writeExperiment(exp);
+      emit({ type: 'candidate', id: exp.id, candidate: c.id, status: c.status, progress: exp.progress });
+    }
+    for (const c of exp.candidates) if (c.status === 'pending' || c.status === 'running') c.status = 'skipped';
+    evaluate(exp);
+    if (judging() && !state.cancel) {
+      // After every number is in: one judgment per simulated candidate. A failure here never fails the experiment.
+      try {
+        await decision.judge(exp);
+      } catch (err) {
+        exp.decision = { provider: decision.id || 'external', judged: 0, failed: 0, error: { code: 'PROVIDER_ERROR', error: clip(err?.message || err, 200) }, at: iso() };
+      }
+      evaluate(exp);
+    }
+    exp.status = exp.stop_reason === 'cancelled' ? 'cancelled' : exp.stop_reason && exp.stop_reason !== 'time_limit' ? 'failed' : 'done';
+    exp.finished_at = iso();
+    writeExperiment(exp);
+  }
+
+  /** Waits for a running experiment up to `ms`; resolves with the experiment as it is then. */
+  async function waitExperiment(id, ms = 0) {
+    const state = running.get(id);
+    if (state && ms > 0) {
+      let timer;
+      await Promise.race([state.done, new Promise((resolve) => (timer = setTimeout(resolve, ms)))]);
+      clearTimeout(timer);
+    }
+    return readExperiment(id);
+  }
+
+  function cancelExperiment(id) {
+    const exp = readExperiment(id);
+    const state = running.get(id);
+    if (!state) return { experiment: exp, cancelled: false };
+    state.cancel = true;
+    return { experiment: exp, cancelled: true };
+  }
+
+  /**
+   * A simulated candidate becomes a revision on a branch (created from the experiment's base revision when new).
+   * When the branch still points at the base revision the candidate's saved build is used as it is; when the branch
+   * moved on, the candidate's changes are applied again on its head, so nothing there is lost.
+   */
+  async function promoteCandidate({ experiment, candidate, branch, label } = {}) {
+    const exp = readExperiment(experiment);
+    const c = exp.candidates.find((x) => x.id === candidate);
+    if (!c) throw new CopilotError(CODES.NOT_FOUND, `Candidate '${candidate}' not found in ${exp.id}.`, { candidates: exp.candidates.map((x) => x.id) });
+    if (c.status !== 'simulated' || !c.ops) throw new CopilotError(CODES.CONFLICT, `Candidate '${candidate}' was not simulated (${c.status}); it cannot become a revision.`);
+    const wanted = branch || `lab-${exp.id.slice(4, 10)}-${c.id}`;
+    const branches = engine.listBranches(exp.build.id).branches;
+    let target = branches.find((b) => b.name === String(wanted).toLowerCase());
+    let created = false;
+    if (!target) {
+      target = (await engine.createBranch(exp.build.id, wanted, { from: exp.base.revision, note: clip(`${exp.title}: ${c.title}`, 200) })).branch;
+      created = true;
+    }
+    const extra = { experiment: exp.id, candidate: c.id, hypothesis: c.hypothesis };
+    const text = label || c.title;
+    let revision;
+    let verified;
+    if (target.head === exp.base.revision && c.has_build) {
+      const xml = store.readText(candRel(exp.id, c.id), null);
+      if (!xml) throw new CopilotError(CODES.NOT_FOUND, 'The saved build of this candidate is missing; run the experiment again.');
+      const out = await engine.addLabRevision({ build: exp.build.id, branch: target.name, xml, parents: [exp.base.revision], label: text, reason: 'experiment', changes: c.ops, extra });
+      revision = out.revision;
+      verified = out.snapshot ? headline(out.snapshot.info, out.snapshot.raw) : null;
+    } else {
+      const out = await engine.applyChanges({ build: exp.build.id, branch: target.name, ops: c.ops, save: true, label: text, extra });
+      const bad = (out.result.ops || []).filter((row) => row.status !== 'applied');
+      revision = out.saved.revision;
+      verified = headline(out.saved.snapshot.info, out.saved.snapshot.raw);
+      if (bad.length) verified.partial = opWarnings(out.result.ops, c.ops);
+    }
+    c.promoted = { branch: target.name, revision: revision.id, at: iso() };
+    writeExperiment(exp);
+    const warnings = [];
+    const drift = target.head === exp.base.revision ? driftWarning(c.metrics, verified) : null;
+    if (drift) warnings.push(drift);
+    if (verified?.partial) warnings.push(...verified.partial);
+    return {
+      build: exp.build,
+      experiment: exp.id,
+      candidate: { id: c.id, title: c.title },
+      branch: target.name,
+      branch_created: created,
+      revision: { id: revision.id, parent: revision.parent, label: revision.label },
+      verified,
+      expected: c.metrics,
+      warnings,
+      note: `The build's current branch did not change. switch_build_branch('${target.name}') makes this the working version; merge_build_branch brings it into another branch.`,
+      source: exp.source,
+      as_of: iso(),
+    };
+  }
+
+  // ---- branches: graph, diff, merge ---------------------------------------------------------------------------------------
+  function versionGraph(build) {
+    const out = engine.listBranches(build);
+    return {
+      build: { id: out.build.id, name: out.build.name },
+      current_branch: out.current,
+      current_revision: out.build.current_revision,
+      branches: out.branches,
+      revisions: out.revisions.map((r) => ({
+        id: r.id,
+        branch: r.branch || 'main',
+        parents: r.parents || (r.parent ? [r.parent] : []),
+        label: r.label,
+        reason: r.reason,
+        created_at: r.created_at,
+        changes: Array.isArray(r.changes) ? r.changes.length : 0,
+        change_list: Array.isArray(r.changes) ? r.changes.slice(0, 12).map((op) => describeOp(op)) : [],
+        experiment: r.extra?.experiment || null,
+        hypothesis: r.extra?.hypothesis?.title || null,
+      })),
+      as_of: iso(),
+      source: 'copilot build store',
+    };
+  }
+
+  const canonical = new Map();
+  function gemKey(g) {
+    return String(g.name || g.gemId || '?');
+  }
+
+  /** What changed between two revisions, read from their files (tree nodes, gems, items, config), plus PoB2's numbers. */
+  async function diffRevisions({ build, a, b } = {}) {
+    const meta = engine.getBuild(build);
+    const cmp = await engine.compare({ a: { build: meta.id, revision: a }, b: { build: meta.id, revision: b } });
+    if (cmp.a.revision.id === cmp.b.revision.id) throw new CopilotError(CODES.INVALID_ARGS, 'a and b are the same revision.');
+    // Both sides as PoB2 writes them: a raw import against a saved revision would show reordered groups as changes.
+    const facts = async (id) => {
+      const rev = cmp.a.revision.id === id ? cmp.a.revision : cmp.b.revision;
+      const key = `${meta.id}:${rev.sha256 || id}`;
+      if (!canonical.has(key)) {
+        if (canonical.size > 40) canonical.clear();
+        canonical.set(key, await engine.canonicalFacts({ build: meta.id, revision: id }));
+      }
+      return canonical.get(key);
+    };
+    const fa = await facts(cmp.a.revision.id);
+    const fb = await facts(cmp.b.revision.id);
+    const activeSpec = (f) => f.treeSpecs.find((s) => s.active) || f.treeSpecs[0] || { nodes: [] };
+    const na = new Set(activeSpec(fa).nodes);
+    const nb = new Set(activeSpec(fb).nodes);
+    const addedIds = [...nb].filter((n) => !na.has(n));
+    const removedIds = [...na].filter((n) => !nb.has(n));
+    let names = new Map();
+    if (addedIds.length + removedIds.length && addedIds.length + removedIds.length <= 120) {
+      try {
+        const found = (await engine.lua('find_nodes', { queries: [...addedIds, ...removedIds].map(Number) }, { build: meta.id, revision: cmp.b.revision.id })).result.results || [];
+        names = new Map(found.map((r) => [Number(r.query), r.matches?.[0] || null]));
+      } catch {
+        /* names are a nicety: ids still tell the difference */
+      }
+    }
+    const nodeRow = (id) => {
+      const n = names.get(Number(id));
+      return { id: Number(id), name: n?.name || null, type: n?.type || null };
+    };
+    const activeSkills = (f) => (f.skillSets.find((s) => s.active) || f.skillSets[0] || { groups: [] }).groups;
+    const ga = activeSkills(fa);
+    const gb = activeSkills(fb);
+    const gems = [];
+    for (let i = 0; i < Math.max(ga.length, gb.length); i++) {
+      const la = (ga[i]?.gems || []).map(gemKey);
+      const lb = (gb[i]?.gems || []).map(gemKey);
+      const added = lb.filter((g) => !la.includes(g));
+      const removed = la.filter((g) => !lb.includes(g));
+      if (added.length || removed.length) gems.push({ group: i + 1, label: gb[i]?.label || ga[i]?.label || lb[0] || la[0] || '', added, removed });
+    }
+    const slotsOf = (f) => {
+      const set = f.items.sets.find((s) => s.active) || f.items.sets[0] || { slots: {} };
+      const out = {};
+      for (const [slot, id] of Object.entries(set.slots)) {
+        const it = f.items.byId.get(id);
+        if (it) out[slot] = it;
+      }
+      return out;
+    };
+    const sa = slotsOf(fa);
+    const sb = slotsOf(fb);
+    const items = [];
+    for (const slot of new Set([...Object.keys(sa), ...Object.keys(sb)])) {
+      const x = sa[slot];
+      const y = sb[slot];
+      const same = x && y && x.name === y.name && x.base === y.base && JSON.stringify(x.mods) === JSON.stringify(y.mods);
+      if (!same) items.push({ slot, before: x ? { name: x.name, base: x.base, rarity: x.rarity } : null, after: y ? { name: y.name, base: y.base, rarity: y.rarity } : null });
+    }
+    const config = [];
+    for (const key of new Set([...Object.keys(fa.config), ...Object.keys(fb.config)])) {
+      if (fa.config[key] !== fb.config[key]) config.push({ key, before: fa.config[key] ?? null, after: fb.config[key] ?? null });
+    }
+    const primary = m.primaryMetric(cmp.a.info, cmp.a.raw);
+    return {
+      build: { id: meta.id, name: meta.name },
+      a: { revision: cmp.a.revision.id, branch: cmp.a.revision.branch || 'main', label: cmp.a.revision.label, summary: headline(cmp.a.info, cmp.a.raw) },
+      b: { revision: cmp.b.revision.id, branch: cmp.b.revision.branch || 'main', label: cmp.b.revision.label, summary: headline(cmp.b.info, cmp.b.raw) },
+      primary: change(primary.field, cmp.a.raw, cmp.b.raw, 1),
+      defense: defenseChange(cmp.a.raw, cmp.b.raw),
+      deltas: m.deltas(cmp.a.raw, cmp.b.raw, { primaryField: primary.field }),
+      passives: { added: addedIds.map(nodeRow), removed: removedIds.map(nodeRow) },
+      gems,
+      items,
+      config,
+      level: m.num(cmp.a.raw, 'CharacterLevel') !== m.num(cmp.b.raw, 'CharacterLevel') ? { before: m.num(cmp.a.raw, 'CharacterLevel'), after: m.num(cmp.b.raw, 'CharacterLevel') } : null,
+      evidence: 'simulated',
+      assumptions: cmp.a.assumptions,
+      source: cmp.a.source,
+      as_of: cmp.b.as_of,
+    };
+  }
+
+  /** The revisions of `branch` since it left its base, oldest first. */
+  function branchOwnRevisions(graph, branchName) {
+    const branch = graph.branches.find((b) => b.name === branchName);
+    const byId = new Map(graph.revisions.map((r) => [r.id, r]));
+    const out = [];
+    let cur = byId.get(branch.head);
+    while (cur && cur.id !== branch.base && (cur.branch || 'main') === branchName) {
+      out.unshift(cur);
+      cur = byId.get(cur.parent);
+    }
+    return out;
+  }
+
+  /**
+   * Brings a branch into another. A merge never adds up deltas: 'reapply' applies the branch's recorded changes again
+   * on the target's head (optionally only some revisions) and PoB2 recalculates the combined build; 'adopt' takes the
+   * branch's build as it is. Either way the result is a new revision on the target with both parents.
+   */
+  async function mergeBranch({ build, from, into, mode = 'reapply', revisions, label } = {}) {
+    const meta = engine.getBuild(build);
+    const graph = engine.listBranches(meta.id);
+    const find = (name) => graph.branches.find((b) => b.name === String(name || '').trim().toLowerCase());
+    const src = find(from);
+    const dst = find(into || graph.current);
+    if (!src) throw new CopilotError(CODES.NOT_FOUND, `Branch '${from}' not found.`, { branches: graph.branches.map((b) => b.name) });
+    if (!dst) throw new CopilotError(CODES.NOT_FOUND, `Branch '${into}' not found.`, { branches: graph.branches.map((b) => b.name) });
+    if (src.name === dst.name) throw new CopilotError(CODES.INVALID_ARGS, 'from and into are the same branch.');
+    if (src.head === dst.head) throw new CopilotError(CODES.CONFLICT, `'${src.name}' and '${dst.name}' already point at the same revision.`);
+    const before = await engine.snapshot(meta.id, { revision: dst.head });
+    const text = label || `merge ${src.name} into ${dst.name}`;
+    let revision;
+    let after;
+    let applied = null;
+    const warnings = [];
+    if (mode === 'adopt') {
+      const xml = engine.exportBuild(meta.id, { revision: src.head }).xml;
+      const out = await engine.addLabRevision({ build: meta.id, branch: dst.name, xml, parents: [dst.head, src.head], label: text, reason: 'merge', extra: { merge: { from: src.name, mode } } });
+      revision = out.revision;
+      after = out.snapshot;
+      warnings.push(`ADOPTED: '${dst.name}' now holds the build of '${src.name}' as it is; changes made only on '${dst.name}' since the branches split are not in this revision (they stay in the history).`);
+    } else {
+      const own = branchOwnRevisions({ branches: graph.branches, revisions: graph.revisions }, src.name);
+      const picked = Array.isArray(revisions) && revisions.length ? own.filter((r) => revisions.includes(r.id)) : own;
+      if (Array.isArray(revisions) && revisions.length && picked.length !== revisions.length) {
+        throw new CopilotError(CODES.INVALID_ARGS, `Some revisions are not part of branch '${src.name}'.`, { branch_revisions: own.map((r) => r.id) });
+      }
+      const without = picked.filter((r) => !Array.isArray(r.changes) || !r.changes.length);
+      if (!picked.length || without.length) {
+        throw new CopilotError(CODES.CONFLICT, `Branch '${src.name}' has revisions without recorded changes (${without.map((r) => r.id).join(', ') || 'none at all'}), so they cannot be applied again. Use mode 'adopt' to take the branch as it is.`, {
+          revisions: own.map((r) => ({ id: r.id, reason: r.reason, changes: (r.changes || []).length })),
+        });
+      }
+      const ops = picked.flatMap((r) => r.changes);
+      const out = await engine.applyChanges({ build: meta.id, branch: dst.name, ops, save: true, label: text, mergeParents: [src.head], extra: { merge: { from: src.name, mode: 'reapply', revisions: picked.map((r) => r.id) } } });
+      revision = out.saved.revision;
+      after = out.saved.snapshot;
+      applied = ops.map((op, i) => ({ text: describeOp(op, (out.result.ops || [])[i]), status: (out.result.ops || [])[i]?.status || 'unknown', reason: (out.result.ops || [])[i]?.reason || null }));
+      warnings.push(...opWarnings(out.result.ops, ops));
+    }
+    const primary = m.primaryMetric(before.info, before.raw);
+    warnings.push(...newProblems(before.raw, after.raw));
+    return {
+      build: { id: meta.id, name: meta.name },
+      merged: { from: src.name, into: dst.name, mode },
+      revision: { id: revision.id, branch: dst.name, parents: revision.parents || [revision.parent], label: revision.label },
+      applied,
+      before: headline(before.info, before.raw),
+      after: headline(after.info, after.raw),
+      primary: change(primary.field, before.raw, after.raw, 1),
+      defense: defenseChange(before.raw, after.raw),
+      deltas: m.deltas(before.raw, after.raw, { primaryField: primary.field }),
+      evidence: 'simulated',
+      warnings,
+      assumptions: after.assumptions,
+      source: after.source,
+      as_of: after.as_of,
+    };
+  }
+
+  async function shutdown() {
+    for (const state of running.values()) state.cancel = true;
+    await Promise.allSettled([...running.values()].map((s) => s.done));
+  }
+
+  return {
+    CHANGE_TYPES,
+    MAX_CANDIDATES,
+    applyChanges,
+    toOps,
+    startExperiment,
+    waitExperiment,
+    getExperiment: readExperiment,
+    listExperiments,
+    removeExperimentsOf,
+    cancelExperiment,
+    promoteCandidate,
+    versionGraph,
+    diffRevisions,
+    mergeBranch,
+    onEvent(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    isRunning: (id) => running.has(id),
+    shutdown,
+  };
+}
+
+module.exports = { createLab, CHANGE_TYPES, MAX_CANDIDATES };

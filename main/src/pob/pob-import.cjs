@@ -185,6 +185,7 @@ async function importPobCode(rawInput, destPath = '') {
     xmlText = decodePobCode(input);
   }
 
+  if (xmlText.length > MAX_IMPORT_XML_BYTES) throw new Error('build too large');
   const { xmlBytes, meta } = parseAndExtractBuildMeta(xmlText);
   const result = {
     xml_path: '',

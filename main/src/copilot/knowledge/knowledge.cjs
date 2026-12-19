@@ -6,7 +6,7 @@
  * Sources, in order of preference (docs/copiloto/dados.md):
  *  1. The player's Path of Building 2 folder (Data/, TreeData/): the same data the calculation engine uses, of the PoB2
  *     version the player has. Nothing of PoB2 ships with the app.
- *  2. Data already in the app: Portuguese names (renderer/public/data/*-pt.json) and guides (content/guides).
+ *  2. Data already in the app: Portuguese names (content/data/*-pt.json) and guides (content/guides).
  *
  * The index is cached on disk (<dataDir>/copilot/knowledge/index.json) and rebuilt when the PoB2 files, the app version
  * or the index format change. All text is game/guide DATA: it is searched and returned, never interpreted.
@@ -35,9 +35,9 @@ function appVersion() {
   }
 }
 
-/** Folders that may hold the app's Portuguese name tables: dev tree first, then the packaged Angular output. */
+/** Folder with the app's Portuguese name tables (same place in the repository and in the packaged app). */
 function defaultNamesDirs() {
-  return [path.join(REPO, 'renderer', 'public', 'data'), path.join(REPO, 'dist', 'lodestar', 'browser', 'data')];
+  return [path.join(REPO, 'content', 'data')];
 }
 
 function firstExisting(dirs, file) {
@@ -897,7 +897,7 @@ function createKnowledge({ pobPath, contentDir, dataDir, namesDirs, log = () => 
       classes: s.info?.classes ?? [],
       sources: [
         s.program ? 'Path of Building 2 (player folder): Data/Gems.lua, Data/Skills, Data/Bases, Data/Uniques, Data/Mod*.lua, TreeData' : 'Path of Building 2: NOT FOUND (gems, passives, items and mods unavailable)',
-        'App: renderer/public/data/names-pt.json and gem-names-pt.json (Portuguese names, from poe2db.tw)',
+        'App: content/data/names-pt.json and gem-names-pt.json (Portuguese names, from poe2db.tw)',
         content ? 'App: content/guides (guides in pt-BR and en)' : 'App guides: not available in this build',
       ],
       notes: ['game_version is the newest passive tree PoB2 ships (TreeData folder name); PoB2 may lag a game patch by days.'],

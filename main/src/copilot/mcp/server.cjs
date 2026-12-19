@@ -79,10 +79,7 @@ async function startStdioServer({ dataDir, pobPath, verbose = false, env = proce
   const { createCopilot, defaultDataDir } = require('../index.cjs');
   const log = verbose ? (msg, meta) => process.stderr.write(`[copilot] ${msg} ${meta ? JSON.stringify(meta) : ''}\n`) : () => {};
   const root = dataDir || defaultDataDir(env);
-  // GGG's official exchange as a second market source, like the app and the chat (fetched only when a market tool asks).
-  let cxClient = null;
-  const cx = () => (cxClient ??= require('../../economy/currency-exchange.cjs').createCurrencyExchange({ userDataDir: root, ...(verbose ? { log } : {}) }));
-  const copilot = createCopilot({ dataDir: root, pobPath: pobPath || undefined, log, cx });
+  const copilot = createCopilot({ dataDir: root, pobPath: pobPath || undefined, log });
   const server = createMcpServer(copilot.toolbox, { log });
   const transport = new StdioServerTransport();
   let closing = null;

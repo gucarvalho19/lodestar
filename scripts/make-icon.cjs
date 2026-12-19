@@ -29,6 +29,5 @@ app.whenReady().then(async () => {
   const out = path.join(__dirname, '..', 'build');
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'icon.png'), img.resize({ width: 512, height: 512 }).toPNG());
-  fs.writeFileSync(path.join(__dirname, '..', 'renderer', 'public', 'favicon.png'), img.resize({ width: 64, height: 64 }).toPNG());
   app.quit();
 });

@@ -4,11 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
-// Built app first; the source copy serves tests and the dev run before the first build.
-const CATALOG_FILES = [
-  path.join(ROOT, 'dist', 'lodestar', 'browser', 'data', 'gem-catalog.json'),
-  path.join(ROOT, 'renderer', 'public', 'data', 'gem-catalog.json'),
-];
+// Same place in the repository and in the packaged app (content/data goes into the package).
+const CATALOG_FILES = [path.join(ROOT, 'content', 'data', 'gem-catalog.json')];
 const ITEM_CATALOG_FILES = CATALOG_FILES.map((f) => path.join(path.dirname(f), 'item-catalog.json'));
 const MAX_NOTES_CHARS = 8000;
 const MAX_NODE_DEPTH = 40;

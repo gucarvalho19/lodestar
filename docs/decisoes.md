@@ -918,3 +918,275 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   sem `current`; só caminhos `/poe2/api/economy/`), `test:copilot-agent` (seção nova do prompt),
   `test:copilot-market-live` (ao vivo, 2026-12-18: liga Conquerors of Wraeclast, 3 pedidos). `trade.cjs` não tem teste
   automático; foi exercitado com o Electron simulado (poe.ninja ok, primeira liga fora do trade, poe.ninja fora do ar).
+- **Nota da integração na branch `gucarvalho19/lodestar-ui` (2026-12-19):** nela, `main/src/trade/trade.cjs`,
+  `dataParser/import-icons.mjs`, `test:copilot-upgrader` e a tela Studio do Angular não existem mais (D27, D32), então
+  essas mudanças da D24 não foram trazidas. A frase pedindo o código do PoB vive em `ui/src/features/build/text.ts`
+  (`build.err.NINJA_LINK`, a partir de `details.reason: 'ninja-link'`); a recusa dos quatro formatos de link e a lista
+  do importador do app passaram a ser testadas em `test:copilot-engine`.
+
+## D25: Novo rumo, Build Lab: laboratório de builds por conversa, com o PoB2 como única fonte de números (aceita, 2026-12-17; MVP feito na branch, merge na `main` depende do usuário)
+- **O quê:** o produto passa a ser um aplicativo separado do jogo para planejar, modificar, comparar e otimizar builds por
+  conversa. O agente propõe hipóteses e escolhe o que testar; o Path of Building 2 calcula. Substitui o rumo da D11
+  (copiloto dentro de um app de apoio ao jogo). Documento de visão do usuário (2026-12-17, fora do repositório):
+  "PoE2 Build Lab, visão e arquitetura". O que existe e como testar: `copiloto/build-lab.md`.
+- **Por quê (do documento de visão):** quem gera build só por conversa inventa números; quem só calcula não investiga.
+  O diferencial é o ciclo hipótese, experimento, evidência, com a build versionada.
+- **Escopo do MVP (seção 18 do documento):** importar uma build, editar e comparar alterações reais, manter revisões e
+  branches e executar uma pequena campanha de experimentação por chat.
+- **Decisões de arquitetura tomadas na implementação:**
+  1. **Continua desktop (Electron), não web.** O documento descreve um app web com Next.js, PostgreSQL e workers. O MVP
+     reaproveita o que já rodava e estava testado: o PoB2 headless (`main/src/pob/`), o motor e as ferramentas
+     (`main/src/copilot/`), o agente com três provedores e a interface Angular. O PoB2 fica na máquina do jogador e o app
+     funciona sem login e sem servidor (D4). Migrar para web é decisão futura; o backend é Node puro, sem `electron`.
+  2. **Armazenamento em arquivos JSON e XML** (`store/build-store.cjs`, `lab/lab.cjs`), não PostgreSQL: um usuário, uma
+     máquina. Cada revisão é um arquivo que nunca é reescrito, com SHA-256.
+  3. **Mudanças estruturadas, nunca XML escrito pelo modelo** (`apply_build_changes`; lista em `build-lab.md` §2). Quem
+     grava a build é o próprio PoB2 (`build:SaveDB`), e a revisão salva é carregada de novo para conferir os números.
+  4. **Branches e merge:** `main` é a build do jogador; ideias vivem em branches. Merge nunca soma deltas: reaplica as
+     mudanças gravadas e recalcula a build inteira, ou adota a branch como está (`build-lab.md` §3).
+  5. **Experimentos:** candidatos isolados sobre a mesma base, situação por candidato (`simulated`, `invalid`,
+     `unsupported`, `failed`, `skipped`), limites, fronteira de Pareto em dano e vida efetiva, finalistas, e o melhor
+     candidato exótico viável preservado (`build-lab.md` §4). O resultado diz que é o melhor entre os testados.
+  6. **Telas a partir do resultado das ferramentas:** o resultado leva `view` só com ids, o agente o copia para
+     `tool_result.info`, e a tela lê os dados de novo pela ferramenta (`build-lab.md` §5). Vale a regra da D21: o backend
+     manda campos, a tela escreve o texto.
+  7. **Confirmação:** gravar na `main` ou na branch atual e fazer merge pedem confirmação no chat; gravar em outra
+     branch e guardar um candidato não pedem, porque nada do jogador muda. Os botões da tela são ação do próprio jogador.
+  8. **Jev fica fora.** Existe só a interface de provedor de decisão (`lab/decision.cjs`, hoje `heuristic-local`). O
+     documento de visão condiciona a integração a um benchmark contra heurísticas; ele não foi feito. (Revisto na D28:
+     o Jev entrou como opção desligada por padrão.)
+- **Fora do MVP:** sandbox de mecânicas, comparação com builds públicas, busca evolutiva própria, banco vetorial, OAuth
+  da GGG, qualquer automação do jogo (`build-lab.md` §6).
+- **Conferido (observado, 2026-12-17):** `test:copilot-lab-engine` passa 12 de 12 no PoB2 0.26.0. No app em modo dev,
+  com o provedor `claude-code`, um pedido de "4 ideias diferentes para ganhar dano sem perder defesa" fez o agente
+  pesquisar, rodar um experimento de 4 candidatos e responder separando simulado, hipótese e não verificado; guardar um
+  candidato em branch e abrir a comparação pela tela funcionaram.
+- **Limite conhecido:** o PoB2 é uma calculadora. Um candidato com DPS maior pode depender de recurso que a build não
+  sustenta (no teste, um suporte que exige Glory); o agente avisa quando encontra isso no texto da gema, mas nada no app
+  prova que a build joga bem.
+
+## D26: Sincronização com o Guia v0.9.4 (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+- **Observado:** `upstream/main` na v0.9.4, 28 commits depois do último ponto trazido (v0.9.2, D20). Trouxe, entre
+  outros: aba Castelos, atos 5 e 6 da campanha, regex de mapas refeito, dados de craft da 1.0, endurecimento de segurança
+  (só as telas do app falam com o app, configuração conferida antes de salvar, PoB só de pasta achada, escolhida ou
+  confirmada, `npm test` no CI) e correções de code review.
+- **Como foi feito:** `git fetch --no-tags upstream && git merge upstream/main` (commit `0847185`), antes da redução da
+  D27, para que o que ficou (segurança, PoB, importadores, updater) já viesse na versão nova.
+- **Versão:** `package.json` fica `lodestar` **0.9.4** (mesma regra da D10 e da D20).
+- **Conflitos (10 arquivos):** `package.json` e `package-lock.json` (nome e scripts dos dois lados; lock do Lodestar com a
+  versão nova), `main/src/main.cjs` (`security.stripTestEnv` do upstream mais a remoção de `LODESTAR_COPILOT_MOCK` no
+  empacotado), `renderer/src/web/shell/shell.component.{html,scss,ts}` (versão do upstream com o nome Lodestar),
+  `scripts/publish-release.ps1` e `scripts/test-tablet-trade.mjs` (upstream com os nomes e o User-Agent do Lodestar),
+  `dataParser/import-poe2db-regex.mjs` (as importações dos dois lados) e `docs/PRIVACIDADE.md`.
+- **Workflows:** o upstream mexeu em `.github/workflows/`; os arquivos vieram no merge e nada foi ligado ou desligado no
+  GitHub por esta tarefa.
+- **Próximas sincronizações:** depois da D27 quase tudo o que o Guia muda são arquivos que o Lodestar apagou, então o
+  merge vai acusar conflito de "modificado lá, apagado aqui" em massa. Vale trazer só o que toca `main/src/pob/`,
+  `main/src/follow/`, `main/src/app/` (segurança, updater) e os testes deles, por `git checkout upstream/main -- <caminho>`
+  ou cherry-pick, e conferir contra as regras da GGG como na D20.
+
+## D27: O app fica reduzido ao Build Lab; sai o que era apoio dentro do jogo (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+- **O quê (pedido do usuário, 2026-12-17: "remova tudo que não for mais necessário"):** o repositório foi de 3846 para
+  cerca de 330 arquivos rastreados.
+- **Saiu:**
+  - Processo principal: overlays e janelas de jogo, atalhos globais, clipboard, foco do jogo, `win32`, leitura do log do
+    jogo, trade e login do site de trade, economia, loot filter, castelos, anoints, OBS, bandeja, selo do canal e o modo
+    de gravação (D9).
+  - Copiloto: voz (sidecar Python), chance e custo de craft (D19), builds do Upgrader (D13) e a pasta compartilhada da
+    D23, a bolsa da GGG (D12), a janela de item.
+  - Renderer: todas as telas antigas e o parser de item; o i18n foi de 3252 para cerca de 450 chaves por idioma.
+  - Dados e scripts: `dataParser` e `content` quase inteiros, 60 testes e utilitários dos recursos removidos, a
+    dependência `rrweb`. `npm run build` é só o `ng build` e `npm run dev` não gera mais `content`.
+- **Ficou, e por quê:** `main/src/pob/` (o motor; `pob-host-process.cjs` carrega avaliador, import, trader, trust e
+  veredito, e os testes deles passam); `main/src/follow/` (leitores de link que o `site-importer.cjs` usa, D14);
+  `gem-catalog.json` e `item-catalog.json` (lidos pelo importador; os geradores saíram, então são dados estáticos);
+  segurança, updater, splash e exportação de arquivo em `main/src/app/`; notas do jogador (D15), conhecimento e wiki
+  (D17), PoE2DB opcional (D18), mercado pelo poe.ninja, aviso de versão do PoB2 (D16).
+- **Efeito sobre decisões anteriores:** D9, D12, D13, D19 e D23 deixam de ter código (ficam como histórico). D2, D3 e D6
+  ficam mais simples: o app não lê tela, clipboard, log nem memória do jogo, não manda input e não faz login no site de
+  trade. O aviso "This product isn't affiliated with or endorsed by Grinding Gear Games in any way." está em Ajuda e sobre.
+- **Dados do jogador:** nada em `%APPDATA%\lodestar` foi apagado. As builds que estavam no Upgrader não aparecem na
+  lista do Build Lab (ele usa o cadastro próprio, `copilot/builds/`); basta importar de novo o código ou o link.
+- **Recuperar algo:** tudo o que saiu está no histórico do Git antes desta branch (`main` em `c6438d2`) e no Guia do
+  Exilado.
+- **Pendente, decisão do usuário:**
+  - `.github/workflows/**` e `cloudflare/` não foram tocados; o CI herdado roda `npm test`, que agora cobre só o que
+    ficou.
+  - `docs/POLITICAS_GGG.md`, `docs/SEGURANCA.md` e `docs/PRIVACIDADE.md` ainda descrevem o Guia inteiro e precisam ser
+    reescritos para o Build Lab antes de uma release.
+  - Os guias em `content/guides` ainda citam o filtro e o regex do app antigo.
+  - Wiki, Discord e página de apoio do Guia (D7) continuam como estavam onde ainda aparecem.
+
+## D28: Jev como provedor de decisão opcional do Build Lab (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** a D25 (item 8) deixou o Jev fora até um benchmark contra a heurística. O usuário pediu a integração
+  agora, com a chave dele, pelo console da TypeSafe ou pelo Vercel AI Gateway.
+- **Decisão:**
+  1. **Opcional e desligado por padrão**, no mesmo molde do PoE2DB (D18): só com a chave do próprio jogador, guardada
+     com `safeStorage`; nenhuma chave no código. Sem chave ou desligado, nenhum pedido sai e o laboratório funciona
+     igual.
+  2. **Julgamento, não medida.** O Jev só vê candidatos que o PoB2 já simulou e responde três perguntas
+     (`goal_fit`, `upkeep_risk`, `mechanism_explains`). O resultado fica em `candidate.judgment` com
+     `evidence: 'judgment'` e multiplica a nota heurística por um fator de 0,3 a 1. Nenhum número de build vem dele;
+     viabilidade, limites e Pareto continuam só do PoB2. A regra "os números vêm do motor" não muda.
+  3. **Duas origens de chave:** TypeSafe direto (`api.typesafe.ai`, `jev-1.16.0`) e Vercel AI Gateway
+     (`ai-gateway.vercel.sh/typesafe`, `typesafe-ai/jev`); o mesmo corpo de pedido nas duas.
+  4. **Perguntas e pesos em um lugar só:** `QUESTIONS` e `WEIGHTS` em `main/src/copilot/lab/jev.cjs`.
+  5. **Falha não derruba experimento:** vale a ordem heurística e o erro fica registrado em `decision.error`.
+- **Privacidade (o que sai da máquina, só com o Jev ligado):** objetivo e limites do experimento, hipótese e lista de
+  mudanças do candidato e os números que o PoB2 mediu. Não sai arquivo de build, conta, personagem nem notas
+  (`stateFor` em `jev.cjs`; `docs/copiloto/build-lab.md` §4.1). O destino é o serviço que o jogador escolheu.
+- **Fontes:** https://docs.typesafe.ai/introduction, https://docs.typesafe.ai/api/system-one,
+  https://vercel.com/docs/ai-gateway/sdks-and-apis/typesafe (lidas em 2026-12-17).
+- **Observado:** `test:copilot-jev` 6 de 6 (rede simulada); `test:copilot-lab-engine` 13 de 13 no PoB2 0.26.0, com o
+  caso do Jev simulado; `-core`, `-host`, `-ui`, `-agent`, `check:ipc`, `check:i18n` e o build do Angular passam.
+- **Observado com chamada real (2026-12-17, rota TypeSafe):** chave aceita, 4 de 4 candidatos julgados; o candidato
+  dependente de Glória recebeu `upkeep_risk` 0,99. Ele continuou em primeiro: domina os outros na fronteira de Pareto,
+  e o julgamento só reordena dentro dela. Tirar um finalista por risco alto seria decisão nova.
+- **Decidido pelo dono (2026-12-17):** fica como aviso. Um candidato com risco de manutenção alto continua entre os
+  finalistas, com o julgamento à vista na coluna do Jev; o Jev não tira ninguém da lista.
+- **Desconhecido / pendente:** a rota da Vercel não foi chamada de verdade. O benchmark Jev contra heurística continua por fazer; os pesos são
+  um ponto de partida, não um resultado medido. `docs/PRIVACIDADE.md` (a reescrever, D27) precisa citar o Jev.
+
+## D29: RePoE como catálogo de dados do jogo, baixado para o cache do jogador (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** o documento de visão do Build Lab lista o RePoE (https://repoe-fork.github.io/poe2/) como prioridade 1
+  de catálogo de dados e pede a versão detectada e guardada automaticamente. O MVP tinha saído sem ele: o conhecimento
+  vinha só dos arquivos do PoB2, da wiki e do PoE2DB opcional. O usuário apontou a falta.
+- **Decisão:**
+  1. **Catálogo, não calculadora.** O RePoE responde "o que existe" (texto de palavra-chave, mods com tags e níveis,
+     o que cada base pode rolar, runas, buffs, gemas). Número de build continua só do PoB2 (D25).
+  2. **Nada no repositório nem no instalador.** A licença do RePoE diz que os dados gerados são da GGG. O app baixa
+     cada tabela para `<pasta de dados>/copilot/repoe` quando uma ferramenta pede, uma vez por versão do export.
+  3. **Versão detectada, nunca presumida:** lida da página do export, conferida a cada 12 h, carimbada em toda
+     resposta e mostrada ao lado da do PoB2 em `get_game_version_info`.
+  4. **Ligado por padrão**, com chave nas Configurações, como a wiki (D17): não há chave, custo nem dado do jogador
+     no pedido, só o GET de arquivos fixos com o User-Agent do app.
+  5. **Tabelas usadas:** `keywords`, `mods`, `mods_by_base`, `base_items`, `augments`, `buffs`, `skill_gems`. Ficam
+     fora `skills` (19 MB; o PoB2 cobre) e `uniques` (só nome e arte).
+- **Observado (2026-12-17):** export na versão 1.0.0.5.2; 7 tabelas somam cerca de 20 MB; no app, `get_base_item_mods`
+  para "Sapphire Ring" e `get_game_data_entry` para a palavra-chave "Glory" responderam com dados reais.
+  `test:copilot-repoe` passa 7 de 7 com tabelas inventadas. Os pesos de mod no export são só 0 ou 1 (já visto na D19).
+- **Inferido:** a versão do export (1.0.0.5.2) e a do PoB2 instalado (0.26.0) usam numerações diferentes; não há como
+  comparar uma com a outra automaticamente, por isso o agente só mostra as duas.
+- **Pendente:** traduções de stats por idioma (`stat_translations/`) e a árvore de passivas do export não foram ligadas;
+  nenhum turno do agente usando as ferramentas novas foi avaliado ainda.
+
+## D30: Esforço de raciocínio escolhido no chat (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** o backend já aceitava `effort` nos provedores `claude-code` e `anthropic`, mas nenhuma tela o expunha.
+- **Decisão:** seletor "Raciocínio" ao lado do Enviar, salvo por provedor, valendo da próxima mensagem. "Padrão" não
+  manda nada. `openai-compatible` ganha `reasoning_effort` (low, medium, high). O seletor some quando o provedor ou o
+  modelo não tem a opção (`build-lab.md` §4.3).
+- **Observado:** no app com `claude-code`, a troca pelo seletor grava e volta no estado.
+- **Não conferido:** efeito na qualidade da resposta, e `reasoning_effort` contra um servidor compatível de verdade.
+
+## D31: Interface nova em React, numa pasta própria (`ui/`) (fase 1 feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge e remoção do Angular dependem do usuário)
+
+- **Contexto:** a interface herdada do Guia (Angular 22, `renderer/`) tem a cara do fork (escuro marrom e dourado,
+  serifa). O dono quer uma direção visual e de UX própria e pediu, se possível, as bibliotecas do ecossistema React
+  (shadcn/ui, Radix ou Base UI, Sonner, Vaul, cmdk, NumberFlow e efeitos de Magic UI/Aceternity/React Bits).
+- **Decisão (do coordenador, a pedido do dono):** interface nova em React 19 + Vite + TypeScript estrito + Tailwind
+  v4 + shadcn/ui (Radix) em `ui/`, com `package.json` próprio. O backend não muda: a ponte `window.exilado`
+  (`main/src/preload.cjs`, tipos em `ipc/`) é a mesma. Rotas em hash com os mesmos caminhos que o processo main abre
+  (`#/copilot`, `#/configuracoes?s=copilot`, `#/ajuda`). O `renderer/` fica intacto até o dono aprovar a troca.
+- **Direção de design:** "instrumento de laboratório": grafite e papel, um acento ciano, cor só com significado, três
+  zonas (trilho, canvas, agente redimensionável), paleta Ctrl+K, claro e escuro desenhados. Contrato em `ui/DESIGN.md`.
+- **Fase 1 (esta):** casca, ponte tipada e simulada (`ui/src/lib/bridge*.ts`), i18n pt-BR/en reaproveitando as chaves
+  do Angular, uma pasta por área (`ui/src/features/{agent,build,lab,settings}`, cada uma com rotas e textos próprios)
+  e a Visão geral do Build Lab como tela de prova (`list_builds`, `get_build_summary`, `calc_stats`).
+- **Observado (2026-12-17):** `npm run ui:build` e `npm run ui:lint` passam; no navegador (ponte simulada) e no
+  Electron com o backend real (`npm run ui:electron`, PoB2 0.26.0, duas builds de `scripts/fixtures`), a Visão geral
+  lista as builds e mostra os números do PoB2. Nada em `main/` mudou.
+- **Depois (mesma data):** as áreas além da Visão geral foram feitas na mesma branch (agente, laboratório, build e
+  configurações), o dono aprovou a direção e a troca do empacotamento com a remoção do Angular: ver D32.
+
+## D32: A interface em React passa a ser a única; o Angular sai (feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** com as áreas da D31 prontas, o dono aprovou a direção de design, a troca do empacotamento para a
+  interface nova e a remoção do `renderer/`. No mesmo pedido, perguntou onde gerenciar uma build já importada: não
+  havia onde.
+- **Decisão:**
+  1. **Pacote:** `RENDERER_DIR` é `ui/dist` (`main/src/app/constants.cjs`); o `electron-builder` leva `ui/dist/**`
+     e `content/data/*.json`. `npm run build` constrói `ui/`; `npm run dev` sobe o Vite (4310) e o Electron.
+  2. **Sai do repositório:** `renderer/`, `angular.json`, `tsconfig.app.json`, as dependências do Angular, RxJS e
+     as fontes do visual antigo (Cinzel, EB Garamond, Source Sans 3). Continuam no histórico do Git.
+  3. **Dados que o backend lia da pasta do Angular** (`names-pt.json`, `gem-names-pt.json`, `gem-catalog.json`,
+     `item-catalog.json`) passam para `content/data/`, mesmo caminho no repositório e no pacote.
+  4. **Janela:** fundo e botões da janela nas cores da interface nova; tela de abertura refeita (marca e nome, fonte
+     do sistema, nenhum arquivo de fora).
+  5. **Verificações:** `check:i18n` confere os dicionários de `ui/src`; `test:copilot-ui` continua testando a ponte
+     IPC com o host real e passou a conferir os módulos puros de `ui/src` (markdown, resumo de ferramenta, textos do
+     motor) no lugar dos do Angular.
+  6. **Gerenciar builds:** ferramentas `rename_build` e `delete_build` e o menu Gerenciar em cada build da Visão
+     geral. Excluir apaga a build, as revisões, as branches e os experimentos dela; as notas ficam até o jogador
+     limpar. No chat, `delete_build` pede confirmação (`writeTools`, padrão `delete_*`); pela tela, o diálogo
+     confirma.
+- **Observado (2026-12-17):** `npm test` 27/27 com PoB2 0.26.0, `check:ipc`, `check:i18n`, `ui:lint` e o build
+  passam. O pacote de `npm run dist:dir` (`release/win-unpacked`, 349 MB) abre em
+  `file:///…/app.asar/ui/dist/index.html#/copilot`, sem nada do Angular dentro; nele uma build importada foi
+  calculada pelo PoB2 e a busca por "Orbe Exaltado" achou o nome em português (prova de que `content/data` está no
+  pacote). No app de desenvolvimento, renomear e excluir uma build pela tela funcionaram com o backend real.
+- **Não conferido:** o instalador NSIS instalado de fato (só o pacote aberto foi executado) e a cor dos botões da
+  janela no tema claro, que usa um cinza único para os dois temas.
+- **Pendente:** a interface nova não tem escala da interface, aceleração por hardware nem o aviso de atualização que
+  o rodapé do Angular mostrava (o updater do processo main continua igual); progresso da importação; traduzir o que
+  `docs/copiloto/integracao-ui.md` ainda descreve com caminhos do `renderer/` (histórico).
+
+## D33: O acompanhamento da campanha volta, com HUD sobre o jogo (feita na branch `gucarvalho19/act-tracker`, 2026-12-17; merge na `main` depende do usuário)
+
+- **Contexto:** a D27 tirou a campanha junto com os overlays. O dono sentiu falta só do act tracker e escolheu o
+  essencial: HUD sobre o jogo com o passo atual, avanço sozinho pela zona lida do `Client.txt`, cronômetro por ato e a
+  aba Campanha na janela, com o HUD visível só com o PoE2 em primeiro plano, arrastável e com botão para esconder.
+  Ficam de fora o gráfico de desempenho e os recordes por ato, os mapas de layout das zonas, os outros overlays, price
+  check, trade, craft, filtro, regex, castelos, Upgrader, voz e o modo de gravação.
+- **Decisão:**
+  1. **Processo main** (`main/src/campaign/`, CommonJS, portado do Guia do Exilado, MIT, removido em `f66481b`):
+     leitura incremental do `Client.txt` (achado nas pastas de instalação conhecidas ou escolhido pelo jogador),
+     detecção da janela do PoE2 na frente pelo `user32` (`koffi`), janela do HUD e o IPC. O app sem o jogo e sem o log
+     continua funcionando: a aba diz "Client.txt não encontrado" ou "leitura desligada" e o HUD não aparece.
+  2. **Privacidade:** o leitor devolve só área e nível da área, nível do personagem, morte e login; o nome do
+     personagem vira uma chave opaca (HMAC-SHA256 com sal aleatório guardado em `campaign.json`). Linha nenhuma do
+     log atravessa a ponte, é gravada, entra no `debug.log` (só estados) ou chega ao agente e às ferramentas do
+     copiloto (`main/src/copilot/` não foi tocado).
+  3. **Estado na janela principal:** o motor da rota e o cronômetro são TypeScript puro em `ui/src/features/campaign/`
+     (`model.ts`, `route.ts`, `timer.ts`, `tracker.ts`, sem React nem alias, testados direto no Node). O tracker roda
+     no shell (`<CampaignRuntime />`), salva o progresso pelo main em `<userData>/campaign.json` e manda ao HUD um
+     snapshot pronto (`ipc/campaign.ts` `HudSnapshot`); os botões do HUD voltam como comandos.
+  4. **Rotas:** a aba fica em `#/campanha` (ícone "Atos" no trilho, grupo de baixo, junto de Ajustes e Ajuda), fora de
+     `#/copilot/...`, porque não é parte do laboratório. O HUD é `#/hud` do mesmo `ui/dist`, desenhado sem o shell
+     (`ui/src/main.tsx`), sempre escuro e na linguagem do `ui/DESIGN.md`.
+  5. **Janela do HUD** (`hud-window.cjs`): 380×152, transparente, sem moldura, `focusable: false`, sempre por cima
+     (`screen-saver`), fora da barra de tarefas, criada quando há leitura ligada, HUD ligado e o jogo na frente.
+     Arrastada pelo corpo (`-webkit-app-region: drag`, botões `no-drag`); o evento `moved` salva a posição, que é
+     presa à área visível da tela. Esconder pelo botão grava `hud.enabled = false`; o interruptor da aba traz de volta.
+  6. **Segurança:** o HUD só pode usar `campaign:hud-ready` e `campaign:hud-command` (`HUD_WINDOW_CHANNELS` em
+     `main/src/app/security.cjs`); mudar configurações, escolher o log e salvar progresso são só da janela principal.
+  7. **Modo de teste:** `LODESTAR_FAKE_GAME` (`focused`, `running`, `closed` ou o caminho de um arquivo com uma dessas
+     palavras, relido a cada sondagem) simula a janela do jogo; está em `TEST_ENV` e é apagada no app empacotado.
+  8. **Dados** em `content/campaign/` (rota, tradução da rota, áreas, bônus, missões), levados pelo `build.files`.
+     Voltaram só os dois importadores de missões do poe2db (`dataParser/import-poe2db-quests.mjs` e
+     `apply-quest-rewards.mjs`), apontando para a pasta nova. Nomes do jogo ficam em inglês (DESIGN.md §9).
+  9. **Atalho global:** não foi feito. Precisaria escolher uma tecla que não brigue com o jogo, registrar e
+     desregistrar com o foco e mostrar o atalho na tela; o botão no HUD e o interruptor na aba cobrem o pedido.
+- **Observado (2026-12-17):** `npm test` 30/30 (com os novos `test:campaign-log`, `-route` e `-timer`), `check:ipc`,
+  `check:i18n`, `ui:lint`, `test:security` 18/18 e `npm run build` passam. No app de desenvolvimento (Vite em 4316,
+  Electron com `GDE_USER_DATA` próprio, `LODESTAR_FAKE_GAME` e CDP), com um `Client.txt` inventado: entrar em
+  `G1_1` ao vivo começou o cronômetro; entrar em `G1_town` levou a rota do passo 1 ao 2 na aba e no HUD; uma linha de
+  chat imitando "Generating level 99 area" foi ignorada. `running` escondeu o HUD com o cronômetro contando; `closed`
+  pausou com "jogo fechado"; `focused` trouxe o HUD de volta. O botão de esconder gravou `hud.enabled = false` e o
+  interruptor da aba trouxe o HUD de volta. Um caminho inexistente deu "Client.txt não encontrado" na aba e no HUD.
+  Mover a janela do HUD (pelo processo main, `setPosition` + `moved`) gravou a posição; "Recolocar no lugar padrão"
+  voltou ao centro de baixo e apagou a posição. Do HUD, `campaign:set-settings`, `campaign:status` e `copilot:status`
+  foram recusados. Depois disso, `debug.log` e `campaign.json` não tinham nome de personagem nem linha do log.
+  Telas em pt-BR e en, tema claro e escuro.
+- **Não conferido:** o HUD sobre o jogo de verdade (o PoE2 não foi aberto; a detecção `win32` real só foi exercitada
+  com o jogo fechado) e o arrasto com o mouse de verdade (a posição foi testada movendo a janela pelo processo main);
+  a busca automática achou um `Client.txt` real nesta máquina e o leu na primeira abertura (só eventos em memória,
+  nada gravado), mas o avanço com o jogo rodando não foi visto; tela cheia exclusiva do jogo (o HUD fica por cima em
+  janela e tela cheia sem borda; em exclusiva, não se sabe); vários monitores; o pacote (`npm run dist`) com a janela
+  nova.
+- **Pendente:** nomes de áreas e missões em português, se o dono quiser (hoje ficam em inglês, como o jogo escreve); atos 5 e 6 com rota
+  mais curta que os outros (5 passos no ato 6) e revisão da rota pela comunidade; decidir se a leitura do log deve
+  pausar o cronômetro quando estiver desligada (hoje ele segue o jogo aberto); `docs/PRIVACIDADE.md` e
+  `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D27).

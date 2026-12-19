@@ -520,7 +520,7 @@ const call = (name, args = {}) => copilot.toolbox.call(name, args);
 await test('createCopilot: data dir, services, build tools registered, no electron', () => {
   assert.throws(() => resolveDataDir('', {}), (e) => e.code === CODES.INVALID_ARGS);
   assert.equal(copilot.services.engine, copilot.engine);
-  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 22);
+  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 24);
   // Knowledge and market are registered by default (services and tools); nothing is fetched or indexed until a call.
   assert.ok(copilot.services.knowledge && copilot.services.market, 'knowledge and market services');
   const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
@@ -537,23 +537,6 @@ await test('createCopilot: data dir, services, build tools registered, no electr
   const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/index.cjs'), 'utf8') + fs.readFileSync(path.join(ROOT, 'main/src/copilot/engine/engine.cjs'), 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
   assert.ok(!/require\(['"]electron['"]\)/.test(code));
-});
-
-await test('createCopilot: the official exchange joins the market (instance or lazy getter)', async () => {
-  const hour = 1765000800;
-  const cxData = { league: 'L', found: true, hour, hours: [hour], leagues: ['L'], items: { 'divine orb': { name: 'Divine Orb', div: 1, ex: 120, volume: 900, value: 900, at: hour, series: [1] } } };
-  let made = 0;
-  const lazy = () => {
-    made++;
-    return { get: async () => cxData };
-  };
-  for (const cx of [{ get: async () => cxData }, lazy]) {
-    const dir = fs.mkdtempSync(path.join(TMP, 'copilot-cx-'));
-    const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, cx, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
-    assert.ok(c.services.market.categories().some((p) => p.provider === 'ggg-currency-exchange'));
-    await c.shutdown();
-  }
-  assert.equal(made, 0, 'the getter is not called until a market tool asks');
 });
 
 await test('tools: import_build, list_builds, calc_stats, get_defenses (with source, as_of, warnings)', async () => {
@@ -995,6 +978,45 @@ await test('poe2db (createCopilot poe2db: { enabled, getKey }): off by default; 
   await c.shutdown();
 });
 
+await test('tools: rename_build and delete_build (revisions and experiments go, notes stay, the agent asks first)', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'manage-builds-'));
+  const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  try {
+    const tcall = (name, args = {}) => c.toolbox.call(name, args, { source: 'ui' });
+    const one = (await tcall('import_build', { input: TITAN, name: 'Primeira' })).data.build.id;
+    const two = (await tcall('import_build', { input: TITAN, name: 'Segunda' })).data.build.id;
+    const ren = await tcall('rename_build', { build: one, name: '  Titã   de teste ' });
+    assert.deepEqual([ren.data.build, ren.data.previous_name], [{ id: one, name: 'Titã de teste' }, 'Primeira']);
+    assert.equal((await tcall('rename_build', { build: one, name: '   ' })).code, CODES.INVALID_ARGS);
+    assert.equal((await tcall('rename_build', { build: 'nope', name: 'x' })).code, CODES.NOT_FOUND);
+    assert.deepEqual((await tcall('list_builds')).data.builds.map((b) => b.name).sort(), ['Segunda', 'Titã de teste']);
+
+    // An experiment and a note of the build that goes, and an experiment of the one that stays.
+    const expDir = path.join(dir, 'copilot', 'experiments');
+    fs.mkdirSync(path.join(expDir, 'exp-aaaaaaaaaa'), { recursive: true });
+    fs.writeFileSync(path.join(expDir, 'exp-aaaaaaaaaa', 'c1.xml'), '<x/>');
+    fs.writeFileSync(path.join(expDir, 'exp-aaaaaaaaaa.json'), JSON.stringify({ id: 'exp-aaaaaaaaaa', build: { id: two }, status: 'done', candidates: [] }));
+    fs.writeFileSync(path.join(expDir, 'exp-bbbbbbbbbb.json'), JSON.stringify({ id: 'exp-bbbbbbbbbb', build: { id: one }, status: 'done', candidates: [] }));
+    await c.services.notes.add({ scope: 'build', build: two, text: 'nota da segunda', origin: 'player' });
+
+    assert.equal((await tcall('delete_build', { build: 'nope' })).code, CODES.NOT_FOUND);
+    const del = await tcall('delete_build', { build: two });
+    assert.equal(del.ok, true, JSON.stringify(del));
+    assert.deepEqual([del.data.deleted, del.data.name, del.data.experiments_removed, del.data.active], [two, 'Segunda', 1, null]);
+    assert.ok(!fs.existsSync(path.join(dir, 'copilot', 'builds', two)));
+    assert.deepEqual(fs.readdirSync(expDir), ['exp-bbbbbbbbbb.json']);
+    assert.ok(fs.existsSync(path.join(dir, 'copilot', 'notes', 'builds', two + '.json')), 'the notes stay until the player clears them');
+    assert.deepEqual((await tcall('list_builds')).data.builds.map((b) => b.id), [one]);
+    assert.equal((await tcall('delete_build', { build: two })).code, CODES.NOT_FOUND);
+    // In a conversation the model only deletes after the player confirms; a rename does not ask.
+    const { DEFAULTS, isWriteTool } = require('../main/src/copilot/agent/config.cjs');
+    const asks = (name) => isWriteTool({ name }, DEFAULTS.writeTools);
+    assert.deepEqual([asks('delete_build'), asks('rename_build')], [true, false]);
+  } finally {
+    await c.shutdown();
+  }
+});
+
 await test('notes tools: 4 tools in the toolbox, origin copilot, the real build register, data dir isolation', async () => {
   const dirA = fs.mkdtempSync(path.join(TMP, 'notes-tools-a-'));
   const dirB = fs.mkdtempSync(path.join(TMP, 'notes-tools-b-'));
@@ -1004,8 +1026,10 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
     const groups = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g]));
     assert.deepEqual({ status: groups.notes.status, tools: groups.notes.tools }, { status: 'loaded', tools: 4 });
     assert.deepEqual(a.toolbox.list({ group: 'notes' }).map((t) => t.name), ['list_notes', 'add_note', 'update_note', 'remove_note']);
-    assert.equal(a.toolbox.list().length, 54, 'tools on offer by default: 22 build + 11 knowledge + 5 market + 9 plan + 4 notes + 3 craft');
-    assert.equal(a.toolbox.list({ all: true }).length, 56, 'plus the 2 PoE2DB tools, offered only with the switch on and a key');
+    // Default offer: build, lab, knowledge, market, plan and notes; the 2 PoE2DB tools only with the switch on and a key.
+    const perGroup = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g.tools]));
+    assert.deepEqual([perGroup.knowledge, perGroup.market, perGroup.plan, perGroup.notes], [16, 5, 9, 4], JSON.stringify(perGroup));
+    assert.equal(a.toolbox.list({ all: true }).length - a.toolbox.list().length, 2, 'the 2 PoE2DB tools are held back');
     assert.ok(a.toolbox.groups().every((g) => g.status === 'loaded'), JSON.stringify(a.toolbox.groups()));
     const tcall = (name, args = {}) => a.toolbox.call(name, args, { conversationId: 'c_test', source: 'agent' });
     const changes = [];

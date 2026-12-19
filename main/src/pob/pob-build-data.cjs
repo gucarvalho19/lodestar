@@ -2,14 +2,17 @@
 // Gem setups and passive trees from a PoB2 build XML. Pure: no Electron or file access.
 // Builds older than skill sets keep <Skill> right under <Skills>; they become set 1.
 
+// An entity past the last Unicode code point stays as text (fromCodePoint would throw).
+const codePoint = (cp, raw) => (cp <= 0x10ffff ? String.fromCodePoint(cp) : raw);
+
 function decodeXml(val) {
   return String(val || '')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/&#(\d+);/g, (_m, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_m, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (m, n) => codePoint(Number(n), m))
+    .replace(/&#x([0-9a-f]+);/gi, (m, n) => codePoint(parseInt(n, 16), m))
     .replace(/&amp;/g, '&');
 }
 

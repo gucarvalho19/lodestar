@@ -1401,6 +1401,191 @@ function M.export_build_planner_convert(params)
 	return M.export_build_planner(params)
 end
 
+-- ---- Build Lab: apply a list of changes to the loaded build ------------------------------------------------------------
+-- ops (in order): allocate/deallocate { node }, set_gem { group, gem_index?, gem, level?, quality? },
+-- remove_gem { group, gem_index }, equip { slot, item_raw }, unequip { slot }, set_config { key, value|nil },
+-- set_level { level }, set_main_skill { group }. One op failing never stops the others: each gets a row with
+-- status applied | skipped | failed and a reason. Measures before and after with the session's simulation config.
+-- with_xml: the build as PoB2 itself saves it, after putting back the session's config overrides (restore = { set,
+-- unset }, the build's own values) so the lab's enemy preset is not baked into the saved build. Keys an op set on
+-- purpose are kept. Mutating: the host unloads the build afterwards.
+local function lab_op(op, touched_config)
+	local kind = tostring(op.op or "")
+	local spec = build.spec
+	if kind == "allocate" or kind == "deallocate" then
+		local id = tonumber(op.node)
+		local node = id and spec.nodes[id]
+		if not node then return "skipped", "UNKNOWN_NODE" end
+		local name = node.dn or node.name or ""
+		if kind == "deallocate" then
+			if not node.alloc then return "skipped", "NOT_ALLOCATED", { id = id, name = name } end
+			local lost = {}
+			for _, dep in ipairs(node.depends or {}) do
+				if dep.alloc and dep.id ~= id then lost[#lost + 1] = dep.id end
+			end
+			spec:DeallocNode(node)
+			spec:BuildAllDependsAndPaths()
+			return "applied", nil, { id = id, name = name, also_removed = lost }
+		end
+		if node.alloc then return "skipped", "ALREADY_ALLOCATED", { id = id, name = name } end
+		local path = node.path
+		if not path or #path == 0 then return "skipped", "UNREACHABLE", { id = id, name = name } end
+		local had = {}
+		for nid in pairs(spec.allocNodes) do had[nid] = true end
+		spec:AllocNode(node)
+		spec:BuildAllDependsAndPaths()
+		local path_ids = {}
+		for nid, n in pairs(spec.allocNodes) do
+			if not had[nid] and not n.ascendancyName then path_ids[#path_ids + 1] = nid end
+		end
+		table.sort(path_ids)
+		return "applied", nil, { id = id, name = name, path = path_ids, cost = #path_ids }
+	elseif kind == "set_gem" or kind == "remove_gem" then
+		local group = build.skillsTab.socketGroupList[tonumber(op.group) or -1]
+		if not group then return "failed", "INVALID_GROUP" end
+		local index = tonumber(op.gem_index)
+		local old = index and group.gemList[index] or nil
+		if index and not old then return "failed", "INVALID_GEM_INDEX" end
+		if kind == "remove_gem" then
+			if not old then return "failed", "INVALID_GEM_INDEX" end
+			table.remove(group.gemList, index)
+			build.skillsTab:ProcessSocketGroup(group)
+			return "applied", nil, { group = tonumber(op.group), removed = { name = old.nameSpec, level = old.level, quality = old.quality } }
+		end
+		local gem_id, gem_data = find_gem(op.gem)
+		if not gem_id then return "failed", "GEM_NOT_FOUND", { gem = op.gem } end
+		local gem = {
+			nameSpec = gem_data.name,
+			gemId = gem_id,
+			skillId = gem_data.grantedEffectId,
+			level = tonumber(op.level) or (old and old.level) or 20,
+			quality = tonumber(op.quality) or (old and old.quality) or 0,
+			enabled = true,
+			enableGlobal1 = true,
+			enableGlobal2 = true,
+			count = 1,
+			statSet = { index = 1 },
+			statSetCalcs = { index = 1 },
+		}
+		if old then group.gemList[index] = gem else group.gemList[#group.gemList + 1] = gem end
+		build.skillsTab:ProcessSocketGroup(group)
+		return "applied", nil, {
+			group = tonumber(op.group),
+			replaced = old and { name = old.nameSpec, level = old.level, quality = old.quality } or nil,
+			added = { name = gem_data.name, level = gem.level, quality = gem.quality },
+		}
+	elseif kind == "equip" or kind == "unequip" then
+		local it = build.itemsTab
+		local slot = it.slots[tostring(op.slot or "")]
+		if not slot then return "failed", "SLOT_INVALID", { slot = op.slot } end
+		local prev = slot.selItemId and it.items[slot.selItemId]
+		local prev_name = prev and prev.name or nil
+		if kind == "unequip" then
+			if not prev then return "skipped", "SLOT_EMPTY", { slot = op.slot } end
+			slot:SetSelItemId(0)
+			it:PopulateSlots()
+			return "applied", nil, { slot = op.slot, removed = prev_name }
+		end
+		local item = new("Item")
+		local ok, err = pcall(function() item:ParseRaw(tostring(op.item_raw or "")) end)
+		if not ok or not item.base then return "failed", "ITEM_PARSE_FAILED", { slot = op.slot, error = ok and "unknown base type" or tostring(err) } end
+		if not it:IsItemValidForSlot(item, op.slot) then return "failed", "SLOT_INCOMPATIBLE", { slot = op.slot, item = item.name } end
+		it:AddItem(item, true)
+		ok, err = pcall(function()
+			slot:SetSelItemId(item.id)
+			it:PopulateSlots()
+		end)
+		if not ok then return "failed", "ITEM_INCOMPATIBLE", { slot = op.slot, error = tostring(err) } end
+		return "applied", nil, { slot = op.slot, item = item.name, base = item.baseName, rarity = item.rarity, replaced = prev_name }
+	elseif kind == "set_config" then
+		local key = tostring(op.key or "")
+		local vd = config_var(key)
+		if not vd then return "failed", "UNKNOWN_CONFIG", { key = key } end
+		local input = build.configTab.input
+		local before = input[key]
+		if op.value == nil then
+			input[key] = config_default(vd)
+		elseif plain(op.value) then
+			input[key] = op.value
+		else
+			return "failed", "INVALID_VALUE", { key = key }
+		end
+		sync_list_control(key, input[key])
+		touched_config[key] = true
+		build.configTab:BuildModList()
+		build.configTab:BuildModList()
+		return "applied", nil, { key = key, before = before, after = input[key] }
+	elseif kind == "set_level" then
+		local level = math.floor(tonumber(op.level) or 0)
+		if level < 1 or level > 100 then return "failed", "INVALID_LEVEL" end
+		local before = build.characterLevel
+		build.characterLevelAutoMode = false
+		build.characterLevel = level
+		if build.configTab then build.configTab:UpdateLevel() end
+		return "applied", nil, { before = before, after = level }
+	elseif kind == "set_main_skill" then
+		local index = tonumber(op.group)
+		if not index or not build.skillsTab.socketGroupList[index] then return "failed", "INVALID_GROUP" end
+		local before = build.mainSocketGroup
+		build.mainSocketGroup = index
+		return "applied", nil, { before = before, after = index }
+	end
+	return "failed", "UNKNOWN_OP"
+end
+
+function M.apply_changes(params)
+	local before = bridge_call("get_metrics", {}).raw
+	local rows, applied = {}, 0
+	local touched_config = {}
+	for i, op in ipairs(params.ops or {}) do
+		local ok, status, reason, detail = pcall(lab_op, op, touched_config)
+		if not ok then
+			local e = status
+			status, reason, detail = "failed", (type(e) == "table" and e.code) or "ENGINE_ERROR", { error = type(e) == "table" and e.message or tostring(e) }
+		end
+		if status == "applied" then applied = applied + 1 end
+		rows[#rows + 1] = { index = i, op = op.op, status = status, reason = reason, detail = detail }
+	end
+	build.spec:BuildAllDependsAndPaths()
+	build.buildFlag = true
+	recalc()
+	local after = bridge_call("get_metrics", {}).raw
+	local info = bridge_call("get_build_info", {}).build
+	local out = {
+		before = before,
+		after = after,
+		ops = rows,
+		applied = applied,
+		points_used = build.spec:CountAllocNodes(),
+		build = info,
+		unrecognized_gems = unrecognized_gems_in(build.skillsTab.socketGroupList),
+	}
+	if params.with_xml and (applied > 0 or params.force_xml) then
+		local restore = params.restore or {}
+		local input = build.configTab.input
+		for k, v in pairs(restore.set or {}) do
+			if not touched_config[k] and config_var(k) and plain(v) then
+				input[k] = v
+				sync_list_control(k, v)
+			end
+		end
+		for _, k in ipairs(restore.unset or {}) do
+			local vd = config_var(k)
+			if vd and not touched_config[k] then
+				input[k] = config_default(vd)
+				sync_list_control(k, input[k])
+			end
+		end
+		build.configTab:BuildModList()
+		build.configTab:BuildModList()
+		build.buildFlag = true
+		runCallback("OnFrame")
+		recalc()
+		out.xml = build:SaveDB("lodestar-lab")
+	end
+	return out
+end
+
 function lodestar_copilot_dispatch(json_text)
 	local req = json.decode(json_text)
 	local ok, result = xpcall(function()

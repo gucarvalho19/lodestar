@@ -68,7 +68,7 @@ const out = en.map((q, i) => ({
   rewardPt: pt[i]?.reward || undefined,
 })).filter((q) => !DISABLED_IN_1_0.has(q.name));
 fs.writeFileSync(
-  path.resolve('renderer/public/data/quests.json'),
+  path.resolve('content/campaign/quests.json'),
   JSON.stringify({ _source: 'Missões e recompensas de poe2db.tw (/us/Quest e /pt/Quest).', quests: out }, null, 1),
 );
 console.log('missões EN', en.length, 'PT', pt.length);

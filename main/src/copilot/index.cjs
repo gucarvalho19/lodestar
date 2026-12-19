@@ -2,12 +2,12 @@
 /**
  * Single entry point of the copilot, used by the app, the CLI (scripts/copilot.mjs) and the MCP server.
  *
- *   const { engine, toolbox, services, shutdown } = createCopilot({ dataDir, pobPath, log, fetchImpl, league, cx });
+ *   const { engine, toolbox, services, shutdown } = createCopilot({ dataDir, pobPath, log, fetchImpl, league });
  *
  * dataDir is the app's data folder (app.getPath('userData') in the app; --data-dir or LODESTAR_COPILOT_DATA in scripts);
  * the copilot keeps its files in <dataDir>/copilot. Services: engine (PoB2), store, notes (the player notes, the
- * memory between conversations), knowledge (PoB2 data files, guides), wiki (poe2wiki.net lookups, only when a tool asks) market (poe.ninja, plus GGG's official exchange when cx is given)
- * and craft (the Craft tab's rules and data: odds and cost of one crafting step). Nothing starts until a tool needs it: the PoB2
+ * memory between conversations), knowledge (PoB2 data files, guides), wiki (poe2wiki.net lookups, only when a tool asks)
+ * and market (poe.ninja). Nothing starts until a tool needs it: the PoB2
  * engine process is spawned on the first engine call, the knowledge index is built on the first knowledge call and the
  * market fetches only when a market tool asks. Pure Node.js (no require('electron') here or below, except the PoB worker, which
  * uses utilityProcess only when it runs inside Electron).
@@ -44,34 +44,24 @@ function defaultDataDir(env = process.env) {
 }
 
 /**
- * Wraps the Currency Exchange client (an instance, or a function returning it, so the app can pass its lazy singleton)
- * in a market provider. Returns null when there is nothing to wrap.
- */
-function cxProviderFrom(cx) {
-  if (!cx) return null;
-  const { createCxProvider } = require('./market/providers/currency-exchange.cjs');
-  const get = typeof cx === 'function' ? (league, force) => cx().get(league, force) : (league, force) => cx.get(league, force);
-  return createCxProvider({ cx: { get } });
-}
-
-/**
  * @param {object} opts
  * @param {string} [opts.dataDir] app data folder; the copilot uses <dataDir>/copilot
  * @param {string|Function} [opts.pobPath] PoB2 folder (or a function returning the current setting); overrides saved
  *   config, LODESTAR_POB_PATH and discovery
  * @param {Function} [opts.log] (message, meta) => void; never receives secrets
  * @param {object} [opts.extraServices] merged into services; can override engine/store/knowledge/market (tests)
- * @param {Array} [opts.groups] toolbox groups, default ['build', 'knowledge', 'market', 'plan', 'notes', 'craft'] (missing files skipped)
+ * @param {Array} [opts.groups] toolbox groups, default DEFAULT_GROUPS of tools/registry.cjs (missing files skipped)
  * @param {object} [opts.engineOptions] extra options for createEngine (worker, env, timeouts, importer)
  * @param {boolean} [opts.knowledge] build the knowledge service (default true)
  * @param {boolean} [opts.market] build the market service (default true)
+ * @param {boolean|Function} [opts.repoe] RePoE game data export (default true); false, or a function returning false, turns it off
  * @param {boolean|Function} [opts.wiki] wiki lookups (default true); false, or a function returning false, turns them
  *   off (the tools then answer UNAVAILABLE)
+ * @param {object} [opts.jev] Jev as the lab's decision provider: { enabled: boolean|Function, getKey: () => string, settings: () => ({ route, baseUrl, model }) }.
  * @param {object} [opts.poe2db] PoE2DB lookups through Firecrawl: { enabled: boolean|Function, getKey: () => string }.
  *   Off by default; without the switch or the player's key its two tools are not offered (docs/decisoes.md D18)
  * @param {Function} [opts.fetchImpl] network for the market, the wiki and PoE2DB (Electron net.fetch in the app; Node fetch by default)
  * @param {string|Function} [opts.league] market league when a call names none (default: the current trade league)
- * @param {object|Function} [opts.cx] the app's CurrencyExchange (or a getter): adds GGG's official exchange to the market
  */
 function createCopilot({
   dataDir,
@@ -83,10 +73,11 @@ function createCopilot({
   knowledge: withKnowledge = true,
   market: withMarket = true,
   wiki: withWiki = true,
+  repoe: withRepoe = true,
   poe2db: poe2dbOptions = null,
+  jev: jevOptions = null,
   fetchImpl,
   league,
-  cx,
 } = {}) {
   const logFn = typeof log === 'function' ? log : () => {};
   const root = resolveDataDir(dataDir, engineOptions.env);
@@ -116,6 +107,11 @@ function createCopilot({
     const { createWiki } = require('./knowledge/wiki.cjs');
     services.wiki = createWiki({ dataDir: root, fetchImpl, log: logFn, enabled: withWiki });
   }
+  if (services.repoe === undefined && withKnowledge) {
+    // RePoE game data export, downloaded to the player's cache only when a tool asks; `repoe: false` keeps it off.
+    const { createRepoe } = require('./knowledge/repoe.cjs');
+    services.repoe = createRepoe({ dataDir: root, fetchImpl, log: logFn, enabled: withRepoe });
+  }
   if (services.poe2db === undefined && withKnowledge) {
     // PoE2DB through Firecrawl, with the player's own key: off unless the app passes the switch and the key getter.
     const { createPoe2db } = require('./knowledge/poe2db.cjs');
@@ -140,13 +136,15 @@ function createCopilot({
     const { createMarket } = require('./market/market.cjs');
     services.market = createMarket({ dataDir: root, fetchImpl, log: logFn, league });
   }
-  const cxProvider = services.market ? cxProviderFrom(cx) : null;
-  if (cxProvider) services.market.addProvider(cxProvider);
-
-  if (services.craft === undefined) {
-    // Craft odds and cost (D19): the Craft tab's rules and data, read from disk only when a craft tool asks.
-    const { createCraft } = require('./craft/craft.cjs');
-    services.craft = createCraft({ knowledge: () => services.knowledge, market: () => services.market, log: logFn });
+  if (services.lab === undefined) {
+    // Build Lab: structured changes, branches and experiment campaigns over the engine (lab/lab.cjs).
+    const { createLab } = require('./lab/lab.cjs');
+    // Optional decision provider (Jev): off unless the player turned it on and saved a key.
+    if (services.jev === undefined) {
+      const { createJev } = require('./lab/jev.cjs');
+      services.jev = createJev({ fetchImpl, log: logFn, enabled: jevOptions?.enabled ?? false, getKey: jevOptions?.getKey, settings: jevOptions?.settings });
+    }
+    services.lab = createLab({ engine, store, decision: services.jev, log: logFn });
   }
 
   const toolbox = createToolbox({ groups, services, log: logFn });
@@ -155,6 +153,11 @@ function createCopilot({
   async function shutdown() {
     if (closed) return;
     closed = true;
+    try {
+      await services.lab?.shutdown?.();
+    } catch (err) {
+      logFn('copilot shutdown: lab', { error: String(err?.message || err) });
+    }
     try {
       await engine.shutdown?.();
     } catch (err) {

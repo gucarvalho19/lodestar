@@ -72,7 +72,7 @@ const LODESTAR = [`Lodestar-${NEXT}-instalador.exe`, `Lodestar-${NEXT}-portatil.
 const downloadUrl = (name, tag = `v${NEXT}`) => `https://github.com/${PROJECT_REPO}/releases/download/${tag}/${name}`;
 const asset = (name, extra = {}) => ({ name, size: 3, digest: 'sha256:' + '0'.repeat(64), browser_download_url: downloadUrl(name), ...extra });
 const release = (tag, names) => ({ tag_name: tag, html_url: `https://github.com/${PROJECT_REPO}/releases/tag/${tag}`, body: 'novidades', assets: names.map((n) => asset(n)) });
-/** Same condition as the update badge in the footer (renderer/src/web/shell/shell.component.html). */
+/** Same condition as the update badge in the footer (the app's status bar). */
 const footerBadge = (st) => st.state === 'available' || st.state === 'downloading' || st.state === 'installing' || (st.state === 'error' && !!st.latest);
 
 await test('comparação de versão', () => {

@@ -9,8 +9,9 @@ v0.8.0. O código, os guias e a identidade visual herdados vêm de lá; a licen�
 - [poe.re](https://github.com/veiset/poe.re)
 - [ExileLens](https://github.com/arewoz/ExileLens)
 - [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2)
-- [RePoE (fork)](https://github.com/repoe-fork/RePoE): de onde vêm os nomes dos itens da bolsa oficial
-  (`main/src/economy/cx-items.json`, gerado por `dataParser/import-cx-items.mjs`). Os dados são da GGG (ver abaixo).
+- [RePoE (fork)](https://github.com/repoe-fork/RePoE): catálogo de dados do jogo que o agente consulta
+  (`main/src/copilot/knowledge/repoe.cjs`). Nada dele vem no app: as tabelas são baixadas para o cache do jogador. Os
+  dados são da GGG (ver abaixo).
 - Dependências do copiloto (`main/src/copilot/`): ver "Copiloto: dependências" no fim deste arquivo.
 
 ## Guia do Exilado (MIT)
@@ -145,8 +146,9 @@ SOFTWARE.
 
 ## RePoE (MIT)
 
-Usamos só o export `base_items` do PoE2 (`https://repoe-fork.github.io/poe2/base_items.min.json`), não o código. A
-licença diz que o conteúdo gerado pertence à Grinding Gear Games.
+Usamos os exports do PoE2 em `https://repoe-fork.github.io/poe2/` (palavras-chave, mods, mods por base, bases, runas,
+buffs e gemas), não o código, e não os redistribuímos: o app baixa cada tabela para o computador do jogador quando o
+agente precisa. A licença diz que o conteúdo gerado pertence à Grinding Gear Games.
 
 ```
 MIT License
@@ -216,6 +218,21 @@ Games. Os pesos dos modificadores não são dados oficiais: o jogo não publica 
 estimativa da comunidade. Por isso toda chance e todo custo de craft mostrados pelo app são estimativas, e o Copiloto
 diz a fonte e a data dos dados em cada resposta (`docs/decisoes.md` D19).
 
+## Campanha (`content/campaign/`, `main/src/campaign/`, `ui/src/features/campaign/`)
+
+O acompanhamento da campanha (`docs/decisoes.md` D33) foi portado do Guia do Exilado (MIT, aviso acima), onde existia
+até a redução da D27: leitura do `Client.txt`, caminhos de instalação do jogo, detecção da janela, janela do HUD,
+motor da rota e cronômetro foram reescritos a partir dessa fonte. Os dados vêm de lá também:
+
+- `guide.json`, `guide.en.json`, `bonuses.json` e `bonuses.en.json`: rota e bônus escritos à mão pelo Guia do
+  Exilado (MIT), conferidos pelo projeto de origem com as áreas e missões do poe2db.
+- `areas.json`: lista de áreas derivada do Exile-UI (MIT, aviso acima), cujos dados vêm do Path of Building e do
+  poedb.
+- `quests.json` e as recompensas de missão em `guide.json`: coletados do [poe2db.tw](https://poe2db.tw) pelo projeto de
+  origem (`dataParser/import-poe2db-quests.mjs` e `dataParser/apply-quest-rewards.mjs`). O poe2db não publica
+  licença nem termos de uso para esses dados, e o conteúdo de jogo neles (nomes de áreas, missões e itens) pertence à
+  Grinding Gear Games.
+
 ## Copiloto: Path of Exile 2 Wiki
 
 Para perguntas de mecânica, o copiloto consulta a [Path of Exile 2 Wiki](https://www.poe2wiki.net) pela API pública
@@ -239,3 +256,30 @@ HTTP). O Lodestar não tem ligação com o PoE2DB nem com o Firecrawl. Detalhes 
 
 Path of Exile é marca registrada da Grinding Gear Games. Este projeto não é afiliado, endossado nem patrocinado pela Grinding Gear Games.
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+## Interface nova (`ui/`): dependências
+
+A interface em React (`ui/`, D31 em `docs/decisoes.md`) usa estes pacotes, instalados pelo npm em `ui/node_modules` e
+embutidos no build (`ui/dist`). Cada pacote leva o próprio texto de licença na sua pasta. Os componentes em
+`ui/src/components/ui/` foram gerados pelo CLI do [shadcn/ui](https://github.com/shadcn-ui/ui) (MIT) e ficam no projeto.
+
+| Pacote | Versão | Licença | Para quê |
+|---|---|---|---|
+| [React](https://github.com/facebook/react) (`react`, `react-dom`) | 19.3.1 | MIT | Interface |
+| [Radix UI](https://github.com/radix-ui/primitives) (`radix-ui`) | 1.9.0 | MIT | Primitivos acessíveis dos componentes shadcn |
+| [cmdk](https://github.com/pacocoursey/cmdk) | 1.1.1 | MIT | Paleta de comandos |
+| [Sonner](https://github.com/emilkowalski/sonner) | 2.0.8 | MIT | Avisos |
+| [Vaul](https://github.com/emilkowalski/vaul) | 1.1.2 | MIT | Gavetas |
+| [NumberFlow](https://github.com/barvian/number-flow) (`@number-flow/react`) | 0.6.2 | MIT | Números animados |
+| [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels) | 4.27.5 | MIT | Painéis redimensionáveis |
+| [Recharts](https://github.com/recharts/recharts) | 3.8.0 | MIT | Gráficos |
+| [Motion](https://github.com/motiondivision/motion) | 15.0.3 | MIT | Animações pontuais |
+| [Lucide](https://github.com/lucide-icons/lucide) (`lucide-react`) | 1.94.0 | ISC | Ícones |
+| [TanStack Query](https://github.com/TanStack/query) | 5.108.8 | MIT | Cache das chamadas à ponte |
+| [React Router](https://github.com/remix-run/react-router) | 8.5.5 | MIT | Rotas |
+| [class-variance-authority](https://github.com/joe-bell/cva) | 0.7.1 | Apache-2.0 | Variantes dos componentes |
+| [cn](https://github.com/shadcn-ui/cn) | 0.5.2 | MIT | Junção de classes Tailwind |
+| [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | 1.5.0 | MIT | Animações de entrada/saída dos componentes |
+| [Geist e Geist Mono](https://github.com/vercel/geist-font) (`@fontsource-variable/geist`, `@fontsource-variable/geist-mono`) | 5.3.1 | SIL OFL 1.1 | Fontes, empacotadas no app (nenhuma fonte vem da internet) |
+
+Ferramentas de build (não vão no app): Vite, TypeScript, Tailwind CSS (MIT), oxlint (MIT), shadcn CLI (MIT).

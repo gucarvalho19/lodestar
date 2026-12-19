@@ -68,14 +68,20 @@ function newHost(dir, opts = {}) {
     userDataDir: dir,
     safeStorage: 'safeStorage' in opts ? opts.safeStorage : fakeSafeStorage(),
     log: (msg, meta) => logs.push(`${msg} ${meta ? JSON.stringify(meta) : ''}`),
-    getAppConfig: opts.getAppConfig || (() => ({})),
     env: {},
     copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
     agentProviders: opts.agentProviders || [],
-    voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
   });
   return { host, logs };
 }
+
+// Tools on offer by default (PoE2DB off, wiki on): the counts below are relative to it.
+const TOOLS = await (async () => {
+  const { host } = newHost(path.join(TMP, 'tool-count'));
+  const n = (await host.status()).tools.count;
+  await host.shutdown();
+  return n;
+})();
 
 // A folder the validation accepts, with the version the manifest states (no version: an unreadable one).
 function fakePobFolder(dir, version) {
@@ -187,8 +193,8 @@ await test('PoB2 version: checked, newer, older and unreadable in status(), in g
   const pob = path.join(TMP, 'pob-versions');
   const app = { pob: { pobPath: pob } };
   const scripted = createScriptedProvider({ script: Array.from({ length: 6 }, () => [{ text: 'ok' }]) });
-  const { host } = newHost(dir, { getAppConfig: () => app, agentProviders: [scripted] });
-  host.config.set({ provider: 'scripted', enabled: true });
+  const { host } = newHost(dir, { agentProviders: [scripted] });
+  host.config.set({ provider: 'scripted', enabled: true, pobPath: app.pob.pobPath });
   const latest = pobVersionInfo('').tested_latest;
   const pobOf = async () => (await host.status()).engine.pob;
   const turnText = async () => {
@@ -207,6 +213,7 @@ await test('PoB2 version: checked, newer, older and unreadable in status(), in g
   // Each folder below is another path: the engine caches the validation of a path it already read.
   const use = (name, version) => {
     app.pob.pobPath = fakePobFolder(path.join(TMP, name), version);
+    host.config.set({ pobPath: app.pob.pobPath });
   };
   use('pob-newer', '0.99.0');
   p = await pobOf();
@@ -239,13 +246,15 @@ await test('PoB2 version: checked, newer, older and unreadable in status(), in g
 await test('PoB2 version change: remembered in the data dir, reported until dismissed, never blocks', async () => {
   const dir = path.join(TMP, 'change');
   const app = { pob: { pobPath: fakePobFolder(path.join(TMP, 'pob-a'), '0.25.0') } };
-  let { host } = newHost(dir, { getAppConfig: () => app });
+  let { host } = newHost(dir);
+  host.config.set({ pobPath: app.pob.pobPath });
   assert.equal((await host.status()).engine.pob_change, null, 'the first version seen is not a change');
   const cfgFile = path.join(dir, 'copilot', 'config.json');
   assert.equal(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).pob_seen.version, '0.25.0');
   assert.deepEqual(await host.dismissPobVersionChange(), { dismissed: false });
 
   app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-b'), '0.26.0');
+  host.config.set({ pobPath: app.pob.pobPath });
   let st = await host.status();
   assert.equal(st.engine.pob.version, '0.26.0', 'the new version is in use: nothing waits for the notice');
   assert.equal(st.engine.pob_change.from, '0.25.0');
@@ -255,7 +264,7 @@ await test('PoB2 version change: remembered in the data dir, reported until dism
   await host.shutdown();
 
   // Another run of the app: the notice is still there, then the player closes it.
-  ({ host } = newHost(dir, { getAppConfig: () => app }));
+  ({ host } = newHost(dir));
   assert.equal((await host.status()).engine.pob_change?.from, '0.25.0');
   assert.equal((await host.toolbox.call('get_engine_status', {})).data.pob_change.to, '0.26.0');
   assert.deepEqual(await host.dismissPobVersionChange(), { dismissed: true, from: '0.25.0', to: '0.26.0' });
@@ -265,13 +274,16 @@ await test('PoB2 version change: remembered in the data dir, reported until dism
   // A folder whose version cannot be read, or no folder at all, changes nothing; the same number written
   // another way is the same version.
   app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-c'), null);
+  host.config.set({ pobPath: app.pob.pobPath });
   assert.equal((await host.status()).engine.pob_change, null);
   app.pob.pobPath = path.join(TMP, 'no-such-folder');
+  host.config.set({ pobPath: app.pob.pobPath });
   st = await host.status();
   assert.equal(st.engine.pob, null);
   assert.equal(st.engine.pob_change, null);
   assert.equal(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).pob_seen.version, '0.26.0');
   app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-d'), '0.25.0');
+  host.config.set({ pobPath: app.pob.pobPath });
   assert.deepEqual([(await host.status()).engine.pob_change.from, (await host.status()).engine.pob_change.to], ['0.26.0', '0.25.0'], 'going back is a change too');
   await host.shutdown();
 });
@@ -305,22 +317,22 @@ await test('enabled: a turn runs through the real toolbox (scripted model) and i
   await host.shutdown();
 });
 
-await test('PoB2 folder and league: copilot setting, then the app setting', async () => {
+await test('PoB2 folder and league: the copilot settings', async () => {
   const dir = path.join(TMP, 'pob');
   const fakePob = path.join(TMP, 'fake-pob');
   for (const rel of ['Launch.lua', 'Modules/Main.lua', 'Modules/Build.lua', 'Data/ModItem.lua', 'lua51.dll', 'lua/xml.lua']) {
     fs.mkdirSync(path.dirname(path.join(fakePob, rel)), { recursive: true });
     fs.writeFileSync(path.join(fakePob, rel), '');
   }
-  const app = { pob: { pobPath: fakePob }, price: { league: 'Liga do App' } };
-  const { host } = newHost(dir, { getAppConfig: () => app });
+  const { host } = newHost(dir);
+  host.config.set({ pobPath: fakePob, league: 'Liga' });
   let st = await host.status();
   assert.equal(st.engine.pob?.path, path.resolve(fakePob), JSON.stringify(st.engine));
   host.config.set({ pobPath: path.join(TMP, 'does-not-exist') });
   st = await host.status();
-  assert.equal(st.engine.pob, null, 'an invalid copilot folder is reported, not silently replaced');
+  assert.equal(st.engine.pob, null, 'an invalid folder is reported, not silently replaced');
   assert.equal(st.engine.pob_error.code, 'POB_NOT_CONFIGURED');
-  assert.equal(await host.copilot.services.market.resolveLeague(), 'Liga do App');
+  assert.equal(await host.copilot.services.market.resolveLeague(), 'Liga');
   host.config.set({ league: 'Outra' });
   assert.equal(await host.copilot.services.market.resolveLeague(), 'Outra');
   await host.shutdown();
@@ -330,13 +342,14 @@ await test('warmup(): the knowledge index is prepared off the turn, only with th
   const dir = path.join(TMP, 'warmup');
   const app = { pob: { pobPath: '' } };
   const scripted = createScriptedProvider({ script: [[{ text: 'ok' }]] });
-  const { host, logs } = newHost(dir, { getAppConfig: () => app, agentProviders: [scripted] });
+  const { host, logs } = newHost(dir, { agentProviders: [scripted] });
   const indexFile = path.join(dir, 'copilot', 'knowledge', 'index.json');
   assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'DISABLED' });
   host.config.set({ provider: 'scripted', enabled: true });
   assert.deepEqual(await host.warmup(), { status: 'skipped', reason: 'NO_POB' }, 'no PoB2 folder: nothing to read');
   assert.ok(!fs.existsSync(indexFile));
   app.pob.pobPath = fakePobFolder(path.join(TMP, 'pob-warmup'), '0.26.0');
+  host.config.set({ pobPath: app.pob.pobPath });
   fs.writeFileSync(path.join(app.pob.pobPath, 'Data', 'Gems.lua'), '-- generated\nreturn {\n}\n'); // game data: none, but readable
   const [a, b] = await Promise.all([host.warmup(), host.warmup()]);
   assert.deepEqual([a.status, a.from], ['ready', 'worker'], JSON.stringify(a));
@@ -361,8 +374,8 @@ await test('warmup(): a knowledge index that fails off the turn is not tried aga
   const dir = path.join(TMP, 'warmup-fail');
   const app = { pob: { pobPath: fakePobFolder(path.join(TMP, 'pob-warmup-fail'), '0.26.0') } };
   const scripted = createScriptedProvider({ script: [[{ text: 'ok' }]] });
-  const { host, logs } = newHost(dir, { getAppConfig: () => app, agentProviders: [scripted] });
-  host.config.set({ provider: 'scripted', enabled: true });
+  const { host, logs } = newHost(dir, { agentProviders: [scripted] });
+  host.config.set({ provider: 'scripted', enabled: true, pobPath: app.pob.pobPath });
   let runs = 0;
   host.copilot.services.knowledge.warm = async () => {
     runs++;
@@ -395,7 +408,6 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
       return new Response(JSON.stringify({ success: true, data: { markdown: 'Invented text of a test page.', metadata: { statusCode: 200, url: JSON.parse(init.body).url, creditsUsed: 1 } } }), { status: 200 });
     },
     copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
-    voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
     agentProviders: [scripted],
   });
   const POE2DB = ['search_poe2db', 'get_poe2db_page'];
@@ -404,12 +416,12 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   assert.equal(host.config.defaults().poe2db, false);
   assert.equal(SECRET_NAMES.firecrawl, 'firecrawl.apiKey');
   let st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.switch, st.poe2db.key, st.poe2db.reason, st.tools.count], [false, false, false, 'OFF', 54]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.switch, st.poe2db.key, st.poe2db.reason, st.tools.count], [false, false, false, 'OFF', TOOLS]);
   assert.deepEqual(await host.poe2db.testKey(), { ok: false, code: 'NO_KEY', error: 'No Firecrawl key is saved.' });
   // The switch alone is not enough.
   host.config.set({ poe2db: true });
   st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count], [false, 'NO_KEY', 54]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count], [false, 'NO_KEY', TOOLS]);
   assert.equal((await host.copilot.toolbox.call('get_poe2db_page', { name: 'Test Page' })).details.reason, 'NO_KEY');
   // A typed key can be tested before it is saved; a bad one is told apart.
   assert.deepEqual(await host.poe2db.testKey({ key: KEY }), { ok: true, remaining_credits: 480, plan_credits: 500, period_end: null, credits_used: 0 });
@@ -417,7 +429,7 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   assert.deepEqual(host.poe2db.setKey(` ${KEY} `), { name: 'firecrawl.apiKey', present: true });
   assert.equal(host.poe2db.hasKey(), true);
   st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason, st.tools.count], [true, true, null, 56]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason, st.tools.count], [true, true, null, TOOLS + 2]);
   assert.ok(POE2DB.every((n) => names().includes(n)));
   assert.ok(st.secrets.some((s) => s.name === 'firecrawl.apiKey' && s.present));
   assert.equal((await host.poe2db.testKey()).ok, true);
@@ -438,7 +450,7 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   };
   let req = await turn();
   assert.ok(POE2DB.every((n) => req.tools.includes(n)), req.tools.join(','));
-  assert.equal(req.tools.length, 56);
+  assert.equal(req.tools.length, TOOLS + 2);
   const page = await host.copilot.toolbox.call('get_poe2db_page', { name: 'Test Page' });
   assert.deepEqual([page.ok, page.data.credits_used, page.data.from_local_cache], [true, 1, false], JSON.stringify(page));
   const scrape = calls.find((c) => c.url.endsWith('/v2/scrape'));
@@ -454,11 +466,11 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   host.config.set({ poe2db: false });
   req = await turn();
   assert.ok(!req.tools.some((n) => POE2DB.includes(n)));
-  assert.equal(req.tools.length, 54);
+  assert.equal(req.tools.length, TOOLS);
   host.config.set({ poe2db: true });
   host.poe2db.setKey('');
   st = await host.status();
-  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count, host.poe2db.hasKey()], [false, 'NO_KEY', 54, false]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason, st.tools.count, host.poe2db.hasKey()], [false, 'NO_KEY', TOOLS, false]);
   const n = calls.length;
   assert.equal((await host.copilot.toolbox.call('get_poe2db_page', { name: 'Another Page' })).code, 'UNAVAILABLE');
   assert.equal(calls.length, n);
@@ -482,7 +494,6 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
       return new Response(JSON.stringify({ query: { searchinfo: { totalhits: 0 }, search: [] } }), { status: 200 });
     },
     copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
-    voiceOptions: { localProvider: { stop() {}, status: async () => ({ ready: false }), warmup: async () => ({}) } },
     agentProviders: [scripted],
   });
   assert.equal(host.config.get().wiki, true);
@@ -497,7 +508,7 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   assert.equal((await host.status()).wiki.enabled, false);
   // Off: the model is not offered the two tools (status().tools and what the provider gets), and is told so.
   const names = () => host.toolbox.list().map((t) => t.name);
-  assert.equal((await host.status()).tools.count, 52);
+  assert.equal((await host.status()).tools.count, TOOLS - 2);
   assert.ok(!names().includes('search_wiki') && !names().includes('get_wiki_page'));
   host.config.set({ provider: 'scripted', enabled: true });
   const turn = async () => {
@@ -507,11 +518,11 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   };
   let req = await turn();
   assert.ok(!req.tools.some((n) => /wiki/.test(n)), req.tools.join(','));
-  assert.equal(req.tools.length, 52);
+  assert.equal(req.tools.length, TOOLS - 2);
   assert.match(req.userText, /"wiki_note":"The player turned the wiki lookup off/);
   host.config.set({ wiki: true });
   // Back on: offered again on the next turn, same host (no restart), and the line is gone.
-  assert.equal((await host.status()).tools.count, 54);
+  assert.equal((await host.status()).tools.count, TOOLS);
   req = await turn();
   assert.ok(req.tools.includes('search_wiki') && req.tools.includes('get_wiki_page'));
   assert.ok(!req.userText.includes('wiki_note'));
@@ -522,26 +533,6 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   assert.ok(calls[0].url.startsWith('https://www.poe2wiki.net/api.php?'));
   assert.match(calls[0].ua, /^Lodestar\//);
   assert.equal(new URL(calls[0].url).searchParams.get('srsearch'), 'Freeze', 'only the term goes out');
-  await host.shutdown();
-});
-
-await test('voice: off by default, settings in the same file, keys encrypted through the host', async () => {
-  const dir = path.join(TMP, 'voice');
-  const { host } = newHost(dir);
-  await host.voice.ready;
-  assert.equal(host.voice.isEnabled(), false);
-  await host.voice.setConfig({ enabled: true, ptt: { hotkey: 'F10' } });
-  assert.equal(host.voice.isEnabled(), true);
-  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'copilot', 'copilot-settings.json'), 'utf8'));
-  assert.equal(saved.voice.enabled, true);
-  assert.equal(saved.voice.ptt.hotkey, 'F10');
-  assert.equal(host.config.get().voice, undefined, 'voice settings are read through the voice service');
-  host.config.set({ voice: { enabled: false } });
-  assert.equal(host.voice.isEnabled(), true, 'config.set does not touch the voice settings');
-  await host.voice.setKey('openai', KEY);
-  const file = fs.readFileSync(path.join(dir, 'copilot', 'copilot-secrets.json'), 'utf8');
-  assert.ok(file.includes(SECRET_NAMES.voiceOpenai) && !file.includes(KEY));
-  assert.equal((await host.voice.keys()).openai, true);
   await host.shutdown();
 });
 
@@ -588,7 +579,7 @@ await test('player notes: local with the copilot off, sent only with a message t
   assert.deepEqual([edited.note.text, edited.previous.text], ['Jogo SSF', 'Jogo SSF; não gosto de minions']);
   assert.deepEqual((await host.notes.restore({ scope: 'player', note: removed.removed })).note, removed.removed);
   assert.deepEqual((await host.notes.list()).player.notes.map((n) => [n.text, n.origin]), [['Jogo SSF', 'player'], ['Orçamento por peça: até 5 divines', 'copilot']]);
-  assert.equal((await host.status()).tools.count, 54);
+  assert.equal((await host.status()).tools.count, TOOLS);
   await host.shutdown();
 });
 

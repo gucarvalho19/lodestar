@@ -6,9 +6,7 @@ const { app } = require('electron');
 const DEV_URL = app.isPackaged ? '' : process.env.ELECTRON_DEV_URL || '';
 
 const PRELOAD = path.join(__dirname, '..', 'preload.cjs');
-const RENDERER_DIR = path.join(__dirname, '..', '..', '..', 'dist', 'lodestar', 'browser');
+// The built interface (ui/, Vite): `npm run build` writes it and electron-builder packs it.
+const RENDERER_DIR = path.join(__dirname, '..', '..', '..', 'ui', 'dist');
 
-// Windows timers tick in ~15.6 ms steps: 16 ms becomes ~31 ms, 8 ms gives ~60 fps.
-const DRAG_MS = 8;
-
-module.exports = { DEV_URL, PRELOAD, RENDERER_DIR, DRAG_MS };
+module.exports = { DEV_URL, PRELOAD, RENDERER_DIR };

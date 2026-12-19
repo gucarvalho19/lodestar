@@ -21,11 +21,12 @@ const DEFAULTS = Object.freeze({
   openaiCompatible: {
     baseUrl: '', // e.g. https://api.openai.com/v1 or http://localhost:11434/v1 (Ollama)
     model: '',
+    effort: '', // low | medium | high, sent as reasoning_effort; empty = not sent
     maxTokens: 4096,
   },
   limits: {
-    maxToolSteps: 8, // tool calls per turn
-    toolTimeoutMs: 60_000,
+    maxToolSteps: 24, // tool calls per turn (a lab campaign researches, then tests)
+    toolTimeoutMs: 240_000, // an experiment campaign waits for PoB2
     confirmTimeoutMs: 5 * 60_000,
     turnTimeoutMs: 10 * 60_000,
     maxToolResultChars: 16_000,

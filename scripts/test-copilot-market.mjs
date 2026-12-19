@@ -10,7 +10,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { createMarket, MAX_FETCH_PER_CALL } = require('../main/src/copilot/market/market.cjs');
 const { createHttpClient, retryAfterMs, rateLimitBlockMs } = require('../main/src/copilot/market/http-client.cjs');
-const { createCxProvider } = require('../main/src/copilot/market/providers/currency-exchange.cjs');
 const { parseLeagues } = require('../main/src/copilot/market/providers/ninja.cjs');
 const marketTools = require('../main/src/copilot/tools/market-tools.cjs');
 
@@ -302,37 +301,6 @@ await test('budget: what fits cheapest first, over budget, unpriced rares, gain 
   assert.equal(r.fits[1].gain, 10);
   assert.ok(r.fits[1].gain_per_cost > 0);
   assert.deepEqual(r.cheapest_first_together.items, ['Cheap thing', "Kaom's Heart"]);
-});
-
-await test('pluggable provider: GGG exchange adapter adds a second source and an hourly series', async () => {
-  const H = Math.floor(T0 / 3_600_000) * 3600 - 3600; // the last closed hour (unix s)
-  const cx = {
-    get: async () => ({
-      league: 'L',
-      hour: H,
-      hours: [H - 3600, H],
-      exValue: [0.0086, 0.0085],
-      found: true,
-      leagues: ['L'],
-      items: {
-        'divine orb': { name: 'Divine Orb', div: 1, ex: 117, volume: 900, value: 900, stock: [1, 2], range: null, at: H, series: [1, 1] },
-        'orb of alchemy': { name: 'Orb of Alchemy', div: 0.012, ex: 1.4, volume: 4000, value: 48, stock: [1, 2], range: { ref: 'Exalted Orb', lo: 1.3, hi: 1.5 }, at: H, series: [0.011, 0.012] },
-      },
-    }),
-  };
-  const { market } = setup();
-  market.addProvider(createCxProvider({ cx }));
-  const r = await market.getPrices({ league: 'L', items: ['Orb of Alchemy'] });
-  const q = r.results[0];
-  assert.equal(q.source, 'poe.ninja');
-  assert.equal(q.other_sources?.[0]?.source, 'ggg-currency-exchange');
-  assert.equal(q.other_sources[0].price, 0.012);
-  assert.equal(q.other_sources[0].as_of, new Date((H + 3600) * 1000).toISOString());
-  assert.equal(q.other_sources[0].confidence, 'medium'); // 48 div traded
-  const only = setup({ providers: [createCxProvider({ cx })] });
-  const h = await only.market.history({ name: 'Orb of Alchemy', league: 'L' });
-  assert.equal(h.series[0].resolution, 'hour');
-  assert.equal(h.series[0].points.length, 2);
 });
 
 await test('tools: schemas, service missing = UNAVAILABLE, knowledge hint marks plain bases as rare', async () => {

@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const quests = JSON.parse(fs.readFileSync(path.resolve('renderer/public/data/quests.json'), 'utf8')).quests;
-const file = path.resolve('renderer/public/data/guide.json');
+const quests = JSON.parse(fs.readFileSync(path.resolve('content/campaign/quests.json'), 'utf8')).quests;
+const file = path.resolve('content/campaign/guide.json');
 const guide = JSON.parse(fs.readFileSync(file, 'utf8'));
 
 const find = (act, name, includes) => {

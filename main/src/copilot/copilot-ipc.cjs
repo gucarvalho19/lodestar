@@ -1,7 +1,6 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { validatePobPath } = require('../pob/pob-discovery.cjs');
 const providers = ['claude-code', 'anthropic', 'openai-compatible'];
 const check = (condition) => {
   if (!condition) throw Error('Invalid copilot request');
@@ -9,11 +8,6 @@ const check = (condition) => {
 const string = (s, n = 256) => typeof s === 'string' && s.length <= n;
 const identifier = (id) => string(id, 100) && /^[a-zA-Z0-9_-]+$/.test(id);
 const record = (x) => x && Object.getPrototypeOf(x) === Object.prototype;
-let lastItem = '';
-exports.rememberItem = (text) => {
-  if (string(text, 64000)) lastItem = text;
-};
-
 exports.registerCopilot = ({
   ipcMain,
   safeStorage,
@@ -21,31 +15,19 @@ exports.registerCopilot = ({
   dataDir,
   host,
   startupError,
-  setAppConfig,
   mock = process.env.LODESTAR_COPILOT_MOCK === '1',
 }) => {
-  // One PoB2 folder for the Copilot and the Upgrader (docs/decisoes.md D23): a folder saved here also becomes the
-  // app's (config.pob.pobPath, the one the Upgrader reads) when the app has none and the folder is a valid PoB2.
-  // A folder the player already chose in the Upgrader is never replaced. Answers whether the app setting was written.
-  const sharePobFolder = (folder) => {
-    const app = shared.config;
-    if (!setAppConfig || !app || typeof app !== 'object' || !folder.trim()) return false;
-    if (String(app.pob?.pobPath || '').trim()) return false;
-    const checked = validatePobPath(folder);
-    if (!checked.valid) return false;
-    setAppConfig({ ...app, pob: { ...app.pob, pobPath: checked.path || folder.trim() } });
-    return true;
-  };
   const file = path.join(dataDir, mock ? 'mock-settings.json' : 'settings.json');
   let config = {
     enabled: false,
     wiki: true,
+    repoe: true,
     poe2db: false,
     provider: '',
     url: '',
     language: 'pt-BR',
     model: '',
-    pobPath: process.env.LODESTAR_POB_PATH || shared.config?.pob?.pobPath || '',
+    pobPath: process.env.LODESTAR_POB_PATH || '',
   };
   let keys = {},
     firecrawl = '', // mock only: the Firecrawl key, encrypted like the provider keys
@@ -67,7 +49,7 @@ exports.registerCopilot = ({
           typeof saved.config.enabled === 'boolean' &&
           ['', ...providers].includes(saved.config.provider),
       );
-      config = { ...saved.config, wiki: saved.config.wiki !== false, poe2db: saved.config.poe2db === true };
+      config = { ...saved.config, wiki: saved.config.wiki !== false, repoe: saved.config.repoe !== false, poe2db: saved.config.poe2db === true };
       keys = saved.keys;
       firecrawl = typeof saved.firecrawl === 'string' ? saved.firecrawl : '';
     }
@@ -122,6 +104,14 @@ exports.registerCopilot = ({
       });
     }
   }
+  // Reasoning effort the player can pick in the chat, per provider. Anthropic models that refuse the field get none.
+  const effortOptions = (provider, model) => {
+    if (provider === 'claude-code') return ['low', 'medium', 'high', 'xhigh', 'max'];
+    if (provider === 'anthropic') return !model || require('./agent/providers/anthropic.cjs').supportsEffort(model) ? ['low', 'medium', 'high', 'xhigh', 'max'] : [];
+    if (provider === 'openai-compatible') return ['low', 'medium', 'high'];
+    return [];
+  };
+  let mockEffort = '';
   const section = {
     'claude-code': 'claudeCode',
     anthropic: 'anthropic',
@@ -151,6 +141,7 @@ exports.registerCopilot = ({
       config = {
         enabled: state.enabled,
         wiki: c.wiki,
+        repoe: c.repoe !== false,
         poe2db: c.poe2db === true,
         provider: c.provider || '',
         model: models[c.provider] || '',
@@ -175,8 +166,16 @@ exports.registerCopilot = ({
           last_error: null,
           blocked_until: null,
         };
+    // Jev as the lab's decision provider: the switch, the route and whether a key is saved; never the key.
+    const jv = host?.jev?.status?.() ?? null;
+    const jev = jv ? { enabled: jv.enabled, switch: jv.switch, key: jv.key, reason: jv.reason, route: jv.route, model: jv.model, usage: jv.usage, last: jv.last } : undefined;
+    const effortList = effortOptions(config.provider, config.model);
+    const savedEffort = host ? host.config.get()[section[config.provider]]?.effort || '' : mockEffort;
+    const effort = { value: effortList.includes(savedEffort) ? savedEffort : '', options: effortList };
     return {
       poe2db,
+      effort,
+      ...(jev ? { jev } : {}),
       pob: pobOf(engine),
       pobChange: engine?.pob_change ?? null,
       models,
@@ -189,13 +188,12 @@ exports.registerCopilot = ({
     };
   };
   const handlers = {};
-  function handle(name, fn, overlay = false) {
+  function handle(name, fn) {
     handlers[name] = async (e, ...args) => {
       check(
         e.sender &&
           e.senderFrame === e.sender.mainFrame &&
-          (e.sender === shared.mainWin?.webContents ||
-            (overlay && e.sender === shared.itemWin?.webContents)),
+          e.sender === shared.mainWin?.webContents,
       );
       await (starting ??= start());
       return fn(e.sender, ...args);
@@ -213,7 +211,6 @@ exports.registerCopilot = ({
       warm(sender);
       return state;
     },
-    true,
   );
   // The player closed the "PoB2 version changed" notice: main window only; answers with the new status.
   handle('dismiss-pob-change', async () => {
@@ -221,12 +218,12 @@ exports.registerCopilot = ({
     return status();
   });
   handle('providers', async () => ((await agent?.providers()) ?? providers).map((p) => p.id || p));
-  handle('lastItem', () => lastItem);
   handle('save', async (_, c, key) => {
     check(
       record(c) &&
         typeof c.enabled === 'boolean' &&
         typeof c.wiki === 'boolean' &&
+        (c.repoe === undefined || typeof c.repoe === 'boolean') &&
         (c.poe2db === undefined || typeof c.poe2db === 'boolean') &&
         ['pt-BR', 'en'].includes(c.language) &&
         ['', ...providers].includes(c.provider) &&
@@ -262,6 +259,7 @@ exports.registerCopilot = ({
         provider,
         enabled: c.enabled,
         wiki: c.wiki,
+        ...(typeof c.repoe === 'boolean' ? { repoe: c.repoe } : {}),
         ...(typeof c.poe2db === 'boolean' ? { poe2db: c.poe2db } : {}),
         language: c.language,
         pobPath: c.pobPath,
@@ -275,10 +273,9 @@ exports.registerCopilot = ({
           : {}),
       });
       if (key !== undefined) host.secrets.set(provider + '.apiKey', key || '');
-      const pobShared = sharePobFolder(c.pobPath);
       const state = await status(true);
       warm(shared.mainWin?.webContents); // turned on, or another PoB2 folder
-      return pobShared ? { ...state, pobShared: true } : state;
+      return state;
     }
     const previous = config;
     const next = { ...keys };
@@ -302,6 +299,7 @@ exports.registerCopilot = ({
     const clean = {
       enabled: c.enabled,
       wiki: c.wiki,
+      repoe: typeof c.repoe === 'boolean' ? c.repoe : config.repoe !== false,
       poe2db: typeof c.poe2db === 'boolean' ? c.poe2db : config.poe2db === true,
       provider: c.provider,
       model: c.model,
@@ -325,6 +323,39 @@ exports.registerCopilot = ({
       await starting;
     }
     return status();
+  });
+  // Jev (lab/jev.cjs): the player's own TypeSafe or Vercel AI Gateway key, saved encrypted, never sent back to the
+  // screen. Real host only. 'jev-set' saves the switch and the route; 'jev-key' saves (string) or deletes (null) the
+  // key; 'jev-test' makes one tiny request with the saved key or the one given, only on the player's click.
+  handle('jev-set', async (_, c) => {
+    check(record(c) && typeof c.enabled === 'boolean' && ['typesafe', 'vercel'].includes(c.route) && string(c.model, 100));
+    check(host?.jev && !runs.size);
+    host.config.set({ jev: { enabled: c.enabled, route: c.route, model: c.model.trim() } });
+    return status();
+  });
+  handle('jev-key', async (_, key) => {
+    check(key === null || (string(key, 512) && key.trim() && !/\s/.test(key.trim())));
+    check(host?.jev && !runs.size);
+    host.jev.setKey(key === null ? '' : key.trim());
+    return status();
+  });
+  // Reasoning effort for the provider in use ('' = the provider's default). It applies from the next message on.
+  handle('effort', async (_, value) => {
+    check(typeof value === 'string' && !runs.size);
+    const provider = host ? host.config.get().provider : config.provider;
+    const model = host ? host.config.get()[section[provider]]?.model : config.model;
+    check(value === '' || effortOptions(provider, model).includes(value));
+    if (host) {
+      check(section[provider]);
+      host.config.set({ [section[provider]]: { effort: value } });
+    } else mockEffort = value;
+    return status();
+  });
+  handle('jev-test', async (_, key) => {
+    check(key === undefined || key === null || (string(key, 512) && key.trim() && !/\s/.test(key.trim())));
+    if (!host?.jev) return { ok: false, code: 'UNAVAILABLE' };
+    const r = await host.jev.testKey({ key: typeof key === 'string' ? key.trim() : undefined });
+    return r.ok ? { ok: true, model: r.model } : { ok: false, code: r.code, error: r.error };
   });
   // PoE2DB through Firecrawl. The key is the player's own; it is saved encrypted and never comes back to the screen.
   // 'poe2db-key': a string saves it, null deletes it. Answers with the new status.
@@ -379,19 +410,11 @@ exports.registerCopilot = ({
     'call',
     async (sender, name, args) => {
       check(record(args) && string(name) && JSON.stringify(args).length <= 2000000);
-      if (sender === shared.itemWin?.webContents)
-        check(
-          (host ? host.isActive() : config.enabled) &&
-            name === 'simulate_item' &&
-            (mock ? args.item : args.item_text) === lastItem &&
-            Object.keys(args).length === 1,
-        );
       check(name !== 'save_build_planner_file');
       if (!core || error || !core.toolbox.list().some((t) => t.name === name))
         return { ok: false, code: 'UNAVAILABLE', error: error || 'UNAVAILABLE' };
       return core.toolbox.call(name, args);
     },
-    true,
   );
   // Player notes (docs/copiloto/integracao-ui.md §2.2): main window only. Local files; nothing here talks to a provider.
   // Failures the player can cause (limits, a note that is gone) come back as { ok: false, code, error, details }.
@@ -477,7 +500,6 @@ exports.registerCopilot = ({
       check(identifier(id) && runs.get(id) === sender);
       return agent.cancel(id);
     },
-    true,
   );
   handle(
     'send',
@@ -493,8 +515,6 @@ exports.registerCopilot = ({
           record(context) &&
           JSON.stringify(context).length <= 100000,
       );
-      const overlay = sender === shared.itemWin?.webContents;
-      check(!overlay || (context.mode === 'overlay' && context.item === lastItem));
       runs.set(conversationId, sender);
       const cancel = () => agent.cancel(conversationId);
       sender.once('destroyed', cancel);
@@ -502,10 +522,6 @@ exports.registerCopilot = ({
         for await (const event of agent.send({ conversationId, text, context })) {
           if (sender.isDestroyed()) break;
           if (event.type === 'confirm_request') {
-            if (overlay) {
-              await agent.confirm(event.id, false);
-              continue;
-            }
             confirmations.set(event.id, { conversationId, sender });
           }
           const payload =
@@ -520,7 +536,6 @@ exports.registerCopilot = ({
           if (entry.conversationId === conversationId) confirmations.delete(id);
       }
     },
-    true,
   );
   ipcMain.handle('copilot:status', handlers.status);
   ipcMain.handle('copilot:dismiss-pob-change', handlers['dismiss-pob-change']);
@@ -529,7 +544,10 @@ exports.registerCopilot = ({
   ipcMain.handle('copilot:test', handlers.test);
   ipcMain.handle('copilot:poe2db-key', handlers['poe2db-key']);
   ipcMain.handle('copilot:poe2db-test', handlers['poe2db-test']);
-  ipcMain.handle('copilot:lastItem', handlers.lastItem);
+  ipcMain.handle('copilot:effort', handlers.effort);
+  ipcMain.handle('copilot:jev-set', handlers['jev-set']);
+  ipcMain.handle('copilot:jev-key', handlers['jev-key']);
+  ipcMain.handle('copilot:jev-test', handlers['jev-test']);
   ipcMain.handle('copilot:call', handlers.call);
   ipcMain.handle('copilot:list', handlers.list);
   ipcMain.handle('copilot:get', handlers.get);

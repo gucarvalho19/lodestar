@@ -65,6 +65,8 @@ function createOpenAICompatibleProvider({ fetchImpl } = {}) {
       for (let iter = 0; iter < limits.maxToolSteps + 4; iter++) {
         const body = { model: s.model, messages, stream: true, stream_options: { include_usage: true } };
         if (s.maxTokens) body.max_tokens = s.maxTokens;
+        // The player's choice in the chat; servers that do not know the field should ignore it, and one that refuses it says so.
+        if (['low', 'medium', 'high'].includes(s.effort)) body.reasoning_effort = s.effort;
         if (tools.length) {
           body.tools = tools;
           body.tool_choice = finalPass ? 'none' : 'auto';

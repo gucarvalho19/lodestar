@@ -30,7 +30,6 @@ yarn-error.log
 .history/*
 
 # Miscellaneous
-/.angular/cache
 .sass-cache/
 /connect.lock
 /coverage
@@ -45,18 +44,13 @@ scripts/fixtures/follow/raw/
 .DS_Store
 Thumbs.db
 
-# Generated from content/ by dataParser/build-content.mjs
-/renderer/public/data/builds.json
-/renderer/src/web/guides/guides.generated.ts
-
 # Electron
 /release
 /release-teste
-/.angular
 /.claude/settings.local.json
 /scripts/.privacy-patterns.txt
 /.claude/
-dataParser/.cache-poe2db/
+dataParser/.cache-poe2db*/
 
 # mtpoe2-mvp: docs/ e CLAUDE.md são versionados neste fork (o Guia do Exilado ignorava os documentos internos).
 cloudflare/twitch-status/README.md
