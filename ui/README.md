@@ -10,7 +10,7 @@ Node 24 sozinho no PATH (ver `CLAUDE.md` da raiz). Da raiz do repositório:
 
 | Comando | O que faz |
 |---|---|
-| `npm run ui:install` | Instala as dependências de `ui/` (`npm ci --prefix ui`) |
+| `npm run ui:install` | Reinstala só as dependências de `ui/` (`npm ci --prefix ui`); o `npm ci` da raiz já faz isso no `postinstall` |
 | `npm run ui:dev` | Vite em http://localhost:4310. Sem Electron, a ponte é simulada (dados inventados, selo "Dados simulados") |
 | `npm run dev` | Os dois juntos: Vite e o Electron carregando a UI dele |
 | `node scripts/dev-electron.mjs` | Só o Electron, com o Vite já no ar (`ELECTRON_DEV_URL=http://localhost:4310`); argumentos extras vão para o Electron, ex. `--remote-debugging-port=9344` |

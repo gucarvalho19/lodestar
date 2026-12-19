@@ -62,7 +62,7 @@ Pendências, não mexa sem combinar com o usuário:
   `%APPDATA%\fnm\node-versions\v24.21.0\installation`) **sozinho no PATH**. `fnm exec` não basta, porque os
   filhos do `concurrently` acabam achando o Node do sistema. Nesta máquina o npm global em `%APPDATA%\npm` está quebrado;
   use o npm que vem com o Node escolhido.
-- Comandos: `npm ci` e `npm run ui:install` (a interface tem `package.json` próprio em `ui/`), `npm run dev` (sobe o
+- Comandos: `npm ci` (o `postinstall` da raiz roda `npm ci --prefix ui`, porque a interface tem `package.json` próprio em `ui/`; `npm run ui:install` refaz só essa parte), `npm run dev` (sobe o
   Vite na porta 4310 e abre o Electron), `npm run build` (`ui/dist`), `npm run ui:lint`, `npm run dist` (instalador e
   portátil em `release/`). `npm run ui:dev` sozinho abre a interface no navegador com a ponte simulada.
   O Electron 45 baixa o binário na primeira execução para `%LOCALAPPDATA%\electron\Cache` (~150 MB por versão).

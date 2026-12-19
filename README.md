@@ -30,8 +30,7 @@ Status: MVP em desenvolvimento. Ainda não há release do Lodestar.
 ## Para desenvolvedores
 Requisitos: Windows e Node.js >= 24. A interface (React + Vite) fica em `ui/`, com dependências próprias.
 
-    npm ci
-    npm run ui:install   # dependências da interface
+    npm ci          # instala também as dependências de ui/ (script postinstall)
     npm run dev     # sobe o Vite na porta 4310 e abre o Electron
     npm run build   # build da interface em ui/dist
     npm run dist    # instalador e portátil em release/
@@ -60,6 +59,6 @@ hypotheses and Path of Building 2 does the math; no number comes from the model.
 and nothing is overwritten. It also tracks the campaign (tab and HUD over the game) by reading only the game's
 `Client.txt` and the foreground window title. It runs apart from the game: no memory reading, no injection, no
 automation. It started as a fork of [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (MIT) by Zahduk and was
-reduced to the build lab (`docs/decisoes.md` D25 to D27). Development: `npm ci`, `npm run ui:install`, then
+reduced to the build lab (`docs/decisoes.md` D25 to D27). Development: `npm ci` (it also installs `ui/`), then
 `npm run dev`; `npm run dist` builds the installer and the portable app in `release/`. License: MIT, see
 [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

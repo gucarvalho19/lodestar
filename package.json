@@ -36,6 +36,7 @@
     "electron": "electron .",
     "app": "npm run build && electron .",
     "dev": "concurrently -k -n vite,electron \"npm run dev --prefix ui\" \"wait-on http-get://localhost:4310 && node scripts/dev-electron.mjs\"",
+    "postinstall": "npm ci --prefix ui",
     "ui:install": "npm ci --prefix ui",
     "ui:dev": "npm run dev --prefix ui",
     "ui:build": "npm run build --prefix ui",
