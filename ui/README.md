@@ -1,7 +1,7 @@
 # Lodestar UI (React)
 
 Interface do Build Lab: React 19 + Vite + TypeScript estrito + Tailwind v4 + shadcn/ui. É a única interface do app
-desde a D31 (`docs/decisoes.md`); o `renderer/` em Angular saiu do repositório (D30 conta a origem). Regras visuais e de
+desde a D32 (`docs/decisoes.md`); o `renderer/` em Angular saiu do repositório (D31 conta a origem). Regras visuais e de
 UX: **[DESIGN.md](DESIGN.md)**.
 
 ## Rodar

@@ -41,7 +41,7 @@ contextBridge.exposeInMainWorld('exilado', {
       listen: on('copilot:notes-changed'),
     },
   },
-  // Campaign tracker (D32). The HUD window uses only hud.ready, hud.command and hud.onSnapshot.
+  // Campaign tracker (D33). The HUD window uses only hud.ready, hud.command and hud.onSnapshot.
   campaign: {
     status: () => ipcRenderer.invoke('campaign:status'),
     start: () => ipcRenderer.invoke('campaign:start'),

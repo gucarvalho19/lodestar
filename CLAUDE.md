@@ -6,11 +6,11 @@ Guia para agentes trabalhando neste repositório.
 **Lodestar Build Lab**: aplicativo desktop (Windows, Electron 45; interface em React 19 + Vite, em `ui/`), separado do jogo, para planejar,
 modificar, comparar e otimizar builds de **Path of Exile 2** por conversa. O agente propõe hipóteses e o Path of
 Building 2 calcula; nenhum número vem do modelo. Em português (pt-BR primeiro, en depois). Rumo desde 2026-12-17
-(`docs/decisoes.md` D24); como funciona e como testar: **`docs/copiloto/build-lab.md`**.
+(`docs/decisoes.md` D25); como funciona e como testar: **`docs/copiloto/build-lab.md`**.
 
-Origem: fork do Guia do Exilado (MIT), sincronizado até a **v0.9.4** (D25) e depois reduzido ao que o Build Lab usa
-(D26): saíram overlays, atalhos, price check, trade, economia, craft, filtro, regex, castelos, Upgrader, voz e o modo de
-gravação. O que saiu continua no histórico do Git. A campanha voltou na D32 (`docs/campanha.md`): o app lê, só para
+Origem: fork do Guia do Exilado (MIT), sincronizado até a **v0.9.4** (D26) e depois reduzido ao que o Build Lab usa
+(D27): saíram overlays, atalhos, price check, trade, economia, craft, filtro, regex, castelos, Upgrader, voz e o modo de
+gravação. O que saiu continua no histórico do Git. A campanha voltou na D33 (`docs/campanha.md`): o app lê, só para
 leitura, as linhas de zona, nível, morte e login do `Client.txt` do PoE2 (chat e o resto são descartados; nenhuma linha é
 gravada nem vai ao agente) e a classe e o título da janela em primeiro plano, para saber se o PoE2 está na frente. Fora
 isso não lê nem toca o jogo: nada de memória, injeção, arquivo do jogo alterado, tecla ou clique enviado.
@@ -20,15 +20,15 @@ Pendências, não mexa sem combinar com o usuário:
   `main/src/app/user-agent.cjs`; D7/D8). O repositório ainda não tem release; criar tag, draft ou release é decisão do
   usuário.
 - Infra herdada do autor original (`.github/workflows/**`, `cloudflare/`): fica no repo como está; remover ou
-  reescrever é decisão do usuário (D26).
-- `docs/POLITICAS_GGG.md`, `docs/SEGURANCA.md` e `docs/PRIVACIDADE.md` ainda descrevem o Guia inteiro (D26).
+  reescrever é decisão do usuário (D27).
+- `docs/POLITICAS_GGG.md`, `docs/SEGURANCA.md` e `docs/PRIVACIDADE.md` ainda descrevem o Guia inteiro (D27).
 
 ## Onde está cada coisa
 - `docs/decisoes.md`: decisões aceitas/pendentes. **Leia antes de propor arquitetura.** Registre decisões novas ali.
 - `docs/referencias/guia-do-exilado.md`: avaliação da base do fork (módulos, postura GGG, novidades da v0.8.0 e da v0.9.x) e comparação com o MultiTool.
 - `docs/pesquisa/apis-oficiais-poe2.md`: APIs oficiais da GGG (OAuth, endpoints, rate limits, política de UA, regras para ferramentas).
 - Código: `main/src/main.cjs` e `main/src/app/` (processo main do Electron, CommonJS), `main/src/copilot/` (backend do
-  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `main/src/campaign/` (leitura do `Client.txt`, janela do jogo e HUD da campanha, D32), `ui/` (a interface, em React; D30 e D31: `ui/README.md` e
+  laboratório), `main/src/pob/` (PoB2 headless), `main/src/follow/` (importadores de link), `main/src/campaign/` (leitura do `Client.txt`, janela do jogo e HUD da campanha, D33), `ui/` (a interface, em React; D31 e D32: `ui/README.md` e
   `ui/DESIGN.md`, este último normativo para qualquer tela), `content/` (guias e tabelas de nomes que vão no pacote),
   `ipc/` (contratos de IPC tipados), `scripts/` (testes `npm run test:*`).
 - **Especificação do MultiTool (engenharia reversa): repositório privado `gucarvalho19/lodestar-docs`** (clone local ao lado
@@ -84,15 +84,20 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   não "não funciona"; candidatos de experimento são medidos isolados e um merge é sempre recalculado.
 - Builds: importar, tornar ativa, renomear (`rename_build`) e excluir (`delete_build`, leva revisões e experimentos;
   as notas ficam) pelo menu Gerenciar da Visão geral (`ui/src/features/build/BuildActions.tsx`).
-- Jev (D27, `lab/jev.cjs`, `build-lab.md` §4.1): provedor de decisão opcional, desligado por padrão, só com a chave do
+- Jev (D28, `lab/jev.cjs`, `build-lab.md` §4.1): provedor de decisão opcional, desligado por padrão, só com a chave do
   jogador (`safeStorage`; TypeSafe direto ou Vercel AI Gateway). Julga candidatos já simulados e reordena finalistas;
-  nunca produz número de build e nunca tira um candidato: risco alto é aviso (decisão do dono, D27). Perguntas e pesos ficam só em `QUESTIONS`/`WEIGHTS`. Nunca embuta chave;
+  nunca produz número de build e nunca tira um candidato: risco alto é aviso (decisão do dono, D28). Perguntas e pesos ficam só em `QUESTIONS`/`WEIGHTS`. Nunca embuta chave;
   `test:copilot-jev` usa rede simulada.
-- RePoE (D28, `knowledge/repoe.cjs`, `build-lab.md` §4.2): catálogo de dados do jogo (mods, mods por base, palavras-chave,
+- RePoE (D29, `knowledge/repoe.cjs`, `build-lab.md` §4.2): catálogo de dados do jogo (mods, mods por base, palavras-chave,
   runas), baixado de `repoe-fork.github.io/poe2` para o cache do jogador quando uma ferramenta pede. Os dados são da
   GGG: nunca traga tabela para o repositório; `test:copilot-repoe` usa tabelas inventadas. A versão do export é lida da
   página dele e não é presumida igual à do PoB2.
-- Esforço de raciocínio (D29): seletor no chat, salvo por provedor (`copilot:effort`).
+- poe.ninja (D24, `market/providers/ninja.cjs`, `engine.cjs`): só os endpoints de economia que ele documenta
+  (https://poe.ninja/docs/api); a lista de ligas é `/poe2/api/economy/leagues` (a primeira é a liga atual). Páginas de
+  personagem e de PoB dele são internas: `import_build` recusa esses links antes de qualquer pedido
+  (`details.reason: 'ninja-link'`; a tela mostra `build.err.NINJA_LINK`) e o prompt manda pedir o código do PoB.
+  Nunca reabra esses endpoints sem o dono decidir.
+- Esforço de raciocínio (D30): seletor no chat, salvo por provedor (`copilot:effort`).
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.

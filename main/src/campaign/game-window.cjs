@@ -3,7 +3,7 @@
 // window (user32), finds the game window by its class, and asks Windows for the executable path of the open game
 // (PROCESS_QUERY_LIMITED_INFORMATION: no memory access) to find its Client.txt. Nothing is sent to the game and the
 // title is never logged (it is compared here and dropped).
-// Ported from the Guia do Exilado (main/src/app/win32.cjs, MIT), removed in f66481b (D26); keys, clipboard, focus
+// Ported from the Guia do Exilado (main/src/app/win32.cjs, MIT), removed in f66481b (D27); keys, clipboard, focus
 // changes and window placement stayed out.
 const fs = require('node:fs');
 

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * poe.ninja economy provider (community source; https://poe.ninja/docs/api). Only the economy endpoints poe.ninja declares
- * public for third parties: leagues, exchange overview (currency-like items) and stash item overview (uniques).
+ * public for third parties: economy leagues, exchange overview (currency-like items) and stash item overview (uniques).
  * Character/build/profile endpoints are internal and are NOT used. Prices come in Divine Orb (`core.primary`).
  *
  * Provider interface (shared with the other providers, see market.cjs):
@@ -91,6 +91,21 @@ function parseStash(j, type) {
   return { quotes, rates, primary: j?.core?.primary || 'divine' };
 }
 
+/**
+ * Documented league list (GET /poe2/api/economy/leagues): a plain array of { id, name }. Per the docs, "the first entry is
+ * the current temporary challenge league". There is no hardcore flag; HC leagues are told apart by their name prefix.
+ */
+function parseLeagues(json) {
+  const arr = Array.isArray(json) ? json : [];
+  return arr
+    .filter((l) => typeof l?.id === 'string' && l.id)
+    .map((l, i) => ({ id: l.id, name: l.name || l.id, hardcore: isHardcoreName(l.id), current: i === 0 }));
+}
+
+function isHardcoreName(id) {
+  return /^(HC|Hardcore)\b/i.test(String(id));
+}
+
 function createNinjaProvider({ http }) {
   return {
     id: 'poe.ninja',
@@ -100,9 +115,8 @@ function createNinjaProvider({ http }) {
     categories: [...EXCHANGE_TYPES.map((id) => ({ id, kind: 'currency' })), ...STASH_TYPES.map((id) => ({ id, kind: 'unique' }))],
 
     async leagues() {
-      const { json, made_at } = await http.getJson(`${BASE}/data/index-state`);
-      const list = (json?.economyLeagues || []).map((l) => ({ id: l.name, name: l.displayName || l.name, hardcore: !!l.hardcore, indexed: !!l.indexed }));
-      return { leagues: list, made_at };
+      const { json, made_at } = await http.getJson(`${BASE}/economy/leagues`);
+      return { leagues: parseLeagues(json), made_at };
     },
 
     async quotes(league, category) {
@@ -120,4 +134,4 @@ function createNinjaProvider({ http }) {
   };
 }
 
-module.exports = { createNinjaProvider, parseExchange, parseStash, EXCHANGE_TYPES, STASH_TYPES, exchangeConfidence, stashConfidence, HOST };
+module.exports = { createNinjaProvider, parseExchange, parseStash, parseLeagues, isHardcoreName,EXCHANGE_TYPES, STASH_TYPES, exchangeConfidence, stashConfidence, HOST };

@@ -1,6 +1,6 @@
 # Build Lab: como funciona e como testar
 
-O Build Lab é o MVP do rumo novo do Lodestar (`docs/decisoes.md` D24): um aplicativo separado do jogo para planejar,
+O Build Lab é o MVP do rumo novo do Lodestar (`docs/decisoes.md` D25): um aplicativo separado do jogo para planejar,
 modificar, comparar e otimizar builds de Path of Exile 2 por conversa, em que o agente propõe hipóteses e o Path of
 Building 2 calcula. Este documento descreve o que existe, onde está no código e como testar.
 
@@ -99,7 +99,7 @@ sucesso, de onde veio a ideia, se é exótica) e uma lista de mudanças.
 
 O Jev é o modelo System One da TypeSafe: responde perguntas tipadas com probabilidades
 (https://docs.typesafe.ai/introduction). No Build Lab ele dá um **julgamento** sobre cada candidato que o PoB2 já
-simulou e com isso reordena os finalistas. Tudo fica em `main/src/copilot/lab/jev.cjs` (D27).
+simulou e com isso reordena os finalistas. Tudo fica em `main/src/copilot/lab/jev.cjs` (D28).
 
 - **Ligar:** Configurações, bloco "Jev": a chave do próprio jogador, a origem dela e a chave liga/desliga. A chave fica
   no `safeStorage` (nunca em texto puro, nunca volta para a tela). O botão "Testar" faz uma pergunta mínima.
@@ -147,7 +147,7 @@ simulou e com isso reordena os finalistas. Tudo fica em `main/src/copilot/lab/je
 ### 4.2 Catálogo de dados do jogo (RePoE)
 
 O documento de visão põe o RePoE como primeira fonte de catálogo (§5.1 dele). No Build Lab ele fica ao lado do PoB2: o
-PoB2 calcula, o RePoE diz o que existe. Tudo em `main/src/copilot/knowledge/repoe.cjs` (D28).
+PoB2 calcula, o RePoE diz o que existe. Tudo em `main/src/copilot/knowledge/repoe.cjs` (D29).
 
 - **Fonte:** https://repoe-fork.github.io/poe2/ (tabelas extraídas dos arquivos do jogo pelo projeto RePoE).
 - **Ferramentas** (grupo `knowledge`):

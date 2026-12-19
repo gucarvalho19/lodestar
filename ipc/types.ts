@@ -78,7 +78,7 @@ export interface ExiladoBridge {
       listen: NotesApi['listen'];
     };
   };
-  /** Campaign tracker (ipc/campaign.ts, D32). Missing in an old preload. */
+  /** Campaign tracker (ipc/campaign.ts, D33). Missing in an old preload. */
   campaign?: {
     status: CampaignApi['status'];
     start: CampaignApi['start'];

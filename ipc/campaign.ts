@@ -1,4 +1,4 @@
-// Campaign tracker (docs/decisoes.md D32): contract between main/src/campaign/ and ui/src/features/campaign/.
+// Campaign tracker (docs/decisoes.md D33): contract between main/src/campaign/ and ui/src/features/campaign/.
 // Events carry only what the tracker uses from the Client.txt: area id and level, a character level and an opaque
 // character key (never the name), deaths and the login screen. No log line ever crosses the bridge.
 

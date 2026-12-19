@@ -1,5 +1,5 @@
 'use strict';
-// Campaign tracker in the main process (docs/decisoes.md D32): finds and reads the Client.txt, watches whether PoE2 is
+// Campaign tracker in the main process (docs/decisoes.md D33): finds and reads the Client.txt, watches whether PoE2 is
 // in front, owns the HUD window and <userData>/campaign.json. The route engine and the timer run in the main window
 // (ui/src/features/campaign/), which gets only the parsed events (log-reader.cjs) and publishes what the HUD shows.
 // Nothing here goes to the Build Lab agent, its tools or any service; the debug log gets states, never log lines.

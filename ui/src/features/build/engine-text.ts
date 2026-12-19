@@ -121,8 +121,10 @@ export function issueText(t: T, locale: string, issue: Issue, version?: string |
 }
 
 /** An `import_build` or other tool failure as a sentence: the screen's own for the code, else the backend's words. */
-export function toolErrorText(t: T, code: string | null, message: string): string {
+export function toolErrorText(t: T, code: string | null, message: string, details?: { reason?: string } | null): string {
   if (!code) return message;
+  // poe.ninja links are refused by the backend (docs/decisoes.md D24): the screen asks for the PoB code instead.
+  if (code === 'IMPORT_FAILED' && details?.reason === 'ninja-link') return t('build.err.NINJA_LINK');
   const own = t(`build.err.${code}`);
   return own === `build.err.${code}` ? message : own;
 }

@@ -31,7 +31,7 @@ export function ToolErrorState({ error, onRetry, className }: { error: unknown; 
   const { t } = useI18n();
   const code = error instanceof ToolError ? error.code : null;
   const message = error instanceof Error ? error.message : String(error);
-  const sentence = toolErrorText(t, code, message);
+  const sentence = toolErrorText(t, code, message, error instanceof ToolError ? error.details : null);
   return (
     <div role="alert" className={cn('flex items-start gap-3 rounded-lg border border-loss/30 bg-loss-soft p-3 text-sm', className)}>
       <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-loss" />

@@ -1,9 +1,9 @@
 'use strict';
 // Campaign tracker: reads the Client.txt the game writes to disk. Read only; the game process is never touched.
-// Privacy (docs/decisoes.md D32): only the zone, level-up, death and login lines are parsed. What leaves this module is
+// Privacy (docs/decisoes.md D33): only the zone, level-up, death and login lines are parsed. What leaves this module is
 // the area id, the area level, a character level and an opaque key per character (HMAC with a salt that never leaves
 // the computer). Character names, chat and every other line stay here, in memory, and are never stored or logged.
-// Ported from the Guia do Exilado (main/src/host-files/log-watcher.cjs, MIT), removed in f66481b (D26).
+// Ported from the Guia do Exilado (main/src/host-files/log-watcher.cjs, MIT), removed in f66481b (D27).
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { StringDecoder } = require('node:string_decoder');

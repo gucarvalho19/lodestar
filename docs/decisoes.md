@@ -374,6 +374,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   como internos, "not available for third-party use" (NINJA, em `pesquisa/apis-oficiais-poe2.md`, tabela de lacunas).
   A aba Minha build, herdada do Guia, já fazia esse pedido; a D14 abre o mesmo pedido pelo Copiloto, inclusive pelo
   chat quando o jogador dá o link. `copiloto/dados.md` dizia que o Copiloto não usava essas páginas e foi corrigido.
+  **Atualização (D24, 2026-12-18):** o `import_build` do Copiloto deixou de aceitar links do poe.ninja; só a aba
+  Minha build continua fazendo esse pedido.
 - **Observado (2026-12-14, app em dev, pasta de dados descartável):** um personagem público do poe.ninja entrou pela
   caixa de importar do Copiloto em cerca de 10 s e apareceu em Upgrader › Minhas builds como build ativa. Link do
   Maxroll, personagem inexistente e link de outro site devolveram as mensagens esperadas.
@@ -861,7 +863,68 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Testes:** `npm run test:copilot-ui` (app vazio grava uma vez e preserva o resto da configuração; app com pasta
   não é tocado; pasta inválida ou vazia não grava; configuração sem a seção `pob`).
 
-## D24: Novo rumo, Build Lab: laboratório de builds por conversa, com o PoB2 como única fonte de números (aceita, 2026-12-17; MVP feito na branch, merge na `main` depende do usuário)
+## D24: Ligas pelo endpoint documentado do poe.ninja e resposta do Copiloto sobre meta (implementada na branch, 2026-12-18; merge depende do usuário)
+- **Origem:** o jogador pediu ao Copiloto "a melhor league starter" e ouviu que ele não tinha como saber. Correto pelo
+  prompt (números e fatos só de ferramenta; memória só declarada), mas a resposta não dizia onde olhar.
+- **Observado (https://poe.ninja/docs/api, lido em 2026-12-18):**
+  - A API de builds/perfis e "every other non-economy endpoint (character, Path of Building, authentication), are
+    internal. They are undocumented, unsupported, and not available for third-party use". Motivos dados: carga no
+    servidor e privacidade de quem esconde personagens. Clientes que abusam são bloqueados.
+  - A superfície pública é só economia: `/poe2/api/economy/leagues`, `exchange/current/overview` e
+    `stash/current/item/overview`. A lista de ligas é um array de `{id, name}`; "the first entry is the current
+    temporary challenge league".
+  - "Data dumps" do rodapé existe só para o PoE1 (`/poe1/data`); `/poe2/data` responde 404.
+  - Conclusão: não há fonte permitida que diga quais builds são jogadas ou fortes na liga. A ladder oficial da GGG
+    (top 1000, sem itens nem árvore) exige scope `service:*` com backend próprio (`pesquisa/apis-oficiais-poe2.md`).
+- **Decisão do usuário:**
+  1. Ligas pelo endpoint documentado. Antes o app lia `/poe2/api/data/index-state`, que não está na lista documentada,
+     em três lugares; os três mudaram:
+     - `main/src/copilot/market/providers/ninja.cjs` (`list_leagues` e a liga padrão do mercado do Copiloto): o campo
+       `indexed` virou `current` (primeira entrada da lista). `hardcore` passa a vir do prefixo do nome (`HC `,
+       `Hardcore`) [INFERIDO da forma dos nomes atuais; o endpoint não marca hardcore]. Cache antigo, sem `current`,
+       continua sugerindo a liga temporária (primeira softcore que não é Standard, Hardcore nem Early Access).
+     - `main/src/trade/trade.cjs` (`leagues()`, herdado do Guia): a liga sugerida é a primeira da lista do poe.ninja
+       quando ela existe no trade e não é HC nem Standard; sem o poe.ninja, o palpite de antes. Ponto a conferir na
+       próxima sincronização com o Guia (D20).
+     - `dataParser/import-icons.mjs` (`npm run icons`).
+  2. Prompt do Copiloto, seção "Meta, tier lists and \"the best build\"": não citar meta nem tier list de memória;
+     dizer em uma frase que nenhuma ferramenta ranqueia builds e que o poe.ninja fecha a API de builds para apps;
+     mandar o jogador olhar, no próprio navegador, https://poe.ninja/poe2/builds e os sites de guia; oferecer importar
+     a build que ele trouxer (`import_build`), comparar com a dele (`compare_builds`) e planejar (`create_progression_plan`).
+- **Continua pendente, para o usuário decidir:**
+  - A documentação pede que apps de desktop passem por um backend próprio ("should proxy these requests through their
+    own backend rather than calling the endpoints directly from end-user machines"). O app ainda chama o poe.ninja da
+    máquina do jogador (com cache em disco, User-Agent próprio e só sob pedido), como antes da D24.
+  - O import de personagem do poe.ninja (D14) usa endpoint interno. A seção nova do prompt manda o jogador ao
+    poe.ninja e aceita o link que ele trouxer, o que pode aumentar esse uso; preferir o código do PoB que a página
+    oferece evitaria o endpoint de personagem.
+    - **Complemento (decisão do usuário, 2026-12-18):** o prompt passou a pedir o código do PoB em vez do link da
+      página. Se o jogador manda um link de personagem do poe.ninja mesmo assim, o Copiloto pede o código daquela
+      página em vez de importar o link. É instrução ao modelo, não trava: o `import_build` continua aceitando o link
+      (D14), e a aba Minha build também. Tirar o poe.ninja do `import_build` ou de Minha build segue pendente.
+    - **Complemento 2 (decisão do usuário, 2026-12-18): poe.ninja fora do `import_build`.** O motor
+      (`main/src/copilot/engine/engine.cjs`, `fetchBuildText`) recusa links do poe.ninja, de personagem e de PoB
+      (`/poe2/pob/...`), antes de qualquer pedido, no app, na CLI e no MCP: `IMPORT_FAILED` com
+      `details.reason: 'ninja-link'` (`details.kind` `ninja` ou `paste-ninja`) e uma mensagem que manda pedir o código
+      do PoB. O importador do app (`site-importer.cjs`) tirou o poe.ninja da lista dele, como segunda barreira. Fora do
+      app, o motor baixava o link de PoB do poe.ninja direto; isso também acabou. A tela Studio mostra `cp.NINJA_LINK`
+      (pt-BR e en); no chat, a falha aparece como as outras das ferramentas, e o modelo explica. A aba Minha build
+      (herdada do Guia) continua importando e atualizando personagem do poe.ninja: segue pendente. Builds já
+      importadas por link do poe.ninja continuam em Minhas builds; só o mesmo link de novo é recusado.
+      Testes: `test:copilot-upgrader` (os testes genéricos do importador passaram a usar o Mobalytics; recusa dos
+      quatro formatos de link sem nenhum pedido, no app e sem o importador), `test:copilot-ui` (frase do Studio),
+      `test:copilot-engine` e a parte com o PoB2 real do `test:copilot-upgrader`.
+- **Testes:** `npm run test:copilot-market` (lista documentada, primeira entrada como atual, HC pelo nome, cache antigo
+  sem `current`; só caminhos `/poe2/api/economy/`), `test:copilot-agent` (seção nova do prompt),
+  `test:copilot-market-live` (ao vivo, 2026-12-18: liga Conquerors of Wraeclast, 3 pedidos). `trade.cjs` não tem teste
+  automático; foi exercitado com o Electron simulado (poe.ninja ok, primeira liga fora do trade, poe.ninja fora do ar).
+- **Nota da integração na branch `gucarvalho19/lodestar-ui` (2026-12-19):** nela, `main/src/trade/trade.cjs`,
+  `dataParser/import-icons.mjs`, `test:copilot-upgrader` e a tela Studio do Angular não existem mais (D27, D32), então
+  essas mudanças da D24 não foram trazidas. A frase pedindo o código do PoB vive em `ui/src/features/build/text.ts`
+  (`build.err.NINJA_LINK`, a partir de `details.reason: 'ninja-link'`); a recusa dos quatro formatos de link e a lista
+  do importador do app passaram a ser testadas em `test:copilot-engine`.
+
+## D25: Novo rumo, Build Lab: laboratório de builds por conversa, com o PoB2 como única fonte de números (aceita, 2026-12-17; MVP feito na branch, merge na `main` depende do usuário)
 - **O quê:** o produto passa a ser um aplicativo separado do jogo para planejar, modificar, comparar e otimizar builds por
   conversa. O agente propõe hipóteses e escolhe o que testar; o Path of Building 2 calcula. Substitui o rumo da D11
   (copiloto dentro de um app de apoio ao jogo). Documento de visão do usuário (2026-12-17, fora do repositório):
@@ -890,7 +953,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   7. **Confirmação:** gravar na `main` ou na branch atual e fazer merge pedem confirmação no chat; gravar em outra
      branch e guardar um candidato não pedem, porque nada do jogador muda. Os botões da tela são ação do próprio jogador.
   8. **Jev fica fora.** Existe só a interface de provedor de decisão (`lab/decision.cjs`, hoje `heuristic-local`). O
-     documento de visão condiciona a integração a um benchmark contra heurísticas; ele não foi feito. (Revisto na D27:
+     documento de visão condiciona a integração a um benchmark contra heurísticas; ele não foi feito. (Revisto na D28:
      o Jev entrou como opção desligada por padrão.)
 - **Fora do MVP:** sandbox de mecânicas, comparação com builds públicas, busca evolutiva própria, banco vetorial, OAuth
   da GGG, qualquer automação do jogo (`build-lab.md` §6).
@@ -902,13 +965,13 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   sustenta (no teste, um suporte que exige Glory); o agente avisa quando encontra isso no texto da gema, mas nada no app
   prova que a build joga bem.
 
-## D25: Sincronização com o Guia v0.9.4 (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+## D26: Sincronização com o Guia v0.9.4 (feita na branch, 2026-12-17; merge na `main` depende do usuário)
 - **Observado:** `upstream/main` na v0.9.4, 28 commits depois do último ponto trazido (v0.9.2, D20). Trouxe, entre
   outros: aba Castelos, atos 5 e 6 da campanha, regex de mapas refeito, dados de craft da 1.0, endurecimento de segurança
   (só as telas do app falam com o app, configuração conferida antes de salvar, PoB só de pasta achada, escolhida ou
   confirmada, `npm test` no CI) e correções de code review.
 - **Como foi feito:** `git fetch --no-tags upstream && git merge upstream/main` (commit `0847185`), antes da redução da
-  D26, para que o que ficou (segurança, PoB, importadores, updater) já viesse na versão nova.
+  D27, para que o que ficou (segurança, PoB, importadores, updater) já viesse na versão nova.
 - **Versão:** `package.json` fica `lodestar` **0.9.4** (mesma regra da D10 e da D20).
 - **Conflitos (10 arquivos):** `package.json` e `package-lock.json` (nome e scripts dos dois lados; lock do Lodestar com a
   versão nova), `main/src/main.cjs` (`security.stripTestEnv` do upstream mais a remoção de `LODESTAR_COPILOT_MOCK` no
@@ -917,12 +980,12 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `dataParser/import-poe2db-regex.mjs` (as importações dos dois lados) e `docs/PRIVACIDADE.md`.
 - **Workflows:** o upstream mexeu em `.github/workflows/`; os arquivos vieram no merge e nada foi ligado ou desligado no
   GitHub por esta tarefa.
-- **Próximas sincronizações:** depois da D26 quase tudo o que o Guia muda são arquivos que o Lodestar apagou, então o
+- **Próximas sincronizações:** depois da D27 quase tudo o que o Guia muda são arquivos que o Lodestar apagou, então o
   merge vai acusar conflito de "modificado lá, apagado aqui" em massa. Vale trazer só o que toca `main/src/pob/`,
   `main/src/follow/`, `main/src/app/` (segurança, updater) e os testes deles, por `git checkout upstream/main -- <caminho>`
   ou cherry-pick, e conferir contra as regras da GGG como na D20.
 
-## D26: O app fica reduzido ao Build Lab; sai o que era apoio dentro do jogo (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+## D27: O app fica reduzido ao Build Lab; sai o que era apoio dentro do jogo (feita na branch, 2026-12-17; merge na `main` depende do usuário)
 - **O quê (pedido do usuário, 2026-12-17: "remova tudo que não for mais necessário"):** o repositório foi de 3846 para
   cerca de 330 arquivos rastreados.
 - **Saiu:**
@@ -954,9 +1017,9 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - Os guias em `content/guides` ainda citam o filtro e o regex do app antigo.
   - Wiki, Discord e página de apoio do Guia (D7) continuam como estavam onde ainda aparecem.
 
-## D27: Jev como provedor de decisão opcional do Build Lab (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+## D28: Jev como provedor de decisão opcional do Build Lab (feita na branch, 2026-12-17; merge na `main` depende do usuário)
 
-- **Contexto:** a D24 (item 8) deixou o Jev fora até um benchmark contra a heurística. O usuário pediu a integração
+- **Contexto:** a D25 (item 8) deixou o Jev fora até um benchmark contra a heurística. O usuário pediu a integração
   agora, com a chave dele, pelo console da TypeSafe ou pelo Vercel AI Gateway.
 - **Decisão:**
   1. **Opcional e desligado por padrão**, no mesmo molde do PoE2DB (D18): só com a chave do próprio jogador, guardada
@@ -983,16 +1046,16 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Decidido pelo dono (2026-12-17):** fica como aviso. Um candidato com risco de manutenção alto continua entre os
   finalistas, com o julgamento à vista na coluna do Jev; o Jev não tira ninguém da lista.
 - **Desconhecido / pendente:** a rota da Vercel não foi chamada de verdade. O benchmark Jev contra heurística continua por fazer; os pesos são
-  um ponto de partida, não um resultado medido. `docs/PRIVACIDADE.md` (a reescrever, D26) precisa citar o Jev.
+  um ponto de partida, não um resultado medido. `docs/PRIVACIDADE.md` (a reescrever, D27) precisa citar o Jev.
 
-## D28: RePoE como catálogo de dados do jogo, baixado para o cache do jogador (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+## D29: RePoE como catálogo de dados do jogo, baixado para o cache do jogador (feita na branch, 2026-12-17; merge na `main` depende do usuário)
 
 - **Contexto:** o documento de visão do Build Lab lista o RePoE (https://repoe-fork.github.io/poe2/) como prioridade 1
   de catálogo de dados e pede a versão detectada e guardada automaticamente. O MVP tinha saído sem ele: o conhecimento
   vinha só dos arquivos do PoB2, da wiki e do PoE2DB opcional. O usuário apontou a falta.
 - **Decisão:**
   1. **Catálogo, não calculadora.** O RePoE responde "o que existe" (texto de palavra-chave, mods com tags e níveis,
-     o que cada base pode rolar, runas, buffs, gemas). Número de build continua só do PoB2 (D24).
+     o que cada base pode rolar, runas, buffs, gemas). Número de build continua só do PoB2 (D25).
   2. **Nada no repositório nem no instalador.** A licença do RePoE diz que os dados gerados são da GGG. O app baixa
      cada tabela para `<pasta de dados>/copilot/repoe` quando uma ferramenta pede, uma vez por versão do export.
   3. **Versão detectada, nunca presumida:** lida da página do export, conferida a cada 12 h, carimbada em toda
@@ -1009,7 +1072,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Pendente:** traduções de stats por idioma (`stat_translations/`) e a árvore de passivas do export não foram ligadas;
   nenhum turno do agente usando as ferramentas novas foi avaliado ainda.
 
-## D29: Esforço de raciocínio escolhido no chat (feita na branch, 2026-12-17; merge na `main` depende do usuário)
+## D30: Esforço de raciocínio escolhido no chat (feita na branch, 2026-12-17; merge na `main` depende do usuário)
 
 - **Contexto:** o backend já aceitava `effort` nos provedores `claude-code` e `anthropic`, mas nenhuma tela o expunha.
 - **Decisão:** seletor "Raciocínio" ao lado do Enviar, salvo por provedor, valendo da próxima mensagem. "Padrão" não
@@ -1018,7 +1081,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Observado:** no app com `claude-code`, a troca pelo seletor grava e volta no estado.
 - **Não conferido:** efeito na qualidade da resposta, e `reasoning_effort` contra um servidor compatível de verdade.
 
-## D30: Interface nova em React, numa pasta própria (`ui/`) (fase 1 feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge e remoção do Angular dependem do usuário)
+## D31: Interface nova em React, numa pasta própria (`ui/`) (fase 1 feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge e remoção do Angular dependem do usuário)
 
 - **Contexto:** a interface herdada do Guia (Angular 22, `renderer/`) tem a cara do fork (escuro marrom e dourado,
   serifa). O dono quer uma direção visual e de UX própria e pediu, se possível, as bibliotecas do ecossistema React
@@ -1036,11 +1099,11 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   Electron com o backend real (`npm run ui:electron`, PoB2 0.26.0, duas builds de `scripts/fixtures`), a Visão geral
   lista as builds e mostra os números do PoB2. Nada em `main/` mudou.
 - **Depois (mesma data):** as áreas além da Visão geral foram feitas na mesma branch (agente, laboratório, build e
-  configurações), o dono aprovou a direção e a troca do empacotamento com a remoção do Angular: ver D31.
+  configurações), o dono aprovou a direção e a troca do empacotamento com a remoção do Angular: ver D32.
 
-## D31: A interface em React passa a ser a única; o Angular sai (feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge na `main` depende do usuário)
+## D32: A interface em React passa a ser a única; o Angular sai (feita na branch `gucarvalho19/lodestar-ui`, 2026-12-17; merge na `main` depende do usuário)
 
-- **Contexto:** com as áreas da D30 prontas, o dono aprovou a direção de design, a troca do empacotamento para a
+- **Contexto:** com as áreas da D31 prontas, o dono aprovou a direção de design, a troca do empacotamento para a
   interface nova e a remoção do `renderer/`. No mesmo pedido, perguntou onde gerenciar uma build já importada: não
   havia onde.
 - **Decisão:**
@@ -1070,9 +1133,9 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   o rodapé do Angular mostrava (o updater do processo main continua igual); progresso da importação; traduzir o que
   `docs/copiloto/integracao-ui.md` ainda descreve com caminhos do `renderer/` (histórico).
 
-## D32: O acompanhamento da campanha volta, com HUD sobre o jogo (feita na branch `gucarvalho19/act-tracker`, 2026-12-17; merge na `main` depende do usuário)
+## D33: O acompanhamento da campanha volta, com HUD sobre o jogo (feita na branch `gucarvalho19/act-tracker`, 2026-12-17; merge na `main` depende do usuário)
 
-- **Contexto:** a D26 tirou a campanha junto com os overlays. O dono sentiu falta só do act tracker e escolheu o
+- **Contexto:** a D27 tirou a campanha junto com os overlays. O dono sentiu falta só do act tracker e escolheu o
   essencial: HUD sobre o jogo com o passo atual, avanço sozinho pela zona lida do `Client.txt`, cronômetro por ato e a
   aba Campanha na janela, com o HUD visível só com o PoE2 em primeiro plano, arrastável e com botão para esconder.
   Ficam de fora o gráfico de desempenho e os recordes por ato, os mapas de layout das zonas, os outros overlays, price
@@ -1126,4 +1189,4 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Pendente:** nomes de áreas e missões em português, se o dono quiser (hoje ficam em inglês, como o jogo escreve); atos 5 e 6 com rota
   mais curta que os outros (5 passos no ato 6) e revisão da rota pela comunidade; decidir se a leitura do log deve
   pausar o cronômetro quando estiver desligada (hoje ele segue o jogo aberto); `docs/PRIVACIDADE.md` e
-  `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D26).
+  `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D27).

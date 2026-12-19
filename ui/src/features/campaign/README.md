@@ -1,6 +1,6 @@
 # features/campaign
 
-Acompanhamento da campanha (`docs/decisoes.md` D32; como testar: `docs/campanha.md`).
+Acompanhamento da campanha (`docs/decisoes.md` D33; como testar: `docs/campanha.md`).
 
 - **Aba** `#/campanha` (`CampaignPage.tsx`): passo atual, setas, cronômetro por ato e total, e as abas Rota
   (`RouteList.tsx`), Bônus (`BonusList.tsx`) e Configurações (`CampaignSettings.tsx`). Partes comuns em `parts.tsx`.

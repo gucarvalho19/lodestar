@@ -75,7 +75,7 @@ const t = await run('import_build', { input: titanXml, activate: false });
 ids.titan = t.data?.build?.id;
 const d = await run('import_build', { input: deadeyeXml, activate: true });
 ids.deadeye = d.data?.build?.id;
-examples.import_build = { args: { input: '<XML ou código do PoB2, ou link pobb.in/poe.ninja/maxroll/mobalytics>', activate: true }, res: d };
+examples.import_build = { args: { input: '<XML ou código do PoB2, ou link pobb.in/mobalytics/poe-vault>', activate: true }, res: d };
 await run('list_builds', {});
 await run('load_build', { build: ids.deadeye });
 await run('get_engine_status', {});

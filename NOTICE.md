@@ -220,8 +220,8 @@ diz a fonte e a data dos dados em cada resposta (`docs/decisoes.md` D19).
 
 ## Campanha (`content/campaign/`, `main/src/campaign/`, `ui/src/features/campaign/`)
 
-O acompanhamento da campanha (`docs/decisoes.md` D32) foi portado do Guia do Exilado (MIT, aviso acima), onde existia
-até a redução da D26: leitura do `Client.txt`, caminhos de instalação do jogo, detecção da janela, janela do HUD,
+O acompanhamento da campanha (`docs/decisoes.md` D33) foi portado do Guia do Exilado (MIT, aviso acima), onde existia
+até a redução da D27: leitura do `Client.txt`, caminhos de instalação do jogo, detecção da janela, janela do HUD,
 motor da rota e cronômetro foram reescritos a partir dessa fonte. Os dados vêm de lá também:
 
 - `guide.json`, `guide.en.json`, `bonuses.json` e `bonuses.en.json`: rota e bônus escritos à mão pelo Guia do
@@ -259,7 +259,7 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 
 ## Interface nova (`ui/`): dependências
 
-A interface em React (`ui/`, D30 em `docs/decisoes.md`) usa estes pacotes, instalados pelo npm em `ui/node_modules` e
+A interface em React (`ui/`, D31 em `docs/decisoes.md`) usa estes pacotes, instalados pelo npm em `ui/node_modules` e
 embutidos no build (`ui/dist`). Cada pacote leva o próprio texto de licença na sua pasta. Os componentes em
 `ui/src/components/ui/` foram gerados pelo CLI do [shadcn/ui](https://github.com/shadcn-ui/ui) (MIT) e ficam no projeto.
 

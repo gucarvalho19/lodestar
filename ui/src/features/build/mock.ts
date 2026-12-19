@@ -13,7 +13,7 @@ const ASSUMPTIONS = {
   enemy: { enemyIsBoss: 'None', enemyLevel: 82, enemyFireResist: 40, enemyColdResist: 40, enemyLightningResist: 40, enemyChaosResist: 20 },
   note: 'Simulated preset.',
 };
-const fail = (code: string, error: string) => ({ code, error });
+const fail = (code: string, error: string, details?: { reason?: string }) => ({ code, error, details });
 const ref = (ctx: MockToolContext) => {
   if (!ctx.build) throw fail('NO_BUILD_LOADED', 'No active build.');
   return { id: ctx.build.id, name: ctx.build.name, revision: ctx.build.revision };
@@ -232,7 +232,8 @@ const TOOLS: Record<string, MockTool> = {
     await wait(1_600);
     if (input.length < 10) throw fail('INVALID_ARGS', 'input: must NOT have fewer than 10 characters');
     if (/maxroll/i.test(input)) throw fail('IMPORT_FAILED', 'Esse guia não tem um link do Path of Building para importar. Abra o guia e siga por lá.');
-    if (/^https?:\/\//i.test(input) && !/pobb\.in|poe\.ninja/i.test(input)) throw fail('IMPORT_FAILED', 'Esse link não é de um site aceito. Use pobb.in, poe.ninja, Maxroll, Mobalytics, PoE Vault, poe2db, pastebin ou rentry, ou cole o código do PoB.');
+    if (/poe\.ninja\//i.test(input)) throw fail('IMPORT_FAILED', 'poe.ninja links are not imported: ask for the PoB code.', { reason: 'ninja-link' });
+    if (/^https?:\/\//i.test(input) && !/pobb\.in/i.test(input)) throw fail('IMPORT_FAILED', 'Esse link não é de um site aceito. Use pobb.in, Maxroll, Mobalytics, PoE Vault, poe2db, pastebin ou rentry, ou cole o código do PoB.');
     const link = /^https?:\/\//i.test(input);
     return {
       build: { id: 'mock-veu', name: 'Véu de Espinhos', revision: 'r1' },

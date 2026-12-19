@@ -1,6 +1,6 @@
 // Route engine: which step of the campaign the player is on, moved by the zones read from the Client.txt and by the
 // player's own clicks. Pure functions over plain objects (no React, no timers), tested by scripts/test-campaign-route.mjs.
-// Ported from the Guia do Exilado (renderer/src/web/leveling/guide-engine.service.ts, MIT), removed in f66481b (D26).
+// Ported from the Guia do Exilado (renderer/src/web/leveling/guide-engine.service.ts, MIT), removed in f66481b (D27).
 import { CAMPAIGN_ACTS, ENDGAME_ACT, type Campaign, type FlatStep } from './model.ts';
 
 /** A click moves the route; the zone the click was about may still arrive from the log: ignored for this long. */

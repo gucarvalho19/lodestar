@@ -2,7 +2,7 @@
 // skills, items and numbers are not game data and must stay that way (CLAUDE.md, clean-room and GGG rules).
 // It answers the same shapes as the real tools (see ./tool-types.ts) so screens built against it work in the app.
 // Tools it does not know answer `ok: false` with code MOCK_UNSUPPORTED: add them here when a screen needs them.
-import type { Args, Config, EventData, Note, NotesChange, Status, Turn } from '@ipc/copilot';
+import type { Args, Config, ErrorDetails, EventData, Note, NotesChange, Status, Turn } from '@ipc/copilot';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
 import type { BuildRow, BuildSummary, CalcStats } from './tool-types';
 
@@ -329,7 +329,7 @@ export function createMockBridge(): ExiladoBridge {
   };
 
   const ok = (data: object) => ({ ok: true as const, data: { source: SOURCE, as_of: now(), ...data } });
-  const fail = (code: string, error: string) => ({ ok: false as const, code, error });
+  const fail = (code: string, error: string, details?: ErrorDetails) => ({ ok: false as const, code, error, ...(details ? { details } : {}) });
 
   async function call(name: string, args: Args) {
     await wait(220 + Math.random() * 260);
@@ -343,8 +343,8 @@ export function createMockBridge(): ExiladoBridge {
       try {
         return ok(await extra(args, { build: hit ? { id: hit.row.id, name: hit.row.name, revision: hit.row.current_revision } : null }));
       } catch (err) {
-        const e = err as { code?: string; error?: string };
-        return fail(e?.code || 'MOCK_ERROR', e?.error || String(err));
+        const e = err as { code?: string; error?: string; details?: ErrorDetails };
+        return fail(e?.code || 'MOCK_ERROR', e?.error || String(err), e?.details);
       }
     }
     const b = find(args.build);

@@ -1,7 +1,7 @@
 'use strict';
 // Lodestar Build Lab (fork of Guia do Exilado): Electron main process.
 // Independent of the game client: no hotkeys, no clipboard, nothing sent to the game. The one exception is the campaign
-// tracker (D32): it reads the zone and level lines of the game's Client.txt and shows a HUD window over the game.
+// tracker (D33): it reads the zone and level lines of the game's Client.txt and shows a HUD window over the game.
 const { app, ipcMain, safeStorage, net } = require('electron');
 // First: every IPC channel registered after this only answers the app's own pages.
 require('./app/ipc-guard.cjs').install();

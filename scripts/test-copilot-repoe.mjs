@@ -1,5 +1,5 @@
 // RePoE game data export (main/src/copilot/knowledge/repoe.cjs) over a network that does not exist.
-// Every table here is made up for the test: no game data is committed (docs/decisoes.md D28).
+// Every table here is made up for the test: no game data is committed (docs/decisoes.md D29).
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

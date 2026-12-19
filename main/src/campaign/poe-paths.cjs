@@ -1,6 +1,6 @@
 'use strict';
 // Where the Path of Exile 2 Client.txt may be (Steam libraries, standalone and Epic folders on every drive).
-// Ported from the Guia do Exilado (main/src/host-files/poe-paths.cjs, MIT), removed in f66481b (D26).
+// Ported from the Guia do Exilado (main/src/host-files/poe-paths.cjs, MIT), removed in f66481b (D27).
 const fs = require('node:fs');
 const path = require('node:path');
 

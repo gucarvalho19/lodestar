@@ -29,7 +29,7 @@ export function usePobVersion(): string | null {
 export function toastToolError(t: ReturnType<typeof useI18n>['t'], error: unknown) {
   const code = error instanceof ToolError ? error.code : null;
   const message = error instanceof Error ? error.message : String(error);
-  const sentence = toolErrorText(t, code, message);
+  const sentence = toolErrorText(t, code, message, error instanceof ToolError ? error.details : null);
   toast.error(sentence, { description: sentence !== message ? message : undefined });
 }
 

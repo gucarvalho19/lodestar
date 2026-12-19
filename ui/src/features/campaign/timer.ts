@@ -1,7 +1,7 @@
 // Campaign timer: time per act and total. Counts while the game is open; stops on manual pause, AFK, game closed or
 // campaign end. Pure functions (no React, no setInterval), tested by scripts/test-campaign-timer.mjs.
 // Ported from the Guia do Exilado (renderer/src/web/leveling/timer.service.ts and timer-reset.ts, MIT), removed in
-// f66481b (D26). Records, the performance chart and the CSV export stayed out.
+// f66481b (D27). Records, the performance chart and the CSV export stayed out.
 import { CAMPAIGN_ACTS, ENDGAME_ACT } from './model.ts';
 
 export interface TimerRun {

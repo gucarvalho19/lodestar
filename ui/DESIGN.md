@@ -1,7 +1,7 @@
 # Lodestar UI: direção de design
 
 Contrato visual e de UX da interface nova (`ui/`). Quem constrói uma tela segue este arquivo; mudar um token aqui
-exige mudar `src/index.css` no mesmo commit, e vice-versa. Decisão: `docs/decisoes.md` D30.
+exige mudar `src/index.css` no mesmo commit, e vice-versa. Decisão: `docs/decisoes.md` D31.
 
 ## 1. Ideia
 

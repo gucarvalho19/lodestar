@@ -1,6 +1,6 @@
 // Typed access to window.exilado (main/src/preload.cjs). The types come from ipc/ at the repo root: never copy them.
 // Without Electron (plain browser, `npm run ui:dev`) the simulated bridge in ./bridge-mock.ts answers instead.
-import type { Args, CopilotApi } from '@ipc/copilot';
+import type { Args, CopilotApi, ErrorDetails } from '@ipc/copilot';
 import type { ExiladoBridge } from '@ipc/types';
 import { createMockBridge } from './bridge-mock';
 
@@ -29,11 +29,14 @@ export function copilot(): NonNullable<ExiladoBridge['copilot']> {
 export class ToolError extends Error {
   readonly code: string;
   readonly tool: string;
-  constructor(tool: string, code: string, message: string) {
+  /** The finer reason the backend gave, when it did (`reason: 'ninja-link'` in an `import_build` refusal). */
+  readonly details: ErrorDetails | null;
+  constructor(tool: string, code: string, message: string, details: ErrorDetails | null = null) {
     super(message);
     this.name = 'ToolError';
     this.code = code;
     this.tool = tool;
+    this.details = details;
   }
 }
 
@@ -45,6 +48,6 @@ type CallReply = Awaited<ReturnType<CopilotApi['call']>>;
  */
 export async function callTool<T>(name: string, args: Args = {}): Promise<T> {
   const reply: CallReply = await copilot().call(name, args);
-  if (!reply.ok) throw new ToolError(name, reply.code, reply.error);
+  if (!reply.ok) throw new ToolError(name, reply.code, reply.error, reply.details ?? null);
   return reply.data as T;
 }

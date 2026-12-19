@@ -75,6 +75,47 @@ try {
     assert.equal(ok(await copilot.toolbox.call('list_builds', {})).builds.length, 5);
   });
 
+  // poe.ninja keeps its character and Path of Building endpoints for its own site (https://poe.ninja/docs/api; docs/decisoes.md D24).
+  await test('import_build: poe.ninja links are refused before any request, in both forms', async () => {
+    const asked = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      asked.push(String(url));
+      throw new Error('no request expected');
+    };
+    const importer = async (input) => {
+      asked.push(`importer:${input}`);
+      throw new Error('no request expected');
+    };
+    const guarded = createCopilot({ dataDir: path.join(TMP, 'ninja'), pobPath: POB, engineOptions: { discover: false, importer } });
+    try {
+      const links = [
+        ['https://poe.ninja/poe2/profile/Conta-1234/Liga%20Nova/character/MeuArqueiro', 'ninja'],
+        ['poe.ninja/poe2/builds/Liga%20Nova/character/Conta-1234/MeuArqueiro', 'ninja'],
+        ['https://poe.ninja/poe2/pob/abc123', 'paste-ninja'],
+        ['https://www.poe.ninja/poe2/pob/raw/abc123', 'paste-ninja'],
+      ];
+      for (const [link, kind] of links) {
+        for (const lab of [guarded, copilot]) {
+          const r = await lab.toolbox.call('import_build', { input: `  ${link}  ` });
+          assert.equal(r.ok, false, link);
+          assert.equal(r.code, CODES.IMPORT_FAILED, `${link}: ${JSON.stringify(r)}`);
+          assert.deepEqual([r.details.reason, r.details.kind], ['ninja-link', kind], link);
+          assert.match(r.error, /PoB code/, 'tells the model what to ask for');
+          assert.ok(!r.error.includes('Conta-1234') && !r.error.includes('abc123'), 'the link is not echoed');
+        }
+      }
+      assert.deepEqual(asked, [], 'not one request');
+      // The app's own importer does not list poe.ninja either, whoever calls it.
+      const { createSiteImporter } = require('../main/src/copilot/site-importer.cjs');
+      const site = createSiteImporter({ importBuild: async () => assert.fail('no request expected'), gapMs: 0 });
+      for (const [link] of links) await assert.rejects(() => site(link), (e) => e.code === CODES.IMPORT_FAILED && e.details.reason === 'unsupported', link);
+    } finally {
+      globalThis.fetch = realFetch;
+      await guarded.shutdown?.();
+    }
+  });
+
   await test('PoB2 version: the status and the folder validation say how it stands against the checked versions', async () => {
     const { TESTED_POB_VERSIONS, pobVersionInfo } = require('../main/src/pob/pob-versions.cjs');
     const st = ok(await copilot.toolbox.call('get_engine_status', {}));

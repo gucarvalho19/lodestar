@@ -1,6 +1,6 @@
 # Campanha: rota dos atos e HUD sobre o jogo
 
-O acompanhamento da campanha (o "act tracker") voltou na D32 (`docs/decisoes.md`). É a única parte do app que lê
+O acompanhamento da campanha (o "act tracker") voltou na D33 (`docs/decisoes.md`). É a única parte do app que lê
 algo do jogo: o arquivo de log `Client.txt`, só para leitura, e se a janela do Path of Exile 2 está na frente.
 
 ## O que faz

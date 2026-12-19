@@ -167,7 +167,14 @@ function createMarket({ dataDir, fetchImpl, log = () => {}, league, now = () => 
         warnings.push(`Could not refresh the league list (${err.message}); showing the cached one.`);
       }
     }
-    const suggested = value.find((l) => l.indexed && !l.hardcore && !/^(Standard|Hardcore)$/i.test(l.id))?.id || value.find((l) => !l.hardcore)?.id || value[0]?.id || null;
+    // `current` = first entry of poe.ninja's documented league list (the challenge league). A cache written before that field
+    // existed falls back to the first softcore league that is not a permanent one.
+    const suggested =
+      value.find((l) => l.current && !l.hardcore)?.id ||
+      value.find((l) => !l.hardcore && !/^(Standard|Hardcore|Early Access)$/i.test(l.id))?.id ||
+      value.find((l) => !l.hardcore)?.id ||
+      value[0]?.id ||
+      null;
     return { leagues: value, suggested, source: p.id, as_of: iso(made), fetched_at: iso(fetched), ...(warnings.length ? { warnings } : {}) };
   }
 

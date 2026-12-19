@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 const MAX_CHARS = 16_000;
 const DEFAULT = 'default';
 
-/** The reasoning effort of the provider in use (`status().effort`); hidden when the provider has none (D29). */
+/** The reasoning effort of the provider in use (`status().effort`); hidden when the provider has none (D30). */
 function EffortPicker({ status, disabled }: { status: Status; disabled: boolean }) {
   const { t } = useI18n();
   const client = useQueryClient();
