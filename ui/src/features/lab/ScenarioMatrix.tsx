@@ -208,6 +208,7 @@ export function ScenarioMatrixView({ id, compact, onAsk, onOpen }: { id: string 
       </h2>
       <p className="mt-1 text-[0.8125rem] text-muted-foreground">
         {d.build.name} · <span className="font-mono text-xs">{d.build.revision}</span> · <span className="font-mono text-xs">{d.build.branch}</span> · {L('mx.size', { rows: d.rows.length, cols: d.scenarios.length })}
+        {d.counts && ` · ${[L('mx.measured', { m: d.counts.measured, t: d.counts.cells }), d.counts.not_verified ? L('mx.notVerified', { n: d.counts.not_verified }) : '', d.counts.not_measured ? L('mx.notMeasured', { n: d.counts.not_measured }) : ''].filter(Boolean).join(' · ')}`}
       </p>
     </div>
   );

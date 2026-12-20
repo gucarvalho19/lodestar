@@ -35,7 +35,10 @@ const storeOf = (ctx) => ctx?.services?.store || ctx?.services?.engine?.store ||
 
 function num(raw, field) {
   if (!raw || typeof raw !== 'object' || !(field in raw)) return null;
-  const n = Number(raw[field]);
+  // null is PoB2 saying it has no number (a not-a-number result travels as null): not a measured zero.
+  const value = raw[field];
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 

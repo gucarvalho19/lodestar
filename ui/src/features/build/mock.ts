@@ -264,8 +264,8 @@ const TOOLS: Record<string, MockTool> = {
     if (asc && !cls.ascendancies.includes(asc)) throw fail('INVALID_ARGS', `'${asc}' is not an ascendancy of ${cls.name}`, { reason: 'unknown-ascendancy' });
     const level = Number(args.level) || 1;
     return {
-      build: { id: 'mock-veu', name: String(args.name ?? '').trim() || `${asc ?? cls.name} Lv ${level} (new)`, revision: 'r1' },
-      from_scratch: { class: cls.name, ascendancy: asc, level, tree_version: 'mock' },
+      build: { id: 'mock-veu', name: String(args.name ?? '').trim() || `${asc ?? cls.name} ${level}`, revision: 'r1' },
+      from_scratch: { class: cls.name, ascendancy: asc, level, tree_version: 'mock', ...(String(args.name ?? '').trim() ? {} : { default_name: true }) },
       empty: true,
       summary: { class: cls.name, ascendancy: asc, level, main_skill: null },
       warnings: [],

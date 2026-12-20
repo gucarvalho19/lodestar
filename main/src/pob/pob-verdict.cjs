@@ -90,7 +90,12 @@ function resolvePrimaryMetric(buildInfo, metrics) {
   const identified = known ? 'high' : 'low';
   const pick = (field, confidence, unresolved = false) => ({ field: prefix + field, confidence, unresolved });
 
-  if (owner === 'PLAYER' && fullSkills.length && metrics && 'FullDPS' in metrics) return pick('FullDPS', identified);
+  // Full DPS is the build's damage only when PoB2 produced a number for it. A listed skill with no rate PoB2 can use
+  // (a triggered bolt, for one) leaves Full DPS not-a-number, which arrives as null; and a list whose skills deal
+  // nothing leaves it at 0 beside a main skill that does deal damage. In both the main skill's own figure stands.
+  const fullValue = num(metrics, 'FullDPS');
+  const mainDamage = Math.max(o.combined, o.hit, o.dot, o.ailmentTotal) > OFFENSE_EPS;
+  if (owner === 'PLAYER' && fullSkills.length && fullValue !== null && (fullValue > OFFENSE_EPS || !mainDamage)) return pick('FullDPS', identified);
   if (owner === 'MINION') return o.combined > 0 ? pick('CombinedDPS', identified) : pick('CombinedDPS', 'low', true);
   // An effect that deals no damage (an ammo load, for one): PoB's figure for it is not damage.
   if ((id.ammo_load_effect || id.damage_target === false) && (o.combined > 0 || o.hit > 0)) return pick('CombinedDPS', 'low', true);

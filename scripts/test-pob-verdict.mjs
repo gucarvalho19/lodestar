@@ -138,5 +138,19 @@ test('damage metric: minion build reads the minion table', () => {
   assert.equal(resolvePrimaryMetric(minion, { 'Minion.CombinedDPS': 500 }).field, 'Minion.CombinedDPS');
 });
 
+test('damage metric: listed Full DPS skills use FullDPS when PoB produced a number', () => {
+  const listed = { ...BUILD, full_dps_skills: ['Ice Shot', 'Lightning Arrow'] };
+  assert.equal(resolvePrimaryMetric(listed, base({ FullDPS: 1800 })).field, 'FullDPS');
+  // Nothing deals damage: a zero Full DPS is still what the list measures.
+  assert.equal(resolvePrimaryMetric(listed, base({ FullDPS: 0, CombinedDPS: 0, TotalDPS: 0 })).field, 'FullDPS');
+});
+
+test('damage metric: a Full DPS PoB could not compute (null) or that is 0 beside a main skill with damage is not the build damage', () => {
+  const listed = { ...BUILD, full_dps_skills: ['Ice Shot'] };
+  // PoB's not-a-number travels as JSON null.
+  assert.equal(resolvePrimaryMetric(listed, base({ FullDPS: null })).field, 'TotalDPS');
+  assert.equal(resolvePrimaryMetric(listed, base({ FullDPS: 0 })).field, 'TotalDPS');
+});
+
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `veredito do comparador: ${checked} testes OK`);
 process.exit(errors ? 1 : 0);

@@ -37,9 +37,11 @@ export function NewBuildPanel({ onClose, className }: { onClose?: () => void; cl
   const picked = classes.data?.classes.find((c) => c.name === cls);
   const lvl = Math.trunc(Number(level));
   const levelOk = Number.isFinite(lvl) && lvl >= 1 && lvl <= 100;
+  // The default name is written here, in the player's language (D21): the backend only knows class, ascendancy and level.
+  const defaultName = picked && levelOk ? t('build.new.defaultName', { who: asc !== NO_ASCENDANCY ? asc : picked.name, level: lvl }) : '';
 
   const run = useMutation({
-    mutationFn: () => callTool<CreateBuildResult>('create_build', { class: cls, level: lvl, ...(asc !== NO_ASCENDANCY ? { ascendancy: asc } : {}), ...(name.trim() ? { name: name.trim() } : {}) }),
+    mutationFn: () => callTool<CreateBuildResult>('create_build', { class: cls, level: lvl, ...(asc !== NO_ASCENDANCY ? { ascendancy: asc } : {}), ...(name.trim() || defaultName ? { name: name.trim() || defaultName } : {}) }),
     onSuccess: async (res) => {
       // The active build changed: every cached number may be another build's now.
       await client.invalidateQueries({ queryKey: ['tool'] });
@@ -143,7 +145,7 @@ export function NewBuildPanel({ onClose, className }: { onClose?: () => void; cl
             <Label htmlFor={`${ids}-name`} className="text-xs text-muted-foreground">
               {t('build.import.name')}
             </Label>
-            <Input id={`${ids}-name`} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} disabled={run.isPending} className="h-8" />
+            <Input id={`${ids}-name`} value={name} onChange={(e) => setName(e.target.value)} placeholder={defaultName} maxLength={120} disabled={run.isPending} className="h-8" />
           </div>
           <Button type="submit" disabled={!ready}>
             {run.isPending ? <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" /> : <FilePlus2Icon />}

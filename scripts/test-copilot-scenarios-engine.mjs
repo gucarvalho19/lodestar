@@ -169,6 +169,12 @@ await test('save_scenario confere as chaves; run_scenario_matrix mede a build em
   assert.equal(whatIf.status, 'unsupported', 'cenário com linha não lida fica como não verificado');
   assert.deepEqual(whatIf.modifiers.map((m) => m.status), ['recognized', 'unsupported']);
   assert.equal(pinnacle.enemy.enemyIsBoss, 'Pinnacle');
+  // Células com linha não lida também foram medidas pelo PoB2: contam como medidas, à parte como não verificadas.
+  const cells = matrix.rows.flatMap((r) => r.cells);
+  const unread = cells.filter((c) => c.status === 'unsupported').length;
+  assert.equal(unread, 2, 'a coluna do cenário com linha não lida, nas duas linhas');
+  assert.deepEqual(matrix.counts, { cells: 10, measured: 10, not_verified: 2, not_measured: 0 });
+  assert.match(matrix.summary, /^10 of 10 cells measured by PoB2, 2 of them not verified/);
 
   const base = matrix.rows[0];
   assert.equal(base.kind, 'base');
@@ -298,6 +304,11 @@ await test('create_build: build vazia válida do PoB2, montada só com mudanças
   assert.equal(made.build.revision, 'r1');
   assert.equal(made.empty, true);
   assert.deepEqual(made.from_scratch, { class: 'Ranger', ascendancy: null, level: 30, tree_version: classes.tree_version });
+  // Sem nome: o backend não escreve palavra de idioma nenhum (D21); a tela é quem escreve o nome padrão.
+  const unnamed = await call('create_build', { class: 'Ranger', ascendancy: 'Deadeye', level: 12, activate: false });
+  assert.equal(unnamed.build.name, 'Deadeye 12');
+  assert.equal(unnamed.from_scratch.default_name, true);
+  await call('delete_build', { build: unnamed.build.id });
   assert.ok(made.summary.life > 0);
   assert.equal(made.summary.main_skill, null);
   assert.equal((await call('list_builds', {})).active, id, 'a build nova vira a ativa');
@@ -354,6 +365,33 @@ await test('do zero com uma magia: o dano sai do PoB2 e a progressão funciona n
   assert.equal(mx.scenarios[0].campaign.level, 40);
   const del = await call('delete_build', { build: made.build.id });
   assert.equal(del.scenario_matrices_removed, 1, 'as matrizes vão junto com a build');
+});
+
+await test('Full DPS que o PoB2 não consegue calcular: o dano é o da habilidade principal, igual em toda ferramenta', async () => {
+  // Um suporte que dispara outra habilidade deixa o Full DPS do PoB2 0.26.0 sem número (chega como null). Antes isso
+  // virava "FullDPS 0" na revisão salva enquanto a mesma revisão media o dano certo ao aplicar a mudança.
+  const made = await call('create_build', { class: 'Sorceress', ascendancy: 'Stormweaver', level: 60, name: 'Full DPS sem número' });
+  const out = await call('apply_build_changes', { changes: [{ type: 'add_skill_group', gems: ['Spark', 'Living Lightning I'], main: true }], save: true, branch: 'main' });
+  assert.equal(out.applied, 1);
+  assert.ok(out.after.primary_dps.value > 0, 'ao aplicar, o PoB2 mede dano');
+  const stats = await call('calc_stats', {});
+  const primary = stats.stats.offense.primary;
+  assert.equal(primary.field, out.after.primary_dps.field, 'a revisão salva usa o mesmo campo que a mudança mediu');
+  assert.equal(Math.round(primary.value * 10) / 10, out.after.primary_dps.value, 'e o mesmo número');
+  const snap = await copilot.engine.snapshot(made.build.id, {});
+  if (snap.raw.FullDPS === null) {
+    assert.equal(primary.field, 'TotalDPS');
+    assert.equal(stats.stats.offense.full_dps, null, 'sem número do PoB2 não é zero medido');
+    assert.ok(stats.warnings.some((w) => /^FULL_DPS_NOT_A_NUMBER/.test(w)), 'e a resposta avisa');
+  } else {
+    console.log('     (este PoB2 calculou o Full DPS desta build; o caso sem número não se aplica)');
+  }
+  const prog = await call('simulate_progression', { levels: [30] });
+  const target = prog.milestones.at(-1);
+  assert.equal(target.phase, 'target');
+  assert.deepEqual(target.metrics.primary_dps, out.after.primary_dps, 'a linha-alvo da progressão é a mesma medida');
+  assert.equal(prog.milestones[0].metrics.primary_dps.field, target.metrics.primary_dps.field);
+  await call('delete_build', { build: made.build.id });
 });
 
 await copilot.shutdown();

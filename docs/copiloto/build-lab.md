@@ -320,7 +320,9 @@ preset e acrescenta campos.
   `candidates` (padrão: os finalistas). Cada célula é um cálculo do PoB2; a variante é aplicada de novo em cada
   cenário. Estados da célula: `simulated`, `unsupported` (alguma linha ou chave não lida: os números não a incluem),
   `invalid`, `failed`, `skipped`. `vs_base`: contra a base no mesmo cenário. `vs_reference`: contra a mesma linha no
-  primeiro cenário. Nada é gravado na build.
+  primeiro cenário. Nada é gravado na build. `counts` traz `cells`, `measured`, `not_verified` e `not_measured`: uma
+  célula `unsupported` também foi calculada pelo PoB2, então conta como medida e, à parte, como não verificada; só
+  `invalid`, `failed` e `skipped` são não medidas. A tela escreve a contagem no cabeçalho da matriz.
 - A matriz fica em `<dados>/scenario-runs/mx-<id>.json` (as 40 mais novas); `get_scenario_matrix` lê uma pelo id ou
   lista as de uma build. `delete_build` leva as matrizes da build.
 - `apply_build_changes` e `run_experiment` aceitam `scenario`: o "antes", o "depois" e todos os candidatos são medidos
@@ -341,7 +343,9 @@ blocos de Custom Modifiers da build, com a origem (`build`, `hypothetical`, `sce
 
 - `list_build_classes`: classes e ascendências da árvore do PoB2 do jogador (nada disso fica no repositório).
 - `create_build({ class, ascendancy?, level?, name? })`: o PoB2 cria a build vazia e grava o XML; ela entra no registro
-  como `r1` (origem `created`) e vira a ativa. Classe ou ascendência que não existe: `INVALID_ARGS` com
+  como `r1` (origem `created`) e vira a ativa. Sem `name`, o backend grava só o que o PoB2 sabe (ascendência ou
+  classe e o nível, como `Stormweaver 60`) e marca `from_scratch.default_name`; palavra de idioma é com a tela (D21),
+  que escreve o nome padrão em pt-BR ou en (`build.new.defaultName`) e manda como `name`. Classe ou ascendência que não existe: `INVALID_ARGS` com
   `details.reason` `unknown-class` ou `unknown-ascendancy` e a lista válida.
 - Montagem só com mudanças estruturadas (§2): `set_ascendancy`, `add_skill_group`, `allocate_passive` por nome (com o
   caminho e `attribute`), `equip_item` pelo texto do item, `set_level`. Uma gema nova entra no maior nível que o
@@ -367,6 +371,11 @@ build com:
 | Recompensas de missão da Configuração | desligadas quando a área está acima do nível do marco |
 | Inimigo | na campanha, o preset `campaign` daquele nível; depois dela, a configuração atual com o nível do inimigo limitado ao do personagem |
 
+- A última linha (`phase: target`) é a build como toda outra ferramenta mede. O dano principal é o Full DPS só
+  quando a build lista habilidades nele **e** o PoB2 devolveu um número: com uma habilidade disparada sem taxa (o
+  suporte Living Lightning, no PoB2 0.26.0) o Full DPS sai sem número e chega como `null`; aí vale o número da
+  habilidade principal e a resposta traz o aviso `FULL_DPS_NOT_A_NUMBER` (`main/src/pob/pob-verdict.cjs`,
+  `engine/metrics.cjs`). `null` do PoB2 nunca é lido como zero medido.
 - A resposta traz `hypotheses`: o que a ferramenta supôs (`passive_order`, `passive_points`, `ascendancy_points`,
   `gems`, `gear`, `enemy`, `quest_rewards`), cada uma com a base (`heuristic`, `given`, `pob2 rule`…). O agente deve
   dizê-las ao jogador.

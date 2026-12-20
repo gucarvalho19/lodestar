@@ -134,7 +134,8 @@ function mockMatrix(b) {
     ],
     rows: [{ variant: 'base', title: 'Base', kind: 'base', cells: [cell('map', 0, 0), cell('pinnacle', -18, -6, ref(-18, -6)), { ...cell('what if (mock)', 20, 0, ref(20, 0)), status: 'unsupported' }] }],
     hypothetical: true,
-    summary: '3 of 3 cells measured by PoB2: 1 row(s) x 3 scenario(s) (includes hypothetical modifiers)',
+    counts: { cells: 3, measured: 3, not_verified: 1, not_measured: 0 },
+    summary: '3 of 3 cells measured by PoB2, 1 of them not verified (a modifier line or config key PoB2 did not read is left out of their numbers): 1 row(s) x 3 scenario(s) (includes hypothetical modifiers)',
     view: { type: 'scenario_matrix', build: b.id, matrix: 'mx-mock0001' },
     warnings: [],
   };
@@ -251,10 +252,10 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
         const level = Number(args.level) || 1;
         const made = randomUUID();
         const empty = { ...initial, dps: 0, ehp: 150, life: 60 + level * 12, es: 0, fire: 0, cold: 0, lightning: 0, chaos: 0 };
-        const label = args.name || `${args.ascendancy || cls.name} Lv ${level} (new)`;
+        const label = args.name || `${args.ascendancy || cls.name} ${level}`;
         builds.set(made, { id: made, name: label, input: '', stats: empty, revisions: [{ id: '1', name: 'new build', stats: empty }] });
         if (args.activate !== false) active = made;
-        return ok({ id: made, build: { id: made, name: label, revision: 'r1' }, from_scratch: { class: cls.name, ascendancy: args.ascendancy || null, level, tree_version: 'mock' }, empty: true });
+        return ok({ id: made, build: { id: made, name: label, revision: 'r1' }, from_scratch: { class: cls.name, ascendancy: args.ascendancy || null, level, tree_version: 'mock', ...(args.name ? {} : { default_name: true }) }, empty: true });
       }
       if (!b) return fail('NO_BUILD');
       const revision = (key) => b.revisions.find((r) => r.id === key);
