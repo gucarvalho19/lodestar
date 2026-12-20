@@ -496,6 +496,24 @@ blocos de Custom Modifiers da build, com a origem (`build`, `hypothetical`, `sce
   com classe, ascendência, nível e nome; depois de criar, o aviso oferece "Montar com o agente".
 - Enquanto faltar arma, equipamento ou atributo, o agente é instruído a dizer o que falta em vez de interpretar os
   números de um personagem pela metade.
+- **Full DPS** (decidido pelo dono em 2026-12-20, D35): num grupo criado pelo Lodestar, só a skill principal entra no
+  Full DPS. Outro grupo entra só a pedido: `include_in_full_dps: true` no `add_skill_group` ou a mudança
+  `{ type: 'set_full_dps', group, include_in_full_dps: true | false | null }` (`null` devolve à regra; num grupo que
+  não foi criado pelo Lodestar volta `skipped` com `NOT_CREATED_BY_LODESTAR`). O agente só pede quando o jogador diz
+  que usa as duas skills juntas.
+  - Pedido numa skill sem dano segundo o PoB2 entra, mas volta com `FULL_DPS_NO_DAMAGE` e
+    `full_dps.groups[].deals_damage: false`, com `damage_reason` `NO_DAMAGE_SKILL` (aura, buff, marca) ou
+    `NO_DAMAGE_MEASURED` (skill de dano que o PoB2 mede como zero agora, por exemplo um ataque sem arma). Para decidir,
+    o PoB2 mede o grupo como skill principal (`get_skill_report`) e olha os campos que ele soma no Full DPS.
+  - `set_main_skill` leva a marca automática para a nova principal; a marca pedida fica. Build importada fica como o
+    jogador marcou (`reason: 'imported'`; grupo dado por item ou passiva: `item`).
+  - Respostas: `full_dps.groups` (grupo, skill, `included`, `reason`: `main`, `not_main`, `explicit`, `imported`
+    ou `item`), `full_dps.counted` e `full_dps.entries` (o que cada skill somou, do PoB2) em `calc_stats` e
+    `apply_build_changes`; `full_dps: { included, reason }` por grupo em `list_skills` e `get_build_summary` (casado
+    pelas gemas; `null` no grupo que o PoB2 não calcula). Quando o dano principal é o Full DPS de mais de uma skill,
+    `primary_dps.sum_of` lista as skills e a Visão geral escreve "Soma de N skills" sob o número.
+  - As marcas viajam na revisão (`extra.full_dps.marks`), porque o XML do PoB2 só guarda `includeInFullDPS`;
+    revisões de antes desta regra não têm marcas e ficam como estavam.
 
 ### 9.5 Progressão por marcos de nível
 

@@ -19,9 +19,16 @@ function num(raw, field) {
 
 const round = (v, d = 2) => (v === null || v === undefined ? null : Math.round(v * 10 ** d) / 10 ** d);
 
+/**
+ * The build's damage number, as PoB's sidebar picks it. When it is the Full DPS of more than one skill, `sum_of` names
+ * the skills PoB2 lists in that sum (the screen and the agent say it is a sum, D35).
+ */
 function primaryMetric(buildInfo, raw) {
   const p = resolvePrimaryMetric(buildInfo || {}, raw || {});
-  return { field: p.field, value: num(raw, p.field), confidence: p.confidence, unresolved: !!p.unresolved };
+  const out = { field: p.field, value: num(raw, p.field), confidence: p.confidence, unresolved: !!p.unresolved };
+  const listed = Array.isArray(buildInfo?.full_dps_skills) ? buildInfo.full_dps_skills.filter((s) => String(s).trim()) : [];
+  if (p.field === 'FullDPS' && listed.length >= 2) out.sum_of = listed.map(String);
+  return out;
 }
 
 function resistances(raw) {

@@ -1364,10 +1364,56 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     `from_scratch.default_name`); a tela escreve o nome padrão nos dois idiomas.
   - **Inferido:** o Full DPS sem número é um defeito do PoB2 nessa combinação (as entradas "Living Bolt" da soma não
     têm DPS), não uma escolha do jogador.
+- **Full DPS de build do zero (decidido pelo dono em 2026-12-20, branch `gucarvalho19/full-dps`):**
+  - **Contexto (observado na `main` em `10bcb83`):** todo grupo criado por `add_skill_group` entrava no Full DPS. Numa
+    Stormweaver 60 com Spark (principal), Archmage e Arc, o Full DPS era 151,31 = Spark 58,86 + Arc 92,45, com a
+    Archmage (sem dano) listada na soma; o mesmo no PoB2 0.26.0 e no 0.27.0. O dano principal parecia ser de uma skill e
+    era a soma de duas.
+  - **Falas do dono:** "quanto ao FULL DPS deve ser ativado apenas nas skills que realmente dão dano na build ou naquela
+    que é a principal" e, ao esclarecer, "so a principal conta por padrao".
+  - **Regra:**
+    - Em grupo criado pelo Lodestar, só o grupo da skill principal (`mainSocketGroup`) entra no Full DPS. Nenhum outro
+      entra sozinho, mesmo causando dano.
+    - Outro grupo só entra a pedido: `include_in_full_dps: true` no `add_skill_group` ou a mudança `set_full_dps`
+      (`true`, `false`; `null` devolve o grupo à regra). O agente só pede quando o jogador diz que usa as duas skills
+      juntas, e diz na resposta que o dano é a soma (`main/src/copilot/agent/system-prompt.md`).
+    - Pedido numa skill que não causa dano segundo o PoB2 entra, mas volta com o aviso `FULL_DPS_NO_DAMAGE`
+      (`NO_DAMAGE_SKILL` ou `NO_DAMAGE_MEASURED`) em vez de contar em silêncio.
+    - `set_main_skill` leva a marca automática para o grupo novo e a tira do antigo; as marcas pedidas ficam.
+    - Build importada não muda: os grupos ficam como o jogador marcou no Path of Building. Só um grupo que o Lodestar
+      cria nela segue a regra.
+  - **Como "causa dano" é decidido:** o PoB2 mede o grupo como skill principal (`get_skill_report` do `bridge.lua`,
+    que devolve a principal ao lugar). O grupo causa dano se TotalDPS, CombinedDPS, TotalDot, TotalDotDPS, IgniteDPS,
+    PoisonDPS, BleedDPS ou DecayDPS for maior que zero, do personagem ou do lacaio, os mesmos campos que o PoB2 soma no
+    Full DPS (`Modules/Calcs.lua`, `mergeFullDPSPass`). Zero numa skill que o PoB2 marca como de acerto, dano ao longo
+    do tempo ou lacaio é `NO_DAMAGE_MEASURED` (por exemplo, ataque sem arma); nas outras, `NO_DAMAGE_SKILL`. Só os
+    grupos pedidos são medidos.
+  - **Onde fica:** o PoB2 só grava `includeInFullDPS` no XML. O que o Lodestar criou ou pediu viaja na revisão
+    (`extra.full_dps.marks`: posição entre os grupos do jogador, criado pelo Lodestar, pedido, primeira gema para
+    conferir). Revisões de antes desta regra não têm marcas e ficam como estavam.
+  - **Transparência (D21: código e campos, a tela escreve):** `calc_stats`, `apply_build_changes`, `list_skills` e
+    `get_build_summary` dizem por grupo se entra e por quê (`full_dps.reason`: `main`, `not_main`, `explicit`,
+    `imported`, `item`) e o que cada skill somou (`full_dps.entries`, do PoB2). Quando o dano principal é o Full DPS
+    de mais de uma skill, `primary_dps.sum_of` lista as skills; a tela escreve "Soma de N skills" sob o número e
+    "no Full DPS" nos grupos que contam.
+  - **Observado depois, no PoB2 0.26.0 e no 0.27.0 (mesmos números):** a mesma build dá 58,9 (só a Spark). Com a Arc
+    pedida, 151,3 e `sum_of` [Arc, Spark]; com a Archmage pedida, 151,3 e o aviso `NO_DAMAGE_SKILL`; com a Arc como
+    principal, 92,5. As cinco fixtures (`scripts/fixtures/copilot/builds`) dão os mesmos números antes e depois nas duas
+    versões (dano principal, Full DPS, DPS combinado, skills listadas e o antes/depois de uma mudança do laboratório).
+    Teste: `test:copilot-scenarios-engine`.
+  - **Observado também (já existia antes desta mudança):** numa build importada, o arquivo e o PoB2 podem numerar os
+    grupos diferente, porque o PoB2 tira e recria ao carregar os grupos dados por item ou passiva. Na Deadeye das
+    fixtures ele mantém só um dos dois grupos "Spear Throw"; na Witchhunter falta o grupo da passiva `Tree:38601`.
+    `list_skills` e `get_build_summary` casam o `full_dps` com o grupo pelas gemas, não pelo número; o grupo que o
+    PoB2 não calcula volta com `full_dps: null`. As mudanças do laboratório (`set_main_skill`, `set_full_dps`,
+    `set_gem`) usam a numeração do PoB2 (a de `calc_stats.full_dps`), e o `index` e o `main` de `list_skills` usam a
+    do arquivo. Nessas builds os dois podem divergir: fica como pendência, fora desta decisão.
+  - O Full DPS de build do zero sai da lista de pendentes: o dono decidiu em 2026-12-20.
 - **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por
   confirmação; (b) a regra prática dos pontos de ascendência, ou pedir sempre ao jogador; (c) o cenário parte das
   chaves `pob_config` já salvas na configuração de simulação global (hoje parte; a alternativa é ignorá-las);
-  (d) cenário com alguma linha não lida aparece como "não verificado" mesmo com os números das linhas lidas.
+  (d) cenário com alguma linha não lida aparece como "não verificado" mesmo com os números das linhas lidas;
+  (e) a numeração dos grupos entre o arquivo e o PoB2 em builds importadas com grupos dados por item ou passiva (acima).
 
 ## D36: PoB2 gerenciado pelo app: o motor de cálculo baixado do repositório oficial (feita na branch `gucarvalho19/pob-gerenciado`, 2026-12-20; merge na `main` depende do usuário)
 

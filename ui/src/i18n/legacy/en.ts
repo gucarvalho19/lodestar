@@ -348,6 +348,8 @@ export const EN: Record<string, string> = {
   'cp.pobChanged': 'PoB2 changed from {from} to {to}. Saved build numbers may change as PoB2 recalculates them with the new version.',
   'cp.pobChanged.quest': 'Saved builds left without the campaign quest rewards in this version: {n} ({names}). Open the build: the notice on top shows the before and after and applies the rewards.',
   'cp.QUEST_REWARDS_NOT_ALLOCATED': 'This build is from before PoB2 0.27.0: the campaign quest rewards are not counted, so life, resistances and Spirit show lower than in the game. The notice on top of the build applies the rewards as a new revision.',
+  'cp.FULL_DPS_NO_DAMAGE_SKILL': 'Group {group} ({skill}) is in Full DPS on request, but PoB2 measures no damage for it: it is an aura, buff, mark or another skill without damage. It adds nothing to the Full DPS.',
+  'cp.FULL_DPS_NO_DAMAGE_MEASURED': 'Group {group} ({skill}) is in Full DPS on request, but PoB2 measures zero damage for it right now (check its weapon and requirements). It adds nothing to the Full DPS while that lasts.',
   'cp.QUEST_REWARDS_COUNTED_TWICE': 'The campaign quest rewards are counted twice in this revision: life, resistances and Spirit show higher than in the game. Go back to the revision before the correction or use PoB2 0.27.0 or newer.',
   'cp.dismiss': 'Dismiss',
   'cp.UNRECOGNIZED_GEM': 'PoB2{version} does not recognize {name} (group {group}, gem {index}). It does not count towards your stats. Replace it in PoB2 or update the build.',

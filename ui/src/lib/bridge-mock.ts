@@ -39,7 +39,7 @@ const BUILDS: MockBuild[] = [
       level: 91,
       main_skill: 'Faísca Encadeada',
       skill_groups: [
-        { index: 1, label: null, main: true, enabled: true, granted_by: null, skills: ['Faísca Encadeada'], supports: ['Eco Rápido', 'Perfuração', 'Foco Elemental', 'Cadência'] },
+        { index: 1, label: null, main: true, enabled: true, granted_by: null, skills: ['Faísca Encadeada'], supports: ['Eco Rápido', 'Perfuração', 'Foco Elemental', 'Cadência'], full_dps: { included: true, reason: 'imported' } },
         { index: 2, label: 'Auras', main: false, enabled: true, granted_by: null, skills: ['Aura de Condutância'], supports: ['Eficiência'] },
         { index: 3, label: null, main: false, enabled: true, granted_by: 'Cajado', skills: ['Orbe Estático'], supports: [] },
         { index: 4, label: 'Movimento', main: false, enabled: false, granted_by: null, skills: ['Passo Fantasma'], supports: ['Rapidez'] },
