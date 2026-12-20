@@ -20,6 +20,7 @@ const { createBuildStore, sha256 } = require('../store/build-store.cjs');
 const { createSourceLink, migratedIds, contentHash } = require('./build-source.cjs');
 const xmlUtil = require('./xml.cjs');
 const quest = require('./quest-rewards.cjs');
+const fullDps = require('./full-dps.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
 const { parseSkillSets, parseTreeSpecs, parseItems, parseNotes, isPobXml } = require('../../pob/pob-build-data.cjs');
@@ -565,12 +566,13 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       return { ...hit, timings: { ...hit.timings, cached: true } };
     }
     const t0 = Date.now();
-    const data = await hostCall('copilot_session', { session, with_tree: withTree, with_config: withConfig });
+    const data = await hostCall('copilot_session', { session, with_tree: withTree, with_config: withConfig, full_dps_marks: fullDps.marksOf(rev) });
     logEngineStart(data, Date.now() - t0);
     const unrecognizedGems = Array.isArray(data.unrecognized_gems) ? data.unrecognized_gems : [];
     const hypothetical = hypotheticalOf(meta, rev);
     const questRewards = questRewardsOf(meta, rev, pob);
     const questLine = quest.warningLine(questRewards, pob.version);
+    const fullDpsPicture = fullDps.picture(data.full_dps);
     const snap = {
       build: briefMeta(meta),
       revision: rev,
@@ -584,7 +586,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       scenario: data.scenario || null,
       custom_modifiers: data.config?.custom_modifiers || null,
       quest_rewards: questRewards,
-      build_warnings: [...(questLine ? [questLine] : []), ...unrecognizedGemWarnings(unrecognizedGems, pob.version), ...fullDpsWarnings(data.build, data.metrics), ...hypotheticalWarnings(hypothetical)],
+      // Which skill groups PoB2 counts in Full DPS and why (full-dps.cjs, D35).
+      full_dps: fullDpsPicture,
+      build_warnings: [...(questLine ? [questLine] : []), ...unrecognizedGemWarnings(unrecognizedGems, pob.version), ...fullDpsWarnings(data.build, data.metrics), ...fullDps.warnings(fullDpsPicture), ...hypotheticalWarnings(hypothetical)],
       slots: data.slots || [],
       presets: data.presets || {},
       tree: data.tree || null,
@@ -1022,7 +1026,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
           text = xmlFromText(code || xml);
           reason = 'external';
         }
-        const out = builds.addRevision(meta.id, text, { label, reason, info: infoFromXml(text) });
+        // A checkpoint is the same file: the Full DPS marks of its skill groups go with it (not with new content).
+        const extra = reason === 'checkpoint' ? fullDps.withMarks(undefined, fullDps.marksOf(rev)) : undefined;
+        const out = builds.addRevision(meta.id, text, { label, reason, extra, info: infoFromXml(text) });
         if (reason === 'external') {
           try {
             await snapshotUnlocked(meta.id, {});
@@ -1046,7 +1052,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         if (rev.id === meta.current_revision) return { build: briefMeta(meta), revision: rev, unchanged: true };
         const xml = xmlOf(meta, rev);
         refuseHypotheticalOnMain(meta, null, xmlUtil.hypotheticalLines(xml));
-        const out = builds.addRevision(meta.id, xml, { label: label || `restore of ${rev.id}`, reason: 'restore', info: infoFromXml(xml) });
+        const out = builds.addRevision(meta.id, xml, { label: label || `restore of ${rev.id}`, reason: 'restore', extra: fullDps.withMarks(undefined, fullDps.marksOf(rev)), info: infoFromXml(xml) });
         return { build: briefMeta(out.meta), revision: out.revision, restored_from: rev.id };
       }),
 
@@ -1130,7 +1136,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         if (!placed || !placed.equipped || placed.base_name !== norm.base_name) {
           throw new CopilotError(CODES.ENGINE_ERROR, `PoB2 did not keep the item in ${target}; revision not saved.`, { placed: placed || null, expected: norm.base_name });
         }
-        const out = builds.addRevision(meta.id, edited.xml, { label: label || `equip ${norm.name || norm.base_name} in ${target}`, reason: 'equip_item' });
+        const out = builds.addRevision(meta.id, edited.xml, { label: label || `equip ${norm.name || norm.base_name} in ${target}`, reason: 'equip_item', extra: fullDps.withMarks(undefined, fullDps.marksOf(rev)) });
         return { build: briefMeta(out.meta), revision: out.revision, previous_revision: rev.id, slot: target, item: norm, source: sourceLabel(pob), as_of: iso(now()) };
       }),
 
@@ -1179,7 +1185,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const added = builds.addRevision(meta.id, edited.xml, {
           label: label || 'quest rewards',
           reason: 'quest_rewards',
-          extra: { quest_rewards: { mode: edited.plan.mode, rewards: edited.plan.rows.length, unmatched: edited.plan.unmatched.length, pob_version: pob.version || null } },
+          extra: fullDps.withMarks({ quest_rewards: { mode: edited.plan.mode, rewards: edited.plan.rows.length, unmatched: edited.plan.unmatched.length, pob_version: pob.version || null } }, fullDps.marksOf(rev)),
           info: infoFromXml(edited.xml),
         });
         let verified = null;
@@ -1236,18 +1242,21 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const { session, pob, sim } = sessionFor(meta, rev, simulation);
         const restore = restoreFor(session, meta, rev);
         const t0 = Date.now();
-        const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops, with_xml: !!(save || keepXml), restore } });
+        const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops, with_xml: !!(save || keepXml), restore, full_dps_marks: fullDps.marksOf(rev) } });
         const r = out.result || {};
+        // Full DPS marks of the changed build (the groups Lodestar created or set), kept with a saved revision.
+        const fullDpsMarks = Array.isArray(r.full_dps?.marks) ? r.full_dps.marks : [];
         // Hypothetical modifier lines the changed build carries (the revision's own plus the ones of these changes).
         const hypothetical = Array.isArray(r.hypothetical) ? r.hypothetical.map(String) : [];
         // A what-if measured on a build whose quest rewards are not counted says so: both sides of it are low.
         const questRewards = questRewardsOf(meta, rev, pob);
         const questLine = quest.warningLine(questRewards, pob.version);
-        const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), scenario: out.scenario || null, hypothetical, source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0, quest_rewards: questRewards, build_warnings: questLine ? [questLine] : [] };
+        const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), scenario: out.scenario || null, hypothetical, full_dps: fullDps.picture(r.full_dps), full_dps_marks: fullDpsMarks, source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0, quest_rewards: questRewards, build_warnings: questLine ? [questLine] : [] };
         if (!save) return base;
         if (!r.applied || !r.xml) throw new CopilotError(CODES.CONFLICT, 'None of the changes could be applied; nothing was saved.', { ops: r.ops || [] });
         refuseHypotheticalOnMain(meta, target, hypothetical);
         if (hypothetical.length) extra = { ...(extra || {}), hypothetical: { lines: hypothetical } };
+        extra = fullDps.withMarks(extra, fullDpsMarks);
         // The node name PoB2 resolved goes with the recorded change: the version graph reads it without the engine.
         const recorded = ops.map((op, i) => {
           const name = (r.ops || [])[i]?.detail?.name;
@@ -1318,7 +1327,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   };
 
   // Helpers the tool layer needs (pure).
-  api.helpers = { metrics, judgeSlot, xml: xmlUtil, sha256, briefMeta, assumptionsFor, CONTEXT_ASSUMPTIONS, BOSS_VALUES, modifierLines, hypotheticalWarnings };
+  api.helpers = { metrics, judgeSlot, xml: xmlUtil, sha256, briefMeta, assumptionsFor, CONTEXT_ASSUMPTIONS, BOSS_VALUES, modifierLines, hypotheticalWarnings, fullDps };
   /** Hypothetical modifier lines saved in a revision ([] when none). */
   api.hypotheticalOf = (ref, revision) => {
     const { meta, rev } = resolveBuild(ref, revision);

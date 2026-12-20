@@ -17,7 +17,7 @@ const obj = (properties = {}, required = []) => ({ type: 'object', properties, r
 const CHANGE = {
   type: 'object',
   description:
-    "One change. allocate_passive / deallocate_passive: node (id or exact name); allocating takes the shortest path PoB2 finds from the tree as it is, and `attribute` (str, dex, int) picks the attribute of the attribute nodes on that path. set_gem: group, gem (name), gem_index to replace (omit to add), level (default: the highest the character can use), quality. remove_gem: group, gem_index. add_skill_group: gems (the skill gem first, then its supports; each a name or { gem, level, quality }), label, main (true = make it the main skill). remove_skill_group: group. equip_item: item_text (game text, English client), slot (omit for the first compatible slot). unequip_item: slot. set_config: key (PoB Configuration variable), value (null = PoB default). set_level: level. set_main_skill: group. set_ascendancy: name (an ascendancy of the build's class, or 'None'; the nodes of the previous ascendancy are dropped). custom_modifiers: lines (HYPOTHETICAL modifiers, effects the player does not have, read by PoB2's Custom Modifiers box), mode add (default), replace or clear. Group and gem indexes come from list_skills and refer to the build as the earlier changes of the same list left it.",
+    "One change. allocate_passive / deallocate_passive: node (id or exact name); allocating takes the shortest path PoB2 finds from the tree as it is, and `attribute` (str, dex, int) picks the attribute of the attribute nodes on that path. set_gem: group, gem (name), gem_index to replace (omit to add), level (default: the highest the character can use), quality. remove_gem: group, gem_index. add_skill_group: gems (the skill gem first, then its supports; each a name or { gem, level, quality }), label, main (true = make it the main skill), include_in_full_dps. A group added here counts in PoB2's Full DPS only while it is the main skill; include_in_full_dps true counts it too (only when the player uses both skills together), false keeps it out. set_full_dps: group, include_in_full_dps (true, false, or null = back to that rule; the groups of an imported build keep the player's marks). remove_skill_group: group. equip_item: item_text (game text, English client), slot (omit for the first compatible slot). unequip_item: slot. set_config: key (PoB Configuration variable), value (null = PoB default). set_level: level. set_main_skill: group. set_ascendancy: name (an ascendancy of the build's class, or 'None'; the nodes of the previous ascendancy are dropped). custom_modifiers: lines (HYPOTHETICAL modifiers, effects the player does not have, read by PoB2's Custom Modifiers box), mode add (default), replace or clear. Group and gem indexes come from list_skills and refer to the build as the earlier changes of the same list left it.",
   properties: {
     type: { type: 'string', enum: CHANGE_TYPES },
     node: { type: ['integer', 'string'] },
@@ -49,6 +49,7 @@ const CHANGE = {
     name: { type: 'string', maxLength: 60 },
     lines: MODIFIER_LINES,
     mode: { type: 'string', enum: ['add', 'replace', 'clear'] },
+    include_in_full_dps: { type: ['boolean', 'null'] },
   },
   required: ['type'],
   additionalProperties: false,
