@@ -172,8 +172,9 @@ try {
     }
     // The other four fixtures, 0.26.0 against 0.27.0 with the same character (fixtureBuild writes the quest rewards
     // the way each version counts them, D36): [life, EHP, primary DPS]. One number differs, the Witchhunter's Full
-    // DPS: 0.27.0 marks the "Ammunition" part of crossbow ammo skills as not hitting (Data/Skills: hit = false), so
-    // Full DPS no longer adds the loading skill to the bolt it loads. Every other metric of that build is equal.
+    // DPS, and 0.26.0 is the wrong one: it counted the crossbow reload ("Load Permafrost Bolts") as a weapon attack.
+    // 0.27.0 fixed it twice over (PoB2 PRs #2750 and #2973: hit = false on the ammo stat sets, and the
+    // base_deal_no_damage stat mapped to DealNoDamage). Every other metric of that build is equal. Evidence in D36.
     const KNOWN_OTHERS = {
       'sorceress-stormweaver': { '0.26.0': [1586, 9657, 115937], '0.27.0': [1586, 9657, 115937] },
       'mercenary-witchhunter': { '0.26.0': [1821, 32147, 240179], '0.27.0': [1821, 32147, 107552] },

@@ -1530,16 +1530,58 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     As cinco fixtures são afetadas na 0.27.0: três por `legacy_config` (17 recompensas cada, árvore 0_5) e duas por
     `old_tree` (9 cada, árvore 0_3); nenhuma na 0.26.0. Todas saem no modo `custom_mods`.
   - **A única diferença que sobra: o Full DPS da Witchhunter** (240.179 → 107.552), que não vem das recompensas (é o
-    mesmo com e sem correção). Das 71 métricas que o motor lê do PoB2, só `FullDPS` muda nessa build; `TotalDPS`
-    (54.852) e `CombinedDPS` (107.552) são iguais nas duas versões. A composição do Full DPS dada pelo próprio PoB2
-    (`get_composition_audit`): na 0.26.0, "Permafrost Bolts" 54.852 + "Load Permafrost Bolts" 67.640 + "Full Culling
-    DPS" 117.688; na 0.27.0, "Permafrost Bolts" 54.852 + "Full Culling DPS" 52.701. Ou seja, a 0.27.0 deixou de
-    somar a skill de carregar a munição da besta ao disparo. Nos dados da 0.27.0 a parte "Ammunition" das 18 skills
-    de munição de besta passou a ter `hit = false` ("crossbow ammo skills do not hit themselves",
-    `Data/Skills/act_str.lua` e `other.lua`; a 0.26.0 não tem essa marca). Tirar só essa linha numa cópia de teste
-    da 0.27.0 não traz a parcela de volta, então a mudança está em mais de um lugar e não foi isolada. O changelog
-    da 0.27.0 não tem linha própria para isso (o mais próximo é "Add and improve skill support"). Os testes guardam o
-    valor por versão (`KNOWN_OTHERS`).
+    mesmo com e sem correção). **Causa isolada: é mudança legítima do PoB2, e o número errado era o da 0.26.0**, que
+    somava a ação de recarregar a besta como se fosse um ataque. Não é defeito da 0.27.0 nem da carga ou da ponte do
+    Lodestar.
+    - **Qual entrada mudou.** Das 71 métricas que o motor lê do PoB2, só `FullDPS` muda nessa build; `TotalDPS`
+      (54.852) e `CombinedDPS` (107.552) são iguais nas duas versões. A composição dada pelo próprio PoB2
+      (`get_composition_audit`): na 0.26.0, "Permafrost Bolts" 54.852 + "Load Permafrost Bolts" 67.640 + "Full
+      Culling DPS" 117.688; na 0.27.0, "Permafrost Bolts" 54.852 + "Full Culling DPS" 52.701. A única entrada que
+      muda é "Load Permafrost Bolts" (`PermafrostBoltsAmmoPlayer`, o segundo efeito da mesma gema: carregar a
+      munição): dano médio 22.145 a 3,05 usos por segundo na 0.26.0, zero na 0.27.0. O "Full Culling DPS" cai junto
+      porque é 0,96 vez a soma das outras entradas (`CullMultiplier` 1,96 nas duas versões).
+    - **Por que a 0.26.0 contava.** O conjunto "Ammunition" dessas skills tem os tipos `Attack` e `Hit`,
+      `baseFlags` vazio e o stat `base_deal_no_damage`. Esses dados são iguais nas duas versões (254 conjuntos com
+      o stat, 18 skills `CrossbowAmmoSkill`). Na 0.26.0, `Modules/CalcActiveSkill.lua` (l. 189 a 192) dava `hit` e
+      `attack` pelo tipo da skill e `Data/SkillStatMap.lua` não mapeava `base_deal_no_damage`, então a recarga era
+      calculada como ataque com a arma. São dois fatores: sem o mapeamento a recarga causa algum dano, e com o
+      `attack` pelo tipo ela usa o dano da besta inteira (sem essa linha, a recarga dá 1.546 em vez de 67.640). O
+      `attack` pelo tipo entrou no PR #2731 do PoB2 (2026-12-12, entre a 0.25.0 e a 0.26.0). Inferido, porque a
+      0.25.0 não foi medida de novo: é a mesma causa do salto dessa build na comparação 0.25.0 x 0.26.0 de
+      `docs/copiloto/ferramentas.md` (106.137 → 240.179).
+    - **O que a 0.27.0 mudou.** Duas correções independentes, e cada uma sozinha já zera a recarga:
+      (1) PR #2750, "Infer baseFlags from skill data instead of manual tags" (2026-12-17): o exportador passa a
+      gravar `attack = true` e `hit = false` nesses conjuntos ("crossbow ammo skills do not hit themselves", 16 em
+      `Data/Skills/act_str.lua` e 2 em `other.lua`), `CalcActiveSkill.lua` passa a respeitar o `hit = false`
+      (l. 189 a 192) e o PR desfaz o #2731 ("it was incorrectly tagging things as attacks"); o teste que ele
+      acrescenta, "loads crossbow ammunition as an attack but only deals damage when firing", exige `TotalDPS` 0
+      no efeito de munição.
+      (2) PR #2973, "Fix skill damage restriction mappings" (2026-12-20): `Data/SkillStatMap.lua` (l. 1814) ganha
+      `["base_deal_no_damage"] = { flag("DealNoDamage") }`, que faltava; segundo o PR, isso impede que "non-damaging
+      skill components, such as Herald buffs and trap throws" causem dano.
+      Fontes: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2750 e `/pull/2973`.
+    - **Experimento** (cópias descartáveis das duas pastas, fixture Witchhunter, uma mudança por vez):
+
+      | Pasta do PoB2 | DPS de "Load Permafrost Bolts" | Full DPS |
+      |---|---|---|
+      | 0.26.0 | 67.640 | 240.179 |
+      | 0.26.0 com a linha de `base_deal_no_damage` acrescentada | 0 | 107.552 |
+      | 0.26.0 sem a linha do `attack` pelo tipo (PR #2731) | 1.546 | 110.583 |
+      | 0.27.0 | 0 | 107.552 |
+      | 0.27.0 sem as 18 linhas `hit = false` | 0 | 107.552 |
+      | 0.27.0 sem a linha de `base_deal_no_damage` | 0 | 107.552 |
+      | 0.27.0 sem as duas | 67.640 | 240.179 |
+
+      Os valores batem até a última casa (240.178,94698299 e 107.552,13773589).
+    - **Não é do Lodestar.** Nas duas versões o motor reconhece as mesmas gemas e os mesmos 12 grupos, sem gema não
+      reconhecida, sem avisos nem problemas de validação, com `FullDPS` numérico e o mesmo grupo incluído no Full
+      DPS. A ponte já marcava esse efeito como `AMMO_LOAD_DEALS_NO_DAMAGE` (`main/src/pob/lua/bridge.lua`).
+    - **Sem nota de patch do jogo:** os dados do jogo sobre essas skills não mudaram entre as versões; mudou como o
+      PoB2 os lê. O changelog da 0.27.0 não tem linha própria (o mais próximo é "Add and improve skill support").
+    - **Consequência.** Na 0.26.0, o Full DPS de uma build de besta com o grupo marcado no Full DPS vem inflado
+      pela recarga; o valor certo é o da 0.27.0. O mapeamento novo vale para os 254 conjuntos com
+      `base_deal_no_damage`, então outras builds que tinham componente sem dano somado ao Full DPS também caem na
+      0.27.0. Nas outras quatro fixtures nada mudou. Os testes guardam o valor por versão (`KNOWN_OTHERS`).
   - **Modo `nodes` numa build de árvore 1_0** (montada para o teste a partir da fixture da Warrior): 16 recompensas
     ligadas a nós (7 com escolha), 1 sem nó de mesmo efeito ("3% increased Movement Speed"), os três "Boons" listados
     e não alocados; vida 990 → 1.061, Spirit 0 → 100, resistências -60 → -45; `points_used` não muda; o
