@@ -4,14 +4,15 @@
  * Which Path of Building (PoE2) versions were checked with this app (docs/decisoes.md D16).
  *
  * The one place to update when a new PoB2 version is checked: run the engine tests against it
- * (docs/copiloto/como-testar.md, "PoB2 0.25.0 e 0.26.0"), then add the version to TESTED_POB_VERSIONS.
+ * (docs/copiloto/build-lab.md §4.4 e §8: test:copilot-engine, -lab-engine and -plan-engine with LODESTAR_POB_PATH on
+ * the new folder), then add the version to TESTED_POB_VERSIONS.
  * Nothing here blocks anything: an unchecked version still runs; the app only says so.
  *
  * No dependencies: it is loaded by the PoB2 host process, by the copilot engine and by the simulated backend.
  */
 
 /** PoB2 versions whose numbers and exports were checked, in any order. */
-const TESTED_POB_VERSIONS = Object.freeze(['0.25.0', '0.26.0']);
+const TESTED_POB_VERSIONS = Object.freeze(['0.25.0', '0.26.0', '0.27.0']);
 
 /** First PoB2 version that ships the Build Planner exporter (Modules/BuildExportPoE2.lua). */
 const BUILD_PLANNER_EXPORT_SINCE = '0.24.0';

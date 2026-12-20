@@ -17,6 +17,7 @@ import { ActivateButton, BuildMenu, ExperimentButton } from './BuildActions';
 import { useBuildCommands } from './commands';
 import { engineText, slotText, splitWarning } from './engine-text';
 import { ImportPanel } from './ImportPanel';
+import { QuestRewardsNotice } from './QuestRewards';
 import { EngineNotices, SourceLine, ToolErrorState, WarningList } from './shared';
 
 /**
@@ -81,7 +82,7 @@ export function BuildHome() {
                 <ul className="flex flex-col gap-1.5">
                   {builds.map((b) => (
                     <li key={b.id} className="relative">
-                      <BuildListRow build={b} selected={b.id === id} onSelect={() => select(b.id)} />
+                      <BuildListRow build={b} selected={b.id === id} onSelect={() => select(b.id)} />
                       <BuildMenu build={b} className="absolute top-1.5 right-1.5 text-muted-foreground" />
                     </li>
                   ))}
@@ -145,8 +146,11 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
   const warnings = [...new Set([...(s?.warnings ?? []), ...(calc.data?.warnings ?? [])])];
   const lowResists = new Set(warnings.map(splitWarning).filter((w) => w.code === 'RESIST_BELOW_CAP').map((w) => w.detail.split(' ')[0]));
 
+  const quest = s?.quest_rewards ?? calc.data?.quest_rewards;
+
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      {quest && <QuestRewardsNotice key={`${buildId}:${s?.build.revision}`} state={quest} buildId={buildId} />}
       {/* Identity */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -308,7 +312,7 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
         </Section>
       )}
 
-      {warnings.length > 0 && (
+      {warnings.some((w) => !w.startsWith('QUEST_REWARDS_')) && (
         <Section title={t('ui.summary.warnings')}>
           <WarningList warnings={warnings} />
         </Section>

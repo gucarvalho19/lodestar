@@ -209,6 +209,10 @@ arquivos vêm com o `LICENSE.md` do PoB2 e não são alterados). O app não embu
 Duas regras do PoB2 (MIT) foram reimplementadas em JavaScript, sem copiar código: a de
 compatibilidade de suportes (`Modules/CalcTools.lua`) e a que monta o texto de um stat a partir das tabelas de
 `Data/StatDescriptions` (`Modules/StatDescriber.lua`), em `main/src/copilot/knowledge/`.
+Para abrir builds salvas antes do PoB2 0.27.0, `main/src/copilot/engine/quest-rewards.cjs` guarda uma tabela de
+compatibilidade com nove pares (o nome da entrada da aba Config do PoB2 0.26.0 e a linha de modificador que ela
+aplicava), tirados do comportamento do PoB2 (MIT, `Data/QuestRewards.lua` e `Modules/ConfigOptions.lua` da 0.26.0); os
+valores são dados do jogo, da Grinding Gear Games (`docs/decisoes.md` D36).
 
 ## poe2db.tw (dados de craft)
 

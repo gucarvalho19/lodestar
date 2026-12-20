@@ -457,9 +457,10 @@ de item; `dismissPobChange()` só na janela principal.
 
 ```json
 {
-  "pob": { "path": "<pasta do PoB2>", "version": "0.27.0", "tested": "newer", "tested_latest": "0.26.0",
+  "pob": { "path": "<pasta do PoB2>", "version": "0.28.0", "tested": "newer", "tested_latest": "0.27.0",
            "build_planner_export": true, "build_planner_export_since": "0.24.0" },
-  "pobChange": { "from": "0.26.0", "to": "0.27.0", "at": "2026-12-15T12:00:00.000Z" }
+  "pobChange": { "from": "0.26.0", "to": "0.28.0", "at": "2026-12-15T12:00:00.000Z",
+                 "quest_rewards": { "code": "QUEST_REWARDS_NOT_ALLOCATED", "builds": 2, "names": ["…", "…"] } }
 }
 ```
 
@@ -558,7 +559,7 @@ O mock devolve `pob` e `pobChange` em `status()`, atende `dismissPobChange()` e 
 `get_engine_status`, `list_skills`, `validate_build` e `export_build_planner` com a forma real dos campos desta seção.
 
 - **Versão do PoB2 simulado:** é o primeiro número de versão escrito no caminho da pasta do PoB2 nas configurações.
-  Salve a pasta como `C:\PoB2-0.27.0` para ver `newer`, `C:\PoB2-0.23.0` para `older` com
+  Salve a pasta como `C:\PoB2-0.28.0` para ver `newer`, `C:\PoB2-0.23.0` para `older` com
   `build_planner_export: false`, `C:\PoB2-0.26.0` para `yes`. Sem número no caminho vale
   `LODESTAR_COPILOT_MOCK_POB_VERSION`, e sem ela 0.26.0. O mock não lê a pasta: o Validar continua sendo o do app.
 - **Troca de versão:** salvar um caminho com outro número é uma troca: `pobChange` vem preenchido até
@@ -572,7 +573,7 @@ O mock devolve `pob` e `pobChange` em `status()`, atende `dismissPobChange()` e 
 
 ### Quando sair uma versão nova do PoB2 (para quem mantém o backend)
 
-Rode os testes com o motor contra a versão nova (`como-testar.md` › "PoB2 0.25.0 e 0.26.0"), acerte o que mudou e
+Rode os testes com o motor contra a versão nova (`build-lab.md` §4.4, "Conferir uma versão nova do PoB2"), acerte o que mudou e
 acrescente a versão em `TESTED_POB_VERSIONS` (`main/src/pob/pob-versions.cjs`). É o único lugar; `test:copilot-core`
 tem a lista escrita e precisa mudar junto. A lista vai dentro do app: uma versão nova conferida chega ao jogador numa
 release do Lodestar.

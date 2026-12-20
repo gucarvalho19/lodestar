@@ -124,7 +124,10 @@ export function PobBlock({ status, compact, onSaved }: { status: Status; compact
       {change && (
         <output className="flex flex-wrap items-center gap-3 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-[0.8125rem]">
           <TriangleAlertIcon className="size-4 shrink-0 text-warn" />
-          <span className="flex-1">{t('settings.pob.changed', { from: change.from, to: change.to })}</span>
+          <span className="flex-1">
+            {t('settings.pob.changed', { from: change.from, to: change.to })}
+            {change.quest_rewards && <> {t('settings.pob.changed.quest', { n: String(change.quest_rewards.builds), names: change.quest_rewards.names.join(', ') })}</>}
+          </span>
           <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate(() => copilot().dismissPobChange())}>
             {t('settings.pob.changed.ok')}
           </Button>

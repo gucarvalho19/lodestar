@@ -267,7 +267,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     });
     const r = out.result;
     const measured = measure(r.build, r.before, r.after);
-    const warnings = [...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...measured.problems];
+    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...measured.problems];
     if ((r.unrecognized_gems || []).length) warnings.push(`UNRECOGNIZED_GEMS: ${r.unrecognized_gems.map((g) => g.name).join(', ')} count for nothing in PoB2.`);
     const data = {
       build: { id: out.meta.id, name: out.meta.name, revision: out.rev.id, branch: out.rev.branch || 'main' },

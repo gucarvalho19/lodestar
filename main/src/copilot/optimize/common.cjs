@@ -154,6 +154,7 @@ function envelope(snap, data, warnings = []) {
   return {
     build: buildRef(snap),
     ...data,
+    ...(snap.quest_rewards ? { quest_rewards: snap.quest_rewards } : {}),
     warnings: [...(snap.build_warnings || []), ...warnings],
     assumptions: snap.assumptions,
     source: snap.source,

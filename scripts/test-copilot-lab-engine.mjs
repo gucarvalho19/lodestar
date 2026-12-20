@@ -17,6 +17,7 @@ if (!POB || !validatePobPath(POB).valid) {
 }
 
 const { createCopilot } = require('../main/src/copilot/index.cjs');
+const { fixtureBuild } = await import('./copilot-fixture-build.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -65,7 +66,7 @@ let exp1;
 let promoted;
 
 await test('importa a build e mede a base', async () => {
-  const xml = fs.readFileSync(path.join(FIX, 'builds', 'ranger-deadeye.xml'), 'utf8');
+  const xml = fixtureBuild('ranger-deadeye', POB);
   const out = await call('import_build', { input: xml, name: 'Lab Deadeye' });
   build = out.build.id;
   baseline = await call('calc_stats', {});

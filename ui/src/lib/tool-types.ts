@@ -6,6 +6,24 @@ export interface Sourced {
   source?: string;
   as_of?: string;
   warnings?: string[];
+  /** Set on the answers about a build whose campaign quest rewards the PoB2 in use does not count, or counts twice. */
+  quest_rewards?: QuestRewardsState;
+}
+
+/**
+ * `quest_rewards` of a build answer (main/src/copilot/engine/quest-rewards.cjs `assess`, docs/decisoes.md D36).
+ * QUEST_REWARDS_NOT_ALLOCATED: the build is from before PoB2 0.27.0 and the PoB2 in use counts none of its rewards.
+ * QUEST_REWARDS_COUNTED_TWICE: a corrected revision opened in a PoB2 that still counts them in the Config tab.
+ */
+export interface QuestRewardsState {
+  code: 'QUEST_REWARDS_NOT_ALLOCATED' | 'QUEST_REWARDS_COUNTED_TWICE' | (string & {});
+  evidence: 'legacy_config' | 'old_tree' | 'no_quest_nodes' | 'corrected_build' | (string & {});
+  /** How `apply_quest_rewards` would write them: tree nodes, or a custom modifier group when the tree has none. */
+  mode: 'nodes' | 'custom_mods' | null;
+  rewards: number;
+  tree_version: string | null;
+  legacy_inputs?: number;
+  pob_version: string | null;
 }
 
 export interface BuildRow {

@@ -496,7 +496,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   versões conferidas e avisa uma vez quando a versão muda. **Nunca bloqueia:** o jogador atualiza o PoB2 antes de nós,
   e os números continuam vindo do PoB2 dele.
 - **O que ficou feito (backend):**
-  - **Lista num lugar só:** `TESTED_POB_VERSIONS` em `main/src/pob/pob-versions.cjs` (hoje 0.25.0 e 0.26.0), com
+  - **Lista num lugar só:** `TESTED_POB_VERSIONS` em `main/src/pob/pob-versions.cjs` (hoje 0.25.0, 0.26.0 e 0.27.0), com
     `classifyPobVersion` e `pobVersionInfo`. A comparação é por número (0.9.0 é mais velho que 0.26.0). Fica em
     `main/src/pob/` e sem dependências porque três lugares a usam: o motor do Copiloto, o processo do PoB2 que atende
     o Validar e o backend simulado.
@@ -1235,6 +1235,48 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   8. **Depois da troca:** o processo do PoB2 é encerrado e o próximo cálculo sobe na pasta nova; o índice de
      conhecimento é refeito (a chave do cache já depende da versão, D22); o aviso de mudança de versão aparece
      (D16). `TESTED_POB_VERSIONS` continua sem bloquear nada.
+  9. **Recompensas de quest em builds de antes do PoB2 0.27.0** (`main/src/copilot/engine/quest-rewards.cjs`).
+     Atualizar o motor não pode deixar build antiga com vida, resistências e Spirit errados em silêncio:
+     - **Detecção pela capacidade da pasta, não pelo número da versão:** o PoB2 em uso é do "modelo novo" quando não
+       tem `Data/QuestRewards.lua` e alguma árvore em `TreeData/` tem nós com `isQuestReward`. Nesse PoB2 uma
+       build está afetada quando nenhum nó de quest da árvore dela está alocado e o que a aba Config antiga contaria
+       não é vazio. O motivo vai em `evidence`: `legacy_config` (a build guarda entradas `quest…` da Config
+       antiga), `old_tree` (árvore anterior aos nós de quest) ou `no_quest_nodes` (árvore nova, nada alocado e
+       nenhuma entrada antiga). Tudo é lido dos arquivos (a pasta do PoB2 e o XML da build), sem ligar o motor.
+     - **Aviso com código e campos (D21):** `quest_rewards = { code: QUEST_REWARDS_NOT_ALLOCATED, evidence, mode,
+       rewards, tree_version, legacy_inputs, pob_version }` e a linha `QUEST_REWARDS_NOT_ALLOCATED: …` em
+       `warnings` de toda resposta sobre a build (resumo, cálculo, defesas, simulação de item, "e se" do
+       laboratório, experimento, otimizadores), um problema `high` no `diagnose_build` e um aviso no
+       `validate_build`. O aviso de troca de versão (D16) ganha `pob_change.quest_rewards = { code, builds, names }`
+       quando há build salva afetada. A tela escreve a frase (aviso âmbar no topo de toda área de build e na Visão
+       geral); o agente recebe o motivo na linha do aviso e uma regra no prompt.
+     - **Correção em um passo:** `apply_quest_rewards` (grupo `build`) e o botão "Ver o que muda" do aviso. Sem
+       `save` só mede: aplica a correção num arquivo temporário, o PoB2 calcula antes e depois, nada é gravado.
+       Com `save: true` (o agente pede confirmação ao jogador; na tela é o botão "Aplicar como revisão nova") vira
+       uma **revisão nova**, motivo `quest_rewards`, com o que foi aplicado em `extra.quest_rewards`; a anterior
+       fica no histórico. Dois modos, escolhidos pela árvore da build:
+       - `nodes` (a árvore tem nós de quest): aloca o nó cujas linhas de modificador são as mesmas da recompensa
+         antiga e, nos nós com escolha, grava a opção (`<VariantOverride nodeId effectId/>`). Nós de quest não
+         gastam ponto de passiva.
+       - `custom_mods` (árvore anterior aos nós de quest): as mesmas linhas entram como um grupo de modificadores
+         personalizados da Config, `<CustomModifierBlock title="Quest rewards (Lodestar)">`. A build continua na
+         árvore dela: converter a árvore mudaria as passivas, e isso não é do escopo da correção.
+       A edição do XML preserva o resto do arquivo byte a byte.
+     - **O que entra:** o que a Config antiga contava. As nove recompensas fixas que ela marcava por padrão (tabela
+       `LEGACY_DEFAULTS`: nome da entrada da Config do PoB2 0.26.0 e a linha de modificador; a build só guarda uma
+       entrada dessas quando o jogador a desmarcou, e aí ela fica de fora) e as escolhas que a build guarda (o texto da
+       opção escolhida está no próprio XML). **Hipóteses ditas no resultado** (`hypotheses`, código + campos):
+       `DEFAULTS_AS_OLD_POB` (as fixas entram como no PoB2 antigo; a build não diz se o personagem fez as quests),
+       `MATCHED_BY_EFFECT` (ligação ao nó pelo texto do efeito), `UNMATCHED_LEFT_OUT` (escolha antiga sem nó de
+       mesmo efeito fica de fora e é listada), `NEW_REWARDS_NOT_ADDED` (nós de quest que a Config antiga não tinha
+       não são alocados; os nomes são listados), `TREE_WITHOUT_QUEST_NODES`.
+     - **"E se" e experimentos não aplicam a correção em memória.** Medem a build como ela está e levam o aviso no
+       resultado. Motivo: a mesma revisão mostraria números diferentes conforme a tela, e um candidato gravado a
+       partir de uma base corrigida em silêncio traria a correção sem revisão nem motivo registrados. Depois do passo
+       único, tudo que parte da revisão nova já sai certo.
+     - **Caminho de volta:** uma revisão corrigida no modo `custom_mods` aberta num PoB2 que ainda conta as
+       recompensas pela Config (0.26.0 ou mais velho) fica com elas em dobro; o aviso é
+       `QUEST_REWARDS_COUNTED_TWICE` e a saída é `restore_revision` para a revisão anterior.
 - **Observado (2026-12-20):**
   - Tamanhos: o zip portátil da 0.27.0 tem 495.499.301 bytes; uma pasta instalada da 0.26.0 tem 474 MB, dos quais
     367 MB são imagens de `TreeData`. O manifest da 0.27.0 lista 2.105 arquivos: 1.318 entram (1.283 `.lua`, 26 DLLs,
@@ -1261,18 +1303,86 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     Config tab"), e o PoB2 não converte builds salvas antes. Na fixture da Deadeye: vida 1.677 → 1.577, EHP
     47.701 → 37.635, resistências 75/75/75 → 75/55/62, DPS igual (974.002). Na da Stormweaver: 15 a menos em cada
     resistência, vida 1.586 → 1.490 e Spirit livre negativo (-59), o que o `diagnose_build` passa a marcar como
-    crítico. **Por isso a 0.27.0 não entrou em `TESTED_POB_VERSIONS`**: a tela diz "mais novo que a versão
-    conferida", que é o estado real.
+    crítico. Naquele momento a 0.27.0 ficou fora de `TESTED_POB_VERSIONS`; entrou depois do item 9 (abaixo).
+  - **Como o PoB2 trata as recompensas de quest** (lido nas pastas 0.26.0 e 0.27.0):
+    - Até a 0.26.0: `Data/QuestRewards.lua` vira opções da aba Config (`Modules/ConfigOptions.lua`), com nome
+      `"quest" .. ato .. área .. texto`. As de valor fixo são caixas marcadas por padrão (9); as de escolha são
+      listas com padrão "None", e o valor gravado no XML é o próprio texto da opção
+      (`<Input name="quest…" string="…"/>`). A 0.26.0 já tem a pasta `TreeData/1_0`, sem nenhum nó de quest.
+    - Na 0.27.0: `Data/QuestRewards.lua` não existe mais; só `TreeData/1_0/tree.lua` tem nós de quest, 19, com
+      `isQuestReward = true` e `isFreeAllocate = true` (as árvores 0_1 a 0_5 têm zero). Oito têm escolha
+      (`isMultipleChoiceVariant`, `options[].effectId`). São de graça: `CountAllocNodes` não os conta e eles
+      não precisam de caminho até o início (`Classes/PassiveSpec.lua`). No XML ficam em `Spec nodes="…"` e a
+      escolha em `<Overrides><VariantOverride nodeId effectId/></Overrides>`.
+    - **Não há conversão de build antiga em nenhum caminho** (`ConfigTab`, `Build`, `PassiveSpec`,
+      `ImportTab`, `ConfigOptions`): o `ConfigTab:Load` guarda as entradas `quest…` desconhecidas e as grava
+      de volta, sem efeito no cálculo. Por isso a correção é do app.
+    - Três nós da 1_0 não têm equivalente na Config antiga (Uhtred's Boon, Vorana's Boon, Medved's Boon).
+  - **Depois da correção, a 0.27.0 dá os números da 0.26.0** (`calc_stats`, contexto MAP, as cinco fixtures;
+    medido com `import_build` + `calc_stats` nas duas pastas):
+
+    | Fixture | PoB2 | Vida | ES | Spirit (livre) | Fogo/Gelo/Raio/Caos | EHP | DPS principal |
+    |---|---|---|---|---|---|---|---|
+    | Deadeye | 0.26.0 | 1.677 | 1.895 | 287 (-193) | 75/75/75/35 | 47.701 | 974.002 |
+    | | 0.27.0 sem correção | 1.577 | 1.895 | 187 (-293) | 75/55/62/35 | 37.635 | 974.002 |
+    | | 0.27.0 corrigida | 1.677 | 1.895 | 287 (-193) | 75/75/75/35 | 47.701 | 974.002 |
+    | Stormweaver | 0.26.0 | 1.586 | 0 | 324 (41) | 22/26/29/46 | 9.657 | 115.937 |
+    | | 0.27.0 sem correção | 1.490 | 0 | 224 (-59) | 7/11/14/46 | 8.124 | 112.359 |
+    | | 0.27.0 corrigida | 1.586 | 0 | 324 (41) | 22/26/29/46 | 9.657 | 115.937 |
+    | Witchhunter | 0.26.0 | 1.821 | 87 | 162 (3) | 75/75/75/0 | 32.147 | 240.179 |
+    | | 0.27.0 sem correção | 1.704 | 67 | 62 (-97) | 64/67/68/0 | 25.631 | 107.552 |
+    | | 0.27.0 corrigida | 1.821 | 87 | 162 (3) | 75/75/75/0 | 32.147 | **107.552** |
+    | Minions | 0.26.0 | 1.196 | 918 | 342 (225) | 30/15/26/13 | 3.287 | 299 |
+    | | 0.27.0 sem correção | 1.119 | 918 | 242 (125) | 20/5/16/13 | 2.916 | 299 |
+    | | 0.27.0 corrigida | 1.196 | 918 | 342 (225) | 30/15/26/13 | 3.287 | 299 |
+    | Titan | 0.26.0 | 2.328 | 18 | 100 (-35) | 72/75/75/13 | 34.524 | 85.940 |
+    | | 0.27.0 sem correção | 2.201 | 18 | 0 (-135) | 62/71/72/13 | 30.048 | 85.940 |
+    | | 0.27.0 corrigida | 2.328 | 18 | 100 (-35) | 72/75/75/13 | 34.524 | 85.940 |
+
+    Os valores batem até a última casa que o PoB2 devolve (EHP 47701,118909757 e 9657,2958555644 nas duas versões).
+    As cinco fixtures são afetadas na 0.27.0: três por `legacy_config` (17 recompensas cada, árvore 0_5) e duas por
+    `old_tree` (9 cada, árvore 0_3); nenhuma na 0.26.0. Todas saem no modo `custom_mods`.
+  - **A única diferença que sobra: o Full DPS da Witchhunter** (240.179 → 107.552), que não vem das recompensas (é o
+    mesmo com e sem correção). Das 71 métricas que o motor lê do PoB2, só `FullDPS` muda nessa build; `TotalDPS`
+    (54.852) e `CombinedDPS` (107.552) são iguais nas duas versões. A composição do Full DPS dada pelo próprio PoB2
+    (`get_composition_audit`): na 0.26.0, "Permafrost Bolts" 54.852 + "Load Permafrost Bolts" 67.640 + "Full Culling
+    DPS" 117.688; na 0.27.0, "Permafrost Bolts" 54.852 + "Full Culling DPS" 52.701. Ou seja, a 0.27.0 deixou de
+    somar a skill de carregar a munição da besta ao disparo. Nos dados da 0.27.0 a parte "Ammunition" das 18 skills
+    de munição de besta passou a ter `hit = false` ("crossbow ammo skills do not hit themselves",
+    `Data/Skills/act_str.lua` e `other.lua`; a 0.26.0 não tem essa marca). Tirar só essa linha numa cópia de teste
+    da 0.27.0 não traz a parcela de volta, então a mudança está em mais de um lugar e não foi isolada. O changelog
+    da 0.27.0 não tem linha própria para isso (o mais próximo é "Add and improve skill support"). Os testes guardam o
+    valor por versão (`KNOWN_OTHERS`).
+  - **Modo `nodes` numa build de árvore 1_0** (montada para o teste a partir da fixture da Warrior): 16 recompensas
+    ligadas a nós (7 com escolha), 1 sem nó de mesmo efeito ("3% increased Movement Speed"), os três "Boons" listados
+    e não alocados; vida 990 → 1.061, Spirit 0 → 100, resistências -60 → -45; `points_used` não muda; o
+    `find_nodes` do PoB2 mostra os nós alocados com o nome da opção; aplicar de novo responde "nada a aplicar".
+  - **Suítes do motor com as fixtures corrigidas por esse passo** (`scripts/copilot-fixture-build.mjs`: a fixture
+    crua no modelo antigo, corrigida no novo): `test:copilot-engine` 12 de 12, `-lab-engine` 13 de 13 e
+    `-plan-engine` 16 de 16, **na 0.26.0 e na 0.27.0**, com os mesmos valores conhecidos da Deadeye nas duas
+    (`KNOWN_DEADEYE`). A saída das suítes de laboratório e de plano é igual nas duas versões, linha a linha (fora os
+    tempos). **A 0.27.0 entrou em `TESTED_POB_VERSIONS`.**
+  - `test:copilot-core`: 41 de 41 (três casos novos com pastas e builds inventadas: catálogo e detecção, correção
+    nos dois modos, e o fluxo aviso → medir → gravar com motor simulado).
   - `npm run test:pob-managed`: 14 de 14 com rede simulada e arquivos inventados (`pob-managed-fake.cjs`).
 - **Inferido:** as imagens que faltam só fazem falta para a janela do PoB2 (no headless aparecem como "not found" no
   log e os números não mudam, conforme o controle acima, feito na 0.26.0); o limite de pedidos do `raw` por IP
   (cerca de 5.000 por hora, segundo relatos da comunidade) cobre uma instalação de 1.320 pedidos, mas não três
   seguidas atrás do mesmo NAT; o app trata 429/403 com `Retry-After` e guarda o que já baixou.
+  As recompensas que a Config antiga contava por padrão valem como "o personagem tem": é o que o PoB2 fazia, não um
+  fato sobre o personagem. Uma build nova feita na 0.27.0 sem nenhum nó de quest alocado recebe o mesmo aviso
+  (`no_quest_nodes`), com frase própria; o app não distingue "ainda não fiz as quests" de "build antiga".
 - **Desconhecido:** o limite oficial do `raw.githubusercontent.com` (a GitHub não publica um número); o
   comportamento atrás de proxy corporativo que reescreva HTTPS; se o PoB2 vai converter builds antigas para os nós de
-  quest numa versão futura; se toda release terá a tag `v<versão>` (hoje tem; sem ela o app usa `master`).
-- **Pendente (decisões do dono):** o padrão de "atualizar sozinho" (hoje desligado); o que fazer com as recompensas
-  de quest em builds salvas antes da 0.27.0 (avisar na tela, oferecer alocar os nós, ou esperar o PoB2), e só então
-  conferir a 0.27.0 e atualizar os valores dos testes; se a cópia gerenciada deve um dia trazer também a janela do
-  PoB2 (o zip); se a troca de pasta base deve oferecer apagar a pasta antiga. A referência a
-  `docs/copiloto/como-testar.md` em `pob-versions.cjs` aponta para um arquivo que não existe mais.
+  quest numa versão futura (se converter, uma build já corrigida no modo `custom_mods` contaria em dobro, e o aviso
+  `QUEST_REWARDS_COUNTED_TWICE` só cobre o PoB2 que ainda tem a Config antiga); o modo `nodes` foi medido numa
+  build montada para o teste, não numa build de jogador salva pela janela do PoB2 0.27.0; se toda release terá a tag
+  `v<versão>` (hoje tem; sem ela o app usa `master`).
+- **Pendente (decisões do dono):** o padrão de "atualizar sozinho" (hoje desligado); se a cópia gerenciada deve um
+  dia trazer também a janela do PoB2 (o zip); se a troca de pasta base deve oferecer apagar a pasta antiga. Sobre as
+  recompensas de quest: (a) a tabela `LEGACY_DEFAULTS` (nove pares nome da entrada + linha de modificador, tirados do
+  comportamento do PoB2 0.26.0, MIT) fica no código porque a build não guarda o que vinha marcado por padrão; está no
+  `NOTICE.md`, e a alternativa é não contar as fixas; (b) os três "Boons" da árvore 1_0 não são alocados sozinhos;
+  (c) escolha antiga sem nó de mesmo efeito fica de fora em vez de virar modificador personalizado; (d) builds de
+  árvore antiga recebem o grupo de modificadores em vez de serem convertidas para a 1_0; (e) o aviso `no_quest_nodes`
+  em build nova sem nó de quest; (f) "e se" e experimentos avisam em vez de corrigir em memória.

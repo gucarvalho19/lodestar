@@ -10,7 +10,7 @@ builds de `scripts/fixtures/copilot/` (Deadeye ativa, Titan para as ferramentas 
 
 | Grupo | Ferramentas |
 |---|---|
-| build | `import_build`, `list_builds`, `rename_build`, `delete_build`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `get_engine_status` |
+| build | `import_build`, `list_builds`, `rename_build`, `delete_build`, `load_build`, `export_build`, `get_build_summary`, `calc_stats`, `get_defenses`, `simulate_item`, `compare_builds`, `get_character_state`, `get_simulation_config`, `set_simulation_config`, `list_skills`, `list_items`, `validate_build`, `save_revision`, `list_revisions`, `restore_revision`, `simulate_passives`, `simulate_gem_swap`, `equip_item`, `apply_quest_rewards`, `get_engine_status` |
 | lab | `apply_build_changes`, `create_build_branch`, `list_build_branches`, `switch_build_branch`, `delete_build_branch`, `merge_build_branch`, `diff_build_revisions`, `run_experiment`, `get_experiment`, `cancel_experiment`, `promote_experiment_candidate` |
 | knowledge | `search_game_knowledge`, `get_skill_gem`, `list_support_gems`, `get_passive_node`, `search_passives`, `get_item_base`, `get_unique_item`, `search_mods`, `search_wiki`, `get_wiki_page`, `search_poe2db`, `get_poe2db_page`, `search_game_data`, `get_game_data_entry`, `get_base_item_mods`, `get_game_version_info` |
 | market | `list_leagues`, `get_market_prices`, `convert_currency`, `get_price_history`, `estimate_budget_options` |
@@ -2831,6 +2831,44 @@ Exemplo real: `equip_item({"build":"titan-lv-90-3551c0","item_text":"Item Class:
    "direction": 
 … (2481 caracteres cortados)
 ```
+
+### `apply_quest_rewards`
+
+Fix a build whose campaign quest rewards are not counted (warning QUEST_REWARDS_NOT_ALLOCATED: saved before PoB2 0.27.0). Without save it only measures before and after in PoB2; with save: true the corrected build becomes a new revision (docs/decisoes.md D36).
+
+| Argumento | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `build` | string | não | Build id or name (see list_builds). Omit to use the active build. |
+| `save` | boolean | não | true = keep the corrected build as a new revision. Default: measure only. |
+| `label` | string | não |  |
+
+Forma de `data`:
+
+```text
+{
+  build: { id: string, name: string, revision: string }
+  applicable: boolean
+  status: string            // QUEST_REWARDS_NOT_ALLOCATED, QUEST_REWARDS_COUNTED_TWICE or OK
+  mode: string | null       // nodes (quest nodes of the tree) or custom_mods (custom modifier group)
+  rewards: [{ lines: string[], origin: string, node?: { id: number, name: string, effect_id?: number, option?: string } }]
+  unmatched: [...]          // same shape: old choices with no node of the same effect, left out
+  unticked: number
+  extra_nodes: [{ id: number, name: string, choice: boolean }]
+  hypotheses: [{ code: string, count?: number, names?: string[], tree_version?: string }]
+  primary: { field: string, before: number, after: number, abs: number, pct: number }
+  deltas: [{ field: string, before: number, after: number, abs: number, pct: number, direction: string }]
+  saved_build_changed: boolean
+  revision: string | null
+  previous_revision: string | null
+  quest_rewards?: { code: string, evidence: string, mode: string, rewards: number, tree_version: string, legacy_inputs: number, pob_version: string }
+  warnings: string[]
+  assumptions: object
+  source: string
+  as_of: string
+}
+```
+
+_Acrescentado à mão (a referência não foi gerada de novo); os valores medidos estão em docs/decisoes.md D36._
 
 ### `get_engine_status`
 

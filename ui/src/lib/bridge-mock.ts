@@ -5,7 +5,7 @@
 import type { Args, Config, ErrorDetails, EventData, Note, NotesChange, Status, Turn } from '@ipc/copilot';
 import type { PobManagedJob, PobManagedReply, PobManagedStatus } from '@ipc/pob-managed';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
-import type { BuildRow, BuildSummary, CalcStats } from './tool-types';
+import type { BuildRow, BuildSummary, CalcStats, QuestRewardsState } from './tool-types';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const now = () => new Date().toISOString();
@@ -236,6 +236,22 @@ export function registerMockCampaign(factory: () => MockCampaign) {
 export function createMockBridge(): ExiladoBridge {
   let active = BUILDS[0]!.row.id;
   const find = (ref: unknown) => BUILDS.find((b) => b.row.id === (ref || active) || b.row.name === ref);
+  // Campaign quest rewards (docs/decisoes.md D36): the second build is "from before PoB2 0.27.0" until the player
+  // applies the fix; kept in memory only. Its numbers above are the ones with the rewards; without them it shows less.
+  const QUEST_BUILD = 'mock-bastiao';
+  const QUEST_DELTA = { life: 150, spirit: 40, fire: 10 };
+  let questFixed = false;
+  const questState = (id: string): QuestRewardsState | null =>
+    id === QUEST_BUILD && !questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'old_tree', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 0, pob_version: status().pob?.version ?? null } : null;
+  const questFields = (id: string, warnings: string[] = []) => {
+    const q = questState(id);
+    return q ? { quest_rewards: q, warnings: ['QUEST_REWARDS_NOT_ALLOCATED: simulated build from before PoB2 0.27.0.', ...warnings] } : { warnings };
+  };
+  const withoutQuest = (s: CalcStats['stats']): CalcStats['stats'] => ({
+    ...s,
+    defense: { ...s.defense, life: (s.defense.life ?? 0) - QUEST_DELTA.life, resists: { ...s.defense.resists, fire: (s.defense.resists.fire ?? 0) - QUEST_DELTA.fire } },
+    resources: { ...s.resources, spirit: (s.resources.spirit ?? 0) - QUEST_DELTA.spirit },
+  });
   const eventListeners = new Set<Listener<{ conversationId: string; event: EventData }>>();
   const noteListeners = new Set<Listener<NotesChange>>();
   const updateListeners = new Set<Listener<UpdateStatus>>();
@@ -394,7 +410,7 @@ export function createMockBridge(): ExiladoBridge {
       },
       mock: true,
       error: '',
-      tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status'],
+      tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status', 'apply_quest_rewards'],
     };
   };
 
@@ -425,9 +441,46 @@ export function createMockBridge(): ExiladoBridge {
         active = b.row.id;
         return ok({ build: ref, summary: { class: b.row.class, level: b.row.level } });
       case 'get_build_summary':
-        return ok({ build: ref, ...b.summary });
+        return ok({ build: ref, ...b.summary, ...questFields(b.row.id, b.summary.warnings) });
       case 'calc_stats':
-        return ok({ build: ref, main_skill: b.summary.main_skill, stats: b.stats, warnings: b.summary.warnings });
+        return ok({ build: ref, main_skill: b.summary.main_skill, stats: questState(b.row.id) ? withoutQuest(b.stats) : b.stats, ...questFields(b.row.id, b.summary.warnings) });
+      case 'apply_quest_rewards': {
+        // Same fields as the real tool (tools/build-tools.cjs): measured before/after, a new revision only with save.
+        const q = questState(b.row.id);
+        if (!q) return ok({ build: ref, applicable: false, status: 'OK', mode: null, rewards: [], unmatched: [], unticked: 0, extra_nodes: [], hypotheses: [], primary: null, deltas: [], saved_build_changed: false, revision: null, previous_revision: null, warnings: [] });
+        const before = withoutQuest(b.stats);
+        const row = (field: string, from: number, to: number) => ({ field, before: from, after: to, abs: to - from, pct: from ? Math.round(((to - from) / from) * 1000) / 10 : null, direction: 'better' });
+        const data = {
+          applicable: true,
+          status: q.code,
+          mode: q.mode,
+          rewards: [
+            { lines: ['+150 de vida máxima (simulado)'], origin: 'default' },
+            { lines: ['+40 de espírito (simulado)'], origin: 'default' },
+            { lines: ['+10% de resistência a fogo (simulado)'], origin: 'default' },
+          ],
+          unmatched: [],
+          unticked: 0,
+          extra_nodes: [],
+          hypotheses: [
+            { code: 'DEFAULTS_AS_OLD_POB', count: 3 },
+            { code: 'TREE_WITHOUT_QUEST_NODES', tree_version: q.tree_version },
+          ],
+          primary: { field: b.stats.offense.primary.field, before: b.stats.offense.primary.value, after: b.stats.offense.primary.value, abs: 0, pct: 0 },
+          deltas: [
+            row('Life', before.defense.life ?? 0, b.stats.defense.life ?? 0),
+            row('Spirit', before.resources.spirit ?? 0, b.stats.resources.spirit ?? 0),
+            row('FireResist', before.defense.resists.fire ?? 0, b.stats.defense.resists.fire ?? 0),
+          ],
+        };
+        if (args.save !== true) return ok({ build: ref, ...data, saved_build_changed: false, revision: null, previous_revision: null, ...questFields(b.row.id) });
+        const previous = b.row.current_revision;
+        questFixed = true;
+        b.row.revision_count += 1;
+        b.row.current_revision = `r${b.row.revision_count}`;
+        b.row.updated_at = now();
+        return ok({ build: { ...ref, revision: b.row.current_revision }, ...data, saved_build_changed: true, revision: b.row.current_revision, previous_revision: previous, warnings: [] });
+      }
       default:
         return fail('MOCK_UNSUPPORTED', `The simulated bridge has no answer for ${name}.`);
     }

@@ -86,6 +86,10 @@ export function warningText(t: T, locale: string, value: string): string {
       return t('cp.ALSO_USED_IN', { name: detail.split(' (Path of Exile')[0] ?? detail });
     case 'LINEAGE_SUPPORT':
       return t('cp.lineage');
+    // Campaign quest rewards the PoB2 in use does not count, or counts twice (docs/decisoes.md D36).
+    case 'QUEST_REWARDS_NOT_ALLOCATED':
+    case 'QUEST_REWARDS_COUNTED_TWICE':
+      return t(`cp.${code}`);
   }
   return engineText(t, value);
 }

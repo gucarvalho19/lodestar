@@ -19,6 +19,7 @@ if (!POB || !validatePobPath(POB).valid) {
 
 const { createCopilot } = require('../main/src/copilot/index.cjs');
 const { CODES } = require('../main/src/copilot/errors.cjs');
+const { fixtureBuild, rawFixtureBuild, questModel } = await import('./copilot-fixture-build.mjs');
 
 let passed = 0;
 let failed = 0;
@@ -41,6 +42,8 @@ const BUILDS = ['sorceress-stormweaver', 'ranger-deadeye', 'mercenary-witchhunte
 const KNOWN_DEADEYE = {
   '0.25.0': { life: 1677, energy_shield: 1918, ehp: 48037, dps: 2529885 },
   '0.26.0': { life: 1677, energy_shield: 1895, ehp: 47701, dps: 974002 },
+  // Same numbers as 0.26.0 once the quest rewards are written the way 0.27.0 counts them (fixtureBuild, D36).
+  '0.27.0': { life: 1677, energy_shield: 1895, ehp: 47701, dps: 974002 },
 };
 const ITEM = (name) => fs.readFileSync(path.join(FIX, 'items', name), 'utf8');
 const newCopilot = (dataDir) => createCopilot({ dataDir, pobPath: POB, engineOptions: { discover: false } });
@@ -62,7 +65,7 @@ const timings = { import: [], calc: [], simulate: [] };
 try {
   await test('import_build: 5 fixture builds load in PoB2 (classes and styles)', async () => {
     for (const name of BUILDS) {
-      const xml = fs.readFileSync(path.join(FIX, 'builds', `${name}.xml`), 'utf8');
+      const xml = fixtureBuild(name, POB);
       const t0 = Date.now();
       const d = ok(await copilot.toolbox.call('import_build', { input: xml }));
       timings.import.push(Date.now() - t0);
@@ -167,6 +170,20 @@ try {
     } else {
       console.log(`    nota: sem valores conhecidos para o PoB2 ${version}; Deadeye deu vida ${got.defense.life}, ES ${got.defense.energy_shield}, EHP ${Math.round(got.defense.ehp)}, DPS ${Math.round(got.offense.primary.value)} (acrescente em KNOWN_DEADEYE depois de conferir)`);
     }
+    // The other four fixtures, 0.26.0 against 0.27.0 with the same character (fixtureBuild writes the quest rewards
+    // the way each version counts them, D36): [life, EHP, primary DPS]. One number differs, the Witchhunter's Full
+    // DPS: 0.27.0 marks the "Ammunition" part of crossbow ammo skills as not hitting (Data/Skills: hit = false), so
+    // Full DPS no longer adds the loading skill to the bolt it loads. Every other metric of that build is equal.
+    const KNOWN_OTHERS = {
+      'sorceress-stormweaver': { '0.26.0': [1586, 9657, 115937], '0.27.0': [1586, 9657, 115937] },
+      'mercenary-witchhunter': { '0.26.0': [1821, 32147, 240179], '0.27.0': [1821, 32147, 107552] },
+      'witch-minions': { '0.26.0': [1196, 3287, 299], '0.27.0': [1196, 3287, 299] },
+      'warrior-titan': { '0.26.0': [2328, 34524, 85940], '0.27.0': [2328, 34524, 85940] },
+    };
+    for (const [name, byVersion] of Object.entries(KNOWN_OTHERS)) {
+      const s = firstRun[name].stats;
+      if (byVersion[version]) assert.deepEqual([s.defense.life, Math.round(s.defense.ehp), Math.round(s.offense.primary.value)], byVersion[version], `${name} on PoB2 ${version}`);
+    }
     // Whatever the version, the Deadeye stays in the same order of magnitude (a broken load gives 0 or a default attack).
     assert.ok(got.defense.life > 1000 && got.defense.life < 3000, `life ${got.defense.life}`);
     assert.ok(got.offense.primary.value > 200_000 && got.offense.primary.value < 10_000_000, `DPS ${got.offense.primary.value}`);
@@ -248,6 +265,110 @@ try {
     assert.equal(after.raw.Life, base.raw.Life);
   });
 
+  // Campaign quest rewards across the PoB2 change of model (docs/decisoes.md D36). The cases follow the model the PoB2
+  // folder under test has, read from its files: up to 0.26.0 the Configuration tab counts them, from 0.27.0 on they
+  // are nodes of the 1_0 tree and a build saved before that loses them until the app's correction is applied.
+  await test('quest rewards: a build from before the tree nodes is flagged with the reason, and one step brings its numbers back', async () => {
+    const { catalog, newModel } = questModel(POB);
+    const quest = require('../main/src/copilot/engine/quest-rewards.cjs');
+    const lab = newCopilot(path.join(TMP, 'quest'));
+    const call = async (name, args = {}) => ok(await lab.toolbox.call(name, args));
+    const stats = (d) => [d.stats.defense.life, d.stats.defense.energy_shield, Math.round(d.stats.defense.ehp), Math.round(d.stats.offense.primary.value), d.stats.defense.resists.fire, d.stats.defense.resists.cold, d.stats.defense.resists.lightning, d.stats.resources.spirit];
+    const reference = stats(ok(await copilot.toolbox.call('calc_stats', { build: ids['ranger-deadeye'] })));
+    try {
+      const deadeye = (await call('import_build', { input: rawFixtureBuild('ranger-deadeye'), name: 'Deadeye crua' })).imported.id;
+      const raw = await call('calc_stats', { build: deadeye });
+      console.log(`    modelo ${newModel ? 'novo (nós de quest na árvore ' + catalog.quest_trees.join(', ') + ')' : 'antigo (aba Configuration)'}; Deadeye sem correção: vida/ES/EHP/DPS/fogo/gelo/raio/Spirit = ${stats(raw).join(' / ')}`);
+      if (!newModel) {
+        // The Configuration tab of this PoB2 counts the rewards: nothing to say, nothing to apply.
+        assert.equal(raw.quest_rewards, undefined);
+        assert.ok(!raw.warnings.some((w) => w.startsWith('QUEST_REWARDS')));
+        assert.deepEqual(stats(raw), reference);
+        const idle = await call('apply_quest_rewards', { build: deadeye, save: true });
+        assert.deepEqual([idle.applicable, idle.status, idle.revision], [false, 'OK', null]);
+        // A revision corrected for the new model, opened here, counts them twice: said, with the higher numbers.
+        const newer = { has_config: false, trees: {}, tree_versions: [], quest_trees: ['1_0'] };
+        const twice = (await call('import_build', { input: quest.correct(rawFixtureBuild('ranger-deadeye'), newer).xml, name: 'Deadeye corrigida' })).imported.id;
+        const t = await call('calc_stats', { build: twice });
+        assert.equal(t.quest_rewards.code, 'QUEST_REWARDS_COUNTED_TWICE');
+        assert.equal(t.warnings.filter((w) => w.startsWith('QUEST_REWARDS_COUNTED_TWICE: ')).length, 1);
+        assert.ok(t.stats.defense.life > raw.stats.defense.life && t.stats.resources.spirit > raw.stats.resources.spirit, 'counted twice: higher than the build');
+        return;
+      }
+
+      // The files of this PoB2 and PoB2 itself agree on which nodes are quest rewards (the detection reads the files).
+      const nodes = catalog.trees[catalog.quest_trees.at(-1)];
+      assert.ok(nodes.length >= 10 && nodes.every((n) => n.free), `${nodes.length} quest nodes, all free to allocate`);
+
+      // Flagged on every answer, with the code and the fields the screen and the agent use.
+      for (const name of ['calc_stats', 'get_build_summary', 'get_defenses', 'diagnose_build', 'validate_build']) {
+        const d = await call(name, { build: deadeye });
+        assert.deepEqual([d.quest_rewards.code, d.quest_rewards.evidence, d.quest_rewards.mode, d.quest_rewards.tree_version], ['QUEST_REWARDS_NOT_ALLOCATED', 'legacy_config', 'custom_mods', '0_5'], name);
+        assert.equal(d.warnings.filter((w) => w.startsWith('QUEST_REWARDS_NOT_ALLOCATED: ')).length, 1, name);
+      }
+      assert.notDeepEqual(stats(raw), reference, 'without the rewards the numbers are lower');
+      assert.ok(raw.stats.defense.life < reference[0] && raw.stats.resources.spirit < reference[7]);
+      // A what-if on the flagged build carries the warning too (the numbers are of the build as it is).
+      const whatIf = await call('simulate_item', { build: deadeye, item_text: ITEM('anel-vida-resist.txt') });
+      assert.ok(whatIf.warnings.some((w) => w.startsWith('QUEST_REWARDS_NOT_ALLOCATED: ')), 'simulate_item says it');
+      // The lab's what-if too: the correction is not applied in memory, so both sides are low and the result says why.
+      const labWhatIf = await call('apply_build_changes', { build: deadeye, changes: [{ type: 'set_level', level: 100 }] });
+      assert.equal(labWhatIf.saved, false);
+      assert.equal(labWhatIf.warnings.filter((w) => w.startsWith('QUEST_REWARDS_NOT_ALLOCATED: ')).length, 1, 'apply_build_changes says it');
+      assert.equal(labWhatIf.before.life, raw.stats.defense.life, 'measured on the build as it is');
+
+      // One step, measured by PoB2 before anything is saved.
+      const preview = await call('apply_quest_rewards', { build: deadeye });
+      assert.deepEqual([preview.applicable, preview.mode, preview.saved_build_changed, preview.revision], [true, 'custom_mods', false, null]);
+      const delta = Object.fromEntries(preview.deltas.map((d) => [d.field, [d.before, d.after]]));
+      assert.deepEqual(delta.Life, [raw.stats.defense.life, reference[0]]);
+      assert.deepEqual(delta.Spirit, [raw.stats.resources.spirit, reference[7]]);
+      assert.equal(lab.engine.getBuild(deadeye).revisions.length, 1, 'measuring saves nothing');
+      const saved = await call('apply_quest_rewards', { build: deadeye, save: true });
+      assert.deepEqual([saved.revision, saved.previous_revision, saved.saved_build_changed], ['r2', 'r1', true]);
+      const fixed = await call('calc_stats', { build: deadeye });
+      assert.deepEqual(stats(fixed), reference, 'the corrected revision gives the numbers of the build with its rewards');
+      assert.equal(fixed.quest_rewards, undefined);
+      assert.ok(!fixed.warnings.some((w) => w.startsWith('QUEST_REWARDS')));
+      assert.equal((await call('calc_stats', { build: deadeye, revision: 'r1' })).quest_rewards.code, 'QUEST_REWARDS_NOT_ALLOCATED', 'r1 is kept as it was');
+      assert.deepEqual(lab.engine.getBuild(deadeye).revisions.map((r) => r.reason), ['import', 'quest_rewards']);
+
+      // A build with nothing about quests in the file (all defaults) on a tree from before the nodes.
+      const titan = (await call('import_build', { input: rawFixtureBuild('warrior-titan'), name: 'Titan cru' })).imported.id;
+      const tq = (await call('calc_stats', { build: titan })).quest_rewards;
+      assert.deepEqual([tq.code, tq.evidence, tq.legacy_inputs], ['QUEST_REWARDS_NOT_ALLOCATED', 'old_tree', 0]);
+
+      // A build on the tree that has the quest nodes, with the choices an older PoB2 saved in the Configuration tab
+      // (taken from the Stormweaver fixture): the nodes are allocated with their option, and cost no passive point.
+      const inputs = [...rawFixtureBuild('sorceress-stormweaver').matchAll(/<Input\b[^>]*\bname="quest[^>]*\/>/g)].map((m) => m[0]);
+      assert.ok(inputs.length >= 6);
+      const tree = catalog.quest_trees.at(-1);
+      const onNewTree = `<?xml version="1.0" encoding="UTF-8"?>\n<PathOfBuilding2>\n\t<Build level="80" className="Warrior" ascendClassName="None" targetVersion="0_1" mainSocketGroup="1" viewMode="TREE">\n\t</Build>\n\t<Skills activeSkillSet="1" defaultGemLevel="normalMaximum" defaultGemQuality="0" sortGemsByDPS="true">\n\t\t<SkillSet id="1"/>\n\t</Skills>\n\t<Items activeItemSet="1">\n\t\t<ItemSet id="1" useSecondWeaponSet="nil"/>\n\t</Items>\n\t<Tree activeSpec="1">\n\t\t<Spec title="Default" treeVersion="${tree}" classId="1" ascendClassId="0" secondaryAscendClassId="0" nodes="" masteryEffects="">\n\t\t</Spec>\n\t</Tree>\n\t<Config activeConfigSet="1">\n\t\t<ConfigSet id="1" title="Default">\n\t\t\t${inputs.join('\n\t\t\t')}\n\t\t</ConfigSet>\n\t</Config>\n</PathOfBuilding2>\n`;
+      const fresh = (await call('import_build', { input: onNewTree, name: 'Árvore nova' })).imported.id;
+      const before = await call('get_build_summary', { build: fresh });
+      assert.deepEqual([before.quest_rewards.evidence, before.quest_rewards.mode], ['legacy_config', 'nodes']);
+      const applied = await call('apply_quest_rewards', { build: fresh, save: true });
+      assert.equal(applied.mode, 'nodes');
+      assert.ok(applied.rewards.length >= 12, `${applied.rewards.length} rewards went to quest nodes`);
+      assert.ok(applied.rewards.every((r) => r.node && Number.isInteger(r.node.id)));
+      const choices = applied.rewards.filter((r) => r.node.effect_id !== undefined);
+      assert.ok(choices.length >= 5, `${choices.length} nodes with a choice`);
+      console.log(`    árvore ${tree}: ${applied.rewards.length} recompensas em nós (${choices.length} com escolha), ${applied.unmatched.length} sem nó equivalente (${applied.unmatched.map((u) => u.lines.join(' + ')).join('; ') || 'nenhuma'}), nós que o modelo antigo não tinha: ${applied.extra_nodes.map((n) => n.name).join(', ') || 'nenhum'}`);
+      const d2 = Object.fromEntries(applied.deltas.map((d) => [d.field, d.after - d.before]));
+      assert.equal(d2.Spirit, 100, 'the three Spirit rewards');
+      assert.ok(d2.Life > 0 && d2.FireResist >= 10 && d2.ColdResist >= 10 && d2.LightningResist >= 10, JSON.stringify(d2));
+      const after = await call('get_build_summary', { build: fresh });
+      assert.equal(after.quest_rewards, undefined);
+      assert.equal(after.tree.points_used, before.tree.points_used, 'quest nodes cost no passive point');
+      // PoB2 itself reports the nodes as allocated in the saved revision, with the chosen option's name.
+      const found = (await lab.engine.lua('find_nodes', { queries: applied.rewards.map((r) => r.node.id) }, { build: fresh })).result.results;
+      assert.ok(found.every((f) => f.matches.length === 1 && f.matches[0].allocated === true), JSON.stringify(found.filter((f) => !f.matches[0]?.allocated)));
+      for (const r of choices) assert.equal(found.find((f) => f.matches[0].id === r.node.id).matches[0].name, r.node.option, 'the option PoB2 shows is the one chosen');
+    } finally {
+      await lab.shutdown();
+    }
+  });
+
   await test('equip_item: new revision matches the simulation; restore and export round trip', async () => {
     const titan = ids['warrior-titan'];
     const sim = ok(await copilot.toolbox.call('simulate_item', { build: titan, item_text: ITEM('botas-velocidade.txt') }));
@@ -259,7 +380,7 @@ try {
     const back = ok(await copilot.toolbox.call('restore_revision', { build: titan, revision: 'r1' }));
     assert.equal(back.revision.id, 'r3');
     const exp = ok(await copilot.toolbox.call('export_build', { build: titan, format: 'xml' }));
-    assert.equal(exp.xml, fs.readFileSync(path.join(FIX, 'builds', 'warrior-titan.xml'), 'utf8').trim() + '\n');
+    assert.equal(exp.xml, fixtureBuild('warrior-titan', POB).trim() + '\n');
   });
 
   await test('the numbers repeat in a second engine process', async () => {

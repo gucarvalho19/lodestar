@@ -19,6 +19,7 @@ const { createJsonStore } = require('../store/json-store.cjs');
 const { createBuildStore, sha256 } = require('../store/build-store.cjs');
 const { createSourceLink, migratedIds, contentHash } = require('./build-source.cjs');
 const xmlUtil = require('./xml.cjs');
+const quest = require('./quest-rewards.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
 const { parseSkillSets, parseTreeSpecs, parseItems, parseNotes, isPobXml } = require('../../pob/pob-build-data.cjs');
@@ -119,6 +120,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   const link = buildSource ? createSourceLink({ store, builds, source: buildSource, infoFromXml, log: logFn, now }) : null;
   const snapshotCache = new Map();
   const xmlConfigCache = new Map();
+  const questCache = new Map();
   let ownWorker = null;
   let discovery = null; // { path } cached: discovery scans the disk and the registry
   let pobCache = null; // { key, value }
@@ -210,7 +212,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       if (!p.trim()) continue;
       const v = validatePobPath(p.trim());
       if (v.valid) {
-        const value = { path: v.path, source, version: v.version || null, layout: v.layout || null };
+        const value = { path: v.path, program: v.programPath || v.path, source, version: v.version || null, layout: v.layout || null };
         pobCache = { key, value };
         return value;
       }
@@ -220,7 +222,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     if (found) {
       const v = validatePobPath(found);
       if (v.valid) {
-        const value = { path: v.path, source: 'discovery', version: v.version || null, layout: v.layout || null };
+        const value = { path: v.path, program: v.programPath || v.path, source: 'discovery', version: v.version || null, layout: v.layout || null };
         pobCache = { key, value };
         return value;
       }
@@ -401,6 +403,38 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return `${meta.id}|${rev.id}|${rev.sha256}|${JSON.stringify(sim)}|${extra}`;
   }
 
+  // ---- campaign quest rewards (quest-rewards.cjs, D36) ---------------------------------------------------------------
+  /** Whether the revision's quest rewards are counted in the PoB2 in use: null, or { code, evidence, ... }. */
+  function questRewardsOf(meta, rev, pob) {
+    const key = `${meta.id}|${rev.id}|${rev.sha256}|${pob.program || pob.path}|${pob.version}`;
+    if (!questCache.has(key)) {
+      if (questCache.size > 256) questCache.clear();
+      let found = null;
+      try {
+        const a = quest.assess(quest.questCatalog(pob.program || pob.path), quest.buildFacts(xmlOf(meta, rev)));
+        found = a ? { ...a, pob_version: pob.version || null } : null;
+      } catch (err) {
+        logFn('copilot engine: quest reward check failed', { build: meta.id, error: String(err?.message || err) });
+      }
+      questCache.set(key, found);
+    }
+    return questCache.get(key);
+  }
+
+  /** For the "PoB2 version changed" notice: the saved builds whose quest rewards this PoB2 does not count. */
+  function questRewardsAffected(pob) {
+    const rows = [];
+    for (const meta of visibleBuilds()) {
+      try {
+        const a = questRewardsOf(meta, builds.getRevision(meta, meta.current_revision), pob);
+        if (a && a.code === quest.CODE_NOT_COUNTED) rows.push({ id: meta.id, name: meta.name });
+      } catch {
+        /* a build that cannot be read is not counted */
+      }
+    }
+    return rows;
+  }
+
   async function snapshotUnlocked(ref, { revision, simulation, withTree = false, withConfig = false, fresh = false } = {}) {
     const { meta, rev } = resolveBuild(ref, revision);
     const { pob, sim, session } = sessionFor(meta, rev, simulation);
@@ -413,6 +447,8 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     const data = await hostCall('copilot_session', { session, with_tree: withTree, with_config: withConfig });
     logEngineStart(data, Date.now() - t0);
     const unrecognizedGems = Array.isArray(data.unrecognized_gems) ? data.unrecognized_gems : [];
+    const questRewards = questRewardsOf(meta, rev, pob);
+    const questLine = quest.warningLine(questRewards, pob.version);
     const snap = {
       build: briefMeta(meta),
       revision: rev,
@@ -420,7 +456,8 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       raw: data.metrics || {},
       equipment: data.equipment || [],
       unrecognized_gems: unrecognizedGems,
-      build_warnings: unrecognizedGemWarnings(unrecognizedGems, pob.version),
+      quest_rewards: questRewards,
+      build_warnings: [...(questLine ? [questLine] : []), ...unrecognizedGemWarnings(unrecognizedGems, pob.version)],
       slots: data.slots || [],
       presets: data.presets || {},
       tree: data.tree || null,
@@ -685,7 +722,12 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         pobError = { code: err.code, message: err.message, details: err.details };
       }
       // With a folder: its version against the checked ones, and whether it changed since the last time.
-      const pobChange = pob ? trackPobVersion(pob.version) : pobChangeOf(pobSeen());
+      let pobChange = pob ? trackPobVersion(pob.version) : pobChangeOf(pobSeen());
+      // The notice says so when a saved build lost its quest rewards with this PoB2 (D36).
+      if (pobChange && pob) {
+        const affected = questRewardsAffected(pob);
+        if (affected.length) pobChange = { ...pobChange, quest_rewards: { code: quest.CODE_NOT_COUNTED, builds: affected.length, names: affected.slice(0, 5).map((b) => b.name) } };
+      }
       const cfg = readConfig();
       const activeId = link ? activeBuildId() : null;
       return {
@@ -906,6 +948,53 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         return { build: briefMeta(out.meta), revision: out.revision, previous_revision: rev.id, slot: target, item: norm, source: sourceLabel(pob), as_of: iso(now()) };
       }),
 
+    /**
+     * The campaign quest rewards of a build saved for the old PoB2 model, written the way the PoB2 in use counts them
+     * (quest-rewards.cjs: quest nodes of the tree, or a custom modifier group when the build's tree has none) and
+     * measured by PoB2 before and after, under the same simulation config. Nothing is saved unless `save`: then the
+     * corrected file becomes a new revision (reason 'quest_rewards') on the current branch and is loaded again to
+     * confirm it. The revision before it stays as it was.
+     */
+    applyQuestRewards: ({ build, save = false, label, simulation } = {}) =>
+      exclusive(async () => {
+        const { meta, rev } = resolveBuild(build);
+        const { pob } = sessionFor(meta, rev, simulation);
+        const before = await snapshotUnlocked(meta.id, { revision: rev.id, simulation });
+        const state = before.quest_rewards;
+        const base = { meta, rev, state, before, pob, source: sourceLabel(pob), as_of: iso(now()) };
+        if (!state || state.code !== quest.CODE_NOT_COUNTED) return { ...base, applicable: false, plan: null, after: null, saved: null };
+        const catalog = quest.questCatalog(pob.program || pob.path);
+        const edited = quest.correct(xmlOf(meta, rev), catalog);
+        if (!edited.changed) return { ...base, applicable: false, plan: edited.plan, after: null, saved: null };
+        // Measured on a pending file first: a revision is only kept when PoB2 loads the corrected build.
+        const pendingRel = `builds/${meta.id}/pending-${process.pid}.xml`;
+        store.writeText(pendingRel, edited.xml);
+        let check;
+        try {
+          const { session: s2 } = sessionFor(meta, rev, simulation, store.resolve(pendingRel));
+          check = await hostCall('copilot_session', { session: s2 });
+        } finally {
+          store.remove(pendingRel);
+        }
+        const after = { raw: check.metrics || {}, info: check.build || {} };
+        const left = quest.assess(catalog, quest.buildFacts(edited.xml));
+        if (left) throw new CopilotError(CODES.ENGINE_ERROR, 'The quest rewards could not be written into this build; nothing was saved.', { state: left });
+        if (!save) return { ...base, applicable: true, plan: edited.plan, after, saved: null };
+        const added = builds.addRevision(meta.id, edited.xml, {
+          label: label || 'quest rewards',
+          reason: 'quest_rewards',
+          extra: { quest_rewards: { mode: edited.plan.mode, rewards: edited.plan.rows.length, unmatched: edited.plan.unmatched.length, pob_version: pob.version || null } },
+          info: infoFromXml(edited.xml),
+        });
+        let verified = null;
+        try {
+          verified = await snapshotUnlocked(meta.id, { revision: added.revision.id, simulation });
+        } catch (err) {
+          throw new CopilotError(CODES.ENGINE_ERROR, `Saved revision ${added.revision.id}, but PoB2 could not load it back: ${err?.message || err}. Use restore_revision to go back.`, { revision: added.revision.id });
+        }
+        return { ...base, applicable: true, plan: edited.plan, after: { raw: verified.raw, info: verified.info }, saved: { build: briefMeta(added.meta), revision: added.revision, previous_revision: rev.id } };
+      }),
+
     // ---- Build Lab: branches and structured changes ----------------------------------------------------------------
     listBranches(ref) {
       const { meta } = resolveBuild(ref);
@@ -958,7 +1047,10 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const t0 = Date.now();
         const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops, with_xml: !!(save || keepXml), restore } });
         const r = out.result || {};
-        const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0 };
+        // A what-if measured on a build whose quest rewards are not counted says so: both sides of it are low.
+        const questRewards = questRewardsOf(meta, rev, pob);
+        const questLine = quest.warningLine(questRewards, pob.version);
+        const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0, quest_rewards: questRewards, build_warnings: questLine ? [questLine] : [] };
         if (!save) return base;
         if (!r.applied || !r.xml) throw new CopilotError(CODES.CONFLICT, 'None of the changes could be applied; nothing was saved.', { ops: r.ops || [] });
         // The node name PoB2 resolved goes with the recorded change: the version graph reads it without the engine.

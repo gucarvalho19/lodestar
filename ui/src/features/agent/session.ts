@@ -42,6 +42,7 @@ const WRITES = new Set([
   'save_revision',
   'restore_revision',
   'equip_item',
+  'apply_quest_rewards',
   'import_build',
   'load_build',
   'rename_build',
