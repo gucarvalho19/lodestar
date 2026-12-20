@@ -20,6 +20,10 @@ const MAX_STORED_CONTEXT_CHARS = 20_000;
 const WIKI_OFF_NOTE =
   'The player turned the wiki lookup off in the copilot settings: search_wiki and get_wiki_page are not available, and neither are the patch-note tools (list_game_patches, get_patch_notes, search_patch_notes), which read the same wiki. Use the local game data only. When it does not cover the question, say so and that the wiki lookup is off (it can be turned on in the copilot settings).';
 
+/** The wiki is off, but the official forum (D37) is on with the player's key: the patch-note tools stay. */
+const WIKI_OFF_FORUM_NOTE =
+  'The player turned the wiki lookup off in the copilot settings: search_wiki and get_wiki_page are not available. The patch-note tools (list_game_patches, get_patch_notes, search_patch_notes) still work, from the official forum alone (read through Firecrawl with the player\'s key; an official post not saved yet costs the player 1 credit). For mechanics, use the local game data; when it does not cover the question, say so and that the wiki lookup is off (it can be turned on in the copilot settings).';
+
 // The copilot agent: talks to a model, lets it call the copilot tools and
 // streams the answer back as events.
 //
@@ -252,10 +256,12 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
     }
 
     // Wiki lookup turned off in the settings: its two tools are not offered (the toolbox leaves them out), and the
-    // static system prompt still names them, so this message says they are not there.
+    // static system prompt still names them, so this message says they are not there. The patch-note tools leave with
+    // it unless the official forum is on with the player's key (D37).
     try {
       if (toolbox?.services?.wiki?.isEnabled?.() === false) {
-        turnContext = { ...(turnContext && typeof turnContext === 'object' && !Array.isArray(turnContext) ? turnContext : {}), wiki_note: WIKI_OFF_NOTE };
+        const patchesOn = toolbox?.services?.patches?.isEnabled?.() === true;
+        turnContext = { ...(turnContext && typeof turnContext === 'object' && !Array.isArray(turnContext) ? turnContext : {}), wiki_note: patchesOn ? WIKI_OFF_FORUM_NOTE : WIKI_OFF_NOTE };
       }
     } catch (err) {
       safeLog.warn(`[copilot] estado da wiki indisponível: ${err?.message || err}`);

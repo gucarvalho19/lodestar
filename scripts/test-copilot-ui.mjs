@@ -355,6 +355,35 @@ try {
     assert.equal((await invoke('save', config)).config.poe2db, false);
     console.log('OK IPC poe2db (mock): default off, validation, key saved encrypted, test, reopen, removal, last failure ends with the key');
   }
+  {
+    // The official forum as a source of patch notes (D37): on by default, and nothing is read without a Firecrawl key.
+    let st = await invoke('status');
+    assert.equal(st.config.forum, true, 'on by default');
+    assert.deepEqual([st.forum.enabled, st.forum.switch, st.forum.key, st.forum.reason], [false, true, false, 'NO_KEY']);
+    assert.ok(st.freshness.game.forum && st.freshness.game.forum.reason === 'NO_KEY');
+    assert.ok(st.freshness.recent_patches.every((p) => p.source === 'wiki'), 'without the key every patch comes from the wiki');
+    await assert.rejects(invoke('save', { ...st.config, forum: 'yes' }));
+    st = await invoke('poe2db-key', 'fc-mock-key-000000');
+    assert.deepEqual([st.forum.enabled, st.forum.key, st.forum.reason, st.config.poe2db], [true, true, null, false], 'the same key, its own switch');
+    st = await invoke('freshness-check');
+    assert.deepEqual([st.freshness.game.latest.version, st.freshness.game.latest.source, st.freshness.game.latest.kind], ['9.1.0c hotfix', 'forum', 'hotfix']);
+    assert.deepEqual([st.forum.usage.day_credits, st.forum.usage.daily_cap, st.forum.notes_saved], [3, 12, 2], 'the list and the two invented posts');
+    const notes = await invoke('call', 'get_patch_notes', { version: '9.1.0c hotfix' });
+    assert.equal(notes.data.source_id, 'forum');
+    assert.match(notes.data.text, /MOCK/);
+    st = await invoke('save', { ...st.config, forum: false });
+    assert.deepEqual([st.config.forum, st.forum.enabled, st.forum.reason], [false, false, 'OFF']);
+    const { forum: _fo, ...without } = st.config; // eslint-disable-line no-unused-vars
+    assert.equal((await invoke('save', without)).config.forum, false, 'a screen that does not know the field keeps the saved value');
+    await stop();
+    stop = registerCopilot({ ...deps, mock: true });
+    st = await invoke('status');
+    assert.equal(st.config.forum, false, 'a saved "off" stays off after reopening');
+    st = await invoke('save', { ...st.config, forum: true });
+    st = await invoke('poe2db-key', null);
+    assert.deepEqual([st.config.forum, st.forum.enabled, st.forum.reason], [true, false, 'NO_KEY']);
+    console.log('OK IPC forum (mock): on by default, nothing without the key, same key as PoE2DB, source and credits in the status, switch saved');
+  }
   await assert.rejects(invoke('send', 'one', 'hello', {}));
   await assert.rejects(invoke('save', { ...config, provider: 'invalid' }));
   await assert.rejects(

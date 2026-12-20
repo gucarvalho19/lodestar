@@ -16,6 +16,7 @@ verificado.
 | PoE2DB | `createPoe2db({ dataDir, fetchImpl, log, enabled, getKey, gameVersion })` (`knowledge/poe2db.cjs`) | poe2db.tw, lido pelo Firecrawl com a chave do jogador; desligado por padrão, só quando o modelo chama | `<dataDir>/copilot/poe2db/` |
 | Mercado | `createMarket({ dataDir, fetchImpl, log, league })` | poe.ninja (API de economia); bolsa oficial da GGG quando a PR #4 entrar | `<dataDir>/copilot/market/` |
 | Notas de patch | `createPatches({ dataDir, wiki, fetchImpl, log })` (`knowledge/patches.cjs`, D34) | poe2wiki.net (uma página por versão do jogo); anúncios pelo feed de notícias da Steam | `<dataDir>/copilot/patches/` |
+| Fórum oficial | `createForum({ dataDir, firecrawl, log, enabled, getKey })` (`knowledge/forum.cjs`, D37) | notas de patch e hotfixes do fórum do PoE2 (pathofexile2.com), lidos pelo Firecrawl com a chave do jogador; chave `forum` ligada por padrão, só lê com a chave do Firecrawl salva | `<dataDir>/copilot/patches/forum/` |
 | PoB2 publicado | `createPobRelease({ dataDir, fetchImpl, log })` (`knowledge/pob-release.cjs`, D34) | `manifest.xml` e `changelog.txt` do repositório do PoB2, em `raw.githubusercontent.com` | `<dataDir>/copilot/pob-release.json` |
 | Frescor | `createFreshness({ dataDir, patches, pobRelease, repoe, pobInfo, enabled, active })` (`knowledge/freshness.cjs`, D34) | junta os três acima com o PoB2 local e o RePoE; não tem fonte própria | `<dataDir>/copilot/freshness.json` |
 
@@ -291,15 +292,78 @@ O app não embute chave nenhuma.
 
 ### 7. Outras fontes avaliadas e não implementadas (2026-12-14)
 
-- **Notas de patch oficiais da GGG** (fórum `https://www.pathofexile.com/forum/view-forum/2212`, "Early Access Patch
+- **Notas de patch oficiais da GGG, lidas direto pelo app: não implementado.** Desde a D37 o fórum novo é lido pelo
+  Firecrawl com a chave do jogador (fonte 10); o que segue é a avaliação e a pesquisa que levaram a essa decisão.
+  Avaliação de 2026-12-14 (fórum `https://www.pathofexile.com/forum/view-forum/2212`, "Early Access Patch
   Notes"). Observado: a página respondeu 200 ao User-Agent do app (um pedido), atrás de Cloudflare; o `robots.txt`
   do site barra `/api/` e `/forum/view-post/`, não `/forum/view-thread/` nem `/forum/view-forum/`. É a fonte mais
   autoritativa para "o que mudou", mas é HTML de fórum sem API documentada, uma nota de patch tem dezenas de
   milhares de caracteres e não há busca por termo. **Inferido**: vale como fonte seguinte (baixar só a nota do patch
   atual quando o jogador perguntar de mudança, com o mesmo cache e limites), mas pede decisão do usuário: não há
   termos publicados para leitura automática do fórum (`docs/pesquisa/apis-oficiais-poe2.md`). Hoje a wiki cobre parte
-  disso pela "Version history" de cada página. Desde a D34 as notas de patch vêm da wiki (fonte 9); o fórum continua
-  sem leitura, à espera da decisão do dono.
+  disso pela "Version history" de cada página. Desde a D34 as notas de patch vêm da wiki (fonte 9).
+  - **Pesquisa de 2026-12-20, pedidos diretos** (9 pedidos no total, com pelo menos 10 s entre eles, User-Agent do app, sem enviar nem
+    guardar cookies; todos responderam 200, fora um 301 de `www.pathofexile2.com` para `pathofexile2.com`; nenhum
+    desafio do Cloudflare; nenhuma página de tópico e nenhum endereço de API foram pedidos):
+    - **Observado, `robots.txt`** (`https://www.pathofexile.com/robots.txt`, `Last-Modified` de 2026-12-17): para
+      `user-agent: *` barra `/search/`, `/ladder/export-csv/`, `/account/reset-password/`, `/account/verify/`,
+      `/account/view-stash/`, `/api/`, `/forum/post-reply/`, `/forum/new-thread/`, `/forum/view-post/`, `/my-account/`
+      e `/private-messages/`. Não barra `/forum/view-forum/` nem `/forum/view-thread/`. Sem `crawl-delay` para clientes
+      em geral; `crawl-delay: 10` só para o `bingbot`.
+    - **Observado, Termos de Uso** (`https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy`; a Política de
+      Privacidade da mesma página diz "Last Updated: November 2026"): valem para `www.pathofexile.com` e
+      `www.pathofexile2.com`, e a cláusula da política de postagem diz que o site inclui "any associated forums". A
+      cláusula "Restrictions" (a 7 na numeração de `docs/pesquisa/apis-oficiais-poe2.md`) diz: "Under no
+      circumstances, without the prior written approval of Grinding Gear Games, may you: [...] Utilise any automated
+      software or 'bots' in relation to your access or use of the Website, Materials or Services. [...] Use any data
+      gathering and extraction tools or software to extract information from the Website [...]".
+    - **Observado:** o site respondeu à página dos Termos com `Set-Cookie: POESESSID=...` numa visita anônima. Um
+      cliente que leia o site sem sessão precisa pedir sem cookies e não guardar o que vier.
+    - **Inferido:** ler o fórum por programa cai nas duas alíneas (software automático e extração de dados do site).
+      Não é só ausência de termos que autorizem: é proibição expressa sem aprovação escrita da GGG. O `robots.txt`
+      permitir o caminho não muda isso. Não é parecer jurídico.
+    - **Observado, fórum 2212 em `www.pathofexile.com`** (`/forum/view-forum/2212`, uma página): continua com o nome
+      "Early Access Patch Notes" e é HTML pronto (tabela `view_forum_table`, 30 tópicos por página, 50 páginas, ordem
+      por data de criação; cada linha traz o link `/forum/view-thread/<id>`, o título, quem abriu e a data). O tópico
+      mais novo é o da atualização 1.0.0, de 2026-12-07; não há 1.0.0b nem 1.0.0c, que a wiki já tem (o 1.0.0c é de
+      2026-12-16). Os títulos misturam notas ("0.5.5h Patch Notes", "0.5.5 Hotfix 10") com avisos de manutenção e de
+      reinício.
+    - **Observado, índice do fórum** (`www.pathofexile.com/forum`, uma página): a única seção de notas de patch do
+      PoE2 é a 2212. Todas as seções de PoE2 ("Early Access ...") têm o último post em 2026-12-13; as de PoE1 têm
+      posts de 2026-12-20.
+    - **Observado, `pathofexile2.com`:** o `robots.txt` é o mesmo arquivo (mesmo `etag`). `/forum` e
+      `/forum/view-forum/2212` respondem 200 com uma página de 7,5 KB que só tem a casca de uma aplicação JavaScript
+      (`<div id="app">`, "The Path of Exile website requires JavaScript") e um pré-carregamento de
+      `https://pathofexile2.com/internal-api/content.json`. Nenhum tópico vem no HTML.
+    - **Observado, feed:** `https://www.pathofexile.com/news/rss` existe (RSS 2.0, "Path of Exile News", 29 itens com
+      título, link do tópico e um resumo curto). O item mais novo é de 2026-11-18 e os itens são notícias, quase
+      todas do PoE1; não há notas de patch. As páginas lidas não anunciam feed de PoE2 (`<link rel="alternate">` só
+      de idioma).
+    - **Inferido:** o fórum de PoE2 mudou para `pathofexile2.com` por volta de 2026-12-13 e as notas novas (1.0.0b
+      em diante) só saem lá. Esse site só entrega o conteúdo pela API interna dele, que não está na documentação de
+      desenvolvedor; a GGG diz que descobrir e usar endpoints fora da documentação fere a cláusula 7(i)
+      (`docs/pesquisa/apis-oficiais-poe2.md` §5). É o mesmo caso das páginas internas do poe.ninja (D24).
+    - **Desconhecido:** se o fórum antigo ainda vai receber alguma nota; os endereços e o formato da API interna de
+      `pathofexile2.com` (não foram pedidos); se a GGG publica as notas de patch do PoE2 em algum feed.
+  - **Pesquisa de 2026-12-20, pelo Firecrawl** (depois da decisão do dono de ler o fórum novo pelo Firecrawl; 8
+    páginas pelo conector do Firecrawl da sessão de trabalho, **8 créditos**, nenhum pedido direto ao site):
+    - **Observado:** o fórum novo fica em `https://pathofexile2.com/community`, e a categoria das notas é
+      `https://pathofexile2.com/community/patch-notes` ("Patch Notes"). `https://pathofexile2.com/forum` é um
+      endereço que a aplicação não conhece: renderizado, mostra "Resource not found" (o 200 do pedido direto era só a
+      casca).
+    - **Observado:** a lista tinha 20 posts, todos da equipe (o nome de quem postou leva a classe de equipe), da
+      atualização 1.0.0 (2026-12-07) até o "1.0.0c Hotfix 5" (2026-12-17). Cada cartão traz o título, o link
+      `/community/post/<id>` e, hoje, o corpo inteiro do post; a classe do bloco diz "lead-in", então o app não conta
+      com isso e lê a nota na página dela. Não havia marcador de paginação.
+    - **Observado:** a página de um post tem o texto num bloco próprio, seguido do rodapé com quem postou, do
+      formulário de resposta e dos comentários dos jogadores. A data absoluta só aparece no atributo `title` ("December
+      17, 2026 at 10:00:28 PM"), no fuso de quem renderizou (o do Firecrawl era o da costa leste dos EUA).
+    - **Observado:** os títulos trazem a versão ("1.0.0c Patch Notes") e os hotfixes vêm numerados dentro da versão
+      ("1.0.0c Hotfix", "1.0.0c Hotfix 2"). A wiki não tem página própria para hotfix.
+    - **Inferido:** o Firecrawl renderiza a aplicação e, para isso, o navegador dele chama a API interna do site; o
+      app não a conhece nem a chama. Quem acessa o site é o serviço, na conta do jogador.
+    - **Desconhecido:** como a lista se comporta quando passar de 20 posts (paginação ou rolagem); se a GGG edita uma
+      nota depois de publicar; em que fuso o Firecrawl renderiza em cada pedido.
 - **poe2db.tw lido direto pelo app** (sem o Firecrawl). Na avaliação da wiki eu não recomendei raspar o site sem
   termos claros. O dono pediu depois a leitura pelo Firecrawl, com a chave do jogador e desligada por padrão (fonte 6
   acima, D18); a ressalva sobre os termos continua valendo e está registrada lá.
@@ -364,6 +428,57 @@ novo conhecido, quando foi conferido e a situação (`current`, `behind`, `unkno
 saber se o PoB2 já os inclui) e os sem data (`date_unknown`). Uma lista de patches conferida há mais de 26 horas vem
 com `stale: true`.
 
+### 10. Fórum oficial do PoE2, lido pelo Firecrawl: notas de patch e hotfixes oficiais (D37, 2026-12-20)
+
+`main/src/copilot/knowledge/forum.cjs`, sobre o cliente do Firecrawl que o PoE2DB também usa
+(`knowledge/firecrawl.cjs`). A decisão, com a ressalva dos Termos de Uso, está em `docs/decisoes.md` D37; a tela, em
+[`build-lab.md`](build-lab.md) §4.4.
+
+- **Quem lê o site é o Firecrawl**, com a chave do próprio jogador (a mesma da fonte 6, guardada pelo `safeStorage`).
+  O app pede ao Firecrawl (`POST https://api.firecrawl.dev/v2/scrape`, formato `html`) **só dois tipos de endereço,
+  montados por ele**: a lista `https://pathofexile2.com/community/patch-notes` e a página de um post,
+  `https://pathofexile2.com/community/post/<id numérico>`, com o id tirado da lista. Nenhuma URL livre; nada de conta,
+  busca, trade ou `/api/`. **O app não faz pedido direto a `pathofexile.com` nem a `pathofexile2.com` e não conhece a
+  `/internal-api/` do site.**
+- **Chave `forum`, ligada por padrão** (`FORUM_DEFAULT` em `forum.cjs`), mas a fonte só lê com uma chave do Firecrawl
+  salva. Sem chave, ou com a chave `forum` desligada, nenhum pedido sai (coberto por teste). Quem já tinha a chave
+  `forum` salva como desligada continua desligado.
+- **Termos (observado em 2026-12-20; não é parecer jurídico):** os Termos de Uso de `pathofexile.com`, que valem
+  também para `pathofexile2.com` e os fóruns, proíbem software automático e ferramentas de extração de dados sem
+  aprovação escrita da GGG (texto e endereço na fonte 7). Ler pelo Firecrawl não muda isso: é o jogador, pela conta
+  dele no serviço, quem manda ler. A tela diz isso no próprio interruptor.
+- **Custo e limites** (constantes em `forum.cjs`): 1 crédito por página. A lista vale 6 horas (`LIST_TTL_MS`); em
+  segundo plano isso dá no máximo 4 créditos por dia com o app aberto. A pedido ("Verificar agora" ou uma ferramenta
+  com `refresh`), a lista não é repetida em menos de 30 minutos. Cada nota é lida uma vez e fica guardada; uma
+  conferência lê à frente as notas das 4 entradas mais novas que ainda faltam (`KEEP_LATEST`), então a primeira custa
+  até 5 créditos (a lista e 4 notas) e as seguintes 1, mais 1 por nota nova. Teto de
+  **12 créditos por dia** (`DAILY_CREDIT_CAP`, dia em UTC); ao chegar nele a fonte responde só com o que já tem. Uma
+  busca por termo paga no máximo 3 notas novas por chamada. Pausa de 10 s entre duas páginas.
+- **Recusa não é contornada.** Se o site devolve erro ao Firecrawl (`metadata.statusCode` 400 ou mais), se a página
+  termina em outro endereço, se vem um desafio de navegador, se o Firecrawl recusa (403) ou se a página não tem o
+  formato esperado, a fonte **pausa por 24 horas** (gravado em disco, vale depois de reiniciar) e a tela diz o motivo.
+  Sem créditos (402) ou chave recusada (401): pausa de 6 horas, que termina quando a chave muda. 429: espera o que o
+  Firecrawl pedir. Um post que sumiu (404) é lembrado por um dia, sem pausa.
+- **O que é guardado:** `<dataDir>/copilot/patches/forum/state.json` (lista de posts da equipe com id, título, versão,
+  data e endereço; pausas; créditos do dia e do mês) e `forum/notes/<id>.json` (o texto da nota em seções). Só posts
+  marcados como da equipe entram; o nome de quem postou não é guardado; formulário e comentários de jogadores são
+  cortados antes de qualquer leitura. A chave nunca vai para log, resultado nem cache.
+- **Junção com a wiki** (`patches.cjs`): uma entrada por versão. Com o fórum lendo, o texto e a data oficiais são a
+  referência (`source: 'forum'`) e a wiki cobre o que o fórum não tem (`source: 'wiki'`); `also_in` diz quando a
+  outra fonte também tem a versão. Um hotfix ("1.0.0c hotfix 2", `kind: 'hotfix'`) só existe no fórum e entra na
+  lista, no frescor e em "patches depois do seu PoB2". Se a nota do fórum não puder ser lida na hora, vai o texto da
+  wiki com um aviso. Cada trecho de `get_patch_notes` e de `search_patch_notes` diz de onde veio, e a resposta
+  informa os créditos gastos (`credits_used`).
+- **Datas:** a data de um post é a do atributo `title`, lida como dia do calendário no fuso de quem renderizou.
+  **Inferido:** pode diferir em um dia da data que a GGG considera (a página não traz fuso).
+- **Direitos:** o texto é da Grinding Gear Games. Fica só no cache do jogador; nada dele entra no repositório nem no
+  instalador, e os testes usam posts inventados.
+- **Observado com rede real em 2026-12-20** (`LODESTAR_FIRECRAWL_KEY=<chave> npm run test:copilot-forum-live`, rodado
+  pelo coordenador com uma chave do dono): o `forum.cjs` leu a lista e a nota mais nova pelo Firecrawl. 20 notas na
+  lista, a mais nova o 1.0.0c hotfix 5, de 2026-12-17; 2 créditos gastos; 2 pedidos, os dois só a
+  `api.firecrawl.dev`. **Não verificado:** o app empacotado com a fonte ligada e uma recusa real do site ou do
+  Firecrawl (coberta só com rede simulada).
+
 ## Ferramentas
 
 Todas devolvem JSON enxuto, paginado onde há lista (`limit` até 50, `offset`), e citam a fonte. Textos do jogo e dos guias
@@ -427,6 +542,15 @@ Erros usam `CopilotError(code, message, details)`: `UNAVAILABLE` (serviço ou Po
   aviso e dispensa, ferramentas. 16 testes em 2026-12-20.
 - `npm run test:copilot-patches-live` (`scripts/test-copilot-patches-live.mjs`): opcional, rede real, 6 pedidos (3 à
   wiki, 1 à Steam, 2 ao repositório do PoB2); imprime só versões, datas e contagens, nunca o texto.
+- Fórum oficial (D37), no mesmo `npm run test:copilot-patches` (`scripts/test-copilot-patches-forum.mjs`): Firecrawl
+  simulado, chave inventada e posts inventados. Leitura das páginas e versões com hotfix; desligado não pede nada;
+  sem chave não pede nada; lista por 1 crédito e junção com a wiki; nota lida uma vez, sem comentários e sem a chave
+  em disco ou log; busca com a origem de cada trecho; frescor e "patches depois do PoB2"; teto diário; 402, 429 e
+  401; pausa de 24 h nas recusas; sem rede; ligação no `createCopilot`. 12 testes (28 no comando) em 2026-12-20.
+- `npm run test:copilot-forum-live` (`scripts/test-copilot-forum-live.mjs`): opcional, rede real, precisa de
+  `LODESTAR_FIRECRAWL_KEY` (pula com aviso sem ela) e **gasta até 2 créditos**: a lista e a nota mais nova, só pelo
+  Firecrawl; falha se algum pedido for a outro host. Rodado em 2026-12-20 pelo coordenador com uma chave do dono:
+  passou (20 notas na lista, a mais nova 1.0.0c hotfix 5 de 2026-12-17, 2 créditos, 2 pedidos).
 - `npm run test:copilot-market` (`scripts/test-copilot-market.mjs`): `fetch` falso com respostas gravadas do poe.ninja
   (`scripts/fixtures/copilot-market/`, cortadas de respostas reais de 2026-12-14): cache em memória e disco, idade, TTL,
   refresh mínimo, erro de rede com e sem cache, 429 com `Retry-After`, `X-Rate-Limit` restrito, hosts fechados, conversão,

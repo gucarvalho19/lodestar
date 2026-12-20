@@ -2,7 +2,7 @@
 // skills, items and numbers are not game data and must stay that way (CLAUDE.md, clean-room and GGG rules).
 // It answers the same shapes as the real tools (see ./tool-types.ts) so screens built against it work in the app.
 // Tools it does not know answer `ok: false` with code MOCK_UNSUPPORTED: add them here when a screen needs them.
-import type { Args, Config, ErrorDetails, EventData, Freshness, Note, NotesChange, Status, Turn } from '@ipc/copilot';
+import type { Args, Config, ErrorDetails, EventData, ForumStatus, Freshness, Note, NotesChange, PatchRef, Status, Turn } from '@ipc/copilot';
 import type { PobManagedJob, PobManagedReply, PobManagedStatus } from '@ipc/pob-managed';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
 import type { BuildRow, BuildSummary, CalcStats, QuestRewardsState } from './tool-types';
@@ -280,6 +280,7 @@ export function createMockBridge(): ExiladoBridge {
       repoe: true,
       freshness: true,
       poe2db: false,
+      forum: true,
       provider: firstRun ? '' : 'claude-code',
       model: firstRun ? '' : 'sonnet',
       url: '',
@@ -359,13 +360,37 @@ export function createMockBridge(): ExiladoBridge {
   // Knowledge base (D34): invented versions and dates, the same fields as the app. A newer PoB2 is "published" and one
   // "patch" came out after the simulated PoB2; the notice shows until dismissed. Nothing is asked to any site.
   const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString();
-  const patch = (version: string, ago: number) => ({ version, release_date: day(ago).slice(0, 10), url: `https://www.poe2wiki.net/wiki/Version_${version}` });
+  const patch = (version: string, ago: number) => ({ version, release_date: day(ago).slice(0, 10), url: `https://www.poe2wiki.net/wiki/Version_${version}`, source: 'wiki' as const });
+  // Official forum through Firecrawl (D37): on by default, reads only with a saved key (the PoE2DB key field). Invented
+  // counts and one invented hotfix that only the "forum" has; nothing is asked to Firecrawl or to the site.
+  const forumStatus = (c: Config): ForumStatus => {
+    const sw = c.forum !== false;
+    const key = !!secrets().poe2db;
+    const on = sw && key;
+    return {
+      enabled: on,
+      switch: sw,
+      key,
+      reason: !sw ? 'OFF' : key ? null : 'NO_KEY',
+      usage: { day: new Date().toISOString().slice(0, 10), day_credits: on ? 2 : 0, daily_cap: 12, month, month_credits: on ? 9 : 0, month_pages: on ? 9 : 0, session_credits: on ? 2 : 0 },
+      last_error: null,
+      blocked_until: null,
+      blocked_reason: null,
+      checked_at: on ? day(0.1) : null,
+      posts: on ? 4 : 0,
+      notes_saved: on ? 2 : 0,
+      list_interval_hours: 6,
+    };
+  };
+  const forumPatch = (version: string, ago: number, id: number) => ({ version, kind: 'hotfix' as const, release_date: day(ago).slice(0, 10), url: `https://pathofexile2.com/community/post/${id}`, source: 'forum' as const });
   const freshnessListeners = new Set<(p: Record<string, never>) => void>();
   const freshness = (c: Config): Freshness => {
     const kb = store.get<{ checked: string | null; seenGame: string; seenPob: string }>('freshness', { checked: day(0.1), seenGame: '9.1.0b', seenPob: '' });
     const on = c.freshness !== false;
     const active = c.enabled && !!c.provider;
-    const patches = [patch('9.1.0c', 2), patch('9.1.0b', 5), patch('9.1.0', 12)];
+    const fo = forumStatus(c);
+    const patches: PatchRef[] = [...(fo.enabled ? [forumPatch('9.1.0c hotfix', 1, 901)] : []), patch('9.1.0c', 2), patch('9.1.0b', 5), patch('9.1.0', 12)];
+    const newest = fo.enabled ? '9.1.0c hotfix' : '9.1.0c';
     const pobUrl = 'https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases/tag/v9.9.0';
     const source = { stale: false, checked_at: kb.checked, error: null, reason: null };
     const local = c.pobPath ? { version: '0.26.0', date: day(4).slice(0, 10) } : null;
@@ -376,7 +401,17 @@ export function createMockBridge(): ExiladoBridge {
       checked_at: kb.checked,
       next_check_at: on && active ? new Date(Date.now() + 6 * 3600_000).toISOString() : null,
       interval_hours: 6,
-      game: { ...source, status: c.wiki ? 'current' : 'off', reason: c.wiki ? null : 'SOURCE_OFF', latest: patches[0]!, patches_known: 3, notes_saved: 3, source: 'Path of Exile 2 Wiki (simulado)', license: 'CC BY-NC-SA 3.0' },
+      game: {
+        ...source,
+        status: c.wiki || fo.enabled ? 'current' : 'off',
+        reason: c.wiki || fo.enabled ? null : 'SOURCE_OFF',
+        latest: patches[0]!,
+        patches_known: patches.length,
+        notes_saved: 3,
+        source: 'Path of Exile 2 Wiki (simulado)',
+        license: 'CC BY-NC-SA 3.0',
+        forum: { enabled: fo.enabled, switch: fo.switch, key: fo.key, reason: fo.reason, blocked_until: null, blocked_reason: null, checked_at: fo.checked_at, posts: fo.posts, notes_saved: fo.notes_saved, usage: fo.usage },
+      },
       pob: {
         ...source,
         status: local ? 'behind' : 'unknown',
@@ -391,8 +426,8 @@ export function createMockBridge(): ExiladoBridge {
       recent_patches: patches.map((p, i) => ({ ...p, relation: !local ? 'unknown' : i === 0 ? 'after' : 'before' })),
       announcements: { enabled: true, items: [{ id: '1', title: 'MOCK announcement about 9.1.0c', url: 'https://store.steampowered.com/news/app/0/view/1', date: day(2) }], fetched_at: kb.checked, error: null, source: 'Steam (simulado)' },
       notice:
-        kb.seenGame !== '9.1.0c' || (local && kb.seenPob !== '9.9.0')
-          ? { patches: kb.seenGame !== '9.1.0c' ? [patches[0]!] : [], pob: local && kb.seenPob !== '9.9.0' ? { local: local.version, latest: '9.9.0', date: day(1).slice(0, 10), url: pobUrl } : null }
+        kb.seenGame !== newest || (local && kb.seenPob !== '9.9.0')
+          ? { patches: kb.seenGame !== newest ? [patches[0]!] : [], pob: local && kb.seenPob !== '9.9.0' ? { local: local.version, latest: '9.9.0', date: day(1).slice(0, 10), url: pobUrl } : null }
           : null,
     };
   };
@@ -433,6 +468,7 @@ export function createMockBridge(): ExiladoBridge {
       keys: ['anthropic', 'openai-compatible'].filter((p) => s[p]),
       models: { 'claude-code': 'sonnet', anthropic: 'claude-sonnet-simulado', 'openai-compatible': '' },
       providers: readiness(c),
+      forum: forumStatus(c),
       poe2db: {
         enabled: !!c.poe2db && !!s.poe2db,
         key: !!s.poe2db,
@@ -717,7 +753,7 @@ export function createMockBridge(): ExiladoBridge {
           return status();
         },
         dismiss: async () => {
-          store.set('freshness', { checked: store.get<{ checked: string | null }>('freshness', { checked: now() }).checked, seenGame: '9.1.0c', seenPob: '9.9.0' });
+          store.set('freshness', { checked: store.get<{ checked: string | null }>('freshness', { checked: now() }).checked, seenGame: forumStatus(config()).enabled ? '9.1.0c hotfix' : '9.1.0c', seenPob: '9.9.0' });
           return status();
         },
         listen: (cb) => {

@@ -60,6 +60,8 @@ function defaultDataDir(env = process.env) {
  * @param {object} [opts.jev] Jev as the lab's decision provider: { enabled: boolean|Function, getKey: () => string, settings: () => ({ route, baseUrl, model }) }.
  * @param {object} [opts.poe2db] PoE2DB lookups through Firecrawl: { enabled: boolean|Function, getKey: () => string }.
  *   Off by default; without the switch or the player's key its two tools are not offered (docs/decisoes.md D18)
+ * @param {object} [opts.forum] official patch notes from the game's forum, through Firecrawl (D37): { enabled: boolean|Function, getKey: () => string }.
+ *   The switch comes on (FORUM_DEFAULT), but without the player's Firecrawl key nothing is asked
  * @param {object} [opts.freshness] background checks of the knowledge base (D34): { enabled: boolean|Function, active: () => boolean }.
  *   Without `active` nothing is checked in the background (CLI, MCP server); the state is still read from what is saved
  * @param {Function} [opts.fetchImpl] network for the market, the wiki and PoE2DB (Electron net.fetch in the app; Node fetch by default)
@@ -77,6 +79,7 @@ function createCopilot({
   wiki: withWiki = true,
   repoe: withRepoe = true,
   poe2db: poe2dbOptions = null,
+  forum: forumOptions = null,
   jev: jevOptions = null,
   freshness: freshnessOptions = null,
   fetchImpl,
@@ -115,6 +118,10 @@ function createCopilot({
     const { createRepoe } = require('./knowledge/repoe.cjs');
     services.repoe = createRepoe({ dataDir: root, fetchImpl, log: logFn, enabled: withRepoe });
   }
+  // One Firecrawl client for the sources that use the player's key (PoE2DB and the official forum): one request at a
+  // time for the whole account. Built only when one of them is.
+  let firecrawlClient = null;
+  const firecrawl = () => (firecrawlClient ||= require('./knowledge/firecrawl.cjs').createFirecrawl({ fetchImpl, log: logFn }));
   if (services.poe2db === undefined && withKnowledge) {
     // PoE2DB through Firecrawl, with the player's own key: off unless the app passes the switch and the key getter.
     const { createPoe2db } = require('./knowledge/poe2db.cjs');
@@ -133,12 +140,19 @@ function createCopilot({
       seen = { at: Date.now(), pob, version: program ? reader.versionInfo(program).game_version : null };
       return seen.version;
     };
-    services.poe2db = createPoe2db({ dataDir: root, fetchImpl, log: logFn, enabled: poe2dbOptions?.enabled ?? false, getKey: poe2dbOptions?.getKey, gameVersion });
+    services.poe2db = createPoe2db({ dataDir: root, fetchImpl, log: logFn, enabled: poe2dbOptions?.enabled ?? false, getKey: poe2dbOptions?.getKey, gameVersion, firecrawl: firecrawl() });
   }
-  if (services.patches === undefined && withKnowledge && services.wiki) {
-    // Game patch notes (D34): read through the wiki service (same switch, pause and cap), saved in the player's cache.
+  if (services.forum === undefined && withKnowledge) {
+    // Official patch notes from the game's forum, read through Firecrawl with the player's own key (D37). Without the
+    // key getter of the app (CLI, MCP server) there is no key, so nothing is asked.
+    const { createForum, FORUM_DEFAULT } = require('./knowledge/forum.cjs');
+    services.forum = createForum({ dataDir: root, log: logFn, enabled: forumOptions?.enabled ?? FORUM_DEFAULT, getKey: forumOptions?.getKey, firecrawl: firecrawl() });
+  }
+  if (services.patches === undefined && withKnowledge && (services.wiki || services.forum)) {
+    // Game patch notes (D34): the wiki, through the wiki service (same switch, pause and cap), and the official forum
+    // when it is on (D37), put together by version and saved in the player's cache.
     const { createPatches } = require('./knowledge/patches.cjs');
-    services.patches = createPatches({ dataDir: root, wiki: services.wiki, fetchImpl, log: logFn });
+    services.patches = createPatches({ dataDir: root, wiki: services.wiki || null, forum: services.forum || null, fetchImpl, log: logFn });
   }
   if (services.pobRelease === undefined && withKnowledge) {
     // The newest PoB2 published: only reported, never downloaded.

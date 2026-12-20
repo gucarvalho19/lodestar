@@ -45,6 +45,7 @@ Pendências, não mexa sem combinar com o usuário:
    `X-Rate-Limit-*`/`Retry-After`; User-Agent `OAuth <clientId>/<versão> (contact: ...)` (nunca se passe por navegador).
    Exiba "This product isn't affiliated with or endorsed by Grinding Gear Games in any way." Sem monetização da IP da GGG.
    O cadastro OAuth da GGG está fechado (2026-12): o app precisa funcionar sem login (ver `docs/decisoes.md` D5/D6).
+   Única exceção, por ordem explícita do dono e só para ela: o fórum oficial lido pelo Firecrawl (D37, abaixo).
 3. **Privacidade.** Sem telemetria por padrão; tokens/cookies protegidos (DPAPI/cookie encryption), nunca em texto puro;
    nada de fingerprint de máquina; o app deve funcionar sem login para o que não precisa de rede.
 4. **Não execute o MultiTool** nem chame os servidores dele (poe2mt.com, `*.poe2-multitool.workers.dev`).
@@ -103,8 +104,14 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   (sem a API REST do GitHub) e o frescor de tudo, com os patches que saíram depois do PoB2 local. O app só avisa:
   nunca baixa nem atualiza o PoB2. Conferências em segundo plano só no app (`backgroundChecks` em `main.cjs`), com o
   Build Lab e "Manter a base atualizada" ligados. Textos da wiki e da Steam ficam só no cache do jogador: nunca traga
-  nota de patch para o repositório; `test:copilot-patches` usa páginas inventadas (`-patches-live` usa rede real). O
-  fórum oficial da GGG não é lido; o dono decidiu que ela será uma opção desligada por padrão (outra frente, D34).
+  nota de patch para o repositório; `test:copilot-patches` usa páginas inventadas (`-patches-live` usa rede real).
+- Fórum oficial (D37, `knowledge/forum.cjs`, `firecrawl.cjs`, `build-lab.md` §4.4): notas de patch e hotfixes do fórum
+  novo do PoE2, lidos **só pelo Firecrawl** com a chave do jogador (o mesmo cliente e a mesma chave do PoE2DB). A chave
+  `forum` vem ligada (`FORUM_DEFAULT`), mas sem chave do Firecrawl nada é pedido. É exceção explícita do dono à regra 2,
+  só para esta fonte: os Termos da GGG proíbem leitura automatizada sem aprovação por escrito. O app nunca pede direto
+  a pathofexile.com nem a pathofexile2.com, nunca chama a `/internal-api/` e só monta os endereços da lista e de um
+  post; recusa pausa a fonte por 24 h, sem contornar. Nunca traga texto do fórum para o repositório; os casos em
+  `test:copilot-patches` usam posts inventados e `test:copilot-forum-live` gasta créditos da chave de quem roda.
 - Esforço de raciocínio (D30): seletor no chat, salvo por provedor (`copilot:effort`).
 - Cenários (D35, `lab/scenarios.cjs`, `planner/milestones.cjs`, `build-lab.md` §9): modificadores hipotéticos pela caixa Custom Modifiers do PoB2 (`custom_modifiers`; linha não lida é `unsupported` e não conta; nunca na `main`), cenários com nome e `run_scenario_matrix`, `get_simulation_options`, `create_build` e `simulate_progression`. Presets só com chaves reais da Configuração; `test:copilot-scenarios-engine` (com PoB2).
 - PoB2 gerenciado (D36, `main/src/pob/pob-managed.cjs`, `build-lab.md` §4.5): segunda origem do PoB2, baixada do
@@ -127,7 +134,7 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
 - Testes: `npm run test:copilot-core`, `-engine`, `-lab-engine` e `-plan-engine` (com PoB2), `-host`, `-agent`,
   `-knowledge`, `-market`, `-plan`, `-ui` (ponte IPC com o host real), `test:security`, `check:ipc`, `check:i18n`. Com
   rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-poe2db-live`,
-  `test:copilot-agent-live`, `test:copilot-e2e`. `node scripts/copilot-tools-doc.mjs` regenera
+  `test:copilot-forum-live`, `test:copilot-agent-live`, `test:copilot-e2e`. `node scripts/copilot-tools-doc.mjs` regenera
   `docs/copiloto/ferramentas-referencia.md`. Campanha: `test:campaign-log`, `-route` e `-timer`.
 - Para dirigir a janela num teste: abra o Electron com `--remote-debugging-port=<porta>` e use o CDP
   (`Runtime.evaluate`, `Page.captureScreenshot`); a ponte do app na página é `window.exilado.copilot`.

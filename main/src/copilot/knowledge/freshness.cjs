@@ -9,7 +9,9 @@
  *   player clicks "check now". The "keep the base up to date" switch turns the background checks off: then no request
  *   leaves this service unless the player clicks.
  * - Every request is a fixed address or a fixed listing with the app's own User-Agent; nothing about the build or the
- *   player goes out. Each source keeps its own limits; a source that is turned off is not asked.
+ *   player goes out. Each source keeps its own limits; a source that is turned off is not asked. The official forum
+ *   (knowledge/forum.cjs, D37) is the exception in who asks: Firecrawl reads it, with the player's key, and each page
+ *   costs the player a credit; without the key nothing is asked.
  * - A failure never breaks anything: the source stays "not checked", with the reason, and what was saved still counts.
  * - It only reports. It downloads patch notes to the player's cache; it never downloads or updates PoB2.
  * Pure Node.js (no Electron); every service is injected.
@@ -113,6 +115,9 @@ function createFreshness({
     return releaseDate > pob.date ? 'after' : releaseDate === pob.date ? 'same_day' : 'before';
   }
 
+  /** A patch as the lists of this state name it: with the source its date and text come from ('forum' or 'wiki'). */
+  const patchRef = (v) => ({ version: v.version, ...(v.kind === 'hotfix' ? { kind: 'hotfix' } : {}), release_date: v.release_date, url: v.url, ...(v.source ? { source: v.source } : {}) });
+
   /**
    * The patches that are not older than the player's PoB2, newest first. Dates are calendar days, so a patch of the
    * same day is listed apart (`same_day`): it may or may not be in that PoB2. A patch without a known date that is
@@ -124,7 +129,7 @@ function createFreshness({
     for (const v of versions) {
       const rel = relationOf(v.release_date, pob);
       if (rel === 'before') break;
-      out.push({ version: v.version, release_date: v.release_date, url: v.url, relation: rel === 'unknown' ? 'date_unknown' : rel });
+      out.push({ ...patchRef(v), relation: rel === 'unknown' ? 'date_unknown' : rel });
     }
     return { basis: { pob_version: pob.version, pob_date: pob.date }, patches: out };
   }
@@ -146,7 +151,7 @@ function createFreshness({
     else game = { status: 'current', reason: snap.last_error?.code || null };
     game = {
       ...game,
-      latest: versions.length ? { version: versions[0].version, release_date: versions[0].release_date, url: versions[0].url } : null,
+      latest: versions.length ? patchRef(versions[0]) : null,
       stale: versions.length > 0 && isStale(snap.checked_at),
       patches_known: versions.length,
       notes_saved: snap?.notes_saved || 0,
@@ -154,6 +159,25 @@ function createFreshness({
       error: snap?.last_error || null,
       source: snap?.source || null,
       license: snap?.license || null,
+      // The official forum (D37), when the service has it: switch, key, what it cost and whether it is paused.
+      forum: snap?.forum
+        ? {
+            enabled: !!snap.forum.enabled,
+            switch: !!snap.forum.switch,
+            key: !!snap.forum.key,
+            reason: snap.forum.reason || null,
+            posts: snap.forum.posts || 0,
+            notes_saved: snap.forum.notes_saved || 0,
+            checked_at: snap.forum.checked_at || null,
+            error: snap.forum.last_error || null,
+            blocked_until: snap.forum.blocked_until || null,
+            blocked_reason: snap.forum.blocked_reason || null,
+            usage: snap.forum.usage || null,
+            list_interval_hours: snap.forum.list_interval_hours || null,
+            url: snap.forum.url || null,
+            source: snap.forum.source || null,
+          }
+        : null,
     };
 
     // --- PoB2: the player's folder against the newest published ---
@@ -196,7 +220,7 @@ function createFreshness({
     }
 
     // --- what is new since the player last looked ---
-    const newPatches = st.ack.game && versions.length ? versions.filter((v) => compareGameVersions(v.version, st.ack.game) > 0).map((v) => ({ version: v.version, release_date: v.release_date, url: v.url })) : [];
+    const newPatches = st.ack.game && versions.length ? versions.filter((v) => compareGameVersions(v.version, st.ack.game) > 0).map((v) => patchRef(v)) : [];
     const newPob = pobStatus === 'behind' && pub.version !== st.ack.pob ? { local: pob.version, latest: pub.version, date: pub.date, url: pub.url } : null;
 
     const on = isOn();
@@ -212,7 +236,7 @@ function createFreshness({
       pob: pobOut,
       repoe: repoeOut,
       patches_after_pob: patchesAfter(versions, pob),
-      recent_patches: versions.slice(0, 5).map((v) => ({ version: v.version, release_date: v.release_date, url: v.url, relation: relationOf(v.release_date, pob) })),
+      recent_patches: versions.slice(0, 5).map((v) => ({ ...patchRef(v), relation: relationOf(v.release_date, pob) })),
       announcements: snap
         ? { enabled: snap.announcements.enabled, items: snap.announcements.items.slice(0, 5), fetched_at: snap.announcements.fetched_at, error: snap.announcements.last_error, source: snap.announcements.source }
         : { enabled: false, items: [], fetched_at: null, error: null, source: null },
@@ -233,6 +257,7 @@ function createFreshness({
         if (patches?.refresh) {
           const r = await patches.refresh({ force: manual, signal });
           if (r.added?.length || r.downloaded?.length) log('frescor: notas de patch', { added: (r.added || []).join(','), downloaded: (r.downloaded || []).join(',') });
+          if (r.forum && !r.forum.ok) log('frescor: fórum oficial não lido', { code: r.forum.error?.code, reason: r.forum.error?.reason });
         }
         if (pobRelease?.check) await pobRelease.check({ force: manual, signal });
         if (repoe?.refreshVersion && repoe.isEnabled?.() !== false) {
@@ -345,7 +370,7 @@ function createFreshness({
       ...rest,
       announcements: { items: announcements.items.map(({ title, url, date }) => ({ title, url, date })), fetched_at: announcements.fetched_at, source: announcements.source },
       reading:
-        'status: current (matches the newest known), behind (a newer one is published), unknown (not checked; reason says why), off (the source is turned off). stale: the last good check is more than a day old. patches_after_pob lists the game patches that are not older than the player\'s PoB2: PoB2 may not reflect what they changed.',
+        'status: current (matches the newest known), behind (a newer one is published), unknown (not checked; reason says why), off (the source is turned off). stale: the last good check is more than a day old. patches_after_pob lists the game patches that are not older than the player\'s PoB2: PoB2 may not reflect what they changed. source on a patch: forum (the official forum of the game, read through Firecrawl) or wiki (the community wiki); kind hotfix is a small fix between two versions, known from the forum. game.forum is the state of the official forum as a source: reason OFF (turned off) or NO_KEY (no Firecrawl key saved), blocked_until when it is paused.',
     };
   }
 

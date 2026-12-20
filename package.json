@@ -17,6 +17,7 @@
     "test:copilot-patches": "node --no-warnings scripts/test-copilot-patches.mjs",
     "test:copilot-patches-live": "node --no-warnings scripts/test-copilot-patches-live.mjs",
     "test:copilot-poe2db-live": "node --no-warnings scripts/test-copilot-poe2db-live.mjs",
+    "test:copilot-forum-live": "node --no-warnings scripts/test-copilot-forum-live.mjs",
     "test:copilot-market": "node --no-warnings scripts/test-copilot-market.mjs",
     "test:copilot-market-live": "node --no-warnings scripts/test-copilot-market-live.mjs",
     "test:updater": "node --no-warnings scripts/test-updater.mjs",

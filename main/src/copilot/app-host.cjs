@@ -25,6 +25,8 @@
  * - PoE2DB lookups (host.poe2db; knowledge/poe2db.cjs) are off by default and use the player's own Firecrawl key, kept
  *   like the AI keys. Without the switch or without the key, the two tools are not offered to the model and no request
  *   is made (docs/decisoes.md D18).
+ * - The official forum as a source of patch notes (knowledge/forum.cjs, D37) uses that same Firecrawl key. Its switch
+ *   comes ON (FORUM_DEFAULT), but without the key nothing is asked; a saved "off" stays off.
  * - Player notes (host.notes, <userData>/copilot/notes/) are local files: they work with the copilot off, and they
  *   leave the computer only inside a message the player sends to the AI provider they chose (docs/decisoes.md D15).
  */
@@ -32,6 +34,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { CopilotError, CODES } = require('./errors.cjs');
 const { createCopilot } = require('./index.cjs');
+const { FORUM_DEFAULT } = require('./knowledge/forum.cjs');
 
 // Names distinct from the UI front's mock-era settings.json (same folder) and from the engine's config.json.
 const SETTINGS_FILE = 'copilot-settings.json';
@@ -46,7 +49,7 @@ const PROVIDERS = Object.freeze(['claude-code', 'anthropic', 'openai-compatible'
 const SECRET_NAMES = Object.freeze({
   anthropic: 'anthropic.apiKey',
   openaiCompatible: 'openai-compatible.apiKey',
-  firecrawl: 'firecrawl.apiKey', // the player's Firecrawl key, for the PoE2DB lookup
+  firecrawl: 'firecrawl.apiKey', // the player's Firecrawl key, for the PoE2DB lookup and the official forum
   jev: 'jev.apiKey', // the player's TypeSafe or Vercel AI Gateway key, for Jev as the lab's decision provider
 });
 const ALLOWED_SECRETS = new Set(Object.values(SECRET_NAMES));
@@ -65,6 +68,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   wiki: true, // look mechanics up in poe2wiki.net when the model asks (only the search term goes out); false = never
   freshness: true, // keep the knowledge base up to date: check for new game patches, a newer PoB2 and a newer data export when the app opens and every few hours (fixed addresses; nothing about the player goes out); false = only when the player clicks "check now"
   poe2db: false, // read poe2db.tw pages through Firecrawl when the model asks (the page URL goes to Firecrawl, with the player's key; each page costs the player credits); off until the player turns it on
+  forum: FORUM_DEFAULT, // read the official patch notes from the game's forum through Firecrawl (the page URL goes to Firecrawl, with the player's key; each page costs the player a credit). On by default by decision of the project's owner (D37), and only asks anything once a Firecrawl key is saved; a saved false stays false
   jev: { enabled: false, route: 'typesafe', model: '' }, // Jev judges simulated candidates of an experiment (the goal, the hypothesis, the changes and PoB2's numbers of each go to TypeSafe or to Vercel AI Gateway, with the player's key); off until the player turns it on
   language: '', // answer language sent as context.language when a turn names none ('' = the agent's default, pt-BR)
   writeTools: null, // null = the agent's default list (tools that change saved state ask for confirmation)
@@ -112,6 +116,7 @@ function normalizeSettings(raw, extraProviders = []) {
     repoe: r.repoe !== false,
     freshness: r.freshness !== false,
     poe2db: r.poe2db === true,
+    forum: typeof r.forum === 'boolean' ? r.forum : FORUM_DEFAULT,
     jev: { enabled: isObj(r.jev) && r.jev.enabled === true, route: isObj(r.jev) && r.jev.route === 'vercel' ? 'vercel' : 'typesafe', model: isObj(r.jev) ? str(r.jev.model, 100) : '' },
     language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
     writeTools: Array.isArray(r.writeTools) ? r.writeTools.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 64)).slice(0, 50) : null,
@@ -333,6 +338,7 @@ function createCopilotHost({
     wiki: () => settings.wiki !== false,
     repoe: () => settings.repoe !== false,
     poe2db: { enabled: () => settings.poe2db === true, getKey: () => secrets.get(SECRET_NAMES.firecrawl) },
+    forum: { enabled: () => settings.forum === true, getKey: () => secrets.get(SECRET_NAMES.firecrawl) },
     jev: { enabled: () => settings.jev?.enabled === true, getKey: () => secrets.get(SECRET_NAMES.jev), settings: () => settings.jev || {} },
     // Background checks of the knowledge base (D34): only with the switch on and the Build Lab on.
     freshness: { enabled: () => settings.freshness !== false, active: () => isActive() && !closing },
@@ -434,6 +440,8 @@ function createCopilotHost({
       repoe: copilot.services.repoe?.status?.() ?? null,
       // PoE2DB through Firecrawl: { enabled, switch, key (only whether one is saved), reason, usage, ... }.
       poe2db: copilot.services.poe2db?.status?.() ?? null,
+      // The official forum as a source of patch notes (D37): { enabled, switch, key, reason, usage, blocked_until, ... }.
+      forum: copilot.services.forum?.status?.() ?? null,
       // Jev as decision provider: { enabled, switch, key (only whether one is saved), reason, route, model, usage, last }.
       jev: copilot.services.jev?.status?.() ?? null,
       // How up to date the knowledge base is (knowledge/freshness.cjs state()): read from what is saved, asks nothing.
@@ -453,6 +461,7 @@ function createCopilotHost({
       const saved = secrets.set(SECRET_NAMES.firecrawl, value);
       // Another key (or none): the last failure was about the one before, so it stops being shown as the current state.
       copilot.services.poe2db?.keyChanged?.();
+      copilot.services.forum?.keyChanged?.();
       return saved;
     },
     hasKey: () => secrets.has(SECRET_NAMES.firecrawl),

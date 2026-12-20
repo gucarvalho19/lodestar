@@ -36,8 +36,11 @@ function createMockPoe2db({ dataDir, enabled, getKey }) {
  * date, note and changelog line is invented here (nothing from the wiki, Steam or the PoB2 repository). The made-up
  * state is the interesting one: a PoB2 newer than the simulated one is "published", and two "patches" came out after
  * the simulated PoB2.
+ * The official forum (D37) is the real service too (knowledge/forum.cjs) over a Firecrawl that does not exist: with
+ * its switch on and a (simulated) key saved, it "reads" two invented posts, one of them a hotfix only it has.
  */
-function createMockFreshness({ dataDir, pobVersion, enabled }) {
+function createMockFreshness({ dataDir, pobVersion, enabled, forum: forumOptions = null }) {
+  const { createForum } = require('../knowledge/forum.cjs');
   const { createWiki } = require('../knowledge/wiki.cjs');
   const { createPatches } = require('../knowledge/patches.cjs');
   const { createPobRelease } = require('../knowledge/pob-release.cjs');
@@ -89,12 +92,31 @@ function createMockFreshness({ dataDir, pobVersion, enabled }) {
     /* without the file the first list is the starting point, as in the app */
   }
   const sleep = async () => {};
+  // Invented posts, in the shape the forum's pages have: [id, title, days ago, body].
+  const POSTS = [
+    ['901', '9.1.0c Hotfix', 1, '<ul><li>MOCK: fixed an invented crash when Mock Nova hit an invented wall.</li></ul>'],
+    ['900', '9.1.0c Patch Notes', 2, '<h3>Skill Changes</h3><ul><li>Mock Nova: invented radius lowered to 6 units.</li></ul>'],
+  ];
+  const stamp = (ago) => `<span title="${long(day(ago))} at 4:00:00 PM">mock</span>`;
+  const firecrawlFetch = async (_url, init = {}) => {
+    const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    const key = String(init.headers?.Authorization || '').replace(/^Bearer\s+/, '');
+    if (/invalid/i.test(key) || /^fc-0+$/.test(key)) return json({ success: false, error: 'Unauthorized: Invalid token' }, 401);
+    const page = JSON.parse(init.body).url;
+    const id = /\/community\/post\/(\d+)$/.exec(page)?.[1];
+    const post = POSTS.find((p) => p[0] === id);
+    const html = post
+      ? `<div class="post"><div class="patch-notes"><div class="user-content patch-notes__content"><h2 class="anchored-heading">${post[1]}</h2><p>MOCK post, invented by the simulated backend.</p>${post[3]}</div></div><div class="patch-notes-footer"><h3 class="contribution-header contribution-header--theme-staff">Posted by <span class="profile-link profile-link--theme-staff">Mock_Staff</span>${stamp(post[2])}</h3></div><div class="post__form"></div><div id="comments" class="comment-list"></div></div>`
+      : `<h2 class="subcategory-banner feed__banner">Patch Notes</h2>${POSTS.map((p) => `<div class="feed-item feed__post"><a href="https://pathofexile2.com/community/post/${p[0]}" class="default-feed"><h2 class="default-feed__title">${p[1]}</h2></a><div class="feed-author default-feed__author"><span>Posted by <span class="profile-link profile-link--theme-staff">Mock_Staff</span> ${stamp(p[2])}</span></div></div>`).join('')}`;
+    return json({ success: true, data: { html, metadata: { statusCode: 200, url: page, creditsUsed: 1 } } });
+  };
+  const forum = createForum({ dataDir: root, fetchImpl: firecrawlFetch, enabled: forumOptions?.enabled ?? false, getKey: forumOptions?.getKey, sleep });
   const wiki = createWiki({ dataDir: root, fetchImpl, sleep, userAgent: 'Lodestar-mock' });
-  const patches = createPatches({ dataDir: root, wiki, fetchImpl, sleep, userAgent: 'Lodestar-mock' });
+  const patches = createPatches({ dataDir: root, wiki, forum, fetchImpl, sleep, userAgent: 'Lodestar-mock' });
   const pobRelease = createPobRelease({ dataDir: root, fetchImpl, userAgent: 'Lodestar-mock' });
   const repoe = { isEnabled: () => true, status: () => ({ enabled: true, game_version: '9.1.0', version_checked_at: new Date().toISOString(), tables: { keyword: { game_version: '9.1.0' } }, last_error: null }) };
   const freshness = createFreshness({ dataDir: root, patches, pobRelease, repoe, pobInfo: () => ({ version: pobVersion, date: short(day(4)) }), enabled, active: () => true });
-  return { patches, freshness };
+  return { patches, freshness, forum };
 }
 const PATCH_TOOLS = ['list_game_patches', 'get_patch_notes', 'search_patch_notes'];
 const initial = {
@@ -213,7 +235,7 @@ const MOCK_GEM = { group: 1, gem_index: 2, name: 'Lightning Penetration', enable
 // until apply_quest_rewards is saved (same fields as the real tool, invented numbers).
 const MOCK_QUEST_SINCE = '0.27.0';
 const MOCK_QUEST = { life: 100, spirit: 100, fire: 10 };
-function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null, freshness: freshnessOn = true } = {}) {
+function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null, forum = null, freshness: freshnessOn = true } = {}) {
   const builds = new Map();
   let active = '';
   const root = dataDir || require('node:os').tmpdir();
@@ -273,7 +295,7 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
       has: (id) => builds.has(id),
     },
   });
-  const kb = createMockFreshness({ dataDir: root, pobVersion: version, enabled: freshnessOn });
+  const kb = createMockFreshness({ dataDir: root, pobVersion: version, enabled: freshnessOn, forum });
   // As the app does when the window asks for the status: a check when one is due (and the switch is on).
   kb.freshness.start();
   const toolbox = {
@@ -543,7 +565,9 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
     toolbox,
     notes: createPlayerNotesApi(noteStore),
     /** The part of the host's status() the screen reads about the PoB2: { engine: { pob, pob_change } }. */
-    status: async () => ({ engine: engineStatus(), freshness: kb.freshness.state() }),
+    status: async () => ({ engine: engineStatus(), freshness: kb.freshness.state(), forum: kb.forum.status() }),
+    /** The official forum as a source (D37), simulated: the status the screen reads and the "key changed" call. */
+    forum: { status: () => kb.forum.status(), keyChanged: () => kb.forum.keyChanged() },
     /** The same three calls the host offers (app-host.cjs `freshness`), over the simulated network. */
     freshness: {
       state: () => kb.freshness.state(),

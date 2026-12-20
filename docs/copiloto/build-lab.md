@@ -197,14 +197,14 @@ próxima mensagem e fica salvo por provedor.
 Não conferido: nenhum servidor `openai-compatible` foi testado com `reasoning_effort`; um servidor que recuse o campo
 devolve erro, e a saída é voltar para "Padrão".
 
-### 4.4 Base de conhecimento sempre atualizada (D34)
+### 4.4 Base de conhecimento sempre atualizada (D34; fórum oficial pelo Firecrawl, D37)
 
 O que o agente sabe do jogo tem data. Este bloco mantém três datas à vista e faz o agente levar isso em conta: o patch
 mais novo do jogo, a versão do PoB2 do jogador contra a publicada, e a versão do catálogo RePoE. Fontes, pedidos,
-cache e licenças estão em [`dados.md`](dados.md), fonte 9.
+cache e licenças estão em [`dados.md`](dados.md), fontes 9 e 10.
 
-- **Arquivos:** `main/src/copilot/knowledge/patches.cjs` (notas de patch), `pob-release.cjs` (PoB2 publicado) e
-  `freshness.cjs` (junta tudo e agenda). Criados em `createCopilot` (`index.cjs`): `services.patches`,
+- **Arquivos:** `main/src/copilot/knowledge/patches.cjs` (notas de patch), `forum.cjs` (o fórum oficial, D37),
+  `pob-release.cjs` (PoB2 publicado) e `freshness.cjs` (junta tudo e agenda). Criados em `createCopilot` (`index.cjs`): `services.patches`,
   `services.pobRelease`, `services.freshness`.
 - **Ferramentas** (grupo `knowledge`):
 
@@ -216,7 +216,25 @@ cache e licenças estão em [`dados.md`](dados.md), fonte 9.
 
   As três levam `pob_relation` (`after`, `same_day`, `before`, `unknown`) em relação ao PoB2 do jogador.
   `get_game_version_info` passa a trazer `freshness`, com o mesmo estado da tela. Com a chave `wiki` desligada as
-  três saem da oferta, porque todo pedido delas vai à poe2wiki.net.
+  três saem da oferta, a não ser que o fórum oficial esteja lendo (abaixo). Cada patch e cada trecho leva `source`
+  (`forum` ou `wiki`); um hotfix vem com `kind: 'hotfix'`; `credits_used` diz quantos créditos do Firecrawl a
+  chamada gastou.
+- **Fórum oficial pelo Firecrawl (D37).** Segunda origem das notas, a oficial. A chave `forum` vem **ligada**
+  (`FORUM_DEFAULT` em `forum.cjs`), mas a fonte só lê com uma chave do Firecrawl salva, a mesma do PoE2DB (D18); sem
+  chave nenhum pedido sai e a tela diz que falta a chave. Quem lê o site é o Firecrawl: o app pede a ele só a lista
+  `pathofexile2.com/community/patch-notes` e a página de cada nota, e não faz pedido direto aos sites da GGG. Os
+  Termos de Uso de pathofexile.com proíbem leitura automatizada sem aprovação por escrito da GGG; é exceção do dono
+  à regra 2, só para esta fonte, e o interruptor diz isso. Custo: 1 crédito por página; a lista no máximo a cada 6
+  horas em segundo plano, cada nota uma vez, teto de 12 créditos por dia (`DAILY_CREDIT_CAP`). Recusa do site ou do
+  Firecrawl pausa a fonte por 24 horas e avisa na tela, sem contornar. Com o fórum lendo, o texto e a data oficiais
+  são a referência e a wiki cobre o resto; um hotfix só do fórum entra no frescor e em "patches depois do seu PoB2".
+  Tela: bloco "Fórum oficial (notas de patch)" em Configurações → Fontes de dados (`ForumBlock` em
+  `ui/src/features/settings/SourcesBlocks.tsx`), com o interruptor, o estado (ligada, precisa da chave, em pausa), o
+  atalho para o campo da chave e os créditos gastos; a "Base de conhecimento" mostra de onde veio cada patch e o
+  link "Ver as notas oficiais no fórum", que abre no navegador e funciona com tudo desligado. IPC: `config.forum` e
+  `Status.forum` (tipo `ForumStatus`). Testes: os casos do fórum em `npm run test:copilot-patches` (Firecrawl
+  simulado, posts inventados) e `npm run test:copilot-forum-live` (rede real, com `LODESTAR_FIRECRAWL_KEY`, até 2
+  créditos; passou em 2026-12-20 com uma chave do dono: 20 notas na lista, a mais nova 1.0.0c hotfix 5).
 - **O que o agente recebe sem pedir:** o campo `knowledge_freshness` no `<app_context>` de cada mensagem
   (`agent/agent.cjs`, texto montado por `freshness.contextNote()`): patch mais novo e data, PoB2 local e, se houver, o
   publicado, e os patches depois do PoB2. Não é gravado na conversa. O prompt de sistema (`agent/system-prompt.md`)

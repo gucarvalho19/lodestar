@@ -1207,7 +1207,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   2. **O fórum oficial da GGG não é lido.** É a fonte mais autoritativa, mas não há termos publicados para leitura
      automática (`docs/copiloto/dados.md` fonte 7, `docs/pesquisa/apis-oficiais-poe2.md`). **Decidido pelo dono
      (2026-12-20):** a leitura do fórum entra como **opção desligada por padrão**, ligada só pelo jogador. Fica para
-     outra frente; nada disso está implementado ainda.
+     outra frente. **Mudou no mesmo dia: ver a D37** (o fórum novo é lido pelo Firecrawl com a chave do jogador, e a
+     chave vem ligada).
   3. **Onde ficam os textos:** só no cache do jogador, `<pasta de dados>/copilot/patches/` (`index.json`,
      `notes/v<versão>.json`, `announcements.json`). O texto da wiki é CC BY-NC-SA 3.0 e o da Steam é de quem publicou:
      nada disso entra no repositório nem no instalador, e os testes usam páginas inventadas. Toda resposta leva fonte,
@@ -1667,3 +1668,107 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   (c) escolha antiga sem nó de mesmo efeito fica de fora em vez de virar modificador personalizado; (d) builds de
   árvore antiga recebem o grupo de modificadores em vez de serem convertidas para a 1_0; (e) o aviso `no_quest_nodes`
   em build nova sem nó de quest; (f) "e se" e experimentos avisam em vez de corrigir em memória.
+
+## D37: Fórum oficial do PoE2 como fonte das notas de patch, lido pelo Firecrawl com a chave do jogador; exceção do dono à regra 2 só para esta fonte (feita na branch `gucarvalho19/forum-ggg`, 2026-12-20; merge na `main` depende do usuário)
+
+- **Contexto:** a D34 trouxe as notas de patch pela poe2wiki.net e deixou o fórum oficial de fora, com a decisão do
+  dono de que ele entraria como opção em outra frente. A wiki copia as notas, pode demorar e não tem página para os
+  hotfixes ("1.0.0c Hotfix 2"), que só saem no fórum. Esta frente pesquisou o fórum e implementou a fonte.
+- **Pesquisa (2026-12-20; detalhes e o que foi pedido em `docs/copiloto/dados.md`, fonte 7):**
+  - **Observado, Termos de Uso** (`https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy`, lidos em
+    2026-12-20; a Política de Privacidade da mesma página diz "Last Updated: November 2026"; valem para
+    `www.pathofexile.com` e `www.pathofexile2.com`, fóruns incluídos). A cláusula "Restrictions" (a 7 na numeração de
+    `docs/pesquisa/apis-oficiais-poe2.md`) diz: "Under no circumstances, without the prior written approval of
+    Grinding Gear Games, may you: [...] Utilise any automated software or 'bots' in relation to your access or use of
+    the Website, Materials or Services. [...] Use any data gathering and extraction tools or software to extract
+    information from the Website [...]". Não é falta de termos que autorizem: é proibição expressa sem aprovação por
+    escrito. O `robots.txt` não barra as páginas de fórum, o que não muda os Termos.
+  - **Observado:** o fórum antigo de notas do PoE2 (`www.pathofexile.com/forum/view-forum/2212`) parou na atualização
+    1.0.0, de 2026-12-07; não tem 1.0.0b nem 1.0.0c.
+  - **Observado:** o fórum novo fica em `https://pathofexile2.com/community` (notas em `/community/patch-notes`). É uma
+    aplicação JavaScript: o HTML que o site entrega é só a casca, e o conteúdo vem de uma API interna
+    (`/internal-api/`), que não está na documentação de desenvolvedor da GGG.
+  - **Observado:** o feed `https://www.pathofexile.com/news/rss` não tem notas de patch; não foi achado feed de PoE2.
+- **As decisões do dono em 2026-12-20, na ordem:**
+  1. Com os Termos na mesa, as opções foram: (A) ler mesmo assim, com o texto do interruptor e esta decisão dizendo o
+     que os Termos proíbem; (B) não ler, só um link para o fórum que abre no navegador do jogador; (C) pedir aprovação
+     por escrito à GGG e esperar; (D) antes de decidir, procurar um feed oficial. **O coordenador e o worker
+     recomendaram a B.** O dono escolheu a **A, desligada por padrão**, com condições: sem cookies, sessão ou login,
+     User-Agent identificado, só páginas de lista e de tópico, pausa de 24 horas em qualquer recusa, sem contornar.
+  2. Em seguida o dono mandou: **"deixa como opcao ligada por padrao"**. A chave passou a vir ligada, sem diálogo de
+     confirmação na primeira vez; quem já tivesse a chave salva como desligada continuaria desligado.
+  3. A pesquisa mostrou que a opção A não entregava o que se queria: o fórum legível em HTML parou no 1.0.0 e o novo
+     só entrega conteúdo pela API interna. As opções foram: (B) só o link; (A1) ler o fórum antigo, parado; (A2)
+     autorizar a API interna do site novo, que a documentação da GGG trata como violação da cláusula 7(i) (o mesmo
+     caso das páginas internas do poe.ninja, D24). **O coordenador e o worker recomendaram de novo a B.** O dono não
+     escolheu nenhuma das três: **"so ler o forum novo com firecrawl ue"**.
+- **Decisão final (do dono):** as notas de patch do fórum novo do PoE2 são lidas **pelo Firecrawl, com a chave do
+  próprio jogador**, nos moldes da D18.
+  1. **Quem abre o site é o Firecrawl.** O app pede ao Firecrawl só a lista `https://pathofexile2.com/community/patch-notes`
+     e a página de cada nota, `https://pathofexile2.com/community/post/<id>`, com endereços que ele mesmo monta a
+     partir dos ids da lista. Nunca uma URL livre; nada de conta, busca, trade ou `/api/`. **O app não descobre nem
+     chama a `/internal-api/` e não faz pedido direto a `pathofexile.com` nem a `pathofexile2.com`.**
+  2. **Chave `forum` ligada por padrão** (`FORUM_DEFAULT` em `main/src/copilot/knowledge/forum.cjs`), mas a fonte só
+     fica ativa com uma chave do Firecrawl salva. Sem chave nenhum pedido sai, e a tela diz "precisa da chave do
+     Firecrawl" com um atalho para o campo que já existia (o do PoE2DB). Quem já tem a chave `forum` salva como
+     desligada continua desligado. Sem diálogo de confirmação.
+  3. **Reaproveita o que a D18 tem**, sem segundo cliente: o segredo `firecrawl.apiKey` no `safeStorage`, o teste da
+     chave pelo saldo, a fila, as pausas e o sigilo da chave (nunca em log, resultado ou cache). O cliente saiu do
+     `poe2db.cjs` para `knowledge/firecrawl.cjs`, e os dois serviços usam a mesma instância.
+  4. **Custo dito na tela e aqui:** 1 crédito por página. Em segundo plano a lista é lida no máximo a cada 6 horas
+     (cerca de 4 créditos por dia com o app aberto) e cada nota nova é lida uma vez; a primeira conferência lê a
+     lista e as 4 notas mais novas (até 5 créditos). Teto de **12 créditos por dia**
+     (`DAILY_CREDIT_CAP`). O bloco mostra os créditos gastos hoje, no mês e as páginas lidas.
+  5. **Como as outras fontes de fundo:** nada sai antes de o jogador ligar o Build Lab, e em segundo plano só com
+     "Manter a base atualizada" ligado (D34 item 7).
+  6. **Recusa não é contornada.** Se o Firecrawl não consegue renderizar, se o site recusa, redireciona, pede
+     verificação de navegador ou muda de formato, a fonte pausa por 24 horas (gravado em disco), avisa na tela e para.
+  7. **Junção com a wiki por versão.** Com o fórum lendo, o texto e a data oficiais são a referência; a wiki cobre o
+     que o fórum não tem. `list_game_patches`, `get_patch_notes` e `search_patch_notes` dizem a origem de cada trecho
+     (`source`: `forum` ou `wiki`). Patch ou hotfix que só existe no fórum entra no frescor e em "patches depois do
+     seu PoB2". Com a `wiki` desligada e o fórum lendo, as três ferramentas continuam em oferta.
+  8. **O texto do interruptor é franco:** quem lê o site é o Firecrawl, com a conta do jogador; os Termos de Uso de
+     pathofexile.com (cláusula 7) proíbem leitura automatizada sem aprovação por escrito da GGG; dá para desligar.
+     O link "Ver as notas oficiais no fórum" continua no bloco e funciona com tudo desligado.
+- **Exceção à regra 2 do `CLAUDE.md`.** A regra manda seguir as regras da GGG. Esta fonte faz, por ordem explícita do
+  dono e **só para ela**, uma leitura que os Termos de Uso proíbem sem aprovação por escrito. A exceção não se estende
+  a nenhuma outra página do site, à API interna, ao trade nem a pedidos diretos do app; as demais regras (macro,
+  memória, arquivos do jogo, User-Agent nos pedidos que o app faz, limites) continuam valendo como estão.
+- **Ressalva do coordenador, para o dono rever:** o repositório é público e a chave vem ligada por padrão, então quem
+  instala o app passa a ler o fórum sem ter escolhido isso. **Atenuante:** só acontece com quem põe a própria chave do
+  Firecrawl, um passo deliberado, e o campo da chave diz que ela também liga esta fonte. A alternativa é
+  `FORUM_DEFAULT = false`, uma linha.
+- **Arquivos:** `main/src/copilot/knowledge/forum.cjs` (a fonte, os limites e as constantes), `firecrawl.cjs` (o
+  cliente compartilhado), `game-version.cjs` (versões com hotfix), `patches.cjs` e `freshness.cjs` (junção e
+  frescor), `app-host.cjs` e `copilot-ipc.cjs` (chave `forum`, `status().forum`), `ipc/copilot.ts` (`ForumStatus`),
+  `ui/src/features/settings/SourcesBlocks.tsx` (`ForumBlock`) e `KnowledgeBlock.tsx`.
+- **O que sai da máquina:** para `api.firecrawl.dev` (EUA), o endereço da página do fórum e a chave do jogador; o
+  serviço também vê o IP. Nada da build, da conversa ou do jogador. Nenhum pedido do app para os sites da GGG.
+- **Onde fica o texto:** só no cache do jogador (`<pasta de dados>/copilot/patches/forum/`). O texto é da Grinding
+  Gear Games: nada dele entra no repositório nem no instalador, e os testes usam posts inventados. Só posts da equipe
+  entram; comentários de jogadores e o nome de quem postou não são guardados.
+- **Observado (2026-12-20):** `npm run test:copilot-patches` 28/28 (16 da D34 e 12 do fórum, com Firecrawl simulado,
+  chave e posts inventados): sem chave não pede nada, desligado não pede nada, teto diário, 402, 429 e 401 com as
+  pausas, recusa do site com pausa de 24 horas gravada, origem por trecho, hotfix só do fórum no frescor.
+  `test:copilot-host` 17/17 (ligada por padrão, nada sem a chave, "desligado" salvo continua desligado),
+  `test:copilot-ui` com o caso do fórum no backend simulado, `-core` 42/42 (41 antes do merge do Full DPS, PR #28), `-agent` 55/55, `-knowledge` 35/35,
+  `test:security` 18/18, `check:ipc`, `check:i18n`, `ui:lint` e `build` passando. A pesquisa do formato das páginas
+  gastou **8 créditos** do Firecrawl (conector da sessão de trabalho) e 9 pedidos diretos, estes antes da decisão
+  final e só a `robots.txt`, Termos, índice e lista do fórum antigo, a casca do site novo e o feed.
+- **Observado com rede real (2026-12-20):** o caminho do código do app até o Firecrawl. O coordenador rodou
+  `LODESTAR_FIRECRAWL_KEY=<chave> npm run test:copilot-forum-live` com uma chave do dono e o teste passou: o
+  `forum.cjs` leu **20 notas na lista**, a mais nova o **1.0.0c hotfix 5, de 2026-12-17**, e a nota dela, com **2
+  créditos** e **2 pedidos, os dois só a `api.firecrawl.dev`** (nenhum pedido a outro host). Antes disso o formato
+  só tinha sido visto pelo conector do Firecrawl da sessão de trabalho.
+- **Não verificado:** o app empacotado com a fonte ligada; a leitura dentro do app aberto com uma chave de verdade
+  (a tela foi conferida com o backend simulado); uma recusa real do site ou do Firecrawl (coberta só com rede
+  simulada).
+- **Inferido:** a data de um post é o dia do calendário escrito no atributo `title` da página, no fuso de quem
+  renderizou; pode diferir em um dia da data que a GGG considera. O Firecrawl, ao renderizar, chama a API interna
+  do site pelo navegador dele; o app não a vê.
+- **Desconhecido:** como a lista se comporta com mais de 20 posts (hoje cabe tudo numa página; se paginar, o app só
+  vê a primeira); se a GGG edita uma nota depois de publicar (uma nota guardada não é lida de novo); se o Firecrawl
+  ou a GGG passam a recusar essa leitura; se a GGG daria aprovação por escrito a um pedido formal.
+- **Pendente (decisões do dono):** rever a ressalva do padrão ligado; pedir ou não a
+  aprovação por escrito da GGG; `docs/POLITICAS_GGG.md` continua descrevendo o Guia inteiro (D27) e não cita esta
+  exceção.

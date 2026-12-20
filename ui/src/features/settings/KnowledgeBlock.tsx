@@ -7,13 +7,19 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useI18n, type T } from '@/i18n/i18n';
 import { copilot } from '@/lib/bridge';
-import { formatDay, formatRelative } from '@/lib/format';
+import { formatDateTime, formatDay, formatRelative } from '@/lib/format';
 import { useCopilotStatus } from '@/lib/status';
 import { cn } from '@/lib/utils';
-import { known, saveConfig, STATUS_KEY, useFreshnessSync, useStatusAction } from './lib';
+import { forumReason, known, saveConfig, STATUS_KEY, useFreshnessSync, useStatusAction } from './lib';
 import { Block, ExternalLink, Note, Row, StateBadge } from './shared';
 
 type Chip = FreshnessState | 'old';
+
+/**
+ * The patch notes category of the official Path of Exile 2 forum, where Grinding Gear Games posts the notes first
+ * (docs/decisoes.md D37). Only a link for the player's browser: it works with every source turned off.
+ */
+const OFFICIAL_FORUM_URL = 'https://pathofexile2.com/community/patch-notes';
 
 /**
  * The state of one source. No green or red here (ui/DESIGN.md: those mean better/worse according to the engine):
@@ -73,6 +79,12 @@ function Version({ version, day, url }: { version: string; day?: string | null; 
   return url ? <ExternalLink url={url}>{text}</ExternalLink> : <span>{text}</span>;
 }
 
+/** Where a patch is known from: the official forum (D37) or the wiki. Metadata, in the quiet colour. */
+function SourceTag({ source }: { source?: 'forum' | 'wiki' }) {
+  const { t } = useI18n();
+  return source ? <span className="text-xs text-subtle-foreground">{t(`settings.kb.from.${source}`)}</span> : null;
+}
+
 function PatchList({ patches, tag }: { patches: (PatchRef & { relation?: string })[]; tag?: boolean }) {
   const { t } = useI18n();
   return (
@@ -80,6 +92,7 @@ function PatchList({ patches, tag }: { patches: (PatchRef & { relation?: string 
       {patches.map((p) => (
         <li key={p.version} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
           <Version version={p.version} day={p.release_date} url={p.url} />
+          <SourceTag source={p.source} />
           {tag && p.relation === 'same_day' && <span className="text-xs text-subtle-foreground">{t('settings.kb.after.sameDay')}</span>}
           {tag && p.relation === 'date_unknown' && <span className="text-xs text-subtle-foreground">{t('settings.kb.after.noDate')}</span>}
         </li>
@@ -107,6 +120,7 @@ export function KnowledgeBlock({ status }: { status: Status }) {
   useFreshnessSync();
   const f = status.freshness;
   if (!f) return null;
+  const fo = status.forum ?? null;
 
   const api = copilot().freshness;
   const all = overall(f);
@@ -129,7 +143,7 @@ export function KnowledgeBlock({ status }: { status: Status }) {
       state={
         <StateBadge tone={all === 'behind' ? 'warn' : all === 'current' ? 'pending' : 'off'}>{t(`settings.kb.state.${all}`)}</StateBadge>
       }
-      egress={t('settings.kb.egress')}
+      egress={fo?.enabled ? `${t('settings.kb.egress')} ${t('settings.kb.egress.forum')}` : t('settings.kb.egress')}
     >
       <table className="w-full text-[0.8125rem]">
         <thead>
@@ -152,7 +166,16 @@ export function KnowledgeBlock({ status }: { status: Status }) {
           <Source
             name={t('settings.kb.src.game')}
             here={f.game.patches_known ? t('settings.kb.game.known', { n: f.game.patches_known, saved: f.game.notes_saved }) : '—'}
-            latest={f.game.latest ? <Version version={f.game.latest.version} day={f.game.latest.release_date} url={f.game.latest.url} /> : '—'}
+            latest={
+              f.game.latest ? (
+                <span className="flex flex-wrap items-baseline gap-x-2">
+                  <Version version={f.game.latest.version} day={f.game.latest.release_date} url={f.game.latest.url} />
+                  <SourceTag source={f.game.latest.source} />
+                </span>
+              ) : (
+                '—'
+              )
+            }
             state={chip(f.game)}
             detail={checked(f.game)}
           />
@@ -172,6 +195,42 @@ export function KnowledgeBlock({ status }: { status: Status }) {
           />
         </tbody>
       </table>
+
+      {/* The official forum as a source of the notes (D37): on, missing the key, paused or off, and what it cost. */}
+      {fo && (
+        <div className="flex flex-col gap-1 rounded-lg border px-3 py-2.5 text-[0.8125rem]">
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="font-medium">{t('settings.kb.forum.title')}</span>
+            <span className={fo.switch && !fo.key ? 'text-warn' : 'text-muted-foreground'}>
+              {fo.blocked_until && fo.enabled
+                ? t('settings.forum.blocked', { time: formatDateTime(locale, fo.blocked_until), reason: forumReason(t, fo.blocked_reason) })
+                : t(fo.enabled ? 'settings.kb.forum.on' : fo.switch ? 'settings.kb.forum.noKey' : 'settings.kb.forum.off')}
+            </span>
+            {!fo.enabled && (
+              // The option is a block of this same section, further down.
+              <button
+                type="button"
+                className="rounded-sm text-xs text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                onClick={() => document.getElementById('set-forum')?.scrollIntoView({ block: 'start' })}
+              >
+                {t('settings.kb.forum.open')}
+              </button>
+            )}
+          </p>
+          {(fo.enabled || fo.usage.month_credits > 0) && (
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {t('settings.kb.forum.credits', { day: fo.usage.day_credits, cap: fo.usage.daily_cap, month: fo.usage.month_credits })}
+              {fo.checked_at && ` · ${t('settings.kb.checked', { when: formatRelative(locale, fo.checked_at) })}`}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Opens in the player's browser: only a link, whatever the sources' switches say. */}
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[0.8125rem]">
+        <ExternalLink url={OFFICIAL_FORUM_URL}>{t('settings.kb.forum.link')}</ExternalLink>
+        <span className="text-xs text-subtle-foreground">{t('settings.kb.forum.hint')}</span>
+      </p>
 
       {after && f.pob.local && (
         <div className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5">
@@ -241,7 +300,10 @@ export function KnowledgeBlock({ status }: { status: Status }) {
       {keep.isError && <Note good={false}>{t('settings.failed')}</Note>}
       {f.enabled && !f.active && <p className="text-xs text-muted-foreground">{t('settings.kb.inactive')}</p>}
       {f.game.status === 'off' && <p className="text-xs text-muted-foreground">{t('settings.kb.wikiOff')}</p>}
-      <p className="text-xs text-subtle-foreground">{t('settings.kb.credit')}</p>
+      <p className="text-xs text-subtle-foreground">
+        {t('settings.kb.credit')}
+        {fo?.enabled && ` ${t('settings.kb.credit.forum')}`}
+      </p>
     </Block>
   );
 }
