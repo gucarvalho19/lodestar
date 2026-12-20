@@ -508,8 +508,10 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   assert.equal((await host.status()).wiki.enabled, false);
   // Off: the model is not offered the two tools (status().tools and what the provider gets), and is told so.
   const names = () => host.toolbox.list().map((t) => t.name);
-  assert.equal((await host.status()).tools.count, TOOLS - 2);
+  // The three patch-note tools read the same wiki and leave with it (D34): 2 + 3.
+  assert.equal((await host.status()).tools.count, TOOLS - 5);
   assert.ok(!names().includes('search_wiki') && !names().includes('get_wiki_page'));
+  assert.ok(!names().some((n) => /patch/.test(n)), names().join(','));
   host.config.set({ provider: 'scripted', enabled: true });
   const turn = async () => {
     scripted.requests.length = 0;
@@ -518,7 +520,7 @@ await test('wiki lookup: on by default; the setting turns it off (no request at 
   };
   let req = await turn();
   assert.ok(!req.tools.some((n) => /wiki/.test(n)), req.tools.join(','));
-  assert.equal(req.tools.length, TOOLS - 2);
+  assert.equal(req.tools.length, TOOLS - 5);
   assert.match(req.userText, /"wiki_note":"The player turned the wiki lookup off/);
   host.config.set({ wiki: true });
   // Back on: offered again on the next turn, same host (no restart), and the line is gone.
@@ -580,6 +582,100 @@ await test('player notes: local with the copilot off, sent only with a message t
   assert.deepEqual((await host.notes.restore({ scope: 'player', note: removed.removed })).note, removed.removed);
   assert.deepEqual((await host.notes.list()).player.notes.map((n) => [n.text, n.origin]), [['Jogo SSF', 'player'], ['Orçamento por peça: até 5 divines', 'copilot']]);
   assert.equal((await host.status()).tools.count, TOOLS);
+  await host.shutdown();
+});
+
+await test('knowledge base (D34): on by default, state in status(), the line for the model, nothing asked in the background unless the app starts it', async () => {
+  const dir = path.join(TMP, 'freshness');
+  const calls = [];
+  // Invented pages: nothing here is wiki, Steam or PoB2 text.
+  const pages = {
+    'Version 9.1.0': { pageid: 11, revid: 1101, html: '<h2>Patch notes</h2><ul><li>Frost Ring: an invented change.</li></ul>' },
+    'Version 9.1.0b': { pageid: 12, revid: 1201, html: '<h2>Patch notes</h2><ul><li>Frost Ring: another invented change.</li></ul>' },
+    'Version history': { pageid: 5, revid: 501, html: '<ul><li>March 3, 2031 - Version 9.1.0</li><li>March 9, 2031 - Version 9.1.0b</li></ul>' },
+  };
+  const fetchImpl = async (url, init) => {
+    const u = new URL(url);
+    calls.push({ host: u.hostname, ua: init?.headers?.['User-Agent'], url });
+    const reply = (text, status = 200) => new Response(text, { status });
+    if (u.hostname === 'www.poe2wiki.net') {
+      if (u.searchParams.get('generator') === 'allpages') {
+        return reply(JSON.stringify({ query: { pages: Object.entries(pages).map(([title, p]) => ({ pageid: p.pageid, title, revisions: [{ revid: p.revid, timestamp: '2031-03-09T12:00:00Z' }] })) } }));
+      }
+      const hit = Object.entries(pages).find(([, p]) => String(p.revid) === u.searchParams.get('oldid'));
+      return reply(JSON.stringify(hit ? { parse: { title: hit[0], revid: hit[1].revid, text: hit[1].html } } : { error: { code: 'nosuchrevid' } }));
+    }
+    if (u.hostname === 'api.steampowered.com') return reply(JSON.stringify({ appnews: { newsitems: [] } }));
+    if (u.hostname === 'raw.githubusercontent.com') {
+      return u.pathname.endsWith('/manifest.xml') ? reply('<PoBVersion>\n\t<Version number="0.51.0" />', 206) : reply('VERSION[0.51.0][2031/03/12]\n* Invented entry\n\nVERSION[0.50.0][2031/03/06]\n* Older invented entry\n', 206);
+    }
+    if (u.hostname === 'repoe-fork.github.io') return reply('<html><title>RePoE - PoE2 version 9.1.0</title></html>');
+    return reply('nope', 404);
+  };
+  const scripted = createScriptedProvider({ script: Array.from({ length: 4 }, () => [{ text: 'ok' }]) });
+  const host = createCopilotHost({
+    userDataDir: dir,
+    safeStorage: fakeSafeStorage(),
+    env: {},
+    fetchImpl,
+    copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
+    agentProviders: [scripted],
+  });
+  assert.equal(host.config.get().freshness, true);
+  assert.equal(host.config.defaults().freshness, true);
+  let st = await host.status();
+  assert.deepEqual([st.freshness.enabled, st.freshness.active, st.freshness.game.status, st.freshness.game.reason, st.freshness.pob.reason], [true, false, 'unknown', 'NEVER_CHECKED', 'NO_POB']);
+  assert.equal(host.freshness.start(), false, 'the Build Lab is off: nothing in the background');
+
+  const pob = fakePobFolder(path.join(TMP, 'pob-freshness'), '0.50.0');
+  fs.writeFileSync(path.join(pob, 'changelog.txt'), 'VERSION[0.50.0][2031/03/06]\n* Invented entry\n');
+  host.config.set({ provider: 'scripted', enabled: true, pobPath: pob, freshness: false });
+  assert.equal(JSON.parse(fs.readFileSync(host.config.file, 'utf8')).freshness, false);
+  assert.equal(host.freshness.start(), false, 'the switch is off: nothing in the background');
+  const turnContext = async () => {
+    scripted.requests.length = 0;
+    await collect(host.agent.send({ text: 'oi' }));
+    const text = scripted.requests[0].userText;
+    return JSON.parse(text.slice(text.indexOf('<app_context>\n') + '<app_context>\n'.length, text.indexOf('\n</app_context>')));
+  };
+  // Before any check the line says only what is on this computer; asking the model a question asks no source.
+  assert.equal((await turnContext()).knowledge_freshness, "The player's Path of Building 2 is 0.50.0 (released 2031-03-06).");
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(calls.length, 0, 'no request left with the switch off');
+
+  // "Check now" works with the switch off; the same call is what the background check makes.
+  st = await host.freshness.check();
+  assert.deepEqual([st.game.status, st.game.latest.version, st.game.latest.release_date], ['current', '9.1.0b', '2031-03-09']);
+  assert.deepEqual([st.pob.status, st.pob.local.version, st.pob.local.date, st.pob.latest.version, st.pob.latest.date], ['behind', '0.50.0', '2031-03-06', '0.51.0', '2031-03-12']);
+  assert.deepEqual([st.repoe.status, st.repoe.latest.version], ['current', '9.1.0']);
+  assert.deepEqual(st.patches_after_pob.patches.map((p) => [p.version, p.relation]), [['9.1.0b', 'after']]);
+  assert.deepEqual([...new Set(calls.map((c) => c.host))].sort(), ['api.steampowered.com', 'raw.githubusercontent.com', 'repoe-fork.github.io', 'www.poe2wiki.net']);
+  assert.ok(calls.every((c) => /^Lodestar\/\d/.test(c.ua) && !/Mozilla|Chrome/.test(c.ua)), 'every request names the app, never a browser');
+  assert.ok(calls.every((c) => !c.url.includes('0.50.0') && !/build|player/i.test(new URL(c.url).search)), 'nothing about the player or the build goes out');
+  assert.equal((await host.status()).freshness.pob.status, 'behind', 'status() carries the same state');
+  assert.ok(fs.existsSync(path.join(dir, 'copilot', 'patches', 'index.json')), "the notes live in the player's cache");
+
+  const ctx = await turnContext();
+  assert.match(ctx.knowledge_freshness, /Newest game patch known: 9\.1\.0b \(released 2031-03-09/);
+  assert.match(ctx.knowledge_freshness, /PoB2 0\.51\.0 \(2031-03-12\) is published and not installed here/);
+  assert.match(ctx.knowledge_freshness, /Game patches released after this PoB2: 9\.1\.0b \(2031-03-09\)/);
+  assert.match(ctx.knowledge_freshness, /search_patch_notes/);
+  const stored = [];
+  for (const c of await host.agent.listConversations()) stored.push(await host.agent.getConversation(c.id));
+  assert.ok(!JSON.stringify(stored).includes('knowledge_freshness'), 'the line is sent with the message, never stored');
+
+  // The patch tools answer from what the check saved.
+  const before = calls.length;
+  const found = await host.toolbox.call('search_patch_notes', { query: 'Frost Ring' });
+  assert.equal(found.ok, true, JSON.stringify(found).slice(0, 300));
+  assert.deepEqual(found.data.patches.map((p) => [p.version, p.pob_relation]), [['9.1.0b', 'after'], ['9.1.0', 'before']]);
+  assert.equal(calls.length, before, 'no new request: both notes were saved by the check');
+
+  // Switch on: the app's start() is allowed now, and a check that just ran is not repeated.
+  host.config.set({ freshness: true });
+  host.freshness.start();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(calls.length, before);
   await host.shutdown();
 });
 

@@ -97,6 +97,14 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   personagem e de PoB dele são internas: `import_build` recusa esses links antes de qualquer pedido
   (`details.reason: 'ninja-link'`; a tela mostra `build.err.NINJA_LINK`) e o prompt manda pedir o código do PoB.
   Nunca reabra esses endpoints sem o dono decidir.
+- Base de conhecimento (D34, `knowledge/patches.cjs`, `pob-release.cjs`, `freshness.cjs`, `build-lab.md` §4.4): notas de
+  patch pela poe2wiki.net (os pedidos passam pelo serviço da wiki; a chave `wiki` desliga também as ferramentas de
+  patch), anúncios pelo feed da Steam, versão publicada do PoB2 por dois arquivos fixos em `raw.githubusercontent.com`
+  (sem a API REST do GitHub) e o frescor de tudo, com os patches que saíram depois do PoB2 local. O app só avisa:
+  nunca baixa nem atualiza o PoB2. Conferências em segundo plano só no app (`backgroundChecks` em `main.cjs`), com o
+  Build Lab e "Manter a base atualizada" ligados. Textos da wiki e da Steam ficam só no cache do jogador: nunca traga
+  nota de patch para o repositório; `test:copilot-patches` usa páginas inventadas (`-patches-live` usa rede real). O
+  fórum oficial da GGG não é lido; ligar essa leitura é decisão do dono.
 - Esforço de raciocínio (D30): seletor no chat, salvo por provedor (`copilot:effort`).
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build

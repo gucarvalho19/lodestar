@@ -5,6 +5,12 @@ export interface Config {
   /** Read the RePoE game data export when the model asks (docs/copiloto/build-lab.md §4.2). On by default; `save()` without this field keeps the saved value. */
   repoe?: boolean;
   /**
+   * Keep the knowledge base up to date (D34): check for new game patches, a newer PoB2 and a newer data export when
+   * the app opens and every few hours. On by default; off = only when the player clicks "check now". `save()`
+   * without this field keeps the saved value.
+   */
+  freshness?: boolean;
+  /**
    * Read poe2db.tw pages through Firecrawl when the model asks (docs/copiloto/integracao-ui.md §2.4). Off by default;
    * `save()` without this field keeps the saved value.
    */
@@ -79,6 +85,76 @@ export interface EffortStatus {
   value: Effort;
   options: Effort[];
 }
+/** A game patch as the freshness state lists it. `release_date` is a calendar day (YYYY-MM-DD) or null. */
+export interface PatchRef {
+  version: string;
+  release_date: string | null;
+  url: string;
+}
+/** A patch against the release date of the player's PoB2. */
+export type PatchRelation = 'after' | 'same_day' | 'before' | 'unknown' | 'date_unknown';
+/** `current`: matches the newest known; `behind`: a newer one is published; `unknown`: not checked; `off`: the source is turned off. */
+export type FreshnessState = 'current' | 'behind' | 'unknown' | 'off';
+export interface SourceError {
+  code: string;
+  at?: string;
+  retry_after_s?: number;
+}
+interface FreshnessSource {
+  status: FreshnessState;
+  /** Why it is not checked or off (NEVER_CHECKED, NETWORK, RATE_LIMITED, SOURCE_OFF, NO_POB...), or the code of the last failure. */
+  reason: string | null;
+  /** The last good check is more than a day old. */
+  stale: boolean;
+  /** When the source last answered (ISO), or null. */
+  checked_at: string | null;
+  error: SourceError | null;
+}
+/**
+ * How up to date the knowledge base is (docs/copiloto/build-lab.md §4.4, D34). Read from what is saved: asking for the
+ * status never makes a request. The backend sends codes, versions and dates; the screen writes the sentences.
+ */
+export interface Freshness {
+  /** The "keep the base up to date" switch. */
+  enabled: boolean;
+  /** Background checks run only while this is true (the Build Lab is on). */
+  active: boolean;
+  checking: boolean;
+  checked_at: string | null;
+  next_check_at: string | null;
+  interval_hours: number;
+  game: FreshnessSource & { latest: PatchRef | null; patches_known: number; notes_saved: number; source: string | null; license: string | null };
+  pob: FreshnessSource & {
+    local: { version: string; date: string | null } | null;
+    latest: { version: string; date: string | null; url: string } | null;
+    /** What the published versions newer than the local one changed (lines of PoB2's changelog, as data). */
+    changes: { version: string; date: string | null; lines: string[]; total_lines: number; truncated?: boolean }[];
+    source: string | null;
+  };
+  repoe: FreshnessSource & { local: { versions: string[]; tables: number } | null; latest: { version: string } | null };
+  /** Game patches that are not older than the player's PoB2; null when the PoB2 date or the patch list is unknown. */
+  patches_after_pob: { basis: { pob_version: string; pob_date: string }; patches: (PatchRef & { relation: PatchRelation })[] } | null;
+  recent_patches: (PatchRef & { relation: PatchRelation })[];
+  /** Publisher announcements (Steam news feed): titles and links, as data. */
+  announcements: {
+    enabled: boolean;
+    items: { id: string; title: string; url: string | null; date: string | null; author?: string; excerpt?: string }[];
+    fetched_at: string | null;
+    error: SourceError | null;
+    source: string | null;
+  };
+  /** What is new since the player last closed the notice; null when nothing is. */
+  notice: { patches: PatchRef[]; pob: { local: string; latest: string; date: string | null; url: string } | null } | null;
+}
+/** The knowledge-base calls of the bridge (`window.exilado.copilot.freshness`). Main window only. */
+export interface FreshnessApi {
+  /** The player clicked "check now": asks every source that is on. Never fails; a source that did not answer stays "not checked". */
+  check(): Promise<Status>;
+  /** The player closed the "new patch / new PoB2" notice. Answers with the new status (`freshness.notice: null`). */
+  dismiss(): Promise<Status>;
+  /** Called after every check (also the background ones): read the status again. */
+  listen(cb: (payload: Record<string, never>) => void): () => void;
+}
 export interface Status {
   config: Config;
   effort?: EffortStatus;
@@ -88,6 +164,8 @@ export interface Status {
   /** The PoB2 folder in use; `null` when there is none. */
   pob: PobStatus | null;
   pobChange: PobVersionChange | null;
+  /** Missing in an old backend; null when the knowledge services are not built. */
+  freshness?: Freshness | null;
   keys: string[];
   models?: Record<string, string>;
   providers?: { id: string; ready: boolean; reasonCode?: string }[];

@@ -188,6 +188,53 @@ próxima mensagem e fica salvo por provedor.
 Não conferido: nenhum servidor `openai-compatible` foi testado com `reasoning_effort`; um servidor que recuse o campo
 devolve erro, e a saída é voltar para "Padrão".
 
+### 4.4 Base de conhecimento sempre atualizada (D34)
+
+O que o agente sabe do jogo tem data. Este bloco mantém três datas à vista e faz o agente levar isso em conta: o patch
+mais novo do jogo, a versão do PoB2 do jogador contra a publicada, e a versão do catálogo RePoE. Fontes, pedidos,
+cache e licenças estão em [`dados.md`](dados.md), fonte 9.
+
+- **Arquivos:** `main/src/copilot/knowledge/patches.cjs` (notas de patch), `pob-release.cjs` (PoB2 publicado) e
+  `freshness.cjs` (junta tudo e agenda). Criados em `createCopilot` (`index.cjs`): `services.patches`,
+  `services.pobRelease`, `services.freshness`.
+- **Ferramentas** (grupo `knowledge`):
+
+  | Ferramenta | Para quê |
+  |---|---|
+  | `list_game_patches` | os patches conhecidos, do mais novo para o mais antigo: versão, data, URL da nota, se a nota está guardada e `pob_relation` |
+  | `get_patch_notes` | a nota de um patch em texto (`version` ou `"latest"`), inteira aos pedaços, uma seção (`section`) ou a partir de uma linha (`find`) |
+  | `search_patch_notes` | o que os patches dizem de um termo: por patch, a seção e o trecho; olha os `versions` mais novos e toda nota antiga já guardada |
+
+  As três levam `pob_relation` (`after`, `same_day`, `before`, `unknown`) em relação ao PoB2 do jogador.
+  `get_game_version_info` passa a trazer `freshness`, com o mesmo estado da tela. Com a chave `wiki` desligada as
+  três saem da oferta, porque todo pedido delas vai à poe2wiki.net.
+- **O que o agente recebe sem pedir:** o campo `knowledge_freshness` no `<app_context>` de cada mensagem
+  (`agent/agent.cjs`, texto montado por `freshness.contextNote()`): patch mais novo e data, PoB2 local e, se houver, o
+  publicado, e os patches depois do PoB2. Não é gravado na conversa. O prompt de sistema (`agent/system-prompt.md`)
+  continua fixo e manda: procurar nos patches posteriores ao PoB2 antes de afirmar como algo funciona hoje; se um
+  deles cita a skill ou o item de uma simulação, dar o número do motor e dizer que pode estar desatualizado, por qual
+  patch, e que só o PoB2 atualizado confirma. O agente não corrige número de cabeça.
+- **Quando confere:** ao abrir o app, se a última conferência tem mais de 1 hora, e depois a cada 6 horas; só com o
+  Build Lab ligado e "Manter a base atualizada" ligado (padrão ligado, chave `freshness` da configuração). O app
+  liga isso com `registerCopilot({ backgroundChecks: true })` em `main/src/main.cjs`; fora do app (CLI, MCP, testes)
+  nada é pedido em segundo plano. Cada conferência são poucos pedidos a endereços fixos; na primeira vez baixa também
+  as notas das 4 versões mais novas.
+- **Sem rede:** nada quebra. A fonte fica "não conferido" com o motivo, o cache continua valendo e as respostas dizem
+  de quando ele é.
+- **Tela:** Configurações → Fontes de dados → "Base de conhecimento" (`ui/src/features/settings/KnowledgeBlock.tsx`):
+  uma linha por fonte com o que há neste computador, o mais novo conhecido e a situação (em dia, há versão nova, não
+  conferido), os patches que saíram depois do PoB2, o que muda no PoB2 publicado, os anúncios recentes, o botão
+  "Verificar agora" e o interruptor. Quando aparece patch ou PoB2 novo, um aviso que dá para dispensar entra na Visão
+  geral e no Mercado (`KnowledgeNotice`, dentro de `EngineNotices`), com o link da fonte. A primeira conferência não
+  gera aviso de patch: ela só registra o ponto de partida.
+- **IPC** (`ipc/copilot.ts`): `Status.freshness` (tipo `Freshness`), `config.freshness`,
+  `copilot.freshness.check()` (`copilot:freshness-check`), `.dismiss()` (`copilot:freshness-dismiss`) e
+  `.listen(fn)` (`copilot:freshness-changed`, sem dados: a tela lê o status de novo). Os dois pedidos só valem da
+  janela principal. O backend simulado (`LODESTAR_COPILOT_MOCK=1`) roda os mesmos serviços sobre páginas inventadas.
+- **O app não atualiza o PoB2.** Ele avisa que há versão nova e mostra o changelog; atualizar é pelo próprio PoB2.
+- **Como ver:** `npm run dev` com `GDE_USER_DATA=<pasta de teste>`, Build Lab ligado, Configurações → Fontes de dados.
+  Arquivos gravados: `<pasta>/copilot/patches/`, `pob-release.json` e `freshness.json`.
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | a, b }`, só com ids. O agente
@@ -239,6 +286,7 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 | Comando | O que cobre |
 |---|---|
 | `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
+| `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
 | `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC |

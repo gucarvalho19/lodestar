@@ -256,6 +256,47 @@ try {
   assert.equal((await invoke('save', config)).config.wiki, true);
   console.log('OK IPC wiki (mock): default, validation, save, reopen and re-enable');
   {
+    // Knowledge base (D34, mock): the real freshness service over invented pages; nothing leaves the computer.
+    await assert.rejects(from(overlay)('freshness-check'), 'the check is asked from the main window only');
+    await assert.rejects(from(overlay)('freshness-dismiss'));
+    let signals = 0;
+    sender.on('copilot:freshness-changed', () => signals++);
+    let st = await invoke('freshness-check');
+    assert.equal(st.config.freshness, true, 'on by default');
+    let f = st.freshness;
+    assert.deepEqual(
+      [f.enabled, f.checking, f.game.status, f.game.latest.version, f.pob.status, f.pob.local.version, f.pob.latest.version, f.repoe.status],
+      [true, false, 'current', '9.1.0c', 'behind', '0.26.0', '9.9.0', 'current'],
+      JSON.stringify(f).slice(0, 600),
+    );
+    assert.match(f.game.latest.url, /^https:\/\/www\.poe2wiki\.net\/wiki\/Version_/);
+    assert.ok(f.checked_at && f.game.checked_at && f.pob.checked_at);
+    assert.deepEqual(f.patches_after_pob.patches.map((p) => [p.version, p.relation]), [['9.1.0c', 'after']]);
+    assert.deepEqual(f.recent_patches.map((p) => p.version), ['9.1.0c', '9.1.0b', '9.1.0']);
+    assert.equal(f.pob.changes[0].version, '9.9.0');
+    assert.deepEqual([f.notice.patches.map((p) => p.version), f.notice.pob.latest], [['9.1.0c'], '9.9.0']);
+    assert.ok(signals >= 1, 'the window is told when a check ends');
+    st = await invoke('freshness-dismiss');
+    assert.equal(st.freshness.notice, null);
+    assert.equal(st.freshness.pob.status, 'behind', 'closing the notice does not change the state');
+    for (const n of ['list_game_patches', 'get_patch_notes', 'search_patch_notes']) assert.ok(st.tools.includes(n), n);
+    const hit = await invoke('call', 'search_patch_notes', { query: 'Mock Nova' });
+    assert.deepEqual(hit.data.patches.map((p) => p.version), ['9.1.0c', '9.1.0']);
+    await assert.rejects(invoke('save', { ...st.config, freshness: 'no' }));
+    st = await invoke('save', { ...st.config, freshness: false });
+    assert.deepEqual([st.config.freshness, st.freshness.enabled, st.freshness.next_check_at], [false, false, null]);
+    await stop();
+    stop = registerCopilot({ ...deps, mock: true });
+    st = await invoke('status');
+    assert.equal(st.config.freshness, false, 'the switch is saved');
+    assert.equal(st.freshness.game.latest.version, '9.1.0c', 'what was saved still answers with the switch off');
+    assert.equal(st.freshness.notice, null, 'the closed notice stays closed after a restart');
+    const { freshness: _f, ...rest } = st.config;
+    assert.equal((await invoke('save', rest)).config.freshness, false, 'save() without the field keeps the saved value');
+    assert.equal((await invoke('save', { ...st.config, freshness: true })).freshness.enabled, true);
+    console.log('OK IPC knowledge base (mock): status, check now, notice and dismiss, switch saved, patch tools, sender');
+  }
+  {
     let st = await invoke('status');
     assert.equal(st.config.poe2db, false);
     assert.deepEqual([st.poe2db.enabled, st.poe2db.key, st.poe2db.reason], [false, false, 'OFF']);
@@ -483,6 +524,16 @@ const host = createCopilotHost({
 const shutdown = registerCopilot({ ...deps, host, mock: false });
 try {
   const { config, tools } = await invoke('status');
+  {
+    // Knowledge base (host): the state comes with the status, read from what is saved; nothing was asked.
+    const st = await invoke('status');
+    assert.equal(st.config.freshness, true);
+    assert.deepEqual([st.freshness.enabled, st.freshness.active, st.freshness.game.status, st.freshness.game.reason, st.freshness.pob.latest, st.freshness.notice], [true, false, 'unknown', 'NEVER_CHECKED', null, null]);
+    for (const n of ['list_game_patches', 'get_patch_notes', 'search_patch_notes']) assert.ok(st.tools.includes(n), n);
+    assert.equal((await invoke('save', { ...st.config, freshness: false })).config.freshness, false);
+    assert.equal(host.config.get().freshness, false);
+    assert.equal((await invoke('save', { ...st.config, freshness: true })).freshness.enabled, true);
+  }
   assert(tools.includes('simulate_item'));
   assert.equal(config.enabled, false);
   assert.equal(config.wiki, true);

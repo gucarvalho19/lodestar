@@ -67,8 +67,10 @@ const SKIP_TAG = new Set(['style', 'script', 'noscript', 'sup', 'audio', 'video'
 /**
  * Rendered MediaWiki HTML -> [{ level, title, text }]: level 0 is the text before the first heading.
  * Lists become "- item", table rows become "a | b | c". Tags, scripts, tooltips and navigation are dropped.
+ * With `indentLists`, an item of a list inside another list keeps two spaces per level in front of its "- ", so a
+ * reader can tell which lines belong to which item (patch notes: knowledge/patches.cjs).
  */
-function htmlToSections(html) {
+function htmlToSections(html, { indentLists = false } = {}) {
   const src = String(html || '').slice(0, MAX_HTML_CHARS).replace(/<!--[\s\S]*?-->/g, '');
   const sections = [{ level: 0, title: '', buf: [] }];
   let cur = sections[0];
@@ -105,7 +107,10 @@ function htmlToSections(html) {
       const inCell = stack.includes('td') || stack.includes('th');
       if (tag === 'br') emit(inCell ? ' ' : '\n');
       else if (/^h[1-6]$/.test(tag)) heading = { level: Number(tag[1]), buf: [] };
-      else if (tag === 'li') emit('\n- ');
+      else if (tag === 'li') {
+        const depth = indentLists ? stack.filter((x) => x === 'ul' || x === 'ol').length : 1;
+        emit(`\n${'  '.repeat(Math.max(0, depth - 1))}- `);
+      }
       else if (tag === 'tr') {
         emit('\n');
         cellInRow = 0;
@@ -138,8 +143,11 @@ function htmlToSections(html) {
         // eslint-disable-next-line no-control-regex
         .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
         .split('\n')
-        .map((l) => l.replace(/[ \t]+/g, ' ').replace(/(?:\s*\|\s*)+$/, '').trim())
-        .filter((l) => l && l !== '-')
+        .map((l) => {
+          const lead = indentLists ? /^((?: {2})+)- /.exec(l)?.[1] || '' : '';
+          return lead + l.replace(/[ \t]+/g, ' ').replace(/(?:\s*\|\s*)+$/, '').trim();
+        })
+        .filter((l) => l.trim() && l.trim() !== '-')
         .join('\n')
         .slice(0, MAX_PAGE_CHARS),
     }))
@@ -399,7 +407,17 @@ function createWiki({ dataDir, fetchImpl, log = () => {}, now = () => Date.now()
     return { enabled: isEnabled(), host: HOST, requests, last_error: lastError, blocked_until: iso(client?.blocked?.(HOST) || NaN) };
   }
 
-  return { search, getPage, status, isEnabled };
+  /**
+   * One call to the wiki API for another service of the app (the patch notes, knowledge/patches.cjs), through the same
+   * client: the same switch, one request at a time, the same pause, the same cap per window and the same blocks.
+   * `params` are MediaWiki API parameters built by that service from fixed values and page ids, never player data.
+   */
+  function request(params, { signal } = {}) {
+    requireEnabled();
+    return api(params, signal);
+  }
+
+  return { search, getPage, status, isEnabled, request };
 }
 
 module.exports = { createWiki, htmlToSections, cleanTitle, pageUrl, HOST, SOURCE, LICENSE };

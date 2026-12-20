@@ -77,6 +77,7 @@ function registerIpc() {
     host,
     startupError,
     mock,
+    backgroundChecks: true,
     dataDir: path.join(app.getPath('userData'), 'copilot'),
   });
 }

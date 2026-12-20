@@ -655,6 +655,34 @@ computador e nenhuma chave real é conferida:
   simulado chamar `get_poe2db_page`: a página é sempre a mesma, inventada (nada do poe2db.tw), "copiada" duas horas
   antes do pedido, e custa 1 crédito na primeira leitura (`usage` conta).
 
+## 2.5 Base de conhecimento: frescor, "Verificar agora" e aviso de versão nova (D34)
+
+O que é e de onde vem: [`build-lab.md`](build-lab.md) §4.4 e [`dados.md`](dados.md) fonte 9. Tela:
+`ui/src/features/settings/KnowledgeBlock.tsx` (bloco em Configurações → Fontes de dados e o aviso `KnowledgeNotice`).
+
+| Membro | Canal | O que faz |
+|---|---|---|
+| `status()` → `Status.freshness` | `copilot:status` | O estado inteiro (tipo `Freshness`), lido do que está salvo: pedir o status não vai à rede. `null` quando o backend não tem o serviço. |
+| `save(config)` com `config.freshness: boolean` | `copilot:save` | Liga ou desliga as conferências em segundo plano. Campo opcional: uma tela que não o manda mantém o valor salvo. Padrão ligado. |
+| `freshness.check()` | `copilot:freshness-check` | "Verificar agora": manda as fontes ligadas conferirem, espera e devolve o `Status` novo. Nunca falha: fonte que não respondeu fica `unknown` com `reason` e `error`. Só a janela principal. |
+| `freshness.dismiss()` | `copilot:freshness-dismiss` | O jogador fechou o aviso: o que é mais novo agora deixa de ser novidade. Devolve o `Status` novo. Só a janela principal. |
+| `freshness.listen(fn)` | `copilot:freshness-changed` | Avisa, sem dados, que uma conferência terminou; a tela lê o status de novo (`useFreshnessSync` em `settings/lib.ts`). |
+
+Campos de `Freshness` que a tela usa: `enabled` (o interruptor), `active` (Build Lab ligado), `checking`,
+`checked_at`, `next_check_at`, `interval_hours`; por fonte (`game`, `pob`, `repoe`) `status` (`current`, `behind`,
+`unknown`, `off`), `reason`, `stale`, `local`, `latest`, `checked_at`, `error`; `patches_after_pob`
+(`{ basis, patches[] }` com `relation` `after`, `same_day` ou `date_unknown`); `recent_patches`; `announcements`;
+`pob.changes` (linhas do changelog do PoB2 publicado); `notice` (`{ patches[], pob }` ou `null`).
+
+O backend manda códigos e a tela escreve o texto (D21): `kb.*` em `ui/src/features/settings/text.ts`, pt-BR e en.
+A situação não usa verde nem vermelho (`ui/DESIGN.md`): "há versão nova" é âmbar, "não conferido" é cinza tracejado.
+
+O host (`createCopilotHost`) expõe `host.freshness = { state, start, check, dismissNotice, onChange }` e não começa
+conferência sozinho: quem chama `start()` é o `copilot-ipc.cjs`, quando a janela principal pede o status ou salva a
+configuração, e só se `registerCopilot` recebeu `backgroundChecks: true` (o `main.cjs` passa). O backend simulado
+(`LODESTAR_COPILOT_MOCK=1`) roda os serviços de verdade sobre páginas inventadas e já abre com um aviso para a tela
+poder ser vista.
+
 ## 3. Ferramentas
 
 56 ferramentas em seis grupos, 54 em oferta por padrão (as duas do PoE2DB só com o interruptor e a chave; o sexto grupo é `craft`, D19: chance e custo de um passo de craft; `ferramentas.md`, "Craft"). A lista completa, com argumentos, forma de `data` e um exemplo real de cada, está em
