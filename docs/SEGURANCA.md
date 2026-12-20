@@ -47,6 +47,15 @@ Releases deste repositório e confere o tamanho e o SHA-256 informados pelo GitH
 instala. Enquanto não houver release, a verificação responde que você está na versão mais recente. O Windows pode mostrar o aviso do
 SmartScreen porque o executável ainda não é assinado.
 
+## Path of Building 2 baixado pelo app
+
+Só se você escolher "Gerenciado pelo Lodestar" em Configurações → Path of Building 2 (`docs/decisoes.md` D36). O app
+baixa do repositório oficial `PathOfBuildingCommunity/PathOfBuilding-PoE2`, por HTTPS e só de
+`raw.githubusercontent.com`, os arquivos que o motor de cálculo usa (Lua, DLLs e dados; nenhum `.exe`), confere o SHA-1 de
+cada um com a lista publicada, recusa nome de arquivo que sairia da pasta e só passa a usar a versão nova depois de um
+cálculo de teste; a anterior fica guardada para voltar. Nada do que foi baixado é executado além do que o motor já
+roda numa pasta sua: os `.lua` do PoB2 pelo `lua51.dll`, num processo separado. A sua pasta do PoB2 nunca é alterada.
+
 ## Aviso
 
 Nenhuma ferramenta de terceiros é aprovada oficialmente pela GGG, e ela pode mudar as regras a qualquer momento.
@@ -98,6 +107,15 @@ Always from a key press or click of yours, only with PoE2 focused:
 
 The app only downloads from this repository's Releases page and checks the file before installing. Windows may show the
 SmartScreen warning because the executable is not signed yet.
+
+## Path of Building 2 downloaded by the app
+
+Only if you pick "Managed by Lodestar" in Settings → Path of Building 2. The app downloads from the official repository
+`PathOfBuildingCommunity/PathOfBuilding-PoE2`, over HTTPS and only from `raw.githubusercontent.com`, the files the
+calculation engine uses (Lua, DLLs and data; no `.exe`), checks the SHA-1 of each one against the published list, refuses
+any file name that would leave the folder and only starts using the new version after a test calculation; the previous
+one is kept to go back to. Nothing downloaded is run beyond what the engine already runs in a folder of yours: PoB2's
+`.lua` files through its `lua51.dll`, in a separate process. Your own PoB2 folder is never changed.
 
 ## Notice
 

@@ -393,6 +393,39 @@ await test('engine: PoB path order argument > config > env', async () => {
   assert.equal(e3.resolvePobPath().source, 'discovery');
 });
 
+await test('engine: idleMs says when no PoB2 call is running; the folder is asked again after shutdown (managed copy, D36)', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'idle-'));
+  const other = path.join(dir, 'outra-pasta');
+  fs.cpSync(FAKE_POB, other, { recursive: true });
+  let folder = FAKE_POB;
+  const worker = fakeWorker();
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const request = worker.request.bind(worker);
+  let started = false;
+  worker.request = async (method, params) => {
+    started = true;
+    await gate;
+    return request(method, params);
+  };
+  const engine = createEngine({ dataDir: dir, pobPath: () => folder, worker, env: {}, discover: false });
+  assert.equal(engine.idleMs(), Infinity, 'no call yet');
+  const running = engine.importBuild({ input: TITAN });
+  for (let i = 0; i < 400 && !started; i++) await new Promise((r) => setTimeout(r, 5));
+  const during = engine.idleMs();
+  release();
+  await running;
+  assert.ok(started, 'the PoB2 call started');
+  assert.equal(during, 0, 'a call is running');
+  const after = engine.idleMs();
+  assert.ok(after >= 0 && after < 5000, `just ended: ${after}`);
+  // Another folder (the managed copy changed version): the engine stays usable after shutdown and reads the new one.
+  assert.equal(path.resolve(engine.resolvePobPath().path), path.resolve(FAKE_POB));
+  folder = other;
+  await engine.shutdown();
+  assert.equal(path.resolve(engine.resolvePobPath().path), path.resolve(other));
+});
+
 await test('engine: import (XML and code), naming, active build, cache, serialization', async () => {
   const { engine, worker } = newEngine();
   const a = await engine.importBuild({ input: TITAN });

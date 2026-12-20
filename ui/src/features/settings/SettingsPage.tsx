@@ -57,8 +57,8 @@ const BLOCKS: BlockDef[] = [
   {
     id: 'pob',
     section: 'pob',
-    keys: ['settings.pob.title', 'settings.pob.desc', 'settings.pob.folder'],
-    words: 'pob pob2 path of building pasta folder versao version motor engine',
+    keys: ['settings.pob.title', 'settings.pob.desc', 'settings.pob.folder', 'settings.pob.origin', 'settings.pob.origin.managed', 'settings.pob.m.auto'],
+    words: 'pob pob2 path of building pasta folder versao version motor engine baixar download atualizar update gerenciado managed',
     render: (s) => <PobBlock status={s} />,
   },
   { id: 'wiki', section: 'sources', keys: ['cp.wiki', 'cp.wikiHint'], words: 'wiki poe2wiki fonte source', render: (s) => <WikiBlock status={s} /> },

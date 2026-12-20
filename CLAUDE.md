@@ -98,6 +98,10 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   (`details.reason: 'ninja-link'`; a tela mostra `build.err.NINJA_LINK`) e o prompt manda pedir o código do PoB.
   Nunca reabra esses endpoints sem o dono decidir.
 - Esforço de raciocínio (D30): seletor no chat, salvo por provedor (`copilot:effort`).
+- PoB2 gerenciado (D36, `main/src/pob/pob-managed.cjs`, `build-lab.md` §4.4): segunda origem do PoB2, baixada do
+  repositório oficial para `<userData>/pob2/<versão>` (só o motor, conferido pelo SHA-1 do manifest, com cálculo de
+  teste antes da troca). Nenhum arquivo do PoB2 entra no repositório; `test:pob-managed` usa rede e arquivos
+  inventados; a pasta do jogador nunca é alterada; atualizar sozinho é desligado por padrão (`AUTO_UPDATE_DEFAULT`).
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.

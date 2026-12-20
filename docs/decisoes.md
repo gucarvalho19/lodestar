@@ -1190,3 +1190,89 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   mais curta que os outros (5 passos no ato 6) e revisão da rota pela comunidade; decidir se a leitura do log deve
   pausar o cronômetro quando estiver desligada (hoje ele segue o jogo aberto); `docs/PRIVACIDADE.md` e
   `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D27).
+
+## D36: PoB2 gerenciado pelo app: o motor de cálculo baixado do repositório oficial (feita na branch `gucarvalho19/pob-gerenciado`, 2026-12-20; merge na `main` depende do usuário)
+
+- **Contexto:** até aqui o jogador instalava o Path of Building 2 e apontava a pasta; "o app não baixa o PoB2"
+  (`docs/copiloto/build-lab.md` §7, `NOTICE.md`). O dono pediu o motor sempre na versão mais nova, mantido pelo app.
+  Esta decisão **revisa** aquela regra: baixar passa a ser uma segunda origem, escolhida pelo jogador. "Pasta minha"
+  continua igual, e a pasta do jogador nunca é alterada pelo app.
+- **Decisão:**
+  1. **Duas origens** em Configurações → Path of Building 2: "Pasta minha" (como sempre) ou "Gerenciado pelo
+     Lodestar". No primeiro uso há o atalho "Baixar o Path of Building 2". A origem só muda qual pasta o motor lê
+     (`main/src/app/pob-managed-host.cjs`: `pobPath()` dá a cópia gerenciada quando ela é a origem, senão a pasta
+     salva pelo jogador); a pasta salva por ele fica guardada para quando voltar.
+  2. **Instalação por arquivo, a partir do `manifest.xml`** (forma b), tanto na primeira vez quanto nas atualizações,
+     e **só o que o motor headless lê**: `.lua`, DLLs do runtime Lua e dados; imagens, fontes e `.exe` ficam de fora
+     (`SKIP_RE` em `main/src/pob/pob-managed.cjs`). É o mesmo caminho do atualizador do próprio PoB2
+     (`UpdateCheck.lua`): cada arquivo vem de `raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/`
+     e é conferido pelo SHA-1 do manifest. O zip portátil (forma a) foi descartado: são 495 MB para usar cerca de 80,
+     pediria um leitor de zip com proteção de zip slip e traria o `.exe` para a pasta de dados. Consequência aceita: a
+     cópia gerenciada não abre a janela do PoB2; quem quer o programa completo instala o dele e usa "Pasta minha".
+  3. **Versão publicada** lida do `manifest.xml` da branch `master` (um GET, sem a API REST do GitHub); os arquivos
+     são baixados da tag `v<versão>`, e de `master` se a tag não tiver manifest.
+  4. **Onde fica:** `<userData>/pob2/<versão>/` (estado em `<userData>/pob-managed.json`), ou
+     `<pasta escolhida>/lodestar-pob2/<versão>/` se o jogador escolher outra pasta base no diálogo do sistema. Nada
+     no repositório nem no instalador. Ficam em disco a versão em uso e a anterior; as mais velhas saem.
+  5. **Segurança da instalação:** só GET por HTTPS a um host e um repositório fixos, redirecionamento recusado e
+     endereços `Source` do manifest conferidos contra esse prefixo; limites de tamanho (manifest 4 MiB, arquivo
+     96 MiB, total 1 GiB, 20.000 arquivos); nome de arquivo conferido antes de montar qualquer caminho (sem `..`,
+     unidade, caminho absoluto, nome reservado do Windows, `manifest.xml` ou `first.run`); espaço livre conferido
+     antes (400 MiB); tudo montado em `<base>/.staging/<versão>`, validado com `validatePobPath`, movido com um
+     `rename` e testado com **um cálculo de verdade** num processo próprio do motor (`pob-managed-smoke.cjs`) antes
+     de virar a versão em uso. A troca é uma gravação atômica do arquivo de estado e só acontece sem turno de chat
+     rodando e com o motor parado há 5 s; enquanto isso a versão fica como "pronta". Falhou a conferência ou o
+     cálculo: a nova é descartada e a anterior continua. "Usar a versão anterior" troca as duas de lugar.
+     Cancelar para no meio; a tentativa seguinte aproveita o que já foi conferido.
+  6. **Modelo de confiança** igual ao de uma pasta do jogador: nada do que foi baixado é executado pelo app além do
+     que o motor já roda, os `.lua` do PoB2 pelo `lua51.dll` dentro do processo separado do PoB2
+     (`pob-host-process.cjs`). A página nunca informa pasta nem endereço: pede "baixar", "voltar" ou "outra pasta"
+     (`ipc/pob-managed.ts`), e só a janela principal é atendida.
+  7. **Atualizar sozinho: desligado por padrão.** É decisão do dono; o padrão é uma constante só
+     (`AUTO_UPDATE_DEFAULT` em `pob-managed.cjs`). Ligado, o app confere 15 s depois de abrir e a cada 6 h, baixa em
+     segundo plano e troca quando nenhum cálculo estiver rodando. Desligado, nenhum pedido sai sem clique. A versão
+     da qual o jogador voltou e a que falhou no cálculo de teste não são reinstaladas sozinhas.
+  8. **Depois da troca:** o processo do PoB2 é encerrado e o próximo cálculo sobe na pasta nova; o índice de
+     conhecimento é refeito (a chave do cache já depende da versão, D22); o aviso de mudança de versão aparece
+     (D16). `TESTED_POB_VERSIONS` continua sem bloquear nada.
+- **Observado (2026-12-20):**
+  - Tamanhos: o zip portátil da 0.27.0 tem 495.499.301 bytes; uma pasta instalada da 0.26.0 tem 474 MB, dos quais
+    367 MB são imagens de `TreeData`. O manifest da 0.27.0 lista 2.105 arquivos: 1.318 entram (1.283 `.lua`, 26 DLLs,
+    6 `.json`, 2 `.txt`, 1 `.md`) e 787 ficam de fora. Da 0.26.0 para a 0.27.0 mudaram 196 arquivos e entraram 41;
+    cerca de 111 são do motor.
+  - O SHA-1 do manifest para arquivos de texto é o da forma CRLF, e o `raw` entrega LF (`.gitattributes` com
+    `* text=auto`). O `UpdateCheck.lua` do PoB2 aceita o SHA-1 do conteúdo como veio ou convertido para CRLF; o app
+    faz o mesmo (`fileMatches`).
+  - O manifest publicado não traz `branch` nem `platform` em `<Version>`; sem eles o PoB2 entra em modo de
+    desenvolvimento. O manifest gravado na cópia leva `branch="master" platform="win32"`.
+  - Instalação real da 0.27.0 pela linha de comando (`node scripts/pob-managed.mjs install --dir <pasta>`): 1.318
+    arquivos, 80.893.569 bytes, 42 s com o cálculo de teste. No app de desenvolvimento (`GDE_USER_DATA` próprio,
+    `net.fetch` do Electron, CDP): o botão do primeiro uso baixou e trocou em 41 s (37 s de download, 3,7 s de
+    cálculo de teste) e passou ao passo 2; uma build importada foi calculada na cópia ("PoB2 headless 0.27.0");
+    trocar para "Pasta minha" com uma pasta 0.26.0 e voltar reiniciou o motor nas duas vezes, com o aviso da D16, e a
+    pasta do jogador continuou salva.
+  - Controle do "só o motor": uma cópia da 0.26.0 sem os arquivos que a instalação deixa de fora passou
+    `test:copilot-engine` (11 de 11, com os mesmos valores conhecidos da Deadeye) e `test:copilot-plan-engine`
+    (16 de 16).
+  - **0.27.0 contra 0.26.0:** `test:copilot-lab-engine` 13 de 13 nas duas. `test:copilot-engine`: 11 de 11 na
+    0.26.0, 10 de 11 na 0.27.0; `test:copilot-plan-engine`: 16 de 16 na 0.26.0, 15 de 16 na 0.27.0. As duas falhas
+    têm a mesma causa: na 0.27.0 as recompensas de quest da campanha saíram da aba Config (onde vinham marcadas por
+    padrão) e viraram nós da árvore (changelog da 0.27.0: "Quest nodes can now be found on the tree instead of the
+    Config tab"), e o PoB2 não converte builds salvas antes. Na fixture da Deadeye: vida 1.677 → 1.577, EHP
+    47.701 → 37.635, resistências 75/75/75 → 75/55/62, DPS igual (974.002). Na da Stormweaver: 15 a menos em cada
+    resistência, vida 1.586 → 1.490 e Spirit livre negativo (-59), o que o `diagnose_build` passa a marcar como
+    crítico. **Por isso a 0.27.0 não entrou em `TESTED_POB_VERSIONS`**: a tela diz "mais novo que a versão
+    conferida", que é o estado real.
+  - `npm run test:pob-managed`: 14 de 14 com rede simulada e arquivos inventados (`pob-managed-fake.cjs`).
+- **Inferido:** as imagens que faltam só fazem falta para a janela do PoB2 (no headless aparecem como "not found" no
+  log e os números não mudam, conforme o controle acima, feito na 0.26.0); o limite de pedidos do `raw` por IP
+  (cerca de 5.000 por hora, segundo relatos da comunidade) cobre uma instalação de 1.320 pedidos, mas não três
+  seguidas atrás do mesmo NAT; o app trata 429/403 com `Retry-After` e guarda o que já baixou.
+- **Desconhecido:** o limite oficial do `raw.githubusercontent.com` (a GitHub não publica um número); o
+  comportamento atrás de proxy corporativo que reescreva HTTPS; se o PoB2 vai converter builds antigas para os nós de
+  quest numa versão futura; se toda release terá a tag `v<versão>` (hoje tem; sem ela o app usa `master`).
+- **Pendente (decisões do dono):** o padrão de "atualizar sozinho" (hoje desligado); o que fazer com as recompensas
+  de quest em builds salvas antes da 0.27.0 (avisar na tela, oferecer alocar os nós, ou esperar o PoB2), e só então
+  conferir a 0.27.0 e atualizar os valores dos testes; se a cópia gerenciada deve um dia trazer também a janela do
+  PoB2 (o zip); se a troca de pasta base deve oferecer apagar a pasta antiga. A referência a
+  `docs/copiloto/como-testar.md` em `pob-versions.cjs` aponta para um arquivo que não existe mais.

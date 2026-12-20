@@ -188,6 +188,33 @@ próxima mensagem e fica salvo por provedor.
 Não conferido: nenhum servidor `openai-compatible` foi testado com `reasoning_effort`; um servidor que recuse o campo
 devolve erro, e a saída é voltar para "Padrão".
 
+### 4.4 PoB2 gerenciado pelo app
+
+Decisão e medições em `docs/decisoes.md` D36. Código: `main/src/pob/pob-managed.cjs` (o gerenciador, Node puro),
+`pob-managed-smoke.cjs` (o cálculo de teste), `pob-managed-ipc.cjs` (a ponte), `main/src/app/pob-managed-host.cjs` (a
+ligação com o app e com o motor), `ipc/pob-managed.ts` (contrato) e `ui/src/features/settings/PobManaged.tsx` (a tela).
+
+- **O que é baixado:** os arquivos que o motor headless lê (`.lua`, DLLs do Lua, dados), cerca de 80 MB e 1.300
+  arquivos, do repositório oficial `PathOfBuildingCommunity/PathOfBuilding-PoE2` por `raw.githubusercontent.com`,
+  cada um conferido pelo SHA-1 do `manifest.xml`. Imagens, fontes e o `.exe` não vêm: a cópia calcula, mas não abre a
+  janela do PoB2.
+- **Onde fica:** `<userData>/pob2/<versão>/`, ou `<pasta escolhida>/lodestar-pob2/<versão>/`. Estado em
+  `<userData>/pob-managed.json`. Ficam a versão em uso e a anterior.
+- **Ciclo:** baixar em `.staging` → conferir cada arquivo → `validatePobPath` → um cálculo de teste num processo
+  próprio → troca atômica quando nenhum cálculo estiver rodando → motor reiniciado na pasta nova, índice de
+  conhecimento refeito e aviso de mudança de versão (D16). Qualquer falha deixa a versão anterior em uso.
+- **Tela:** origem, versão instalada e publicada, "Baixar"/"Atualizar para X" com progresso e "Cancelar", "Usar a
+  versão anterior", "Atualizar sozinho quando sair versão nova" (desligado por padrão: `AUTO_UPDATE_DEFAULT`), pasta
+  base. Os erros chegam como código (`OFFLINE`, `INTEGRITY`, `NO_SPACE`, `SMOKE_FAILED`, `ENGINE_BUSY`, ...) e a tela
+  escreve o texto (`settings.pob.m.err.*`).
+- **Fora do app:** `npm run pob:managed -- install --dir <pasta de teste>` instala a versão publicada em
+  `<pasta>/pob2/<versão>` e faz o cálculo de teste (`check`, `status` e `rollback` também existem). Use uma pasta
+  fora do repositório: os arquivos do PoB2 nunca entram nele.
+- **Backend simulado** (`LODESTAR_COPILOT_MOCK=1`) e `npm run ui:dev`: um repositório inventado em memória
+  (`pob-managed-fake.cjs`) e um download simulado, com os mesmos campos; nenhum pedido sai.
+- **PoB2 0.27.0:** não está em `TESTED_POB_VERSIONS`. As recompensas de quest passaram da aba Config para nós da
+  árvore, e builds salvas antes perdem vida, resistências e Spirit até os nós serem alocados (D36, "Observado").
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | a, b }`, só com ids. O agente
@@ -219,7 +246,9 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 ## 7. Como testar no app
 
 1. **Abrir:** `npm run dev` com o Node 24.21.0 sozinho no PATH (ver `CLAUDE.md`, "Ambiente").
-2. **PoB2:** em Configurações → Build Lab, escolha a pasta do Path of Building 2 (PoE2). O app não baixa o PoB2.
+2. **PoB2:** em Configurações → Path of Building 2, escolha a origem: "Pasta minha" (a pasta do Path of Building 2
+   que você instalou; o app só lê) ou "Gerenciado pelo Lodestar" (o app baixa o motor de cálculo do repositório
+   oficial; §4.4). No primeiro uso, "Baixar o Path of Building 2" faz a segunda opção em um clique.
 3. **Provedor de IA:** na mesma tela. `claude-code` usa a CLI `claude` já logada na máquina; `anthropic` e
    `openai-compatible` pedem a chave do jogador (guardada com `safeStorage`). Sem provedor, importar, comparar e as telas
    do laboratório funcionam; só o chat fica desligado.
@@ -238,6 +267,7 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 
 | Comando | O que cobre |
 |---|---|
+| `npm run test:pob-managed` | 14 casos do PoB2 gerenciado com rede simulada e arquivos inventados: nomes e manifest, instalação, integridade recusada, saída da pasta e endereço de fora recusados, atualização com troca atômica e volta, cálculo de teste que falha, troca que espera o motor, cancelar e retomar, sem espaço e limites de tamanho, sem rede e limite de pedidos, pasta do jogador intacta, atualizar sozinho desligado por padrão, outra pasta base, ponte da tela |
 | `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |

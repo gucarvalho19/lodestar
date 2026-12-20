@@ -3,6 +3,7 @@
 // It answers the same shapes as the real tools (see ./tool-types.ts) so screens built against it work in the app.
 // Tools it does not know answer `ok: false` with code MOCK_UNSUPPORTED: add them here when a screen needs them.
 import type { Args, Config, ErrorDetails, EventData, Note, NotesChange, Status, Turn } from '@ipc/copilot';
+import type { PobManagedJob, PobManagedReply, PobManagedStatus } from '@ipc/pob-managed';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
 import type { BuildRow, BuildSummary, CalcStats } from './tool-types';
 
@@ -268,6 +269,61 @@ export function createMockBridge(): ExiladoBridge {
       pobPath: firstRun ? '' : 'C:\\PoB2 (simulado)',
       language: 'pt-BR',
     });
+  // Managed PoB2 copy (ipc/pob-managed.ts): a download that takes a few seconds; nothing is fetched or written.
+  const MANAGED_LATEST = '0.27.0';
+  const managedKey = firstRun ? 'pob-managed-firstrun' : 'pob-managed';
+  type ManagedSaved = Pick<PobManagedStatus, 'source' | 'autoUpdate' | 'customDir' | 'current' | 'previous' | 'latest' | 'held'>;
+  const managedListeners = new Set<Listener<PobManagedStatus>>();
+  let managedJob: PobManagedJob | null = null;
+  let managedTimer: ReturnType<typeof setInterval> | undefined;
+  const managedSaved = () => store.get<ManagedSaved>(managedKey, { source: 'folder', autoUpdate: false, customDir: false, current: null, previous: null, latest: null, held: null });
+  const managedStatus = (): PobManagedStatus => {
+    const m = managedSaved();
+    return {
+      ...m,
+      baseDir: m.customDir ? 'D:\\Jogos\\lodestar-pob2' : 'C:\\Users\\simulado\\AppData\\Roaming\\lodestar\\pob2',
+      updateAvailable: !!m.latest && m.current?.version !== m.latest.version,
+      rejected: null,
+      pending: null,
+      job: managedJob,
+      lastError: null,
+      checkError: null,
+    };
+  };
+  const managedReply = (patch: Partial<ManagedSaved> = {}): PobManagedReply => {
+    store.set(managedKey, { ...managedSaved(), ...patch });
+    const next = managedStatus();
+    managedListeners.forEach((cb) => cb(next));
+    return { ok: true, status: next };
+  };
+  const managedInstall = () => {
+    if (managedJob) return;
+    const total = 1318;
+    managedJob = { phase: 'downloading', version: MANAGED_LATEST, filesDone: 0, filesTotal: total, bytes: 0, reused: 0, startedAt: Date.now(), auto: false };
+    managedTimer = setInterval(() => {
+      const job = managedJob;
+      if (!job) return;
+      if (job.phase === 'downloading' && job.filesDone < total) {
+        const filesDone = Math.min(total, job.filesDone + 97);
+        managedJob = { ...job, filesDone, bytes: Math.round((filesDone / total) * 80_893_569) };
+      } else if (job.phase === 'downloading') managedJob = { ...job, phase: 'verifying' };
+      else if (job.phase === 'verifying') managedJob = { ...job, phase: 'testing' };
+      else {
+        clearInterval(managedTimer);
+        managedJob = null;
+        const m = managedSaved();
+        const base = managedStatus().baseDir;
+        managedReply({
+          current: { version: MANAGED_LATEST, path: `${base}\\${MANAGED_LATEST}`, installedAt: Date.now(), bytes: 80_893_569, files: total },
+          previous: m.current && m.current.version !== MANAGED_LATEST ? { version: m.current.version } : m.previous,
+          latest: { version: MANAGED_LATEST, checkedAt: Date.now() },
+          held: null,
+        });
+        return;
+      }
+      managedReply();
+    }, 250);
+  };
   /** Saved secrets, by owner ('anthropic', 'openai-compatible', 'poe2db', 'jev'). Only whether one exists ever leaves here. */
   const secrets = () => store.get<Record<string, boolean>>(`${cfgKey}-secrets`, {});
   const setSecret = (owner: string, value: string | null) => store.set(`${cfgKey}-secrets`, { ...secrets(), [owner]: !!value });
@@ -283,6 +339,11 @@ export function createMockBridge(): ExiladoBridge {
         : { id: 'openai-compatible', ready: false, reasonCode: 'NO_API_KEY' },
   ];
 
+  /** The managed copy when it is the origin in use. */
+  const managedPob = () => {
+    const m = managedSaved();
+    return m.source === 'managed' ? m.current : null;
+  };
   const status = (): Status => {
     const c = config();
     const s = secrets();
@@ -290,16 +351,25 @@ export function createMockBridge(): ExiladoBridge {
     return {
       config: c,
       effort: { value: store.get('effort', ''), options: ['', 'low', 'medium', 'high', 'xhigh', 'max'] },
-      pob: c.pobPath
+      pob: managedPob()
         ? {
-            path: c.pobPath,
-            version: '0.26.0',
-            tested: 'yes',
+            path: managedPob()!.path,
+            version: managedPob()!.version,
+            tested: managedPob()!.version === '0.26.0' ? 'yes' : 'newer',
             tested_latest: '0.26.0',
             build_planner_export: true,
             build_planner_export_since: '0.21.0',
           }
-        : null,
+        : c.pobPath
+          ? {
+              path: c.pobPath,
+              version: '0.26.0',
+              tested: 'yes',
+              tested_latest: '0.26.0',
+              build_planner_export: true,
+              build_planner_export_since: '0.21.0',
+            }
+          : null,
       pobChange: null,
       keys: ['anthropic', 'openai-compatible'].filter((p) => s[p]),
       models: { 'claude-code': 'sonnet', anthropic: 'claude-sonnet-simulado', 'openai-compatible': '' },
@@ -740,6 +810,34 @@ export function createMockBridge(): ExiladoBridge {
     pob: {
       validate: async (pobPath) => ({ ok: true, data: { valid: true, path: pobPath, version: '0.26.0', tested: 'yes' } }),
       pickFolder: async () => null,
+    },
+    pobManaged: {
+      status: async () => ({ ok: true, status: managedStatus() }),
+      check: async () => {
+        await wait(500);
+        return managedReply({ latest: { version: MANAGED_LATEST, checkedAt: Date.now() } });
+      },
+      set: async (patch) => managedReply(patch),
+      install: async () => {
+        managedInstall();
+        return managedReply();
+      },
+      cancel: async () => {
+        clearInterval(managedTimer);
+        managedJob = null;
+        return managedReply();
+      },
+      rollback: async () => {
+        const m = managedSaved();
+        if (!m.previous || !m.current) return { ok: false, code: 'NO_PREVIOUS', error: 'There is no previous version to go back to.', status: managedStatus() };
+        const base = managedStatus().baseDir;
+        return managedReply({ current: { ...m.current, version: m.previous.version, path: `${base}\\${m.previous.version}` }, previous: { version: m.current.version }, held: m.current.version });
+      },
+      pickDir: async (reset) => managedReply({ customDir: reset !== true, current: null, previous: null }),
+      onChanged: (cb) => {
+        managedListeners.add(cb);
+        return () => managedListeners.delete(cb);
+      },
     },
     update: {
       get: async () => update,

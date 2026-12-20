@@ -16,6 +16,7 @@ exports.registerCopilot = ({
   host,
   startupError,
   mock = process.env.LODESTAR_COPILOT_MOCK === '1',
+  managedPob = null, // the PoB2 copy kept by the app (app/pob-managed-host.cjs): its folder is never "the player's"
 }) => {
   const file = path.join(dataDir, mock ? 'mock-settings.json' : 'settings.json');
   let config = {
@@ -147,7 +148,8 @@ exports.registerCopilot = ({
         model: models[c.provider] || '',
         url: c.openaiCompatible.baseUrl,
         language: c.language || 'pt-BR',
-        pobPath: c.pobPath || state.engine?.pob?.path || config.pobPath,
+        // The folder field shows the player's own folder; with the managed copy in use, the engine's folder is not it.
+        pobPath: c.pobPath || (managedPob?.owns(state.engine?.pob?.path) ? '' : state.engine?.pob?.path || config.pobPath),
       };
       keys = Object.fromEntries(
         providers.filter((id) => host.secrets.has(id + '.apiKey')).map((id) => [id, true]),
@@ -262,7 +264,7 @@ exports.registerCopilot = ({
         ...(typeof c.repoe === 'boolean' ? { repoe: c.repoe } : {}),
         ...(typeof c.poe2db === 'boolean' ? { poe2db: c.poe2db } : {}),
         language: c.language,
-        pobPath: c.pobPath,
+        pobPath: managedPob?.owns(c.pobPath) ? old.pobPath : c.pobPath,
         ...(provider
           ? {
               [section[provider]]: {
@@ -561,11 +563,14 @@ exports.registerCopilot = ({
   ipcMain.handle('copilot:note-remove', handlers['note-remove']);
   ipcMain.handle('copilot:note-restore', handlers['note-restore']);
   ipcMain.handle('copilot:notes-clear-orphan', handlers['notes-clear-orphan']);
-  return () => {
+  const stop = () => {
     stopNotes?.();
     for (const id of runs.keys()) agent.cancel(id);
     return core?.shutdown();
   };
+  /** A chat turn is running: the PoB2 folder must not change under it. */
+  stop.busy = () => runs.size > 0;
+  return stop;
 };
 
 /**

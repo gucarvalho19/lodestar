@@ -20,6 +20,8 @@
     "test:updater": "node --no-warnings scripts/test-updater.mjs",
     "test:updater-lodestar": "node --no-warnings scripts/test-updater-lodestar.mjs",
     "test:pob-evaluator": "node --no-warnings scripts/test-pob-evaluator.mjs",
+    "test:pob-managed": "node --no-warnings scripts/test-pob-managed.mjs",
+    "pob:managed": "node --no-warnings scripts/pob-managed.mjs",
     "test:follow-payloads": "node --no-warnings scripts/test-follow-payloads.mjs",
     "test:copilot-core": "node --no-warnings scripts/test-copilot-core.mjs",
     "test:copilot-engine": "node --no-warnings scripts/test-copilot-engine.mjs",

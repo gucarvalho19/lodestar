@@ -258,10 +258,19 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return ownWorker;
   }
 
+  // How long PoB2 has had nothing to do: the managed PoB2 copy only changes version between calculations (D36).
+  let hostCalls = 0;
+  let hostLastAt = 0;
   async function hostCall(method, params, timeoutMs = SESSION_TIMEOUT_MS, fallback) {
-    const res = await getWorker().request(method, params, timeoutMs);
-    if (!res || !res.ok) throw engineError(res, fallback);
-    return res.data;
+    hostCalls++;
+    try {
+      const res = await getWorker().request(method, params, timeoutMs);
+      if (!res || !res.ok) throw engineError(res, fallback);
+      return res.data;
+    } finally {
+      hostCalls--;
+      hostLastAt = Date.now();
+    }
   }
 
   /**
@@ -1007,10 +1016,18 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         return { build: briefMeta(added.meta), revision: added.revision, branch: target, snapshot };
       }),
 
+    /** Milliseconds since the last PoB2 call ended; 0 while one is running; Infinity when none was made yet. */
+    idleMs: () => (hostCalls > 0 ? 0 : hostLastAt ? Date.now() - hostLastAt : Infinity),
+
+    /**
+     * Stops the PoB2 process and forgets what was calculated. The engine stays usable: the next call starts PoB2
+     * again, in whatever folder resolvePobPath() gives then (the managed copy changing version calls this).
+     */
     async shutdown() {
       const w = ownWorker;
       ownWorker = null;
       snapshotCache.clear();
+      pobCache = null;
       if (w) await w.shutdown();
     },
   };

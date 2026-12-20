@@ -53,7 +53,7 @@ export function FirstRun({ status, onLeave }: { status: Status; onLeave(): void 
           <div className="flex flex-col gap-4">
             <p className="text-[0.8125rem] text-muted-foreground">{t('settings.first.pob.d')}</p>
             <PobBlock status={status} compact onSaved={() => setStep(1)} />
-            <p className="text-xs text-muted-foreground">{t('settings.egress.none')}</p>
+            <p className="text-xs text-muted-foreground">{t('settings.first.pob.egress')}</p>
           </div>
         )}
         {id === 'ai' && <AiStep status={status} onDone={() => setStep(2)} />}
