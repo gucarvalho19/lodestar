@@ -2222,7 +2222,10 @@ function M.milestone(params)
 				local key = "quest" .. tostring(quest.Description) .. tostring(quest.Area) .. tostring(quest.Info)
 				local vd = config_var(key)
 				if vd then
-					local off = vd.type == "check" and false or "None"
+					-- Not `vd.type == "check" and false or "None"`: with false in the middle that is always "None", a
+					-- truthy string that leaves a check option on.
+					local off = "None"
+					if vd.type == "check" then off = false end
 					if input[key] ~= off then
 						input[key] = off
 						sync_list_control(key, off)
