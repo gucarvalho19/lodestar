@@ -1205,8 +1205,9 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
      `feeds=steam_community_announcements`, sem chave). Dele ficam título, data e link; o link só é aceito quando
      aponta para a Steam ou para o site do jogo.
   2. **O fórum oficial da GGG não é lido.** É a fonte mais autoritativa, mas não há termos publicados para leitura
-     automática (`docs/copiloto/dados.md` fonte 7, `docs/pesquisa/apis-oficiais-poe2.md`). Ligar essa fonte é decisão
-     do dono e fica em aberto.
+     automática (`docs/copiloto/dados.md` fonte 7, `docs/pesquisa/apis-oficiais-poe2.md`). **Decidido pelo dono
+     (2026-12-20):** a leitura do fórum entra como **opção desligada por padrão**, ligada só pelo jogador. Fica para
+     outra frente; nada disso está implementado ainda.
   3. **Onde ficam os textos:** só no cache do jogador, `<pasta de dados>/copilot/patches/` (`index.json`,
      `notes/v<versão>.json`, `announcements.json`). O texto da wiki é CC BY-NC-SA 3.0 e o da Steam é de quem publicou:
      nada disso entra no repositório nem no instalador, e os testes usam páginas inventadas. Toda resposta leva fonte,
@@ -1262,7 +1263,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   recusa por `maxlag` no meio da primeira conferência (coberto só com rede simulada); uma conversa de verdade com um
   modelo usando `search_patch_notes` numa build (o teste do agente confere que a linha chega ao modelo, não a
   qualidade da resposta).
-- **Pendente (decisões do dono):** ler ou não o fórum oficial da GGG; oferecer ou não um botão para baixar o PoB2 novo
+- **Pendente (decisões do dono):** oferecer ou não um botão para baixar o PoB2 novo
   (hoje o app só avisa); `docs/PRIVACIDADE.md` ganhou uma linha sobre estas conferências, mas o resto do arquivo
   continua descrevendo o Guia inteiro (D27).
 
@@ -1404,10 +1405,15 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
      que o motor já roda, os `.lua` do PoB2 pelo `lua51.dll` dentro do processo separado do PoB2
      (`pob-host-process.cjs`). A página nunca informa pasta nem endereço: pede "baixar", "voltar" ou "outra pasta"
      (`ipc/pob-managed.ts`), e só a janela principal é atendida.
-  7. **Atualizar sozinho: desligado por padrão.** É decisão do dono; o padrão é uma constante só
-     (`AUTO_UPDATE_DEFAULT` em `pob-managed.cjs`). Ligado, o app confere 15 s depois de abrir e a cada 6 h, baixa em
-     segundo plano e troca quando nenhum cálculo estiver rodando. Desligado, nenhum pedido sai sem clique. A versão
-     da qual o jogador voltou e a que falhou no cálculo de teste não são reinstaladas sozinhas.
+  7. **Atualizar sozinho: ligado por padrão (decidido pelo dono em 2026-12-20).** O padrão é uma constante só
+     (`AUTO_UPDATE_DEFAULT = true` em `pob-managed.cjs`). Só vale com a origem "Gerenciado pelo Lodestar": com "Pasta
+     minha" nada é perguntado, baixado nem trocado. Ligado, o app confere 15 s depois de abrir e a cada 6 h, baixa em
+     segundo plano e troca quando nenhum cálculo estiver rodando; a troca reinicia o motor e traz o aviso de mudança
+     de versão (D16). Desligado, nenhum pedido sai sem clique. O estado salvo manda: quem já tem `autoUpdate: false`
+     em `pob-managed.json` continua desligado (o arquivo guarda o valor inteiro, então também fica desligado quem
+     instalou a cópia antes desta decisão sem mexer na opção). A versão da qual o jogador voltou e a que falhou no
+     cálculo de teste não são reinstaladas sozinhas. Testes: `test:pob-managed` (padrão, origem, valor salvo, espera
+     pelo cálculo) e `test:copilot-host` (troca automática com o host: espera e aviso da D16).
   8. **Depois da troca:** o processo do PoB2 é encerrado e o próximo cálculo sobe na pasta nova; o índice de
      conhecimento é refeito (a chave do cache já depende da versão, D22); o aviso de mudança de versão aparece
      (D16). `TESTED_POB_VERSIONS` continua sem bloquear nada.
@@ -1607,7 +1613,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   `QUEST_REWARDS_COUNTED_TWICE` só cobre o PoB2 que ainda tem a Config antiga); o modo `nodes` foi medido numa
   build montada para o teste, não numa build de jogador salva pela janela do PoB2 0.27.0; se toda release terá a tag
   `v<versão>` (hoje tem; sem ela o app usa `master`).
-- **Pendente (decisões do dono):** o padrão de "atualizar sozinho" (hoje desligado); se a cópia gerenciada deve um
+- **Pendente (decisões do dono):** se a cópia gerenciada deve um
   dia trazer também a janela do PoB2 (o zip); se a troca de pasta base deve oferecer apagar a pasta antiga. Sobre as
   recompensas de quest: (a) a tabela `LEGACY_DEFAULTS` (nove pares nome da entrada + linha de modificador, tirados do
   comportamento do PoB2 0.26.0, MIT) fica no código porque a build não guarda o que vinha marcado por padrão; está no

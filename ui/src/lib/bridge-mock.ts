@@ -293,7 +293,7 @@ export function createMockBridge(): ExiladoBridge {
   const managedListeners = new Set<Listener<PobManagedStatus>>();
   let managedJob: PobManagedJob | null = null;
   let managedTimer: ReturnType<typeof setInterval> | undefined;
-  const managedSaved = () => store.get<ManagedSaved>(managedKey, { source: 'folder', autoUpdate: false, customDir: false, current: null, previous: null, latest: null, held: null });
+  const managedSaved = () => store.get<ManagedSaved>(managedKey, { source: 'folder', autoUpdate: true, customDir: false, current: null, previous: null, latest: null, held: null });
   const managedStatus = (): PobManagedStatus => {
     const m = managedSaved();
     return {

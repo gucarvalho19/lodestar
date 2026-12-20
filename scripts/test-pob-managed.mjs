@@ -80,7 +80,7 @@ await test('nomes de arquivo: só caminho relativo e dentro da pasta', () => {
 await test('instalação nova: arquivos conferidos, pasta válida, origem "pasta minha" segue sendo a do jogador', async () => {
   const { base, site, manager, switches } = setup();
   assert.equal(manager.status().source, 'folder');
-  assert.equal(manager.status().autoUpdate, false);
+  assert.equal(manager.status().autoUpdate, true, 'on by default (D36), and inert while the source is the player\u2019s folder');
   const seen = [];
   manager.onChange((s) => void seen.push(s.job?.phase ?? 'idle'));
   const r = await manager.install();
@@ -395,17 +395,56 @@ await test('pasta do jogador intacta, e nada é escrito fora da pasta base', asy
   assert.deepEqual(fs.readdirSync(base).sort(), ['9.1.0', '9.2.0']);
 });
 
-await test('atualizar sozinho: desligado por padrão; ligado, baixa e troca sem clique', async () => {
-  assert.equal(AUTO_UPDATE_DEFAULT, false);
-  const { site, manager } = setup();
+await test('atualizar sozinho: ligado por padrão só no gerenciado; desligado salvo continua desligado; baixa e troca sem clique', async () => {
+  assert.equal(AUTO_UPDATE_DEFAULT, true);
+  const { root, site, manager } = setup();
   await manager.install();
   site.publish('9.2.0');
   const calls = site.calls.length;
-  assert.equal(await manager.autoTick(), null, 'off: not even the version is asked');
+  assert.equal(manager.status().autoUpdate, true, 'on by default');
+  assert.equal(await manager.autoTick(), null, 'on, but the source is the player\u2019s folder: not even the version is asked');
   assert.equal(site.calls.length, calls);
-  manager.setAutoUpdate(true);
-  assert.equal(await manager.autoTick(), null, 'on, but the source is the player\u2019s folder: nothing');
+  manager.setAutoUpdate(false);
+  manager.setSource('managed');
+  assert.equal(await manager.autoTick(), null, 'turned off by the player: nothing, even with the managed source');
   assert.equal(site.calls.length, calls);
+  await manager.dispose();
+  // The choice is saved: another start of the app keeps it off, whatever the default is.
+  const stateFile = path.join(root, 'state', 'pob-managed.json');
+  assert.equal(JSON.parse(fs.readFileSync(stateFile, 'utf8')).autoUpdate, false);
+  const reopened = createPobManager({ stateFile, defaultBaseDir: path.join(root, 'pob2'), fetchImpl: site.fetch, userAgent: 'x' });
+  assert.equal(reopened.status().autoUpdate, false, 'a saved "off" stays off');
+  assert.equal(await reopened.autoTick(), null);
+  reopened.setAutoUpdate(true);
+  const r = await reopened.autoTick();
+  assert.deepEqual([r.ok, r.version, r.switched], [true, '9.2.0', true]);
+  assert.equal(reopened.status().current.version, '9.2.0');
+  assert.equal(await reopened.autoTick(), null, 'up to date: nothing to do');
+  await reopened.dispose();
+});
+
+await test('atualizar sozinho por padrão: com cálculo em andamento a versão nova espera e troca quando o motor fica livre', async () => {
+  let busy = false;
+  const { site, manager, switches } = setup({ canSwitch: () => !busy });
+  await manager.install();
+  manager.setSource('managed');
+  switches.length = 0;
+  site.publish('9.2.0');
+  busy = true;
+  const r = await manager.autoTick();
+  assert.deepEqual([r.ok, r.version, r.switched], [true, '9.2.0', false], 'downloaded and tried, not switched');
+  assert.deepEqual([manager.status().current.version, manager.status().pending.version], ['9.1.0', '9.2.0']);
+  assert.deepEqual(switches, []);
+  busy = false;
+  assert.equal(await manager.trySwitch(), true);
+  assert.deepEqual(switches.map((s) => [s.from, s.to]), [['9.1.0', '9.2.0']]);
+  await manager.dispose();
+});
+
+await test('ligado por padrão e gerenciado: baixa e troca sem clique', async () => {
+  const { site, manager } = setup();
+  await manager.install();
+  site.publish('9.2.0');
   manager.setSource('managed');
   const r = await manager.autoTick();
   assert.deepEqual([r.ok, r.version, r.switched], [true, '9.2.0', true]);
@@ -466,7 +505,8 @@ await test('ponte da tela: só a janela principal, pedidos conferidos, recusas c
   assert.equal((await call('set', { baseDir: 'C:/Windows', url: 'https://example.com' })).status.customDir, false);
 
   const first = await call('status');
-  assert.deepEqual([first.ok, first.status.source, first.status.autoUpdate, first.status.current], [true, 'folder', false, null]);
+  assert.deepEqual([first.ok, first.status.source, first.status.autoUpdate, first.status.current], [true, 'folder', true, null]);
+  assert.equal((await call('set', { autoUpdate: false })).status.autoUpdate, false);
   assert.equal((await call('set', { source: 'managed', autoUpdate: true })).status.autoUpdate, true);
   await call('set', { autoUpdate: false });
 

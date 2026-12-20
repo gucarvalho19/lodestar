@@ -260,7 +260,7 @@ ligação com o app e com o motor), `ipc/pob-managed.ts` (contrato) e `ui/src/fe
   próprio → troca atômica quando nenhum cálculo estiver rodando → motor reiniciado na pasta nova, índice de
   conhecimento refeito e aviso de mudança de versão (D16). Qualquer falha deixa a versão anterior em uso.
 - **Tela:** origem, versão instalada e publicada, "Baixar"/"Atualizar para X" com progresso e "Cancelar", "Usar a
-  versão anterior", "Atualizar sozinho quando sair versão nova" (desligado por padrão: `AUTO_UPDATE_DEFAULT`), pasta
+  versão anterior", "Atualizar sozinho quando sair versão nova" (ligado por padrão, só para a origem gerenciada; quem salvou desligado continua desligado: `AUTO_UPDATE_DEFAULT`, D36), pasta
   base. Os erros chegam como código (`OFFLINE`, `INTEGRITY`, `NO_SPACE`, `SMOKE_FAILED`, `ENGINE_BUSY`, ...) e a tela
   escreve o texto (`settings.pob.m.err.*`).
 - **Fora do app:** `npm run pob:managed -- install --dir <pasta de teste>` instala a versão publicada em
@@ -379,7 +379,7 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 
 | Comando | O que cobre |
 |---|---|
-| `npm run test:pob-managed` | 14 casos do PoB2 gerenciado com rede simulada e arquivos inventados: nomes e manifest, instalação, integridade recusada, saída da pasta e endereço de fora recusados, atualização com troca atômica e volta, cálculo de teste que falha, troca que espera o motor, cancelar e retomar, sem espaço e limites de tamanho, sem rede e limite de pedidos, pasta do jogador intacta, atualizar sozinho desligado por padrão, outra pasta base, ponte da tela |
+| `npm run test:pob-managed` | 16 casos do PoB2 gerenciado com rede simulada e arquivos inventados: nomes e manifest, instalação, integridade recusada, saída da pasta e endereço de fora recusados, atualização com troca atômica e volta, cálculo de teste que falha, troca que espera o motor, cancelar e retomar, sem espaço e limites de tamanho, sem rede e limite de pedidos, pasta do jogador intacta, atualizar sozinho ligado por padrão só no gerenciado (desligado salvo continua desligado; a troca espera o cálculo), outra pasta base, ponte da tela |
 | `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
 | `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |

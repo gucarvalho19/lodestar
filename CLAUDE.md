@@ -104,13 +104,13 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   nunca baixa nem atualiza o PoB2. Conferências em segundo plano só no app (`backgroundChecks` em `main.cjs`), com o
   Build Lab e "Manter a base atualizada" ligados. Textos da wiki e da Steam ficam só no cache do jogador: nunca traga
   nota de patch para o repositório; `test:copilot-patches` usa páginas inventadas (`-patches-live` usa rede real). O
-  fórum oficial da GGG não é lido; ligar essa leitura é decisão do dono.
+  fórum oficial da GGG não é lido; o dono decidiu que ela será uma opção desligada por padrão (outra frente, D34).
 - Esforço de raciocínio (D30): seletor no chat, salvo por provedor (`copilot:effort`).
 - Cenários (D35, `lab/scenarios.cjs`, `planner/milestones.cjs`, `build-lab.md` §9): modificadores hipotéticos pela caixa Custom Modifiers do PoB2 (`custom_modifiers`; linha não lida é `unsupported` e não conta; nunca na `main`), cenários com nome e `run_scenario_matrix`, `get_simulation_options`, `create_build` e `simulate_progression`. Presets só com chaves reais da Configuração; `test:copilot-scenarios-engine` (com PoB2).
 - PoB2 gerenciado (D36, `main/src/pob/pob-managed.cjs`, `build-lab.md` §4.5): segunda origem do PoB2, baixada do
   repositório oficial para `<userData>/pob2/<versão>` (só o motor, conferido pelo SHA-1 do manifest, com cálculo de
   teste antes da troca). Nenhum arquivo do PoB2 entra no repositório; `test:pob-managed` usa rede e arquivos
-  inventados; a pasta do jogador nunca é alterada; atualizar sozinho é desligado por padrão (`AUTO_UPDATE_DEFAULT`).
+  inventados; a pasta do jogador nunca é alterada; atualizar sozinho vem ligado por padrão e só age com a origem gerenciada (`AUTO_UPDATE_DEFAULT`, decisão do dono, D36).
 - Recompensas de quest (D36 item 9, `engine/quest-rewards.cjs`, `build-lab.md` §4.6): o PoB2 0.27.0 trocou as opções da
   Config por nós da árvore e não converte build antiga. A build afetada leva `quest_rewards` e o aviso
   `QUEST_REWARDS_NOT_ALLOCATED` em toda resposta; `apply_quest_rewards` mede antes/depois e só grava revisão nova com

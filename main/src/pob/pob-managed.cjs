@@ -31,8 +31,12 @@ const crypto = require('node:crypto');
 const { validatePobPath } = require('./pob-discovery.cjs');
 const { compareVersions } = require('./pob-versions.cjs');
 
-/** The owner's decision (D36): the app only updates PoB2 by itself when the player turns this on. One place to change. */
-const AUTO_UPDATE_DEFAULT = false;
+/**
+ * The owner's decision (D36, 2026-12-20): with "managed by Lodestar" the copy updates itself by default. It only
+ * applies to the managed source (autoTick does nothing with "my folder"), a state file that saved false keeps false,
+ * and the switch waits for a moment without calculation. One place to change.
+ */
+const AUTO_UPDATE_DEFAULT = true;
 
 const REPO = 'PathOfBuildingCommunity/PathOfBuilding-PoE2';
 const HOST = 'raw.githubusercontent.com';
