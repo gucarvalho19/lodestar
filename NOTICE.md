@@ -206,7 +206,10 @@ baixados do Hugging Face pelo jogador. O extra `gpu` instala pacotes da NVIDIA (
 O motor do copiloto usa a instalação do Path of Building Community (PoE2) do próprio jogador (licença acima); o app não
 embute nem baixa o PoB2. Duas regras do PoB2 (MIT) foram reimplementadas em JavaScript, sem copiar código: a de
 compatibilidade de suportes (`Modules/CalcTools.lua`) e a que monta o texto de um stat a partir das tabelas de
-`Data/StatDescriptions` (`Modules/StatDescriber.lua`), em `main/src/copilot/knowledge/`.
+`Data/StatDescriptions` (`Modules/StatDescriber.lua`), em `main/src/copilot/knowledge/`. Uma terceira, a que estima o
+ato e os pontos de passiva de missão de um nível (`EstimatePlayerProgress` em `Modules/Build.lua`, sobre a tabela
+`build.acts`), foi reimplementada do mesmo modo em `main/src/pob/lua/copilot_bridge.lua` (`progress_at`) e
+`main/src/copilot/planner/milestones.cjs`.
 
 ## poe2db.tw (dados de craft)
 

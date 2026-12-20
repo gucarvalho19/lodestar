@@ -83,7 +83,7 @@ try {
   await test('plan group is loaded with knowledge and market', async () => {
     const g = copilot.toolbox.groups().find((x) => x.name === 'plan');
     assert.equal(g.status, 'loaded');
-    assert.equal(g.tools, 9);
+    assert.equal(g.tools, 10);
   });
 
   await test('diagnose_build: real problems with numbers, ordered by severity', async () => {

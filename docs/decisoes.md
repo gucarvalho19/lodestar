@@ -1190,3 +1190,90 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   mais curta que os outros (5 passos no ato 6) e revisão da rota pela comunidade; decidir se a leitura do log deve
   pausar o cronômetro quando estiver desligada (hoje ele segue o jogo aberto); `docs/PRIVACIDADE.md` e
   `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D27).
+
+## D35: Cenários de theorycrafting por conversa: modificadores hipotéticos, matriz de cenários, build do zero e progressão por marcos (feita na branch `gucarvalho19/cenarios`, 2026-12-20; merge na `main` depende do usuário)
+
+- **Contexto:** o dono quer conversar em linguagem natural e montar cenários simulados: "quero testar esta build com uma
+  interação diferente", "e se eu tivesse tal efeito", "como fica contra tal chefe", "como ela está no nível 40 e no 70",
+  "quero testar uma ideia do zero". O laboratório só mudava passivas, gemas, itens, configuração e nível de uma build
+  importada, sob uma configuração de simulação por vez. A regra da D25 continua: nenhum número vem do modelo, e o que o
+  PoB2 não modela é "não verificado", não "não funciona".
+- **Decisão:**
+  1. **Modificadores hipotéticos** pela caixa "Custom Modifiers" do PoB2. Mudança estruturada nova,
+     `custom_modifiers` (`lines`, `mode` `add`/`replace`/`clear`), aceita em `apply_build_changes`, nos candidatos de
+     `run_experiment` e nas variantes da matriz. Cada linha volta `recognized` ou `unsupported` com o motivo
+     (`NOT_RECOGNIZED`, `PARTLY_RECOGNIZED` com o trecho não lido, `NOT_MODELLED`, `NO_EFFECT`, `PARSER_ERROR`),
+     segundo o `modLib.parseMod` do próprio PoB2. Linha não lida ou lida pela metade **não entra na build simulada**:
+     nunca é contada em silêncio.
+  2. **Hipotético nunca vai para a `main`.** O resultado traz `hypothetical.active` e a tela mostra "cenário
+     hipotético". Sem `save` nada é gravado. Com `save`, só em outra branch, e a revisão fica marcada
+     (`extra.hypothetical.lines`; `list_build_branches` e `diff_build_revisions` devolvem a marca). Gravar, restaurar
+     ou fazer merge de uma revisão assim na `main` é recusado (`CONFLICT`, `details.reason: 'hypothetical-on-main'`),
+     porque a `main` é a build que o jogador tem.
+  3. **Cenário** = nome + inimigo + condições + chaves cruas da Configuração do PoB2 + modificadores hipotéticos
+     (opcionais). Presets de inimigo: `map`, `map_boss`, `pinnacle`, `uber`, `build_config` e `campaign` (com `level`);
+     25 presets de condição (inimigo com Choque, eletrocutado, congelado, armadura quebrada, cargas, vida baixa…), cada
+     um uma chave real da Configuração. O jogador e o agente salvam cenários com `save_scenario`
+     (`<dados>/scenarios.json`, até 60); a gravação confere as chaves contra a lista do PoB2 e recusa a que não existe
+     (`details.reason: 'unknown-config-key'`). Um cenário nunca muda a build: é como ela é medida.
+  4. **Matriz de cenários** (`run_scenario_matrix`): a build e até 5 variantes (listas de mudanças ou candidatos de um
+     experimento) medidas em até 8 cenários de uma vez. Cada célula é um cálculo do PoB2; a variante é aplicada de novo
+     em cada cenário. `vs_base` compara com a base no mesmo cenário e `vs_reference` com a mesma linha no primeiro
+     cenário. A matriz fica em `<dados>/scenario-runs/` (as 40 mais novas) e leva `view = { type: 'scenario_matrix',
+     build, matrix }`. `apply_build_changes` e `run_experiment` aceitam `scenario` para medir tudo sob um cenário.
+  5. **Opções da Configuração** (`get_simulation_options`): chave, rótulo, tipo, valores possíveis, padrão e valor
+     atual, por padrão só as que o PoB2 mostra para a build (o `shown()` de cada controle), com busca e filtro por seção.
+     É por ela que o agente traduz "o inimigo está com Choque" numa chave real em vez de adivinhar.
+  6. **Build do zero** (`create_build`, `list_build_classes`): o próprio PoB2 cria a build vazia (classe, ascendência,
+     nível) e grava o XML, que entra no registro como uma importação (`r1`, origem `created`). Para montar: mudanças
+     novas `add_skill_group`, `remove_skill_group` e `set_ascendancy`, `allocate_passive` com `attribute` (o atributo
+     dos nós de atributo do caminho) e gemas no nível que o personagem pode usar por padrão. Na tela, "Nova build" ao
+     lado de "Importar build".
+  7. **Progressão por marcos** (`simulate_progression`): a build medida em níveis anteriores (padrão 20, 40, 60, 80 e o
+     nível dela). Em cada marco o motor mantém as passivas que os pontos daquele nível pagam, baixa as gemas para o
+     nível que o personagem usa (e desliga as que ainda não usa), desliga as recompensas de missão de áreas ainda não
+     alcançadas, põe o inimigo daquele ponto e calcula. O que a ferramenta **supõe** volta em `hypotheses`: a ordem das
+     passivas (heurística, a menos que o jogador dê `passive_order`), os pontos de ascendência por nível (regra prática
+     22/38/60/75, que não é dado do PoB2) e o equipamento. Sem itens informados o marco é medido **sem equipamento** e
+     diz isso; quando falta arma e o dano dá 0, a linha avisa que o dano não foi medido (`NO_WEAPON`).
+  8. **Agente:** seção nova no prompt (`agent/system-prompt.md`): traduzir o pedido em cenário (mudanças +
+     configuração + modificadores hipotéticos), medir, dizer o que o PoB2 leu e o que ficou "não verificado", nunca
+     tratar um modificador hipotético como algo que o jogador tem, e preferir o item, a passiva ou a gema de verdade
+     quando a interação vem de uma fonte real.
+- **Observado (2026-12-20, PoB2 0.26.0 em `F:\IA\Trabalhos\pob2-portable\v0.25.0`):**
+  - A caixa Custom Modifiers é `configTab.configSets[...].customModsList`; `ConfigTab:BuildModList` só aplica a linha
+    quando `modLib.parseMod` devolve modificadores e nenhum resto (`Classes/ConfigTab.lua`). "50% more Damage" levou a
+    fixture de 974.001 para 1.461.533 de DPS; "Banana for everyone" voltou `NOT_RECOGNIZED`; "10% increased Attack
+    Speed while riding a unicorn" voltou `PARTLY_RECOGNIZED`.
+  - `Modules/ConfigOptions.lua` tem 577 opções que não são texto; 103 aparecem para a fixture `ranger-deadeye`.
+  - As 25 chaves de condição e as dos presets de inimigo existem nesse PoB2 (o teste confere contra a lista dele).
+  - Pontos de passiva por nível: `nível - 1` mais os pontos de missão dos atos concluídos, pela tabela `build.acts`
+    (`Data/QuestRewards.lua`) e pela regra de `EstimatePlayerProgress` (`Modules/Build.lua`), reimplementada sem
+    copiar código (`NOTICE.md`).
+  - `test:copilot-scenarios-engine` 12/12; `test:copilot-lab-engine` 13/13; `-engine` 11/11; `-plan-engine` 16/16;
+    `-core` 37; `-agent` 55; `-host` 14; `-plan` 21; `-ui`, `test:security` 18/18, `check:ipc`, `check:i18n`,
+    `ui:lint` e `npm run build` passam.
+  - Conversa real (`copilot:chat`, `claude-code`, `sonnet`, fixture `ranger-deadeye`): para "e se eu tivesse 30% mais
+    dano contra inimigos com Choque e +1 projétil, contra um chefe pináculo?" o agente chamou `run_scenario_matrix` com
+    uma variante `custom_modifiers`, apresentou o resultado como cenário hipotético, com fonte, e disse que o projétil
+    extra não mudou o DPS do PoB2; para a matriz (mapa, chefe de mapa, pináculo, pináculo eletrocutado, campanha 40)
+    e "como estaria no 40 e no 70" chamou `run_scenario_matrix` e `simulate_progression`, e escreveu "não medido" no
+    dano dos marcos sem arma.
+- **Inferido:** uma linha `recognized` pode não mudar o número que o jogador olha (o "+1 projétil" foi lido e o DPS de
+  alvo único não mudou): "lida pelo PoB2" quer dizer que entrou na lista de modificadores, não que o efeito aparece em
+  toda medida. A regra 22/38/60/75 para os pontos de ascendência é uma aproximação de quando as provações costumam ser
+  feitas.
+- **Desconhecido / não coberto:**
+  - **Chefe específico pelo nome:** o PoB2 tem categorias de inimigo (comum, chefe, pináculo, uber), não a ficha de
+    cada chefe. Vida, resistências e dano de um chefe específico só entram se alguém informar `enemy_level` e
+    `enemy_resists` (o PoE2DB, quando ligado, tem esses números).
+  - **Campanha:** o preset mede contra um monstro comum do nível do personagem, com a penalidade de resistência do ato;
+    chefes de ato não são modelados.
+  - **Equipamento por marco:** vem do jogador ou do agente; a ferramenta não inventa itens. A ordem real das passivas
+    também só existe se o jogador disser.
+  - **Tela:** a progressão por marcos e a edição de cenários salvos ainda são só pela conversa; a matriz tem tela.
+  - Joias, passivas de conjunto de armas e nós de joia não foram exercitados na build do zero.
+- **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por
+  confirmação; (b) a regra prática dos pontos de ascendência, ou pedir sempre ao jogador; (c) o cenário parte das
+  chaves `pob_config` já salvas na configuração de simulação global (hoje parte; a alternativa é ignorá-las);
+  (d) cenário com alguma linha não lida aparece como "não verificado" mesmo com os números das linhas lidas.

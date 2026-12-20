@@ -6,6 +6,7 @@
  */
 const { CopilotError, CODES } = require('../errors.cjs');
 const { CHANGE_TYPES, MAX_CANDIDATES } = require('../lab/lab.cjs');
+const { createScenarioTools, SCENARIO, MODIFIER_LINES } = require('./lab-scenarios.cjs');
 
 const BUILD = { type: 'string', minLength: 1, maxLength: 200, description: 'Build id or name (see list_builds). Omit to use the active build.' };
 const REVISION = { type: 'string', pattern: '^r[1-9][0-9]{0,5}$', description: 'Revision id (r1, r2...).' };
@@ -16,7 +17,7 @@ const obj = (properties = {}, required = []) => ({ type: 'object', properties, r
 const CHANGE = {
   type: 'object',
   description:
-    "One change. allocate_passive / deallocate_passive: node (id or exact name). set_gem: group, gem (name), gem_index to replace (omit to add), level, quality. remove_gem: group, gem_index. equip_item: item_text (game text, English client), slot (omit for the first compatible slot). unequip_item: slot. set_config: key (PoB Configuration variable), value (null = PoB default). set_level: level. set_main_skill: group. Group and gem indexes come from list_skills and refer to the build as the earlier changes of the same list left it.",
+    "One change. allocate_passive / deallocate_passive: node (id or exact name); allocating takes the shortest path PoB2 finds from the tree as it is, and `attribute` (str, dex, int) picks the attribute of the attribute nodes on that path. set_gem: group, gem (name), gem_index to replace (omit to add), level (default: the highest the character can use), quality. remove_gem: group, gem_index. add_skill_group: gems (the skill gem first, then its supports; each a name or { gem, level, quality }), label, main (true = make it the main skill). remove_skill_group: group. equip_item: item_text (game text, English client), slot (omit for the first compatible slot). unequip_item: slot. set_config: key (PoB Configuration variable), value (null = PoB default). set_level: level. set_main_skill: group. set_ascendancy: name (an ascendancy of the build's class, or 'None'; the nodes of the previous ascendancy are dropped). custom_modifiers: lines (HYPOTHETICAL modifiers, effects the player does not have, read by PoB2's Custom Modifiers box), mode add (default), replace or clear. Group and gem indexes come from list_skills and refer to the build as the earlier changes of the same list left it.",
   properties: {
     type: { type: 'string', enum: CHANGE_TYPES },
     node: { type: ['integer', 'string'] },
@@ -29,6 +30,25 @@ const CHANGE = {
     item_text: { type: 'string', minLength: 10, maxLength: 8000 },
     key: { type: 'string', maxLength: 80 },
     value: { type: ['string', 'number', 'boolean', 'null'] },
+    attribute: { type: 'string', enum: ['str', 'dex', 'int'] },
+    gems: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 8,
+      items: {
+        type: ['string', 'object'],
+        minLength: 2,
+        maxLength: 80,
+        properties: { gem: { type: 'string', minLength: 2, maxLength: 80 }, level: { type: 'integer', minimum: 1, maximum: 40 }, quality: { type: 'integer', minimum: 0, maximum: 23 } },
+        required: ['gem'],
+        additionalProperties: false,
+      },
+    },
+    label: { type: 'string', maxLength: 60 },
+    main: { type: 'boolean' },
+    name: { type: 'string', maxLength: 60 },
+    lines: MODIFIER_LINES,
+    mode: { type: 'string', enum: ['add', 'replace', 'clear'] },
   },
   required: ['type'],
   additionalProperties: false,
@@ -47,6 +67,17 @@ const HYPOTHESIS = {
   },
   additionalProperties: false,
 };
+
+const SCENARIO_ARG = { ...SCENARIO, description: `Measure under this scenario instead of the current simulation config. ${SCENARIO.description} list_scenarios shows the presets and the saved ones.` };
+
+/** A scenario argument -> what lab calls take: the engine simulation override and a short record of the scenario. */
+function scenarioArgs(ctx, scenario) {
+  if (scenario === undefined || scenario === null) return {};
+  const svc = ctx?.services?.scenarios;
+  if (!svc) throw new CopilotError(CODES.UNAVAILABLE, 'Scenarios are not available.');
+  const r = svc.resolve(scenario);
+  return { simulation: r.simulation, scenario: { name: r.name, origin: r.origin, definition: r.scenario, hypothetical: r.hypothetical } };
+}
 
 function labOf(ctx) {
   const lab = ctx?.services?.lab;
@@ -82,9 +113,11 @@ function experimentForModel(exp, lab) {
           ...(finalists.has(c.id) ? { metrics: c.metrics, primary: c.primary, defense: c.defense, changes: (c.change_list || []).map((x) => x.text) } : {}),
           ...(c.promoted ? { promoted: c.promoted } : {}),
           ...(c.judgment ? { judgment: c.judgment } : {}),
+          ...(c.hypothetical?.length ? { hypothetical: c.hypothetical } : {}),
         }
-      : { reasons: c.reasons || [] }),
+      : { reasons: c.reasons || [], ...(c.modifiers?.length ? { modifiers: c.modifiers.map((l) => ({ line: l.line, status: l.status, ...(l.reason ? { reason: l.reason } : {}) })) } : {}) }),
   }));
+  const hypothetical = exp.candidates.some((c) => c.hypothetical?.length) || !!exp.scenario?.definition?.custom_modifiers?.length;
   const done = exp.status !== 'running' && exp.status !== 'queued';
   return {
     experiment: exp.id,
@@ -100,6 +133,8 @@ function experimentForModel(exp, lab) {
     objective: exp.objective,
     constraints: exp.constraints,
     baseline: exp.baseline,
+    ...(exp.scenario ? { scenario: { name: exp.scenario.name || null, definition: exp.scenario.definition || null, ...(exp.scenario.modifiers ? { modifiers: exp.scenario.modifiers } : {}), ...(exp.scenario.campaign ? { campaign: exp.scenario.campaign } : {}) } } : {}),
+    hypothetical,
     candidates,
     finalists: exp.finalists || [],
     frontier: exp.frontier || [],
@@ -114,6 +149,7 @@ function experimentForModel(exp, lab) {
     notes: [
       'Each candidate was applied alone on the base revision and measured by PoB2 under the same simulation config as the baseline.',
       'Best among the candidates tested, not a global optimum. PoB2 is a calculator, not the game: a number here does not prove the build plays well.',
+      ...(hypothetical ? ['Candidates with `hypothetical` lines (or a scenario with custom modifiers) include effects the player does NOT have: present them as "what if". A candidate whose modifier line PoB2 did not read is unsupported: "not verified", never "does not work".'] : []),
       ...(exp.decision?.judged
         ? ["`judgment` on a candidate is the opinion of a decision model (Jev) about the simulated result, not a measurement: goal_fit (0 to max), upkeep_risk (0 to 1: the gain leans on something the build must keep up) and mechanism_explains (0 to 1). It only changed the order of the finalists. Say it as a judgment ('o Jev avalia...'), never as a fact, and check a high upkeep_risk yourself with the knowledge tools."]
         : []),
@@ -130,7 +166,7 @@ function createTools() {
     {
       name: 'apply_build_changes',
       description:
-        "Apply a list of changes (passives, gems, items, config, level) to a build and measure before/after in PoB2, all changes together. Without save nothing is written (a what-if). With save: true the result becomes a NEW revision on `branch` (created from the base revision when it does not exist); the original is never overwritten. Saving on 'main' or on the build's current branch asks the player first; saving on another branch does not. Prefer a branch for anything experimental.",
+        "Apply a list of changes (passives, gems and skill groups, items, config, level, ascendancy, hypothetical modifiers) to a build and measure before/after in PoB2, all changes together. Without save nothing is written (a what-if). With save: true the result becomes a NEW revision on `branch` (created from the base revision when it does not exist); the original is never overwritten. Saving on 'main' or on the build's current branch asks the player first; saving on another branch does not. Prefer a branch for anything experimental. For \"what if I had this effect\": a custom_modifiers change with the modifier lines; the result lists each line as recognized or unsupported (PoB2 did not read it: not verified, never counted), `hypothetical.active` marks the numbers as a scenario the player does not have, and such a result is never saved on 'main' (only on another branch, where it stays marked). `scenario` measures before and after under a scenario (a boss, a condition) instead of the current simulation config.",
       inputSchema: obj(
         {
           build: BUILD,
@@ -140,6 +176,7 @@ function createTools() {
           save: { type: 'boolean', default: false },
           label: { type: 'string', maxLength: 120, description: 'Short name of the new revision.' },
           hypothesis: HYPOTHESIS,
+          scenario: SCENARIO_ARG,
         },
         ['changes'],
       ),
@@ -158,10 +195,11 @@ function createTools() {
         return `Save ${args.changes.length} change(s) as a new revision on branch '${target}'${args.label ? ` ("${args.label}")` : ''}? The previous revision stays in the history.`;
       },
       async handler(args, ctx) {
-        const out = await labOf(ctx).applyChanges(args);
+        const { scenario, ...rest } = args;
+        const out = await labOf(ctx).applyChanges({ ...rest, ...scenarioArgs(ctx, scenario) });
         return {
           ...out,
-          summary: `${out.applied} change(s) ${out.saved ? `saved as ${out.revision.id} on '${out.revision.branch}'` : 'simulated (not saved)'}: damage ${pctText(out.primary.pct)}, defense ${pctText(out.defense.pct)}`,
+          summary: `${out.applied} change(s) ${out.saved ? `saved as ${out.revision.id} on '${out.revision.branch}'` : 'simulated (not saved)'}${out.hypothetical?.active ? ', HYPOTHETICAL scenario' : ''}: damage ${pctText(out.primary.pct)}, defense ${pctText(out.defense.pct)}`,
           view: out.saved ? { type: 'comparison', build: out.build.id, a: out.build.revision, b: out.revision.id } : undefined,
         };
       },
@@ -261,6 +299,7 @@ function createTools() {
             items: obj({ title: { type: 'string', minLength: 2, maxLength: 120 }, hypothesis: HYPOTHESIS, changes: CHANGES }, ['title', 'changes']),
           },
           parent_experiment: { ...EXPERIMENT, description: 'The experiment this round refines.' },
+          scenario: { ...SCENARIO_ARG, description: `Measure the baseline and every candidate under this scenario instead of the current simulation config. ${SCENARIO.description}` },
           max_finalists: { type: 'integer', minimum: 1, maximum: 8, default: 5 },
           time_limit_s: { type: 'integer', minimum: 20, maximum: 900, default: 240 },
           wait_s: { type: 'integer', minimum: 0, maximum: 100, default: 90 },
@@ -270,7 +309,8 @@ function createTools() {
       timeoutMs: 230_000,
       async handler(args, ctx) {
         const lab = labOf(ctx);
-        const exp = await lab.startExperiment(args);
+        const { scenario, ...rest } = args;
+        const exp = await lab.startExperiment({ ...rest, ...scenarioArgs(ctx, scenario) });
         const done = await lab.waitExperiment(exp.id, (args.wait_s ?? 90) * 1000);
         return experimentForModel(done, lab);
       },
@@ -322,7 +362,8 @@ function createTools() {
         return { ...out, summary: `candidate ${out.candidate.id} saved as ${out.revision.id} on '${out.branch}'`, view: { type: 'version_graph', build: out.build.id } };
       },
     },
+    ...createScenarioTools({ CHANGES }),
   ];
 }
 
-module.exports = { createTools, experimentForModel };
+module.exports = { createTools, experimentForModel, CHANGE, CHANGES };

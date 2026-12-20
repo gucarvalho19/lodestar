@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowRightIcon, CircleDotIcon, DownloadIcon, GitBranchIcon, StarIcon } from 'lucide-react';
+import { ArrowRightIcon, CircleDotIcon, DownloadIcon, FilePlus2Icon, GitBranchIcon, StarIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,7 +16,9 @@ import { cn } from '@/lib/utils';
 import { ActivateButton, BuildMenu, ExperimentButton } from './BuildActions';
 import { useBuildCommands } from './commands';
 import { engineText, slotText, splitWarning } from './engine-text';
+import { useToolAvailable } from './hooks';
 import { ImportPanel } from './ImportPanel';
+import { NewBuildPanel } from './NewBuildPanel';
 import { EngineNotices, SourceLine, ToolErrorState, WarningList } from './shared';
 
 /**
@@ -28,17 +30,22 @@ export function BuildHome() {
   const { t } = useI18n();
   const { id, builds, list, select } = useSelectedBuild();
   const [params, setParams] = useSearchParams();
+  const canCreate = useToolAvailable('create_build');
   const importOpen = params.has('import');
-  const setImport = useCallback(
-    (open: boolean) =>
+  const newOpen = params.has('new') && !!canCreate;
+  // One entry panel at a time: opening one closes the other.
+  const setPanel = useCallback(
+    (panel: 'import' | 'new', open: boolean) =>
       setParams((prev) => {
         const p = new URLSearchParams(prev);
-        if (open) p.set('import', '1');
-        else p.delete('import');
+        p.delete('import');
+        p.delete('new');
+        if (open) p.set(panel, '1');
         return p;
       }),
     [setParams],
   );
+  const setImport = useCallback((open: boolean) => setPanel('import', open), [setPanel]);
   useBuildCommands();
   const empty = list.isSuccess && builds.length === 0;
 
@@ -48,9 +55,16 @@ export function BuildHome() {
       sub={t('ui.overview.sub')}
       actions={
         !empty && (
-          <Button size="sm" variant={importOpen ? 'secondary' : 'outline'} aria-expanded={importOpen} onClick={() => setImport(!importOpen)}>
-            <DownloadIcon /> {t('build.import.open')}
-          </Button>
+          <>
+            {canCreate && (
+              <Button size="sm" variant={newOpen ? 'secondary' : 'outline'} aria-expanded={newOpen} onClick={() => setPanel('new', !newOpen)}>
+                <FilePlus2Icon /> {t('build.new.open')}
+              </Button>
+            )}
+            <Button size="sm" variant={importOpen ? 'secondary' : 'outline'} aria-expanded={importOpen} onClick={() => setImport(!importOpen)}>
+              <DownloadIcon /> {t('build.import.open')}
+            </Button>
+          </>
         )
       }
       className="flex flex-col gap-6"
@@ -63,10 +77,22 @@ export function BuildHome() {
             <p className="mt-1 max-w-prose text-[0.8125rem] text-muted-foreground">{t('build.welcome.body')}</p>
           </div>
           <ImportPanel />
+          {canCreate &&
+            (newOpen ? (
+              <NewBuildPanel onClose={() => setPanel('new', false)} />
+            ) : (
+              <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
+                <span>{t('build.new.orScratch')}</span>
+                <Button size="sm" variant="outline" onClick={() => setPanel('new', true)}>
+                  <FilePlus2Icon /> {t('build.new.open')}
+                </Button>
+              </div>
+            ))}
         </div>
       ) : (
         <>
           {importOpen && <ImportPanel onClose={() => setImport(false)} />}
+          {newOpen && <NewBuildPanel onClose={() => setPanel('new', false)} />}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(240px,300px)_1fr]">
             <Section title={t('cp.builds')} aside={list.data ? builds.length : undefined}>
               {list.isPending ? (

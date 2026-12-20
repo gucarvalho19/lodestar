@@ -29,7 +29,7 @@ import { formatRelative } from '@/lib/format';
 import { useToolAction } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { errorText, LAB_REFRESH, SEGMENT_ON, useLab, useOpenView, useVersionGraph } from './hooks';
-import { LabError, SourceLine } from './shared';
+import { HypotheticalBadge, LabError, SourceLine } from './shared';
 import type { BranchRow, GraphRevision, MergeResult, RestoreResult, VersionGraph } from './types';
 import type { LabViewProps, LabViewRef } from './LabView';
 
@@ -239,6 +239,7 @@ function History({ graph, onCompare, onRestore }: { graph: VersionGraph; onCompa
                   <span className="flex min-w-0 items-baseline gap-2">
                     <code className="font-mono text-xs font-medium">{r.id}</code>
                     <span className="truncate text-[0.8125rem]">{r.label}</span>
+                    {!!r.hypothetical?.length && <HypotheticalBadge short plain lines={r.hypothetical} className="self-center" />}
                     {isCurrent && <Badge className="h-4 px-1.5 text-[0.625rem]">{L('current')}</Badge>}
                   </span>
                   <span className="flex flex-wrap gap-x-1.5 text-[0.6875rem] text-subtle-foreground">
@@ -291,6 +292,16 @@ function History({ graph, onCompare, onRestore }: { graph: VersionGraph; onCompa
                   </ul>
                 ) : (
                   <p className="text-muted-foreground">{L('noChanges')}</p>
+                )}
+                {!!r.hypothetical?.length && (
+                  <div className="flex flex-col gap-1">
+                    <p className="text-muted-foreground">{L('hypo.revision')}</p>
+                    <ul className="flex flex-col gap-0.5 font-mono text-xs">
+                      {r.hypothetical.map((l) => (
+                        <li key={l}>{l}</li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
                 {r.hypothesis && <p className="text-muted-foreground">{L('hypothesis')}: {r.hypothesis}</p>}
                 {r.experiment && <p className="text-muted-foreground">{L('fromExperiment', { id: r.experiment })}</p>}

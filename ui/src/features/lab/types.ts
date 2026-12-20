@@ -90,6 +90,10 @@ export interface CandidateRow {
   reasons?: string[];
   promoted?: Promoted;
   judgment?: Judgment;
+  /** Hypothetical modifier lines this candidate was measured with (effects the player does not have). */
+  hypothetical?: string[];
+  /** How PoB2 read each hypothetical line, when one was not read (status `unsupported`). */
+  modifiers?: ModifierLine[];
 }
 
 export interface Experiment extends Sourced {
@@ -112,6 +116,10 @@ export interface Experiment extends Sourced {
   decision?: Decision;
   goal?: string;
   assumptions?: { context?: string };
+  /** The scenario the baseline and every candidate were measured under, when the run had one. */
+  scenario?: { name: string | null; definition?: ScenarioDefinition | null; modifiers?: ModifierLine[] };
+  /** True when a candidate or the scenario carries hypothetical modifiers. */
+  hypothetical?: boolean;
 }
 
 /** `get_experiment({ experiment, candidate })`: the candidate in full. */
@@ -190,6 +198,8 @@ export interface GraphRevision {
   change_list: string[];
   experiment: string | null;
   hypothesis: string | null;
+  /** Hypothetical modifier lines saved in this revision (never on `main`). */
+  hypothetical?: string[];
 }
 export interface VersionGraph extends Sourced {
   build: { id: string; name: string };
@@ -205,6 +215,7 @@ export interface RevisionSide {
   branch: string;
   label: string;
   summary: Headline;
+  hypothetical?: string[];
 }
 export interface ItemSide {
   name: string;
@@ -271,4 +282,94 @@ export interface RestoreResult extends Sourced {
   revision: { id: string; branch: string };
   restored_from: string;
   unchanged: boolean;
+}
+
+/** How PoB2 read one hypothetical modifier line (`copilot_bridge.lua` `classify_mod_line`). */
+export interface ModifierLine {
+  line: string;
+  status: 'recognized' | 'unsupported';
+  /** EMPTY, PARSER_ERROR, NOT_RECOGNIZED, PARTLY_RECOGNIZED, NOT_MODELLED, NO_EFFECT. */
+  reason?: string;
+  /** The part of the line PoB2 left unread (PARTLY_RECOGNIZED). */
+  unparsed?: string;
+}
+
+/** A scenario as it was asked for (`lab/scenarios.cjs` `normalize`). */
+export interface ScenarioDefinition {
+  name?: string;
+  enemy?: string;
+  level?: number;
+  enemy_level?: number;
+  enemy_resists?: Partial<Record<'fire' | 'cold' | 'lightning' | 'chaos', number>>;
+  conditions?: string[];
+  pob_config?: Record<string, string | number | boolean | null>;
+  custom_modifiers?: string[];
+  note?: string;
+}
+
+export type MatrixCellStatus = 'simulated' | 'unsupported' | 'invalid' | 'failed' | 'skipped';
+
+/** One cell of a scenario matrix: a variant of the build measured by PoB2 under one scenario. */
+export interface MatrixCell {
+  scenario: string;
+  status: MatrixCellStatus;
+  damage?: number | null;
+  damage_field?: string | null;
+  ehp?: number | null;
+  life?: number | null;
+  energy_shield?: number | null;
+  resists?: Partial<Record<'fire' | 'cold' | 'lightning' | 'chaos', number | null>>;
+  /** Against the base row in the same scenario. */
+  vs_base?: { damage_pct: number | null; defense_pct: number | null };
+  /** Against the same row in the first scenario. */
+  vs_reference?: { damage_pct: number | null; defense_pct: number | null };
+  problems?: string[];
+  reasons?: string[];
+}
+
+export interface MatrixScenario {
+  name: string;
+  status: MatrixCellStatus;
+  origin: 'preset' | 'saved' | 'inline' | 'current';
+  definition?: ScenarioDefinition | null;
+  hypothetical: boolean;
+  modifiers?: ModifierLine[];
+  campaign?: { act: number | null; endgame?: boolean; enemy_level: number | null; level: number | null; resistance_penalty: number | null };
+  enemy?: Record<string, string | number | boolean | null> | null;
+}
+
+export interface MatrixRow {
+  variant: string;
+  title: string;
+  kind: 'base' | 'changes' | 'candidate';
+  changes?: string[];
+  hypothetical?: string[];
+  modifiers?: ModifierLine[];
+  cells: MatrixCell[];
+}
+
+/** `run_scenario_matrix` / `get_scenario_matrix` (`tools/lab-scenarios.cjs` `matrixForModel`). */
+export interface ScenarioMatrix extends Sourced {
+  matrix: string;
+  title: string;
+  build: { id: string; name: string; revision: string; branch: string };
+  reference_scenario: string | null;
+  scenarios: MatrixScenario[];
+  rows: MatrixRow[];
+  hypothetical: boolean;
+}
+
+/** `get_scenario_matrix({ list: true })` (`lab/scenarios.cjs` `listRuns`). */
+export interface ScenarioMatrixBrief {
+  id: string;
+  title: string;
+  build: { id: string; name: string };
+  scenarios: string[];
+  variants: string[];
+  hypothetical: boolean;
+  created_at: string;
+}
+export interface ScenarioMatrixList extends Sourced {
+  matrices: ScenarioMatrixBrief[];
+  count: number;
 }

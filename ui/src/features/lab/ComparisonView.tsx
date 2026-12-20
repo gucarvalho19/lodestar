@@ -8,7 +8,7 @@ import { useTool } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { DeltaTable } from './ExperimentBoard';
 import { useLab, useOpenView } from './hooks';
-import { LabError, Pct, SourceLine, StatusBadge } from './shared';
+import { HypotheticalBadge, LabError, Pct, SourceLine, StatusBadge } from './shared';
 import type { BuildCompare, Change, ItemSide, RevisionDiff } from './types';
 import type { LabViewProps } from './LabView';
 
@@ -52,6 +52,7 @@ export function ComparisonView({ build, a, b, compact, onOpen }: { build?: strin
           <ArrowRightIcon className="size-4 text-muted-foreground" aria-hidden />
           <span className="font-mono">{d.b.revision}</span>
           <StatusBadge kind="ev" status="simulated" />
+          {(!!d.a.hypothetical?.length || !!d.b.hypothetical?.length) && <HypotheticalBadge lines={[...(d.a.hypothetical ?? []), ...(d.b.hypothetical ?? [])]} />}
         </h2>
         <p className="mt-1 text-[0.8125rem] text-muted-foreground">
           <span className="font-mono text-xs">{d.a.branch}</span> “{d.a.label}” → <span className="font-mono text-xs">{d.b.branch}</span> “{d.b.label}”

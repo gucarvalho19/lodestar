@@ -8,7 +8,7 @@ import { ToolError } from '@/lib/bridge';
 import { formatDateTime } from '@/lib/format';
 import { useTool } from '@/lib/query';
 import type { LabViewRef } from './LabView';
-import type { ExperimentBrief, ExperimentList, VersionGraph } from './types';
+import type { ExperimentBrief, ExperimentList, ScenarioMatrixList, VersionGraph } from './types';
 
 /** Texts of the lab: `L('keep')` reads `lab.keep`; `label('st', 'done')` falls back to the engine's own word. */
 export function useLab() {
@@ -40,7 +40,12 @@ export type LabText = ReturnType<typeof useLab>;
 
 /** The sentence for a toast after a failed action. */
 export function errorText(lab: LabText, err: unknown): string {
-  if (err instanceof ToolError) return `${lab.has(`err.${err.code}`) ? lab.L(`err.${err.code}`) : err.message} (${err.code})`;
+  if (err instanceof ToolError) {
+    // The backend's finer reason, when the lab has a sentence for it (e.g. a hypothetical revision refused on main).
+    const reason = typeof err.details?.reason === 'string' ? `err.${err.details.reason}` : '';
+    if (reason && lab.has(reason)) return lab.L(reason);
+    return `${lab.has(`err.${err.code}`) ? lab.L(`err.${err.code}`) : err.message} (${err.code})`;
+  }
   return err instanceof Error ? err.message : String(err);
 }
 
@@ -68,6 +73,7 @@ export function labViewSearch(view: LabViewRef): string {
   p.set('view', view.type);
   if (view.build) p.set('build', view.build);
   if (view.experiment) p.set('experiment', view.experiment);
+  if (view.matrix) p.set('matrix', view.matrix);
   if (view.a) p.set('a', view.a);
   if (view.b) p.set('b', view.b);
   return p.toString();
@@ -80,15 +86,16 @@ export function useOpenView(onOpen?: (view: LabViewRef) => void) {
 }
 
 /** Every tool whose answer can change after a lab action (the build's numbers, its versions, its experiments). */
-export const LAB_REFRESH = ['list_builds', 'list_build_branches', 'list_revisions', 'get_experiment', 'diff_build_revisions', 'get_build_summary', 'calc_stats', 'compare_builds'];
+export const LAB_REFRESH = ['list_builds', 'list_build_branches', 'list_revisions', 'get_experiment', 'get_scenario_matrix', 'diff_build_revisions', 'get_build_summary', 'calc_stats', 'compare_builds'];
 
-/** The view in focus, read from the address: `?view=experiment&experiment=<id>`, `?view=comparison&a=&b=`, `?view=version_graph`. */
+/** The view in focus, read from the address: `?view=experiment&experiment=<id>`, `?view=comparison&a=&b=`, `?view=version_graph`, `?view=scenario_matrix&matrix=<id>`. */
 export function viewFromParams(params: URLSearchParams, build: string | null): LabViewRef | null {
   const type = params.get('view');
   const b = params.get('build') ?? build ?? undefined;
   if (type === 'experiment' && params.get('experiment')) return { type, build: b, experiment: params.get('experiment')! };
   if (type === 'comparison' && params.get('a') && params.get('b')) return { type, build: b, a: params.get('a')!, b: params.get('b')! };
   if (type === 'version_graph') return { type, build: b };
+  if (type === 'scenario_matrix' && params.get('matrix')) return { type, build: b, matrix: params.get('matrix')! };
   return null;
 }
 
@@ -100,6 +107,11 @@ export function useExperimentList(build: string | null) {
     enabled: !!build,
     refetchInterval: (q) => (q.state.data?.experiments.some(live) ? 2000 : false),
   });
+}
+
+/** `get_scenario_matrix({ list: true })`: the scenario matrices run on a build, newest first. */
+export function useScenarioMatrixList(build: string | null) {
+  return useTool<ScenarioMatrixList>('get_scenario_matrix', { list: true, ...(build ? { build } : {}) }, { enabled: !!build });
 }
 
 /** `list_build_branches`: the version graph. */

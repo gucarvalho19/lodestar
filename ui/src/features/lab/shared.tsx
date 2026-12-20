@@ -1,7 +1,7 @@
 // Small components every lab screen uses: status badges, errors, Jev's chips, percentages and the source line.
 // Hooks and helpers are in ./hooks.ts.
 import { useMemo, type ReactNode } from 'react';
-import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleSlashIcon, CircleXIcon, ClockIcon, FileQuestionIcon, ScaleIcon, TriangleAlertIcon } from 'lucide-react';
+import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleSlashIcon, CircleXIcon, ClockIcon, FileQuestionIcon, ScaleIcon, TriangleAlertIcon, WandSparklesIcon } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ErrorState } from '@/components/page';
 import { ToolError } from '@/lib/bridge';
@@ -61,6 +61,44 @@ export function StatusBadge({ kind, status, className }: { kind: 'ev' | 'st'; st
         </button>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">{tip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * "Cenário hipotético": the result includes modifiers the player does not have (PoB2's Custom Modifiers box). Amber,
+ * like every notice about what the numbers stand for; the lines themselves go in the tooltip when given.
+ */
+export function HypotheticalBadge({ lines, short, plain, className }: { lines?: string[]; short?: boolean; plain?: boolean; className?: string }) {
+  const { L } = useLab();
+  const badge = (
+    <span
+      title={plain ? [L('hypo.tip'), ...(lines ?? [])].join('\n') : undefined}
+      className={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border border-warn/40 bg-warn-soft px-1.5 text-[0.6875rem] whitespace-nowrap text-warn [&>svg]:size-3', className)}
+    >
+      <WandSparklesIcon aria-hidden />
+      {L(short ? 'hypo.short' : 'hypo.badge')}
+    </span>
+  );
+  // Inside a button (a list row, a table row) the badge cannot be a second button: it is only the mark there.
+  if (plain) return badge;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {badge}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">
+        <p>{L('hypo.tip')}</p>
+        {!!lines?.length && (
+          <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[0.6875rem]">
+            {lines.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        )}
+      </TooltipContent>
     </Tooltip>
   );
 }

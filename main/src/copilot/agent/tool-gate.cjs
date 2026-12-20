@@ -303,7 +303,7 @@ function clipWords(text, max) {
 function viewRef(view) {
   if (!view || typeof view !== 'object' || typeof view.type !== 'string' || !ID.test(view.type)) return undefined;
   const out = { type: view.type };
-  for (const k of ['build', 'experiment', 'a', 'b']) {
+  for (const k of ['build', 'experiment', 'matrix', 'a', 'b']) {
     if (typeof view[k] === 'string' && /^[a-z0-9][a-z0-9._-]{0,80}$/i.test(view[k])) out[k] = view[k];
   }
   return out;

@@ -175,10 +175,10 @@ export interface ToolResultInfo {
   /** What the call cost the player (Firecrawl credits); absent when nothing. */
   credits_used?: number;
   /**
-   * A lab result the screen can draw (experiment board, comparison, version graph): ids only; the screen reads the
-   * data again through `call` (docs/copiloto/build-lab.md §5).
+   * A lab result the screen can draw (experiment board, comparison, version graph, scenario matrix): ids only; the
+   * screen reads the data again through `call` (docs/copiloto/build-lab.md §5).
    */
-  view?: { type: 'experiment' | 'comparison' | 'version_graph'; build?: string; experiment?: string; a?: string; b?: string };
+  view?: { type: 'experiment' | 'comparison' | 'version_graph' | 'scenario_matrix'; build?: string; experiment?: string; matrix?: string; a?: string; b?: string };
   /** Failed call: the tool name (`UNKNOWN_TOOL`), what is wrong (`INVALID_ARGS`) or the tool's own message. */
   detail?: string;
 }

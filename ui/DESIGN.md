@@ -104,6 +104,9 @@ Classes Tailwind correspondentes: `bg-canvas`, `text-subtle-foreground`, `border
 - Avisos: `toast` do Sonner, canto inferior esquerdo (o direito é do agente). Só para consequência de ação do jogador.
 - Gavetas (Vaul, `drawer`) para detalhe de um item sem sair do canvas; `dialog` só para confirmar algo irreversível.
 - Toda resposta de ferramenta mostra **fonte e data** (`source`, `as_of`) em texto de metadado.
+- **Cenário hipotético** (D35): resultado que inclui modificadores que o jogador não tem leva o selo âmbar "cenário
+  hipotético" (`HypotheticalBadge` em `features/lab/shared.tsx`), sempre visível ao lado do número, nunca só em dica.
+  Linha hipotética que o PoB2 não leu segue o princípio 3: cinza tracejado, "não verificado" e o motivo.
 
 ## 9. Tom dos textos
 
