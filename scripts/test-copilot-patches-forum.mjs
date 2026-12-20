@@ -356,6 +356,8 @@ export async function run({ test, TMP, fakeNet, T0, UA }) {
     assert.equal(st.recent_patches[0].source, 'forum');
     assert.match(st.game.source, /forum.*wiki/i);
     assert.deepEqual([st.game.forum.enabled, st.game.forum.posts, st.game.forum.notes_saved, st.game.forum.usage.day_credits, st.game.forum.usage.daily_cap], [true, 5, 4, 5, DAILY_CREDIT_CAP]);
+    // A version whose text is saved from the wiki and from the forum counts once.
+    assert.ok(st.game.notes_saved >= 4 && st.game.notes_saved <= st.game.patches_known, `saved ${st.game.notes_saved} of ${st.game.patches_known}`);
     assert.equal(st.game.forum.usage.month_credits, 5);
     assert.deepEqual(st.notice?.patches ?? [], [], 'a primeira lista é o ponto de partida');
     assert.match(s.freshness.contextNote(), /Newest game patch known: 9\.1\.0c hotfix 2 \(released 2031-03-10/);

@@ -879,12 +879,14 @@ function createPatches({ dataDir, wiki, forum = null, fetchImpl, log = () => {},
     const forumOn = !!forumState?.enabled;
     // When the lists were last read, by the sources that are on (the newest of them).
     const checked = Math.max(wikiOn || !forumOn ? idx.checked_at || 0 : 0, forumOn ? Date.parse(forumState.checked_at || '') || 0 : 0);
+    const all = entries();
     return {
       enabled: isEnabled(),
       checked_at: iso(checked || NaN),
       attempted_at: iso(idx.attempted_at || NaN),
-      versions: entries().map((e) => ({ version: e.version, ...(e.kind === 'hotfix' ? { kind: 'hotfix' } : {}), release_date: e.release_date || null, url: e.url, source: e.primary, last_revised: e.primary === 'wiki' ? e.revised_at : null, note_saved: e.note_saved })),
-      notes_saved: Object.keys(idx.notes).length + (forumState?.notes_saved || 0),
+      versions: all.map((e) => ({ version: e.version, ...(e.kind === 'hotfix' ? { kind: 'hotfix' } : {}), release_date: e.release_date || null, url: e.url, source: e.primary, last_revised: e.primary === 'wiki' ? e.revised_at : null, note_saved: e.note_saved })),
+      // Patches whose text is on this computer, from either source: a version saved from both counts once.
+      notes_saved: all.filter((e) => e.note_saved).length,
       last_error: wikiOn || !forumOn ? lastError : forumState.last_error,
       wiki: { enabled: wikiOn, versions: idx.versions.length, notes_saved: Object.keys(idx.notes).length, checked_at: iso(idx.checked_at || NaN), last_error: lastError },
       // The official forum (D37): the switch, whether the key is there, what it cost and whether it is paused.

@@ -4126,7 +4126,7 @@ _Sem exemplo nesta geração._
 
 ### `list_game_patches`
 
-The game patches known, newest first: version, release date, the URL of its notes and whether the notes are saved on this computer.
+The game patches known, newest first: version, release date, the URL of its notes, the source the entry comes from and whether the notes are saved on this computer.
 
 | Argumento | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
@@ -4142,7 +4142,7 @@ Read the notes of one game patch as plain text: by default from the start (cut t
 
 | Argumento | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `version` | string | sim | Game version as list_game_patches returned it (e.g. "1.0.0c"), or "latest". |
+| `version` | string | sim | Game version as list_game_patches returned it (e.g. "1.0.0c", "1.0.0c hotfix 2"), or "latest". |
 | `section` | string | não | Section title to read alone (optional), e.g. "Skill Changes". |
 | `find` | string | não | Start at the line that is (or else starts with, or else has) this text (optional), e.g. "Ice Nova". |
 | `max_chars` | integer | não | Most characters of text to return. |
@@ -4152,7 +4152,7 @@ _Sem exemplo nesta geração._
 
 ### `search_patch_notes`
 
-Which game patches mention a term and what each one says about it, newest first: for every patch the line that has the term, the items under it and the section it is in.
+Which game patches mention a term and what each one says about it, newest first: for every patch the line that has the term, the items under it, the section it is in and the source the excerpt came from.
 
 | Argumento | Tipo | Obrigatório | Descrição |
 |---|---|---|---|

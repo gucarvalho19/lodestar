@@ -675,6 +675,15 @@ Campos de `Freshness` que a tela usa: `enabled` (o interruptor), `active` (Build
 (`{ basis, patches[] }` com `relation` `after`, `same_day` ou `date_unknown`); `recent_patches`; `announcements`;
 `pob.changes` (linhas do changelog do PoB2 publicado); `notice` (`{ patches[], pob }` ou `null`).
 
+Fórum oficial (D37): `save(config)` aceita `config.forum: boolean` (padrão ligado, `FORUM_DEFAULT`; campo opcional) e o
+status traz `Status.forum` (tipo `ForumStatus`): `enabled` (interruptor ligado **e** chave do Firecrawl salva),
+`switch`, `key`, `reason` (`OFF`, `NO_KEY` ou `null`), `usage` (`day_credits`, `daily_cap`, `month_credits`,
+`month_pages`, `session_credits`), `last_error`, `blocked_until` e `blocked_reason` (a pausa e o motivo, em código),
+`checked_at`, `posts`, `notes_saved` e `list_interval_hours`. A chave é a do PoE2DB (`poe2dbKey`, `poe2dbTest`): não
+há campo de chave próprio. Cada `PatchRef` leva `source` (`forum` ou `wiki`) e, num hotfix, `kind: 'hotfix'`;
+`Freshness.game.forum` repete o estado para quem só lê o frescor. Tela: `ForumBlock` em
+`ui/src/features/settings/SourcesBlocks.tsx`; textos `forum.*` e `kb.forum.*`.
+
 O backend manda códigos e a tela escreve o texto (D21): `kb.*` em `ui/src/features/settings/text.ts`, pt-BR e en.
 A situação não usa verde nem vermelho (`ui/DESIGN.md`): "há versão nova" é âmbar, "não conferido" é cinza tracejado.
 
