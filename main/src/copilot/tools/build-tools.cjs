@@ -554,7 +554,7 @@ function createTools() {
         }
         if (res.chaos.value !== null && res.chaos.value < 0) issues.push({ severity: 'info', code: 'NEGATIVE_CHAOS_RES', message: `chaos resistance ${res.chaos.value}%`, data: res.chaos });
         for (const g of snap.unrecognized_gems || []) issues.push({ severity: 'warning', code: 'UNRECOGNIZED_GEM', message: `gem '${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not in this PoB2 version and counts for nothing`, data: g });
-        if (snap.quest_rewards) issues.push({ severity: 'warning', code: snap.quest_rewards.code, message: snap.quest_rewards.code === 'QUEST_REWARDS_NOT_ALLOCATED' ? 'the campaign quest rewards are not counted in this PoB2 version (build from before PoB2 0.27.0): life, resistances and Spirit show lower than in the game; see apply_quest_rewards' : 'the campaign quest rewards are counted twice in this PoB2 version: life, resistances and Spirit show higher than in the game', data: snap.quest_rewards });
+        if (snap.quest_rewards) issues.push({ severity: 'warning', code: snap.quest_rewards.code, message: snap.quest_rewards.code === 'QUEST_REWARDS_NOT_ALLOCATED' ? `the campaign quest rewards are not counted in this PoB2 version (${snap.quest_rewards.legacy === false ? 'no quest reward node allocated' : 'build from before PoB2 0.27.0'}): life, resistances and Spirit show lower than in the game; see apply_quest_rewards` : 'the campaign quest rewards are counted twice in this PoB2 version: life, resistances and Spirit show higher than in the game', data: snap.quest_rewards });
         const equipped = new Set(snap.equipment.filter((e) => e.equipped).map((e) => e.slot));
         const twoHanded = snap.equipment.some((e) => e.slot === 'Weapon 1' && e.equipped && /Bow|Crossbow|Staff|Two Hand|Quarterstaff/i.test(String(e.type)));
         for (const s of MAIN_SLOTS) if (!equipped.has(s)) issues.push({ severity: 'warning', code: 'EMPTY_SLOT', message: `${s} is empty`, data: { slot: s } });
@@ -706,7 +706,7 @@ function createTools() {
     {
       name: 'create_build',
       description:
-        "Create a build FROM SCRATCH: an empty, valid PoB2 build of a class (optionally with an ascendancy chosen and a character level), saved in the copilot's build store as revision r1 and made the active build. It has no passives, no gems and no gear: assemble it with apply_build_changes (allocate_passive by name takes the path, add_skill_group adds a skill with its supports, equip_item takes the item text, set_ascendancy, set_level), saving on 'main' as the player approves, and measure as you go. Without gear say 'no equipment' when reporting numbers. Class and ascendancy names come from list_build_classes; an unknown one fails with details.reason 'unknown-class' or 'unknown-ascendancy' and the valid names.",
+        "Create a build FROM SCRATCH: an empty, valid PoB2 build of a class (optionally with an ascendancy chosen and a character level), saved in the copilot's build store as revision r1 and made the active build. It has no passives, no gems and no gear (in a PoB2 with the campaign quest rewards as tree nodes, 0.27.0 and newer, the quest reward nodes the old Configuration tab counted by default come allocated: from_scratch.quest_rewards): assemble it with apply_build_changes (allocate_passive by name takes the path, add_skill_group adds a skill with its supports, equip_item takes the item text, set_ascendancy, set_level), saving on 'main' as the player approves, and measure as you go. Without gear say 'no equipment' when reporting numbers. Class and ascendancy names come from list_build_classes; an unknown one fails with details.reason 'unknown-class' or 'unknown-ascendancy' and the valid names.",
       inputSchema: obj(
         {
           class: { type: 'string', minLength: 3, maxLength: 40, description: "Class name as in list_build_classes, e.g. 'Ranger'." },
@@ -721,7 +721,9 @@ function createTools() {
       async handler(args, ctx) {
         const engine = engineOf(ctx);
         const res = await engine.createBuild({ className: args.class, ascendancy: args.ascendancy, level: args.level, name: args.name, activate: args.activate });
-        return envelope(res.snapshot, { created: res.build, from_scratch: res.created, empty: true, summary: headline(engine, res.snapshot), next: 'Empty build: no passives, gems or gear. Assemble it with apply_build_changes (save: true, branch main).' }, res.warnings);
+        return envelope(res.snapshot, { created: res.build, from_scratch: res.created, empty: true, summary: headline(engine, res.snapshot), next: res.created?.quest_rewards
+            ? `Empty build: no gems or gear, and no passives except the ${res.created.quest_rewards.allocated.length} campaign quest reward nodes (free; from_scratch.quest_rewards lists them: tell the player they assume the campaign quests done). Assemble it with apply_build_changes (save: true, branch main).`
+            : 'Empty build: no passives, gems or gear. Assemble it with apply_build_changes (save: true, branch main).' }, res.warnings);
       },
     },
     {

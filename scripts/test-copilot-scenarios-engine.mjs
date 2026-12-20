@@ -20,6 +20,9 @@ if (!POB || !validatePobPath(POB).valid) {
 
 const { createCopilot } = require('../main/src/copilot/index.cjs');
 const { ENEMY_PRESETS, CONDITION_PRESETS } = require('../main/src/copilot/lab/scenarios.cjs');
+const { fixtureBuild, questModel } = await import('./copilot-fixture-build.mjs');
+// PoB2 0.27.0 and newer have the campaign quest rewards as tree nodes; older ones as Configuration options (D36).
+const NEW_QUEST_MODEL = questModel(POB).newModel;
 
 let passed = 0;
 let failed = 0;
@@ -303,7 +306,10 @@ await test('create_build: build vazia válida do PoB2, montada só com mudanças
   assert.notEqual(id, build);
   assert.equal(made.build.revision, 'r1');
   assert.equal(made.empty, true);
-  assert.deepEqual(made.from_scratch, { class: 'Ranger', ascendancy: null, level: 30, tree_version: classes.tree_version });
+  const { quest_rewards: bornWith, ...fromScratch } = made.from_scratch;
+  assert.deepEqual(fromScratch, { class: 'Ranger', ascendancy: null, level: 30, tree_version: classes.tree_version });
+  if (NEW_QUEST_MODEL) assert.equal(bornWith.mode, 'nodes', 'num PoB2 com nós de quest, a build nasce com eles');
+  else assert.equal(bornWith, undefined, 'num PoB2 com as recompensas na Configuração, nada muda');
   // Sem nome: o backend não escreve palavra de idioma nenhum (D21); a tela é quem escreve o nome padrão.
   const unnamed = await call('create_build', { class: 'Ranger', ascendancy: 'Deadeye', level: 12, activate: false });
   assert.equal(unnamed.build.name, 'Deadeye 12');
@@ -392,6 +398,70 @@ await test('Full DPS que o PoB2 não consegue calcular: o dano é o da habilidad
   assert.deepEqual(target.metrics.primary_dps, out.after.primary_dps, 'a linha-alvo da progressão é a mesma medida');
   assert.equal(prog.milestones[0].metrics.primary_dps.field, target.metrics.primary_dps.field);
   await call('delete_build', { build: made.build.id });
+});
+
+// ---- 6. campaign quest rewards in milestones and in a build from scratch (both quest reward models) -------------------
+await test('marcos tiram as recompensas de quest dos atos seguintes, com o mesmo efeito nos dois modelos do PoB2', async () => {
+  // The fixture loaded as the same character in every PoB2: corrected (modifier group) where the rewards are tree nodes.
+  const imp = await call('import_build', { input: fixtureBuild('ranger-deadeye', POB), name: 'Quest nos marcos' });
+  const at = async (level, extra = {}) => (await call('simulate_progression', { levels: [level], ...extra }));
+  const p5 = await at(5);
+  const all5 = (await at(5, { quest_rewards: false })).milestones[0];
+  const m5 = p5.milestones[0];
+  assert.equal(m5.quest_rewards_off, 16, 'no nível 5 só a recompensa de Clearfell (área 2) já veio');
+  assert.equal(all5.quest_rewards_off, 0);
+  // Blackjaw +10% fire, Ngamahu +5% fire and Seven Pillars +5% all leave; Clearfell's +10% cold stays.
+  assert.equal(all5.metrics.resists.fire - m5.metrics.resists.fire, 20);
+  assert.equal(all5.metrics.resists.cold - m5.metrics.resists.cold, 10);
+  assert.ok(all5.metrics.life > m5.metrics.life, 'Candlemass e o frasco de vida ficam para depois');
+  assert.ok(all5.metrics.spirit_unreserved - m5.metrics.spirit_unreserved >= 99, 'os três crânios de Espírito (+100) ficam para depois');
+  assert.ok(all5.metrics.mana > m5.metrics.mana);
+  const p60 = await at(60);
+  assert.equal(p60.milestones[0].quest_rewards_off, 3, 'no nível 60 faltam as quests acima da área 60');
+  const hyp = p5.hypotheses.find((h) => h.topic === 'quest_rewards');
+  if (NEW_QUEST_MODEL) {
+    assert.match(hyp.text, /Quest rewards \(Lodestar\)/, 'diz onde as recompensas foram tiradas');
+    assert.match(hyp.text, /PoB2 0\.26\.0 listed/, 'e de onde vem o nível de cada quest');
+  } else {
+    assert.match(hyp.text, /PoB2 Configuration/);
+  }
+  await call('delete_build', { build: imp.build.id });
+});
+
+await test('build do zero: recompensas de quest padrão alocadas, contadas nos marcos e aviso sem "build antiga"', async () => {
+  const made = await call('create_build', { class: 'Sorceress', ascendancy: 'Stormweaver', level: 30, name: 'Quest do zero' });
+  const id = made.build.id;
+  const summary = await call('get_build_summary', {});
+  assert.equal(summary.quest_rewards, undefined, 'a build nova não leva o aviso de recompensas');
+  assert.ok(!summary.warnings.some((w) => w.startsWith('QUEST_REWARDS_')));
+  if (!NEW_QUEST_MODEL) {
+    assert.equal(made.from_scratch.quest_rewards, undefined);
+    assert.doesNotMatch(made.next, /quest/);
+    await call('delete_build', { build: id });
+    return;
+  }
+  const born = made.from_scratch.quest_rewards;
+  assert.equal(born.mode, 'nodes');
+  assert.equal(born.allocated.length, 9, 'as 9 recompensas que a Configuração do PoB2 antigo contava por padrão');
+  assert.ok(born.allocated.every((r) => r.node && r.lines.length));
+  assert.match(made.next, /9 campaign quest reward nodes/);
+  const preview = await call('apply_quest_rewards', {});
+  assert.equal(preview.applicable, false, 'apply_quest_rewards não tem o que somar');
+  assert.equal(preview.status, 'OK');
+  const prog = await call('simulate_progression', { levels: [10, 20] });
+  assert.deepEqual(prog.milestones.map((m) => m.quest_rewards_off), [8, 6, undefined]);
+  assert.match(prog.hypotheses.find((h) => h.topic === 'quest_rewards').text, /quest reward nodes of the tree/);
+  assert.ok(prog.milestones[0].metrics.life < prog.milestones[1].metrics.life);
+  // Taking the quest nodes off a build created here: the warning comes back, but not as "a build from before 0.27.0".
+  const off = await call('apply_build_changes', { changes: born.allocated.map((r) => ({ type: 'deallocate_passive', node: r.node })), save: true, branch: 'main' });
+  assert.equal(off.applied, 9, JSON.stringify(off.changes));
+  const after = await call('get_build_summary', {});
+  assert.equal(after.quest_rewards.code, 'QUEST_REWARDS_NOT_ALLOCATED');
+  assert.equal(after.quest_rewards.evidence, 'no_quest_nodes');
+  assert.equal(after.quest_rewards.legacy, false, 'a tela escreve o motivo sem dizer que a build é antiga');
+  const line = after.warnings.find((w) => w.startsWith('QUEST_REWARDS_NOT_ALLOCATED: '));
+  assert.match(line, /is not from before PoB2 0\.27\.0/);
+  await call('delete_build', { build: id });
 });
 
 await copilot.shutdown();

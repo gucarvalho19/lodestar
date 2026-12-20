@@ -13,6 +13,7 @@
  */
 const C = require('../optimize/common.cjs');
 const { CopilotError, CODES } = require('../errors.cjs');
+const quest = require('../engine/quest-rewards.cjs');
 
 const DEFAULT_LEVELS = [20, 40, 60, 80];
 const MAX_MILESTONES = 8;
@@ -55,6 +56,24 @@ function milestoneList(args, targetLevel) {
   return list;
 }
 
+/** The quest reward part of a milestone's engine call: which reward nodes and modifier lines leave at this level. */
+function questParams(timeline, level) {
+  if (!timeline) return {};
+  const off = quest.rewardsAbove(timeline, level);
+  return { quest_nodes_off: off.node_ids, quest_lines_off: off.lines, quest_lines_rewards: off.count - off.node_ids.length };
+}
+
+function questHypothesis(args, timeline) {
+  if (args.quest_rewards === false) return 'Campaign quest rewards were left as the target build has them.';
+  if (!timeline) return 'Campaign quest rewards (PoB2 Configuration) of areas above the milestone level are turned off.';
+  const unknown = quest.rewardsAbove(timeline, 0).unknown;
+  const where = timeline.block.length ? `the lines of the "${quest.BLOCK_TITLE}" modifier group` : 'the quest reward nodes of the tree';
+  return (
+    `Campaign quest rewards of areas above the milestone level are taken off (${where}). This PoB2 has them as tree nodes with no act on them: the area level of each quest is the one PoB2 0.26.0 listed (Data/QuestRewards.lua), matched by the reward's modifier lines.` +
+    (unknown.length ? ` No quest is known for ${unknown.join(', ')}: kept at every milestone.` : '')
+  );
+}
+
 async function simulateProgression(ctx, args = {}) {
   const engine = C.engineOf(ctx);
   const lab = ctx?.services?.lab;
@@ -94,6 +113,16 @@ async function simulateProgression(ctx, args = {}) {
   const global = engine.getSimulationConfig();
   const presetLevel = Number.isFinite(global.enemy_level) ? global.enemy_level : engine.helpers.CONTEXT_ASSUMPTIONS[global.context === 'BOSS' ? 'BOSS' : 'MAP']?.enemyLevel || null;
   const head = (info, raw) => (lab ? lab.headline(info, raw) : { primary_dps: { field: primary.field, value: m.num(raw, primary.field) }, ehp: m.num(raw, 'TotalEHP'), life: m.num(raw, 'Life') });
+  // PoB2 0.27.0 and newer: the quest rewards are tree nodes (or this app's modifier group) with no act on them; the
+  // area level of each comes from quest-rewards.cjs, and each milestone takes off the ones of later quests.
+  let timeline = null;
+  if (args.quest_rewards !== false && typeof engine.questTimeline === 'function') {
+    try {
+      timeline = engine.questTimeline(where);
+    } catch {
+      timeline = null;
+    }
+  }
   const rows = [];
   for (const ms of milestones) {
     const at = progressAt(acts.acts, ms.level);
@@ -127,7 +156,7 @@ async function simulateProgression(ctx, args = {}) {
     try {
       const out = await engine.lua(
         'milestone',
-        { level: ms.level, order, ...(Number.isFinite(ms.passive_points) ? { passive_points: Math.trunc(ms.passive_points) } : {}), ascendancy_points: ascPoints, gear, items, quests: args.quest_rewards !== false },
+        { level: ms.level, order, ...(Number.isFinite(ms.passive_points) ? { passive_points: Math.trunc(ms.passive_points) } : {}), ascendancy_points: ascPoints, gear, items, quests: args.quest_rewards !== false, ...questParams(timeline, ms.level) },
         { ...where, simulation },
       );
       const r = out.result;
@@ -209,7 +238,7 @@ async function simulateProgression(ctx, args = {}) {
           ? 'Every milestone is measured against the current simulation config.'
           : "In the campaign: not a boss, enemy level = character level, PoB2's default enemy resistances and the elemental resistance penalty PoB2 lists for the act that level falls in. After the campaign: the current simulation config, with the enemy level no higher than the character. The target row uses the current simulation config. Rows with different enemies are not directly comparable.",
     },
-    { topic: 'quest_rewards', basis: 'pob2 data', text: args.quest_rewards === false ? 'Campaign quest rewards were left as the target build has them.' : 'Campaign quest rewards (PoB2 Configuration) of areas above the milestone level are turned off.' },
+    { topic: 'quest_rewards', basis: 'pob2 data', text: questHypothesis(args, timeline) },
   ];
   return C.envelope(
     target,

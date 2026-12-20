@@ -121,6 +121,9 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.
 - Sem `--data-dir`/`LODESTAR_COPILOT_DATA`, a CLI e o chat usam `%APPDATA%\lodestar\copilot`, a mesma pasta do app:
   em testes, aponte para uma pasta própria. O app aceita `GDE_USER_DATA=<pasta>` para rodar com dados separados.
+- O app empacotado (portátil, instalador, `release/win-unpacked`) ignora `GDE_USER_DATA` e as outras variáveis de teste
+  (`TEST_ENV` em `main/src/app/security.cjs`) e abre os dados reais do dono em `%APPDATA%\lodestar`: teste de
+  empacotado não salva configuração, não importa build nem liga o Build Lab. Para testar com dados separados, use `npm run dev`.
 - Testes: `npm run test:copilot-core`, `-engine`, `-lab-engine` e `-plan-engine` (com PoB2), `-host`, `-agent`,
   `-knowledge`, `-market`, `-plan`, `-ui` (ponte IPC com o host real), `test:security`, `check:ipc`, `check:i18n`. Com
   rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-poe2db-live`,

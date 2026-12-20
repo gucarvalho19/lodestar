@@ -1450,6 +1450,17 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
        resultado. Motivo: a mesma revisão mostraria números diferentes conforme a tela, e um candidato gravado a
        partir de uma base corrigida em silêncio traria a correção sem revisão nem motivo registrados. Depois do passo
        único, tudo que parte da revisão nova já sai certo.
+     - **Build nova (2026-12-20):** `create_build` num PoB2 do modelo novo já nasce com as recompensas padrão
+       alocadas (o mesmo `correct`), ditas em `from_scratch.quest_rewards`. O aviso ganhou `legacy`: `false` quando a
+       build foi criada aqui ou já foi corrigida (histórico do registro) e mesmo assim não tem nó de quest; a tela
+       escreve então "nenhum nó alocado" em vez de "build de antes da 0.27.0".
+     - **Progressão por marcos (2026-12-20):** no modelo novo, `simulate_progression` tira em cada marco os nós de
+       quest (ou as linhas do grupo `custom_mods`) das quests acima do nível. Os nós não dizem o ato; o nível da área
+       vem de `LEGACY_AREA_LEVELS` (tabela da 0.26.0) ligado pelo texto do modificador, e a hipótese do resultado diz
+       isso. Na mesma passada foi corrigido um erro antigo do marco na 0.26.0: as opções de quest do tipo caixa
+       (`check`) recebiam `"None"` (`x and false or y` do Lua dá sempre `y`) e continuavam ligadas, então vida,
+       Spirit, mana e parte das resistências nunca saíam do marco, embora fossem contadas em `quest_rewards_off`.
+       Depois da correção, a fixture da Deadeye dá os mesmos números nos marcos 5 e 60 nas duas versões.
      - **Caminho de volta:** uma revisão corrigida no modo `custom_mods` aberta num PoB2 que ainda conta as
        recompensas pela Config (0.26.0 ou mais velho) fica com elas em dobro; o aviso é
        `QUEST_REWARDS_COUNTED_TWICE` e a saída é `restore_revision` para a revisão anterior.

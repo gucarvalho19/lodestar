@@ -19,7 +19,8 @@ import type { ApplyQuestRewards, QuestHypothesis, QuestRewardRow } from './types
 /** The sentence of the notice, from the code and the evidence. */
 function questRewardsText(t: T, state: QuestRewardsState): string {
   if (state.code === 'QUEST_REWARDS_COUNTED_TWICE') return t('build.quest.twice');
-  const key = `build.quest.why.${state.evidence}`;
+  // A newer build (created here, or corrected before) whose quest nodes were never taken or were taken off.
+  const key = state.evidence === 'no_quest_nodes' && state.legacy === false ? 'build.quest.why.no_quest_nodes.current' : `build.quest.why.${state.evidence}`;
   const why = t(key, { tree: state.tree_version ?? '—' });
   return `${why === key ? t('build.quest.why.legacy_config') : why} ${t('build.quest.effect')}`;
 }

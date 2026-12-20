@@ -46,6 +46,35 @@ const LEGACY_DEFAULTS = Object.freeze([
 ]);
 const LEGACY_DEFAULT_KEYS = new Set(LEGACY_DEFAULTS.map(([k]) => k));
 
+/**
+ * When each campaign quest reward is reached: the area level of its quest, as [input name, area level, options].
+ * PoB2 0.27.0 and newer has the rewards as tree nodes with no act or area on them, so the progression by level
+ * (planner/milestones.cjs) needs this to know which rewards a character of a given level already has. Observed in
+ * PoB2 0.26.0 (Data/QuestRewards.lua: AreaLevel and Options of the entries with a Configuration option); options are
+ * listed only for the rewards with a choice (the fixed ones have their line in LEGACY_DEFAULTS). Game data of Grinding
+ * Gear Games, used to match a node by its modifier lines, never shown.
+ */
+const LEGACY_AREA_LEVELS = Object.freeze([
+  ['questAct 1ClearfellBeira', 2],
+  ['questAct 1FreythornKing In The Mists', 11],
+  ['questAct 1Ogham ManorCandlemass', 15],
+  ['questAct 2Valley of the TitansMedallion', 26, ['30% increased Charm Charges Gained\n+1 Charm Slot', '30% increased Charm Effect Duration\n+1 Charm Slot']],
+  ['questAct 2Spires of DesharSisters of Garukhan Shrine', 30],
+  ['questAct 3Venom CryptsVenom Draught', 35, ['25% increased Stun Threshold', '30% increased Elemental Ailment Threshold', '25% increased Mana Regeneration Rate']],
+  ['questAct 3Azak BogIgnagduk', 36],
+  ["questAct 3Jiquani's MachinariumBlackjaw", 37],
+  ['questAct 4Eye of HinekoraSilent Hall', 51],
+  ['questAct 4Eye of HinekoraTribal Medicine', 51, ['30% increased Global Armour, Evasion and Energy Shield', '+15% of Armour also applies to Elemental Damage\nGain Deflection Rating equal to 12% of Evasion Rating\n12% faster start of Energy Shield Recharge']],
+  ['questAct 4Abandoned PrisonGoddess of Justice', 51, ['30% increased Life Recovery from Flasks', '30% increased Mana Recovery from Flasks']],
+  ["questAct 4Halls Of The DeadTawhoa's Test", 52, ['+5 to Dexterity', '+5% to Lightning Resistance']],
+  ["questAct 4Halls Of The DeadTasalio's Test", 52, ['+5 to Intelligence', '+5% to Cold Resistance']],
+  ["questAct 4Halls Of The DeadNgamahu's Test", 52, ['+5 to Strength', '+5% to Fire Resistance']],
+  ['questInterlude 2Khari CrossingMolten Shrine', 61],
+  ['questInterlude 3Kriar VillageLythara', 61],
+  ['questInterlude 2QimahSeven Pillars', 63, ['+5% to all Elemental Resistances', '3% increased Movement Speed', '15% increased Global Armour, Evasion and Energy Shield', '20% increased Presence Area Of Effect', '12% increased Cooldown Recovery Rate', '+5 to all Attributes']],
+]);
+const AREA_LEVEL_OF = new Map(LEGACY_AREA_LEVELS.map(([k, l]) => [k, l]));
+
 // ---- PoB2 folder: which model it has -------------------------------------------------------------------------------
 
 const catalogCache = new Map();
@@ -327,6 +356,45 @@ function plan(catalog, facts) {
   return { mode: 'nodes', rows, unmatched, skipped, extra_nodes: extra, lines: [] };
 }
 
+// ---- when each reward is reached (progression by level) -------------------------------------------------------------
+
+/**
+ * The quest rewards a build counts in a PoB2 that has them as tree nodes, each with the area level of its quest, so
+ * the progression by level can take off the ones of areas a character has not reached. null when the PoB2 still
+ * counts them in the Configuration tab (the progression turns those options off itself) or nothing can be read.
+ *   nodes  [{ id, name, area_level }]  quest nodes allocated in the active tree; matched to a reward of the old
+ *          Configuration tab by their modifier lines (the same match as plan()); area_level null when no reward
+ *          of the old tab has those lines (then the act is not known)
+ *   block  [{ key, lines, area_level }] the rewards written in this app's custom modifier group (mode custom_mods)
+ */
+function rewardTimeline(catalog, xml) {
+  if (!catalog || catalog.has_config || !catalog.quest_trees.length) return null;
+  const facts = buildFacts(xml);
+  const defaults = new Map(LEGACY_DEFAULTS);
+  const entries = LEGACY_AREA_LEVELS.map(([key, level, options]) => ({ key, level, sigs: (options || [defaults.get(key)]).map((o) => signature(linesOf(o))) }));
+  const used = new Set();
+  const nodes = [];
+  const allocated = new Set(facts.allocated);
+  for (const n of catalog.trees[facts.tree_version] || []) {
+    if (!allocated.has(n.id)) continue;
+    const sigs = n.options.length ? n.options.map((o) => signature(o.stats)) : [signature(n.stats)];
+    const hit = entries.find((e) => !used.has(e.key) && e.sigs.some((s) => sigs.includes(s)));
+    if (hit) used.add(hit.key);
+    nodes.push({ id: n.id, name: n.name, area_level: hit ? hit.level : null });
+  }
+  const block = facts.corrected ? legacyRewards(facts.inputs).rewards.map((r) => ({ key: r.key, lines: r.lines, area_level: AREA_LEVEL_OF.get(r.key) ?? null })) : [];
+  return { nodes, block };
+}
+
+/** What a milestone of `level` takes off: { node_ids, lines, count, unknown: names kept because their act is not known }. */
+function rewardsAbove(timeline, level) {
+  if (!timeline) return { node_ids: [], lines: [], count: 0, unknown: [] };
+  const nodesOff = timeline.nodes.filter((n) => n.area_level !== null && n.area_level > level);
+  const rowsOff = timeline.block.filter((r) => r.area_level !== null && r.area_level > level);
+  const unknown = [...timeline.nodes.filter((n) => n.area_level === null).map((n) => n.name), ...timeline.block.filter((r) => r.area_level === null).map((r) => r.lines.join(' / '))];
+  return { node_ids: nodesOff.map((n) => n.id), lines: rowsOff.flatMap((r) => r.lines), count: nodesOff.length + rowsOff.length, unknown };
+}
+
 // ---- writing the build file ------------------------------------------------------------------------------------------
 
 function applyEdits(text, edits) {
@@ -414,8 +482,10 @@ function warningLine(a, pobVersion) {
       ? 'the build was saved before PoB2 0.27.0, with the campaign quest rewards in the Configuration tab'
       : a.evidence === 'old_tree'
         ? `the build uses passive tree ${a.tree_version || '?'}, from before PoB2 0.27.0, when the campaign quest rewards came from the Configuration tab`
-        : 'no quest reward node of the passive tree is allocated, as in a build saved before PoB2 0.27.0';
+        : a.legacy === false
+          ? 'no quest reward node of the passive tree is allocated (the build is not from before PoB2 0.27.0: the nodes were never taken or were taken off)'
+          : 'no quest reward node of the passive tree is allocated, as in a build saved before PoB2 0.27.0';
   return `${CODE_NOT_COUNTED}: ${why}. PoB2 ${v} counts those rewards as passive tree nodes and converts nothing, so they are NOT counted: life, resistances and Spirit show lower than in the game (and Spirit may look over-reserved). Tell the player this is the reason and offer apply_quest_rewards (it measures before and after, and saves a new revision only with save: true).`;
 }
 
-module.exports = { questCatalog, buildFacts, legacyRewards, assess, plan, correct, warningLine, CODE_NOT_COUNTED, CODE_TWICE, BLOCK_TITLE, LEGACY_DEFAULTS };
+module.exports = { questCatalog, buildFacts, legacyRewards, assess, plan, correct, warningLine, rewardTimeline, rewardsAbove, CODE_NOT_COUNTED, CODE_TWICE, BLOCK_TITLE, LEGACY_DEFAULTS, LEGACY_AREA_LEVELS };

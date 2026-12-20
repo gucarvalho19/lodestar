@@ -79,6 +79,8 @@ end
 -- ConfigTab:BuildModList applies before counting a line; every other line is reported and never counted.
 local HYPO_TITLE = "Lodestar hypothetical"
 local SCENARIO_TITLE = "Lodestar scenario"
+-- The quest reward group engine/quest-rewards.cjs writes (BLOCK_TITLE there).
+local QUEST_BLOCK_TITLE = "Quest rewards (Lodestar)"
 local MAX_MOD_LINES = 40
 
 local function custom_blocks()
@@ -2141,6 +2143,27 @@ function M.milestone(params)
 			end
 		end
 	end
+	-- Campaign quest rewards that are tree nodes (PoB2 0.27.0 and newer): free, so the points above never count them.
+	-- With quest_nodes_off (the caller knows the area level of each) a reward node is kept unless its quest comes
+	-- after this level; without it they follow the order like any node (older PoB2 has no such node).
+	local quest_nodes_off = 0
+	if type(params.quest_nodes_off) == "table" then
+		local off = {}
+		for _, raw_id in ipairs(params.quest_nodes_off) do
+			local id = tonumber(raw_id)
+			if id then off[id] = true end
+		end
+		for id, node in pairs(spec.allocNodes) do
+			if node.isQuestReward then
+				if off[id] then
+					keep[id] = nil
+					quest_nodes_off = quest_nodes_off + 1
+				else
+					keep[id] = true
+				end
+			end
+		end
+	end
 	local drop = {}
 	for id, node in pairs(spec.allocNodes) do
 		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not keep[id] then drop[#drop + 1] = node end
@@ -2214,7 +2237,30 @@ function M.milestone(params)
 	end
 
 	-- Campaign quest rewards of areas the character has not reached yet.
-	local quests_off = 0
+	local quests_off = quest_nodes_off
+	-- The same rewards written by this app as a custom modifier group (a build from before the tree had quest nodes,
+	-- corrected for PoB2 0.27.0 or newer): the lines of later quests leave the group for this milestone.
+	if type(params.quest_lines_off) == "table" and #params.quest_lines_off > 0 then
+		local block = find_block(QUEST_BLOCK_TITLE)
+		if block then
+			local pending = {}
+			for _, line in ipairs(params.quest_lines_off) do
+				local t = trim(tostring(line))
+				pending[t] = (pending[t] or 0) + 1
+			end
+			local kept = {}
+			for line in tostring(block.text or ""):gmatch("[^\n]+") do
+				local t = trim(line)
+				if t ~= "" and (pending[t] or 0) > 0 then
+					pending[t] = pending[t] - 1
+				elseif t ~= "" then
+					kept[#kept + 1] = t
+				end
+			end
+			block.text = table.concat(kept, "\n")
+			quests_off = quests_off + math.max(0, math.floor(tonumber(params.quest_lines_rewards) or 0))
+		end
+	end
 	if params.quests ~= false then
 		local input = build.configTab.input
 		for _, quest in ipairs(data.questRewards or {}) do

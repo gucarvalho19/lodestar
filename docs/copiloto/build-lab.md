@@ -302,6 +302,15 @@ Decisão, leitura do código do PoB2 e medições em `docs/decisoes.md` D36 (ite
   `QUEST_REWARDS_COUNTED_TWICE` e a saída é restaurar a revisão anterior.
 - **Fixtures dos testes do motor:** `scripts/copilot-fixture-build.mjs` entrega a fixture crua num PoB2 do modelo
   antigo e corrigida por esse mesmo passo num PoB2 do modelo novo, e assim os valores conhecidos valem nas duas.
+- **Build nova e build que perdeu os nós:** num PoB2 do modelo novo, `create_build` já nasce com as recompensas
+  padrão alocadas (as mesmas que `apply_quest_rewards` aplicaria; `from_scratch.quest_rewards` lista os nós). Se o
+  jogador tirar esses nós, o aviso volta com `legacy: false` e a tela diz que nenhum nó de quest está alocado, sem
+  chamar a build de antiga (`build.quest.why.no_quest_nodes.current`). `legacy` sai do registro: origem `created` ou
+  uma revisão `quest_rewards` no histórico; a evidência `legacy_config` ou `old_tree` é sempre `legacy: true`.
+- **Progressão por nível (§9.5):** os nós de quest não dizem o ato. O nível da área de cada recompensa vem de
+  `LEGACY_AREA_LEVELS` (o `Data/QuestRewards.lua` da 0.26.0), ligado pelo texto do modificador (`rewardTimeline`); em
+  cada marco saem os nós, ou as linhas do grupo "Quest rewards (Lodestar)", das quests acima do nível. Nó de quest sem
+  equivalente na 0.26.0 (Uhtred's Boon, Medved's Boon) fica em todo marco, e a hipótese diz quais.
 - **Backend simulado:** com a pasta simulada em 0.27.0 ou mais (`C:\PoB2-0.27.0`), a build do mock vem afetada até
   o `apply_quest_rewards` com `save`; no `npm run ui:dev` a segunda build do exemplo vem afetada.
 
@@ -375,7 +384,7 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
-| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 12 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 15 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false` |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 12 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0 |
 | `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas (41 no total) |
 
@@ -459,7 +468,9 @@ blocos de Custom Modifiers da build, com a origem (`build`, `hypothetical`, `sce
   como `r1` (origem `created`) e vira a ativa. Sem `name`, o backend grava só o que o PoB2 sabe (ascendência ou
   classe e o nível, como `Stormweaver 60`) e marca `from_scratch.default_name`; palavra de idioma é com a tela (D21),
   que escreve o nome padrão em pt-BR ou en (`build.new.defaultName`) e manda como `name`. Classe ou ascendência que não existe: `INVALID_ARGS` com
-  `details.reason` `unknown-class` ou `unknown-ascendancy` e a lista válida.
+  `details.reason` `unknown-class` ou `unknown-ascendancy` e a lista válida. Num PoB2 com as recompensas de quest como
+  nós da árvore (0.27.0 ou mais), a build nasce com os nós de quest padrão alocados (de graça), ditos em
+  `from_scratch.quest_rewards` e no `next` (§4.6).
 - Montagem só com mudanças estruturadas (§2): `set_ascendancy`, `add_skill_group`, `allocate_passive` por nome (com o
   caminho e `attribute`), `equip_item` pelo texto do item, `set_level`. Uma gema nova entra no maior nível que o
   personagem pode usar.
@@ -481,7 +492,7 @@ build com:
 | Pontos de ascendência | regra prática: 2 no 22, 4 no 38, 6 no 60, 8 no 75 (não é dado do PoB2); ou `milestones[].ascendancy_points` |
 | Gemas | no maior nível que o personagem usa, nunca acima do nível na build pronta; a que ainda não pode ser usada é desligada |
 | Equipamento | `gear`: `none` (padrão, sem equipamento), `target_usable` (os itens da build pronta que o nível já equipa) ou `target`; `milestones[].items` equipa por cima os itens daquele nível |
-| Recompensas de missão da Configuração | desligadas quando a área está acima do nível do marco |
+| Recompensas de missão | desligadas quando a área está acima do nível do marco: as opções da Configuração (até a 0.26.0) ou, da 0.27.0 em diante, os nós de quest e as linhas do grupo "Quest rewards (Lodestar)", com o nível da área tirado da tabela da 0.26.0 (§4.6) |
 | Inimigo | na campanha, o preset `campaign` daquele nível; depois dela, a configuração atual com o nível do inimigo limitado ao do personagem |
 
 - A última linha (`phase: target`) é a build como toda outra ferramenta mede. O dano principal é o Full DPS só

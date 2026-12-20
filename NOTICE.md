@@ -215,7 +215,9 @@ ato e os pontos de passiva de missão de um nível (`EstimatePlayerProgress` em 
 Para abrir builds salvas antes do PoB2 0.27.0, `main/src/copilot/engine/quest-rewards.cjs` guarda uma tabela de
 compatibilidade com nove pares (o nome da entrada da aba Config do PoB2 0.26.0 e a linha de modificador que ela
 aplicava), tirados do comportamento do PoB2 (MIT, `Data/QuestRewards.lua` e `Modules/ConfigOptions.lua` da 0.26.0); os
-valores são dados do jogo, da Grinding Gear Games (`docs/decisoes.md` D36).
+valores são dados do jogo, da Grinding Gear Games (`docs/decisoes.md` D36). Para a progressão por nível no PoB2
+0.27.0 ou mais novo, cujos nós de quest não dizem o ato, o mesmo arquivo guarda `LEGACY_AREA_LEVELS`: a entrada da Config
+da 0.26.0, o nível da área da quest e as opções de escolha, tirados do `Data/QuestRewards.lua` da 0.26.0 (MIT).
 
 ## poe2db.tw (dados de craft)
 

@@ -522,13 +522,24 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       let found = null;
       try {
         const a = quest.assess(quest.questCatalog(pob.program || pob.path), quest.buildFacts(xmlOf(meta, rev)));
-        found = a ? { ...a, pob_version: pob.version || null } : null;
+        found = a ? { ...a, legacy: legacyOf(meta, a), pob_version: pob.version || null } : null;
       } catch (err) {
         logFn('copilot engine: quest reward check failed', { build: meta.id, error: String(err?.message || err) });
       }
       questCache.set(key, found);
     }
     return questCache.get(key);
+  }
+
+  /**
+   * Whether a build missing its quest rewards is one from before PoB2 0.27.0 (true) or a newer one whose quest nodes
+   * were never taken or were taken off (false: created here, or corrected here before). The file alone cannot tell
+   * when its tree has quest nodes and no Configuration option is saved, so the register's history decides.
+   */
+  function legacyOf(meta, a) {
+    if (a.evidence !== 'no_quest_nodes') return true;
+    if (meta.source?.kind === 'created') return false;
+    return !(meta.revisions || []).some((r) => r.reason === 'quest_rewards');
   }
 
   /** For the "PoB2 version changed" notice: the saved builds whose quest rewards this PoB2 does not count. */
@@ -896,12 +907,27 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
           if (code === 'UNKNOWN_CLASS' || code === 'UNKNOWN_ASCENDANCY') throw new CopilotError(CODES.INVALID_ARGS, err.message, { reason: code === 'UNKNOWN_CLASS' ? 'unknown-class' : 'unknown-ascendancy', ...(err.details?.engine_details || {}) });
           throw err;
         }
-        const xml = xmlFromText(made.xml);
+        let xml = xmlFromText(made.xml);
+        // A PoB2 with the campaign quest rewards as tree nodes (0.27.0 and newer) creates the build with none of them:
+        // it is born with the ones the old Configuration tab counted by default, the same apply_quest_rewards writes.
+        let questRewards = null;
+        const catalog = quest.questCatalog(pob.program || pob.path);
+        if (catalog && !catalog.has_config && (catalog.trees[made.tree_version] || []).length) {
+          const edited = quest.correct(xml, catalog);
+          if (edited.changed && edited.plan) {
+            xml = edited.xml;
+            questRewards = {
+              mode: edited.plan.mode,
+              allocated: edited.plan.rows.map((r) => ({ lines: r.lines, ...(r.node ? { node: r.node.name } : {}) })),
+              not_added: edited.plan.extra_nodes.map((n) => n.name),
+            };
+          }
+        }
         // No name given: only what PoB2 knows (ascendancy or class, and the level), no word of any language (D21). The
         // screen writes its own default name in the player's language and sends it; default_name tells the caller.
         const given = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
         const out = await storeNewBuildUnlocked({ fetched: { kind: 'created', url: null }, xml, name: given || `${made.ascendancy || made.class} ${made.level}`, activate, created: true });
-        return { ...out, created: { class: made.class, ascendancy: made.ascendancy || null, level: made.level, tree_version: made.tree_version || null, ...(given ? {} : { default_name: true }) }, source: sourceLabel(pob), as_of: iso(now()) };
+        return { ...out, created: { class: made.class, ascendancy: made.ascendancy || null, level: made.level, tree_version: made.tree_version || null, ...(given ? {} : { default_name: true }), ...(questRewards ? { quest_rewards: questRewards } : {}) }, source: sourceLabel(pob), as_of: iso(now()) };
       }),
 
     listBuilds() {
@@ -1115,6 +1141,16 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
      * corrected file becomes a new revision (reason 'quest_rewards') on the current branch and is loaded again to
      * confirm it. The revision before it stays as it was.
      */
+    /**
+     * The campaign quest rewards a revision counts, each with the area level of its quest (quest-rewards.cjs
+     * rewardTimeline), for the progression by level. null when the PoB2 in use counts them in its Configuration tab.
+     */
+    questTimeline({ build, revision } = {}) {
+      const { meta, rev } = resolveBuild(build, revision);
+      const pob = resolvePobPath();
+      return quest.rewardTimeline(quest.questCatalog(pob.program || pob.path), xmlOf(meta, rev));
+    },
+
     applyQuestRewards: ({ build, save = false, label, simulation } = {}) =>
       exclusive(async () => {
         const { meta, rev } = resolveBuild(build);

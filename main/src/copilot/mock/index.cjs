@@ -246,7 +246,7 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
   };
   const questOld = compareVersions(version, MOCK_QUEST_SINCE) >= 0;
   const questState = (b) =>
-    questOld && b && !b.questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'legacy_config', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 2, pob_version: version } : null;
+    questOld && b && !b.questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'legacy_config', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 2, legacy: true, pob_version: version } : null;
   const questWarnings = (b) => (questState(b) ? ['QUEST_REWARDS_NOT_ALLOCATED: the build was saved before PoB2 0.27.0; its campaign quest rewards are NOT counted (MOCK).'] : []);
   const engineStatus = () => {
     const change = pobChange();

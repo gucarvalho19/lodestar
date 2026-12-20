@@ -242,7 +242,7 @@ export function createMockBridge(): ExiladoBridge {
   const QUEST_DELTA = { life: 150, spirit: 40, fire: 10 };
   let questFixed = false;
   const questState = (id: string): QuestRewardsState | null =>
-    id === QUEST_BUILD && !questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'old_tree', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 0, pob_version: status().pob?.version ?? null } : null;
+    id === QUEST_BUILD && !questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'old_tree', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 0, legacy: true, pob_version: status().pob?.version ?? null } : null;
   const questFields = (id: string, warnings: string[] = []) => {
     const q = questState(id);
     return q ? { quest_rewards: q, warnings: ['QUEST_REWARDS_NOT_ALLOCATED: simulated build from before PoB2 0.27.0.', ...warnings] } : { warnings };

@@ -23,6 +23,8 @@ export interface QuestRewardsState {
   rewards: number;
   tree_version: string | null;
   legacy_inputs?: number;
+  /** false: not a build from before PoB2 0.27.0 (created here, or corrected before); its quest nodes were never taken or were taken off. */
+  legacy?: boolean;
   pob_version: string | null;
 }
 
