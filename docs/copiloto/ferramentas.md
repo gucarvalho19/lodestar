@@ -333,6 +333,10 @@ Observado:
   | Minions | igual | iguais |
   | Titan | 87.104 → 85.940 | iguais |
 
+- **Witchhunter, o salto do Full DPS.** O 0.26.0 soma ao Full DPS a ação de recarregar a besta ("Load Permafrost
+  Bolts", 67.640) como se fosse um ataque com a arma (observado). Que o salto a partir do 0.25.0 vem daí é inferido:
+  o 0.25.0 não foi medido de novo. O PoB2 0.27.0 corrigiu isso e o valor fica em 107.552; a causa e o experimento
+  estão em `docs/decisoes.md` D36.
 - **Deadeye, a maior diferença.** O suporte Rakiata's Flow contava +120% de dano no 0.25.0 e 0% no 0.26.0: o efeito
   dele em `Data/Skills/sup_dex.lua` trocou o stat `treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance`
   por `empowered_skills_treat_enemy_resistances_as_negated_...` (inferido pelo nome do stat: o efeito passou a valer só
