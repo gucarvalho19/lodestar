@@ -190,6 +190,11 @@ function createCopilot({
     }
     services.lab = createLab({ engine, store, decision: services.jev, log: logFn });
   }
+  if (services.scenarios === undefined && services.lab) {
+    // Named scenarios and the scenario matrix (lab/scenarios.cjs): how a build is measured, never a change to it.
+    const { createScenarios } = require('./lab/scenarios.cjs');
+    services.scenarios = createScenarios({ engine, store, lab: services.lab, log: logFn });
+  }
 
   const toolbox = createToolbox({ groups, services, log: logFn });
 

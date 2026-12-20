@@ -225,6 +225,13 @@ const leagueOf = (args: Args) => {
   return asked;
 };
 
+/** Invented classes (not game data), for the "Nova build" panel. */
+const MOCK_CLASSES = [
+  { id: 1, name: 'Arcanista', ascendancies: ['Guardiã da Tormenta', 'Tecelã de Prismas'] },
+  { id: 2, name: 'Sentinela', ascendancies: ['Forjador', 'Baluarte'] },
+  { id: 3, name: 'Andarilha', ascendancies: ['Caçadora de Espinhos'] },
+];
+
 // ---- the tools ----------------------------------------------------------------------------------------------------
 const TOOLS: Record<string, MockTool> = {
   async import_build(args) {
@@ -241,6 +248,28 @@ const TOOLS: Record<string, MockTool> = {
       validated: true,
       summary: { class: 'Andarilha', ascendancy: null, level: 38, main_skill: 'Flecha de Espinho' },
       warnings: [],
+      source: SOURCE,
+      as_of: now(),
+    };
+  },
+  async list_build_classes() {
+    await wait(150);
+    return { classes: MOCK_CLASSES, tree_version: 'mock', pob_version: 'mock', source: SOURCE, as_of: now() };
+  },
+  async create_build(args) {
+    await wait(900);
+    const cls = MOCK_CLASSES.find((c) => c.name === args.class);
+    if (!cls) throw fail('INVALID_ARGS', `PoB2 has no class named '${String(args.class)}'`, { reason: 'unknown-class' });
+    const asc = args.ascendancy ? String(args.ascendancy) : null;
+    if (asc && !cls.ascendancies.includes(asc)) throw fail('INVALID_ARGS', `'${asc}' is not an ascendancy of ${cls.name}`, { reason: 'unknown-ascendancy' });
+    const level = Number(args.level) || 1;
+    return {
+      build: { id: 'mock-veu', name: String(args.name ?? '').trim() || `${asc ?? cls.name} Lv ${level} (new)`, revision: 'r1' },
+      from_scratch: { class: cls.name, ascendancy: asc, level, tree_version: 'mock' },
+      empty: true,
+      summary: { class: cls.name, ascendancy: asc, level, main_skill: null },
+      warnings: [],
+      note: 'Simulated: the list does not change.',
       source: SOURCE,
       as_of: now(),
     };

@@ -17,6 +17,21 @@ export interface ImportResult extends Sourced {
   summary?: { main_skill?: string | null; level?: number | null; class?: string | null; ascendancy?: string | null };
 }
 
+/** `list_build_classes`: classes and ascendancies of the passive tree of the player's PoB2. */
+export interface BuildClasses extends Sourced {
+  classes: { id?: number; name: string; ascendancies: string[] }[];
+  tree_version: string | null;
+  pob_version?: string | null;
+}
+
+/** `create_build`: an empty build from scratch, saved as r1. */
+export interface CreateBuildResult extends Sourced {
+  build: BuildRef;
+  from_scratch: { class: string; ascendancy: string | null; level: number; tree_version: string | null };
+  empty: boolean;
+  summary?: { main_skill?: string | null; level?: number | null; class?: string | null; ascendancy?: string | null };
+}
+
 /** `list_skills`. */
 export interface SkillGem {
   gem_index: number;

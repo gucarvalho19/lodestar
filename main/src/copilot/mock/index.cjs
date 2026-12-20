@@ -146,6 +146,11 @@ const tools = [
   'get_craft_pool',
   'list_craft_materials',
   'estimate_craft_step',
+  'list_build_classes',
+  'create_build',
+  'list_scenarios',
+  'run_scenario_matrix',
+  'get_scenario_matrix',
 ];
 // Mock build ids are UUIDs; the notes want the app's id format (lower case, digits, dashes), which a UUID already is.
 //
@@ -154,6 +159,53 @@ const tools = [
 // LODESTAR_COPILOT_MOCK_POB_VERSION, then 0.26.0. Saving a path with another number is a version change: the last
 // version seen is kept in <dataDir>/mock-pob.json, as the engine keeps it in config.json. While the version is not a
 // checked one, the build has one gem the PoB2 "does not know" (list_skills, validate_build, export_build_planner).
+// Invented classes and one invented scenario matrix (not game data), with the fields of the real tools
+// (tools/build-tools.cjs list_build_classes and create_build; tools/lab-scenarios.cjs matrixForModel).
+const MOCK_CLASSES = [
+  { id: 1, name: 'Arcanista', ascendancies: ['Guardiã da Tormenta', 'Tecelã de Prismas'] },
+  { id: 2, name: 'Sentinela', ascendancies: ['Forjador', 'Baluarte'] },
+];
+function mockMatrix(b) {
+  const cell = (scenario, dmg, def, extra = {}) => ({
+    scenario,
+    status: 'simulated',
+    damage: Math.round(b.stats.dps * (1 + dmg / 100)),
+    damage_field: 'CombinedDPS',
+    ehp: Math.round(b.stats.ehp * (1 + def / 100)),
+    life: b.stats.life,
+    energy_shield: b.stats.es ?? 0,
+    resists: { fire: b.stats.fire, cold: b.stats.cold, lightning: b.stats.lightning, chaos: b.stats.chaos },
+    ...extra,
+  });
+  const ref = (dmg, def) => ({ vs_reference: { damage_pct: dmg, defense_pct: def } });
+  return {
+    matrix: 'mx-mock0001',
+    title: `${b.name}: map / pinnacle / what if`,
+    build: { id: b.id, name: b.name, revision: 'r1', branch: 'main' },
+    reference_scenario: 'map',
+    scenarios: [
+      { name: 'map', status: 'simulated', origin: 'preset', definition: { name: 'map', enemy: 'map' }, hypothetical: false, enemy: { enemyIsBoss: 'None' } },
+      { name: 'pinnacle', status: 'simulated', origin: 'preset', definition: { name: 'pinnacle', enemy: 'pinnacle' }, hypothetical: false, enemy: { enemyIsBoss: 'Pinnacle' } },
+      {
+        name: 'what if (mock)',
+        status: 'unsupported',
+        origin: 'inline',
+        definition: { name: 'what if (mock)', enemy: 'map', custom_modifiers: ['20% more Damage (mock)', 'Sparks hum a tune (mock)'] },
+        hypothetical: true,
+        modifiers: [
+          { line: '20% more Damage (mock)', status: 'recognized' },
+          { line: 'Sparks hum a tune (mock)', status: 'unsupported', reason: 'NOT_RECOGNIZED' },
+        ],
+        enemy: { enemyIsBoss: 'None' },
+      },
+    ],
+    rows: [{ variant: 'base', title: 'Base', kind: 'base', cells: [cell('map', 0, 0), cell('pinnacle', -18, -6, ref(-18, -6)), { ...cell('what if (mock)', 20, 0, ref(20, 0)), status: 'unsupported' }] }],
+    hypothetical: true,
+    summary: '3 of 3 cells measured by PoB2: 1 row(s) x 3 scenario(s) (includes hypothetical modifiers)',
+    view: { type: 'scenario_matrix', build: b.id, matrix: 'mx-mock0001' },
+    warnings: [],
+  };
+}
 const MOCK_GEM = { group: 1, gem_index: 2, name: 'Lightning Penetration', enabled: true, message: 'Unrecognised gem name' };
 function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null, freshness: freshnessOn = true } = {}) {
   const builds = new Map();
@@ -263,6 +315,27 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
       if (name === 'list_builds')
         return ok({ active, rows: [...builds.values()].map(({ id, name }) => ({ id, name })) });
       if (name === 'get_engine_status') return ok({ ...engineStatus(), source: 'copilot engine · MOCK' });
+      if (name === 'list_build_classes') return ok({ classes: MOCK_CLASSES, tree_version: 'mock', pob_version: version });
+      if (name === 'list_scenarios')
+        return ok({
+          enemies: [{ id: 'map', summary: 'Normal map monster (mock).' }, { id: 'pinnacle', summary: 'Pinnacle boss (mock).' }],
+          conditions: [{ id: 'enemy_shocked', pob_config: { conditionEnemyShocked: true } }],
+          saved: [],
+          limits: { scenarios_per_matrix: 8, variants_per_matrix: 5, saved: 60 },
+          source: 'copilot scenario store · MOCK',
+        });
+      if (name === 'create_build') {
+        const cls = MOCK_CLASSES.find((c) => c.name === args.class);
+        if (!cls) return { ok: false, code: 'INVALID_ARGS', error: `PoB2 has no class named '${args.class}'`, details: { reason: 'unknown-class', classes: MOCK_CLASSES } };
+        if (args.ascendancy && !cls.ascendancies.includes(args.ascendancy)) return { ok: false, code: 'INVALID_ARGS', error: `'${args.ascendancy}' is not an ascendancy of ${cls.name}`, details: { reason: 'unknown-ascendancy', available: cls.ascendancies } };
+        const level = Number(args.level) || 1;
+        const made = randomUUID();
+        const empty = { ...initial, dps: 0, ehp: 150, life: 60 + level * 12, es: 0, fire: 0, cold: 0, lightning: 0, chaos: 0 };
+        const label = args.name || `${args.ascendancy || cls.name} Lv ${level} (new)`;
+        builds.set(made, { id: made, name: label, input: '', stats: empty, revisions: [{ id: '1', name: 'new build', stats: empty }] });
+        if (args.activate !== false) active = made;
+        return ok({ id: made, build: { id: made, name: label, revision: 'r1' }, from_scratch: { class: cls.name, ascendancy: args.ascendancy || null, level, tree_version: 'mock' }, empty: true });
+      }
       if (!b) return fail('NO_BUILD');
       const revision = (key) => b.revisions.find((r) => r.id === key);
       switch (name) {
@@ -398,6 +471,13 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
             unrecognized_gems: unknownGems(),
             warnings: [...gemWarnings(), ...(unknownGems().length ? ['UNRECOGNIZED_GEMS_NOT_EXPORTED: the gems PoB2 does not know were left out of the exported file.'] : [])],
           });
+        case 'run_scenario_matrix':
+        case 'get_scenario_matrix':
+          if (name === 'get_scenario_matrix' && (args.list || !args.matrix)) {
+            const m = mockMatrix(b);
+            return ok({ matrices: [{ id: m.matrix, title: m.title, build: { id: b.id, name: b.name }, scenarios: m.scenarios.map((s) => s.name), variants: m.rows.map((r) => r.title), hypothetical: true, created_at: new Date().toISOString() }], count: 1 });
+          }
+          return ok(mockMatrix(b));
         default:
           return fail('UNAVAILABLE');
       }

@@ -1,7 +1,7 @@
 import { Page } from '@/components/page';
 import { useI18n } from '@/i18n/i18n';
 import { useSelectedBuild } from '@/lib/selection';
-import { useExperimentList, useVersionGraph } from './hooks';
+import { useExperimentList, useScenarioMatrixList, useVersionGraph } from './hooks';
 import { LabView } from './LabView';
 
 /**
@@ -13,6 +13,7 @@ export function CompactPreview() {
   const { id: build } = useSelectedBuild();
   const experiments = useExperimentList(build);
   const graph = useVersionGraph(build ?? undefined);
+  const matrices = useScenarioMatrixList(build);
   const exps = experiments.data?.experiments ?? [];
   const cur = graph.data?.revisions.find((r) => r.id === graph.data?.current_revision);
   return (
@@ -31,6 +32,11 @@ export function CompactPreview() {
         <div className="w-[356px]">
           <LabView compact view={{ type: 'version_graph', build: build ?? undefined }} />
         </div>
+        {(matrices.data?.matrices ?? []).map((m) => (
+          <div key={m.id} className="w-[356px]">
+            <LabView compact view={{ type: 'scenario_matrix', matrix: m.id, build: build ?? undefined }} />
+          </div>
+        ))}
       </div>
     </Page>
   );

@@ -198,7 +198,7 @@ function createTools() {
     {
       name: 'delete_build',
       description:
-        "Delete a saved build for good: every revision and branch of it, and the experiments run on it. It cannot be undone; only when the player asked for it, and name the build in the answer. The notes about that build stay (the player clears them in the Notes area) and the game itself is never touched. Refused while an experiment of that build is running. If it was the active build, no build is active afterwards.",
+        "Delete a saved build for good: every revision and branch of it, and the experiments and scenario matrices run on it. It cannot be undone; only when the player asked for it, and name the build in the answer. The notes about that build stay (the player clears them in the Notes area) and the game itself is never touched. Refused while an experiment of that build is running. If it was the active build, no build is active afterwards.",
       inputSchema: obj({ build: { ...BUILD, description: 'Build id or name (see list_builds).' } }, ['build']),
       async handler(args, ctx) {
         const engine = engineOf(ctx);
@@ -207,7 +207,8 @@ function createTools() {
         // Checked before anything is removed: a running experiment still reads this build.
         const experiments = lab ? lab.removeExperimentsOf(meta.id) : [];
         const out = await engine.removeBuild(meta.id);
-        return { deleted: out.removed, name: meta.name, experiments_removed: experiments.length, active: engine.activeBuild()?.id || null, as_of: new Date().toISOString(), source: 'copilot build store' };
+        const matrices = ctx?.services?.scenarios?.removeRunsOf(meta.id) || [];
+        return { deleted: out.removed, name: meta.name, experiments_removed: experiments.length, scenario_matrices_removed: matrices.length, active: engine.activeBuild()?.id || null, as_of: new Date().toISOString(), source: 'copilot build store' };
       },
     },
     {
@@ -685,6 +686,81 @@ function createTools() {
           deltas: engine.helpers.metrics.deltas(a.raw, b.raw, { primaryField: primary.field }),
           saved_build_changed: true,
         }, [...attributeWarnings(engine, b.raw), ...resistWarnings(engine, b.raw)]);
+      },
+    },
+    {
+      name: 'list_build_classes',
+      description:
+        'Classes and ascendancies of the passive tree of the configured PoB2 version, with the tree version. Use it before create_build, and to check an ascendancy name for a set_ascendancy change. No build is needed.',
+      inputSchema: obj(),
+      timeoutMs: 120_000,
+      async handler(_args, ctx) {
+        const engine = engineOf(ctx);
+        const out = await engine.listClasses();
+        return { classes: out.classes, tree_version: out.tree_version, pob_version: out.pob_version || null, as_of: new Date().toISOString(), source: out.source || 'Path of Building 2 engine' };
+      },
+    },
+    {
+      name: 'create_build',
+      description:
+        "Create a build FROM SCRATCH: an empty, valid PoB2 build of a class (optionally with an ascendancy chosen and a character level), saved in the copilot's build store as revision r1 and made the active build. It has no passives, no gems and no gear: assemble it with apply_build_changes (allocate_passive by name takes the path, add_skill_group adds a skill with its supports, equip_item takes the item text, set_ascendancy, set_level), saving on 'main' as the player approves, and measure as you go. Without gear say 'no equipment' when reporting numbers. Class and ascendancy names come from list_build_classes; an unknown one fails with details.reason 'unknown-class' or 'unknown-ascendancy' and the valid names.",
+      inputSchema: obj(
+        {
+          class: { type: 'string', minLength: 3, maxLength: 40, description: "Class name as in list_build_classes, e.g. 'Ranger'." },
+          ascendancy: { type: 'string', maxLength: 60, description: "Ascendancy of that class (optional; 'None' or omitted = no ascendancy yet)." },
+          level: { type: 'integer', minimum: 1, maximum: 100, description: 'Character level (default 1). It is what the passive point budget and the gem levels are checked against.' },
+          name: { type: 'string', maxLength: 120, description: 'Display name (default: class or ascendancy + level).' },
+          activate: { type: 'boolean', default: true, description: 'Make it the active build (default true).' },
+        },
+        ['class'],
+      ),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const res = await engine.createBuild({ className: args.class, ascendancy: args.ascendancy, level: args.level, name: args.name, activate: args.activate });
+        return envelope(res.snapshot, { created: res.build, from_scratch: res.created, empty: true, summary: headline(engine, res.snapshot), next: 'Empty build: no passives, gems or gear. Assemble it with apply_build_changes (save: true, branch main).' }, res.warnings);
+      },
+    },
+    {
+      name: 'get_simulation_options',
+      description:
+        "PoB2 Configuration options (the Configuration tab) for a build: key (the variable name set_simulation_config pob_config, a set_config change and a scenario's config take), label, type (check, count, list...), the possible values of a list, the default and the current value. By default only the options PoB2 shows for THIS build (its skills, items and passives make them relevant); search filters by key or label over all options; section narrows to one section; keys reads specific keys. Use it to translate a request such as 'enemy is shocked', 'I have 3 power charges' or 'against a pinnacle boss' into real keys instead of guessing one. Also lists the custom modifier blocks of the build.",
+      inputSchema: obj({
+        build: BUILD,
+        revision: REVISION,
+        search: { type: 'string', minLength: 2, maxLength: 60, description: 'Text to find in the key, label or tooltip (searches every option, relevant or not).' },
+        section: { type: 'string', maxLength: 60, description: "Section name as returned in `sections`, e.g. 'When In Combat'." },
+        keys: { type: 'array', maxItems: 40, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'Exact keys to read.' },
+        all: { type: 'boolean', default: false, description: 'Include options PoB2 does not show for this build.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Most options returned (default 80).' },
+      }),
+      timeoutMs: 120_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const params = { all: !!args.all || !!args.search || !!args.keys?.length, limit: args.limit || 80 };
+        if (args.search) params.search = args.search;
+        if (args.section) params.section = args.section;
+        if (args.keys?.length) params.keys = args.keys;
+        const res = await engine.lua('config_options', params, { build: args.build, revision: args.revision });
+        const r = res.result || {};
+        const list = (v) => (Array.isArray(v) ? v : []);
+        const unknown_keys = args.keys?.length ? args.keys.filter((k) => !list(r.options).some((o) => o.key === k)) : [];
+        return {
+          build: res.build,
+          revision: res.revision,
+          options: list(r.options),
+          total: r.total ?? null,
+          relevant: r.relevant ?? null,
+          matched: r.matched ?? list(r.options).length,
+          truncated: !!r.truncated,
+          sections: list(r.sections),
+          custom_modifiers: list(r.custom_modifiers),
+          ...(unknown_keys.length ? { unknown_keys } : {}),
+          simulation: res.simulation || null,
+          note: "`value` is the value in effect for this build under the current simulation config; `set` false means it is PoB2's default. Change one with set_simulation_config pob_config (every following number), a set_config change (one what-if) or a scenario's config.",
+          as_of: new Date().toISOString(),
+          source: res.source || 'Path of Building 2 engine',
+        };
       },
     },
     {
