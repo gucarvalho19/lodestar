@@ -416,6 +416,8 @@ await test('marcos tiram as recompensas de quest dos atos seguintes, com o mesmo
   assert.ok(all5.metrics.life > m5.metrics.life, 'Candlemass e o frasco de vida ficam para depois');
   assert.ok(all5.metrics.spirit_unreserved - m5.metrics.spirit_unreserved >= 99, 'os três crânios de Espírito (+100) ficam para depois');
   assert.ok(all5.metrics.mana > m5.metrics.mana);
+  // The fixture's tree (0_5) has 4 allocated nodes cut off from the class start: a real warning in both PoB2 versions.
+  assert.ok(p5.warnings.some((w) => /^UNREACHABLE_NODES: 4 /.test(w)), JSON.stringify(p5.warnings));
   const p60 = await at(60);
   assert.equal(p60.milestones[0].quest_rewards_off, 3, 'no nível 60 faltam as quests acima da área 60');
   const hyp = p5.hypotheses.find((h) => h.topic === 'quest_rewards');
@@ -451,6 +453,7 @@ await test('build do zero: recompensas de quest padrão alocadas, contadas nos m
   const prog = await call('simulate_progression', { levels: [10, 20] });
   assert.deepEqual(prog.milestones.map((m) => m.quest_rewards_off), [8, 6, undefined]);
   assert.match(prog.hypotheses.find((h) => h.topic === 'quest_rewards').text, /quest reward nodes of the tree/);
+  assert.ok(!prog.warnings.some((w) => w.startsWith('UNREACHABLE_NODES')), 'os nós de quest ficam fora da árvore da classe e não são nós desconectados');
   assert.ok(prog.milestones[0].metrics.life < prog.milestones[1].metrics.life);
   // Taking the quest nodes off a build created here: the warning comes back, but not as "a build from before 0.27.0".
   const off = await call('apply_build_changes', { changes: born.allocated.map((r) => ({ type: 'deallocate_passive', node: r.node })), save: true, branch: 'main' });

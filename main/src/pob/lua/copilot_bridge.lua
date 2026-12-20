@@ -1493,7 +1493,9 @@ function M.plan_data(params)
 	end
 	local unreachable = {}
 	for id, node in pairs(nodes) do
-		if not taken[id] then unreachable[#unreachable + 1] = node_brief(node) end
+		-- Campaign quest reward nodes (PoB2 0.27.0 and newer) are free and stand apart from the class paths: never
+		-- connected, and not a defect of the tree. The milestones handle them by quest (M.milestone).
+		if not taken[id] and not node.isQuestReward then unreachable[#unreachable + 1] = node_brief(node) end
 	end
 
 	-- Ascendancy nodes: path order from the ascendancy start.

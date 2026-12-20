@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import type { Args, ConversationRow, EventData, Turn } from '@ipc/copilot';
 import { copilot } from '@/lib/bridge';
 import { queryClient } from '@/lib/query';
+import { isTurnEnd, turnEndWaiter, type TurnEndWaiter } from './turn-end';
 
 /** A row of the history. The real backend sends more than the typed fields (integracao-ui.md §2, `listConversations`). */
 export type HistoryRow = ConversationRow & { updatedAt?: string; createdAt?: string; messageCount?: number };
@@ -107,6 +108,8 @@ function set(patch: Partial<ChatState> | ((s: ChatState) => Partial<ChatState>))
 let listening = false;
 let currentBuild: string | null = null;
 let changed = false;
+/** The live turn's end (`done` or `error`); the send waits for it after the invoke settles (turn-end.ts). */
+let turnEnd: TurnEndWaiter | null = null;
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -156,6 +159,7 @@ function listen() {
       }));
     }
     appendEvent(event);
+    if (isTurnEnd(event)) turnEnd?.mark();
     if (event.type === 'tool_result' && event.ok && WRITES.has(event.name)) {
       changed = true;
       bumpRevision();
@@ -291,6 +295,8 @@ export const chat = {
       rememberLast(currentBuild, id);
     }
     changed = false;
+    const end = turnEndWaiter();
+    turnEnd = end;
     set((s) => ({
       id,
       failure: null,
@@ -299,11 +305,14 @@ export const chat = {
     }));
     try {
       await copilot().send(id, body, { mode: 'chat', ...context });
+      // The turn's last event can arrive after the invoke: keep listening for it before the turn stops streaming.
+      await end.wait();
     } catch (err) {
       // The main process refused the message before the agent ran (a check failed): show it in the turn.
       const e = err as { code?: unknown };
       appendEvent({ type: 'error', code: typeof e?.code === 'string' ? e.code : 'SEND_FAILED', message: message(err) });
     } finally {
+      if (turnEnd === end) turnEnd = null;
       set({ streaming: false, pending: '' });
       if (changed) bumpRevision();
     }

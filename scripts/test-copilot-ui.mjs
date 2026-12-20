@@ -27,6 +27,7 @@ const buildText = await import('../ui/src/features/build/text.ts');
 const { markdown, inline } = await import('../ui/src/features/agent/markdown-parse.ts');
 const { externalUrl, resultSummary, sourceName, errorText, counted, when } = await import('../ui/src/features/agent/summary.ts');
 const { turnView } = await import('../ui/src/features/agent/segments.ts');
+const { turnEndWaiter, isTurnEnd } = await import('../ui/src/features/agent/turn-end.ts');
 const { warningText, issueText } = await import('../ui/src/features/build/engine-text.ts');
 const { formatNumber } = await import('../ui/src/lib/format.ts');
 
@@ -213,6 +214,26 @@ assert.match(
 );
 assert.equal(formatNumber('pt-BR', 2529885.431), '2.529.885');
 console.log('OK localization: engine codes, fallback, whole numbers');
+
+// The end of a live turn: the invoke can settle before the `done` event arrives (turn-end.ts). The session waits for
+// it, so a complete answer is not marked "stopped midway"; a turn whose end never comes keeps the mark.
+{
+  const late = turnEndWaiter();
+  const t0 = Date.now();
+  setTimeout(() => late.mark(), 40);
+  assert.equal(await late.wait(2000), true, 'a done after the invoke is waited for');
+  assert.ok(Date.now() - t0 < 1000, 'and the wait ends when it comes');
+  const early = turnEndWaiter();
+  early.mark();
+  assert.equal(await early.wait(10), true, 'a done before the invoke ends the wait at once');
+  const lost = turnEndWaiter();
+  assert.equal(await lost.wait(30), false, 'a turn whose end never comes stops after the wait');
+  assert.deepEqual(['done', 'error', 'tool_result', 'text_delta', 'start'].map((type) => isTurnEnd({ type })), [true, true, false, false, false]);
+  const events = [{ type: 'start' }, { type: 'tool_call', id: 't1', name: 'calc_stats', args: {} }, { type: 'tool_result', id: 't1', name: 'calc_stats', ok: true }, { type: 'text_delta', text: 'Vida 1.677.' }];
+  assert.equal(turnView({ text: 'q', at: '', events }).ended, false, 'without done the turn keeps the "stopped midway" mark');
+  assert.equal(turnView({ text: 'q', at: '', events: [...events, { type: 'done', message: 'Vida 1.677.' }] }).ended, true);
+}
+console.log('OK turn end: a done after the invoke is kept, a lost one keeps the mark');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-ui-'));
 const handlers = new Map();
 const ipcMain = { handle: (name, fn) => handlers.set(name, fn) };
