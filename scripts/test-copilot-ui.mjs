@@ -27,6 +27,7 @@ const buildText = await import('../ui/src/features/build/text.ts');
 const { markdown, inline } = await import('../ui/src/features/agent/markdown-parse.ts');
 const { externalUrl, resultSummary, sourceName, errorText, counted, when } = await import('../ui/src/features/agent/summary.ts');
 const { turnView } = await import('../ui/src/features/agent/segments.ts');
+const { turnEndWaiter, isTurnEnd } = await import('../ui/src/features/agent/turn-end.ts');
 const { warningText, issueText } = await import('../ui/src/features/build/engine-text.ts');
 const { formatNumber } = await import('../ui/src/lib/format.ts');
 
@@ -213,6 +214,26 @@ assert.match(
 );
 assert.equal(formatNumber('pt-BR', 2529885.431), '2.529.885');
 console.log('OK localization: engine codes, fallback, whole numbers');
+
+// The end of a live turn: the invoke can settle before the `done` event arrives (turn-end.ts). The session waits for
+// it, so a complete answer is not marked "stopped midway"; a turn whose end never comes keeps the mark.
+{
+  const late = turnEndWaiter();
+  const t0 = Date.now();
+  setTimeout(() => late.mark(), 40);
+  assert.equal(await late.wait(2000), true, 'a done after the invoke is waited for');
+  assert.ok(Date.now() - t0 < 1000, 'and the wait ends when it comes');
+  const early = turnEndWaiter();
+  early.mark();
+  assert.equal(await early.wait(10), true, 'a done before the invoke ends the wait at once');
+  const lost = turnEndWaiter();
+  assert.equal(await lost.wait(30), false, 'a turn whose end never comes stops after the wait');
+  assert.deepEqual(['done', 'error', 'tool_result', 'text_delta', 'start'].map((type) => isTurnEnd({ type })), [true, true, false, false, false]);
+  const events = [{ type: 'start' }, { type: 'tool_call', id: 't1', name: 'calc_stats', args: {} }, { type: 'tool_result', id: 't1', name: 'calc_stats', ok: true }, { type: 'text_delta', text: 'Vida 1.677.' }];
+  assert.equal(turnView({ text: 'q', at: '', events }).ended, false, 'without done the turn keeps the "stopped midway" mark');
+  assert.equal(turnView({ text: 'q', at: '', events: [...events, { type: 'done', message: 'Vida 1.677.' }] }).ended, true);
+}
+console.log('OK turn end: a done after the invoke is kept, a lost one keeps the mark');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lodestar-ui-'));
 const handlers = new Map();
 const ipcMain = { handle: (name, fn) => handlers.set(name, fn) };
@@ -255,6 +276,47 @@ try {
   assert.equal((await invoke('status')).config.wiki, false);
   assert.equal((await invoke('save', config)).config.wiki, true);
   console.log('OK IPC wiki (mock): default, validation, save, reopen and re-enable');
+  {
+    // Knowledge base (D34, mock): the real freshness service over invented pages; nothing leaves the computer.
+    await assert.rejects(from(overlay)('freshness-check'), 'the check is asked from the main window only');
+    await assert.rejects(from(overlay)('freshness-dismiss'));
+    let signals = 0;
+    sender.on('copilot:freshness-changed', () => signals++);
+    let st = await invoke('freshness-check');
+    assert.equal(st.config.freshness, true, 'on by default');
+    let f = st.freshness;
+    assert.deepEqual(
+      [f.enabled, f.checking, f.game.status, f.game.latest.version, f.pob.status, f.pob.local.version, f.pob.latest.version, f.repoe.status],
+      [true, false, 'current', '9.1.0c', 'behind', '0.26.0', '9.9.0', 'current'],
+      JSON.stringify(f).slice(0, 600),
+    );
+    assert.match(f.game.latest.url, /^https:\/\/www\.poe2wiki\.net\/wiki\/Version_/);
+    assert.ok(f.checked_at && f.game.checked_at && f.pob.checked_at);
+    assert.deepEqual(f.patches_after_pob.patches.map((p) => [p.version, p.relation]), [['9.1.0c', 'after']]);
+    assert.deepEqual(f.recent_patches.map((p) => p.version), ['9.1.0c', '9.1.0b', '9.1.0']);
+    assert.equal(f.pob.changes[0].version, '9.9.0');
+    assert.deepEqual([f.notice.patches.map((p) => p.version), f.notice.pob.latest], [['9.1.0c'], '9.9.0']);
+    assert.ok(signals >= 1, 'the window is told when a check ends');
+    st = await invoke('freshness-dismiss');
+    assert.equal(st.freshness.notice, null);
+    assert.equal(st.freshness.pob.status, 'behind', 'closing the notice does not change the state');
+    for (const n of ['list_game_patches', 'get_patch_notes', 'search_patch_notes']) assert.ok(st.tools.includes(n), n);
+    const hit = await invoke('call', 'search_patch_notes', { query: 'Mock Nova' });
+    assert.deepEqual(hit.data.patches.map((p) => p.version), ['9.1.0c', '9.1.0']);
+    await assert.rejects(invoke('save', { ...st.config, freshness: 'no' }));
+    st = await invoke('save', { ...st.config, freshness: false });
+    assert.deepEqual([st.config.freshness, st.freshness.enabled, st.freshness.next_check_at], [false, false, null]);
+    await stop();
+    stop = registerCopilot({ ...deps, mock: true });
+    st = await invoke('status');
+    assert.equal(st.config.freshness, false, 'the switch is saved');
+    assert.equal(st.freshness.game.latest.version, '9.1.0c', 'what was saved still answers with the switch off');
+    assert.equal(st.freshness.notice, null, 'the closed notice stays closed after a restart');
+    const { freshness: _f, ...rest } = st.config;
+    assert.equal((await invoke('save', rest)).config.freshness, false, 'save() without the field keeps the saved value');
+    assert.equal((await invoke('save', { ...st.config, freshness: true })).freshness.enabled, true);
+    console.log('OK IPC knowledge base (mock): status, check now, notice and dismiss, switch saved, patch tools, sender');
+  }
   {
     let st = await invoke('status');
     assert.equal(st.config.poe2db, false);
@@ -422,20 +484,20 @@ try {
   let st = await invoke('status');
   assert.deepEqual(
     [st.pob.version, st.pob.tested, st.pob.tested_latest, st.pob.build_planner_export, st.pobChange],
-    ['0.26.0', 'yes', '0.26.0', true, null],
+    ['0.26.0', 'yes', '0.27.0', true, null],
     JSON.stringify(st.pob),
   );
   assert.ok(Array.isArray(st.tools) && ['get_engine_status', 'list_skills', 'validate_build', 'export_build_planner'].every((t) => st.tools.includes(t)));
   assert.ok((await call('list_skills')).data.groups[0].gems.every((g) => !('unrecognized' in g)), 'the field exists only on a gem PoB2 does not know');
   assert.deepEqual((await call('export_build_planner')).data.unrecognized_gems, []);
-  st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.27.0' });
-  assert.deepEqual([st.pob.version, st.pob.tested, st.pob.tested_latest], ['0.27.0', 'newer', '0.26.0']);
-  assert.deepEqual([st.pobChange.from, st.pobChange.to], ['0.26.0', '0.27.0']);
+  st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.28.0' });
+  assert.deepEqual([st.pob.version, st.pob.tested, st.pob.tested_latest], ['0.28.0', 'newer', '0.27.0']);
+  assert.deepEqual([st.pobChange.from, st.pobChange.to], ['0.26.0', '0.28.0']);
   assert.ok(!Number.isNaN(Date.parse(st.pobChange.at)));
   await call('import_build', { input: 'demo' }); // the mock restarts when the folder changes
   const skills = (await call('list_skills')).data;
   assert.deepEqual(skills.groups[0].gems.filter((g) => g.unrecognized).map((g) => [g.gem_index, g.name]), [[2, 'Lightning Penetration']]);
-  assert.match(skills.warnings[0], /^UNRECOGNIZED_GEMS: PoB2 0\.27\.0 /);
+  assert.match(skills.warnings[0], /^UNRECOGNIZED_GEMS: PoB2 0\.28\.0 /);
   assert.equal((await call('validate_build')).data.issues[0].code, 'UNRECOGNIZED_GEM');
   const exported = (await call('export_build_planner')).data;
   assert.deepEqual(exported.unrecognized_gems.map((g) => [g.group, g.gem_index, g.name]), [[1, 2, 'Lightning Penetration']]);
@@ -445,6 +507,26 @@ try {
   assert.deepEqual([gem.data.name, gem.data.group, gem.data.gem_index], ['Lightning Penetration', 1, 2]);
   const summaryData = (await call('get_build_summary')).data;
   assert.ok(summaryData, 'the build summary still answers with a gem PoB2 does not know');
+  // Campaign quest rewards (D36, mock): the build "from before 0.27.0" is flagged with code and fields, the version
+  // notice counts it, measuring changes nothing and saving the fix clears both.
+  assert.deepEqual([summaryData.quest_rewards.code, summaryData.quest_rewards.mode, summaryData.quest_rewards.pob_version], ['QUEST_REWARDS_NOT_ALLOCATED', 'custom_mods', '0.28.0']);
+  const questLine = summaryData.warnings.find((w) => w.startsWith('QUEST_REWARDS_NOT_ALLOCATED:'));
+  assert.match(warningText(pt.t, pt.locale, questLine), /recompensas de quest da campanha não estão contadas/);
+  assert.match(warningText(en.t, en.locale, questLine), /campaign quest rewards are not counted/);
+  assert.match(issueText(pt.t, pt.locale, validation.issues.find((i) => i.code === 'QUEST_REWARDS_NOT_ALLOCATED')), /de antes do PoB2 0\.27\.0/);
+  const questNotice = (await invoke('status')).pobChange.quest_rewards;
+  assert.deepEqual([questNotice.code, questNotice.builds, questNotice.names.length], ['QUEST_REWARDS_NOT_ALLOCATED', 1, 1]);
+  const questPreview = (await call('apply_quest_rewards')).data;
+  assert.deepEqual([questPreview.applicable, questPreview.saved_build_changed, questPreview.revision], [true, false, null]);
+  assert.deepEqual(questPreview.deltas.map((d) => d.field), ['Life', 'Spirit', 'FireResist']);
+  assert.ok(questPreview.hypotheses.some((h) => h.code === 'DEFAULTS_AS_OLD_POB'));
+  assert.ok((await call('get_build_summary')).data.quest_rewards, 'measuring changes nothing');
+  const questSaved = (await call('apply_quest_rewards', { save: true })).data;
+  assert.equal(questSaved.saved_build_changed, true);
+  assert.ok(questSaved.revision && questSaved.revision !== questSaved.previous_revision);
+  assert.equal((await call('get_build_summary')).data.quest_rewards, undefined);
+  assert.equal((await call('apply_quest_rewards')).data.applicable, false);
+  assert.equal((await invoke('status')).pobChange.quest_rewards, undefined, 'the notice stops counting a fixed build');
   // The sentence the build screen writes for that issue, with the PoB2 version in it.
   for (const [lang, ignored] of [
     [pt, /não conta nos números/],
@@ -452,7 +534,7 @@ try {
   ]) {
     const text = issueText(lang.t, lang.locale, gem, st.pob.version);
     assert.match(text, ignored);
-    assert.match(text, /0\.27\.0.*Lightning Penetration/);
+    assert.match(text, /0\.28\.0.*Lightning Penetration/);
   }
   const engineTool = (await call('get_engine_status')).data;
   assert.deepEqual([engineTool.pob.tested, engineTool.pob_change.from], ['newer', '0.26.0']);
@@ -462,7 +544,7 @@ try {
   assert.deepEqual([st.pobChange, st.pob.tested], [null, 'newer'], 'closing the notice keeps the version warning');
   assert.equal((await invoke('status')).pobChange, null);
   st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.23.0' });
-  assert.deepEqual([st.pob.tested, st.pob.build_planner_export, st.pob.build_planner_export_since, st.pobChange.from], ['older', false, '0.24.0', '0.27.0']);
+  assert.deepEqual([st.pob.tested, st.pob.build_planner_export, st.pob.build_planner_export_since, st.pobChange.from], ['older', false, '0.24.0', '0.28.0']);
   await call('import_build', { input: 'demo' });
   assert.equal((await call('export_build_planner')).code, 'EXPORTER_UNAVAILABLE');
   console.log('OK IPC PoB2 version (mock): status, newer, older, version change and dismiss, unrecognized gem');
@@ -483,6 +565,16 @@ const host = createCopilotHost({
 const shutdown = registerCopilot({ ...deps, host, mock: false });
 try {
   const { config, tools } = await invoke('status');
+  {
+    // Knowledge base (host): the state comes with the status, read from what is saved; nothing was asked.
+    const st = await invoke('status');
+    assert.equal(st.config.freshness, true);
+    assert.deepEqual([st.freshness.enabled, st.freshness.active, st.freshness.game.status, st.freshness.game.reason, st.freshness.pob.latest, st.freshness.notice], [true, false, 'unknown', 'NEVER_CHECKED', null, null]);
+    for (const n of ['list_game_patches', 'get_patch_notes', 'search_patch_notes']) assert.ok(st.tools.includes(n), n);
+    assert.equal((await invoke('save', { ...st.config, freshness: false })).config.freshness, false);
+    assert.equal(host.config.get().freshness, false);
+    assert.equal((await invoke('save', { ...st.config, freshness: true })).freshness.enabled, true);
+  }
   assert(tools.includes('simulate_item'));
   assert.equal(config.enabled, false);
   assert.equal(config.wiki, true);
@@ -544,7 +636,7 @@ try {
   let pobState = await invoke('save', { ...before.config, pobPath: pobFolder('pob-new', '0.99.0') });
   assert.deepEqual(
     [pobState.pob.path, pobState.pob.version, pobState.pob.tested, pobState.pob.tested_latest, pobState.pob.build_planner_export],
-    [path.join(userDataDir, 'pob-new'), '0.99.0', 'newer', '0.26.0', true],
+    [path.join(userDataDir, 'pob-new'), '0.99.0', 'newer', '0.27.0', true],
     JSON.stringify(pobState.pob),
   );
   assert.deepEqual(Object.keys(pobState.pob).sort(), ['build_planner_export', 'build_planner_export_since', 'path', 'tested', 'tested_latest', 'version']);

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { ChartScatterIcon, FlaskConicalIcon, GitBranchIcon, GitBranchPlusIcon, MessageSquareTextIcon, RefreshCwIcon, SquareIcon, Table2Icon } from 'lucide-react';
+import { ChartScatterIcon, FlaskConicalIcon, GitBranchIcon, GitBranchPlusIcon, Grid3x3Icon, MessageSquareTextIcon, RefreshCwIcon, SquareIcon, Table2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState, Page, Section } from '@/components/page';
@@ -11,7 +11,8 @@ import { useToolAction } from '@/lib/query';
 import { useSelectedBuild } from '@/lib/selection';
 import { ExperimentList } from './ExperimentList';
 import { LabView, type LabViewRef } from './LabView';
-import { errorText, labViewSearch, useAskAgent, useExperimentList, useLab, viewFromParams } from './hooks';
+import { ScenarioMatrixList } from './ScenarioMatrix';
+import { errorText, labViewSearch, useAskAgent, useExperimentList, useLab, useScenarioMatrixList, viewFromParams } from './hooks';
 
 const STARTERS = ['cp.experiment', 'ui.agent.s2', 'ui.agent.s3'];
 
@@ -67,6 +68,7 @@ export function LabPage() {
   const [params, setParams] = useSearchParams();
   const { id: build, builds, list } = useSelectedBuild();
   const experiments = useExperimentList(build);
+  const matrices = useScenarioMatrixList(build);
   const ask = useAskAgent();
   // `mutate` keeps its identity; the mutation object does not (it would re-register the palette in a loop).
   const { mutate: cancelRun } = useToolAction('cancel_experiment', ['get_experiment']);
@@ -92,6 +94,9 @@ export function LabPage() {
     for (const e of experiments.data?.experiments ?? []) {
       out.push({ id: `lab.open.${e.id}`, label: L('cmd.openExp', { title: e.title || e.id }), keywords: [e.id], icon: FlaskConicalIcon, run: () => open({ type: 'experiment', experiment: e.id, build: build ?? undefined }) });
     }
+    for (const m of matrices.data?.matrices ?? []) {
+      out.push({ id: `lab.matrix.${m.id}`, label: L('cmd.openMatrix', { title: m.title || m.id }), keywords: [m.id], icon: Grid3x3Icon, run: () => open({ type: 'scenario_matrix', matrix: m.id, build: build ?? undefined }) });
+    }
     if (running) {
       out.push({
         id: 'lab.cancel',
@@ -109,7 +114,7 @@ export function LabPage() {
     return out;
     // focusKey stands for `focus` (a new object every render).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [experiments.data, running, focusKey, L, open, build, navigate, ask, cancelRun, lab]);
+  }, [experiments.data, matrices.data, running, focusKey, L, open, build, navigate, ask, cancelRun, lab]);
   useRegisterCommands('lab.experiments', L('cmd.group'), commands);
 
   const actions = (
@@ -134,9 +139,14 @@ export function LabPage() {
   return (
     <Page title={t('cp.lab')} sub={t('ui.area.lab.sub')} actions={actions}>
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(240px,290px)_minmax(0,1fr)]">
-        <Section title={L('experiments')} aside={experiments.data ? experiments.data.count : undefined}>
-          {build ? <ExperimentList build={build} focused={focus?.type === 'experiment' ? (focus.experiment ?? null) : null} onOpen={(id) => open({ type: 'experiment', experiment: id, build })} /> : <Skeleton className="h-24 rounded-lg" />}
-        </Section>
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section title={L('experiments')} aside={experiments.data ? experiments.data.count : undefined}>
+            {build ? <ExperimentList build={build} focused={focus?.type === 'experiment' ? (focus.experiment ?? null) : null} onOpen={(id) => open({ type: 'experiment', experiment: id, build })} /> : <Skeleton className="h-24 rounded-lg" />}
+          </Section>
+          <Section title={L('mx.list')} aside={matrices.data ? matrices.data.count : undefined}>
+            {build ? <ScenarioMatrixList build={build} focused={focus?.type === 'scenario_matrix' ? (focus.matrix ?? null) : null} onOpen={(id) => open({ type: 'scenario_matrix', matrix: id, build })} /> : <Skeleton className="h-16 rounded-lg" />}
+          </Section>
+        </div>
         <div className="min-w-0">
           {focus ? (
             <LabView key={focusKey} view={focus} onAsk={ask} onOpen={open} />

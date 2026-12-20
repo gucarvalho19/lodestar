@@ -19,6 +19,7 @@ const { createJsonStore } = require('../store/json-store.cjs');
 const { createBuildStore, sha256 } = require('../store/build-store.cjs');
 const { createSourceLink, migratedIds, contentHash } = require('./build-source.cjs');
 const xmlUtil = require('./xml.cjs');
+const quest = require('./quest-rewards.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
 const { parseSkillSets, parseTreeSpecs, parseItems, parseNotes, isPobXml } = require('../../pob/pob-build-data.cjs');
@@ -34,6 +35,8 @@ const CONTEXT_ASSUMPTIONS = {
 };
 const NON_ENGLISH_ITEM = /^(?:Classe do Item|Raridade|Classe d'objet|Raret[ée]|Gegenstandsklasse|Seltenheit|Clase de objeto|Rareza|Класс предмета|Редкость|アイテムクラス|아이템 종류)\s*:/mu;
 const SNAPSHOT_CACHE_MAX = 24;
+const MAX_SCENARIO_MODIFIERS = 20;
+const MAX_MODIFIER_CHARS = 300;
 const SESSION_TIMEOUT_MS = 240_000;
 
 function iso(d = new Date()) {
@@ -69,7 +72,40 @@ function unrecognizedGemWarnings(gems, pobVersion) {
   ];
 }
 
+/**
+ * The build lists Full DPS skills and PoB2 produced no number for Full DPS (not-a-number: a listed skill has no rate
+ * PoB2 can use, a triggered bolt for one). The primary damage is then the main skill's own figure (pob-verdict.cjs).
+ */
+function fullDpsWarnings(info, raw) {
+  const listed = Array.isArray(info?.full_dps_skills) ? info.full_dps_skills.filter((s) => String(s).trim()) : [];
+  if (!listed.length || !raw || !('FullDPS' in raw) || raw.FullDPS !== null) return [];
+  return [
+    `FULL_DPS_NOT_A_NUMBER: PoB2 did not produce a number for Full DPS (skills listed: ${listed.join(', ')}); a skill in that sum has no rate PoB2 can use. The damage reported is the main skill's own figure, not the sum.`,
+  ];
+}
+
 /** A poe.ninja character link or a poe.ninja PoB link, as classifyInput (main/src/follow/import-input.cjs) reads it. */
+/** Hypothetical modifier lines as the engine takes them: trimmed, one per entry, capped. */
+function modifierLines(value) {
+  const src = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/\r?\n/) : [];
+  return src
+    .map((l) => String(l ?? '').replace(/[\r\n]+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, MAX_SCENARIO_MODIFIERS)
+    .map((l) => l.slice(0, MAX_MODIFIER_CHARS));
+}
+
+/**
+ * Warnings every answer about a revision carries when it has hypothetical modifiers saved in it (a lab change on a
+ * branch): the numbers include effects the player does not have.
+ */
+function hypotheticalWarnings(lines) {
+  if (!lines || !lines.length) return [];
+  return [
+    `HYPOTHETICAL_MODIFIERS: this revision carries ${lines.length} hypothetical modifier line${lines.length === 1 ? '' : 's'} (${lines.map((l) => `'${l}'`).join('; ')}). Its numbers include effects the player does not have: present it as a "what if" scenario, never as the player's build.`,
+  ];
+}
+
 function isNinjaLink(target) {
   return target?.kind === 'ninja' || (target?.kind === 'paste' && target.sourceKind === 'ninja');
 }
@@ -119,6 +155,8 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
   const link = buildSource ? createSourceLink({ store, builds, source: buildSource, infoFromXml, log: logFn, now }) : null;
   const snapshotCache = new Map();
   const xmlConfigCache = new Map();
+  const classCache = { key: '', value: null };
+  const questCache = new Map();
   let ownWorker = null;
   let discovery = null; // { path } cached: discovery scans the disk and the registry
   let pobCache = null; // { key, value }
@@ -210,7 +248,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       if (!p.trim()) continue;
       const v = validatePobPath(p.trim());
       if (v.valid) {
-        const value = { path: v.path, source, version: v.version || null, layout: v.layout || null };
+        const value = { path: v.path, program: v.programPath || v.path, source, version: v.version || null, layout: v.layout || null };
         pobCache = { key, value };
         return value;
       }
@@ -220,7 +258,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     if (found) {
       const v = validatePobPath(found);
       if (v.valid) {
-        const value = { path: v.path, source: 'discovery', version: v.version || null, layout: v.layout || null };
+        const value = { path: v.path, program: v.programPath || v.path, source: 'discovery', version: v.version || null, layout: v.layout || null };
         pobCache = { key, value };
         return value;
       }
@@ -258,10 +296,19 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return ownWorker;
   }
 
+  // How long PoB2 has had nothing to do: the managed PoB2 copy only changes version between calculations (D36).
+  let hostCalls = 0;
+  let hostLastAt = 0;
   async function hostCall(method, params, timeoutMs = SESSION_TIMEOUT_MS, fallback) {
-    const res = await getWorker().request(method, params, timeoutMs);
-    if (!res || !res.ok) throw engineError(res, fallback);
-    return res.data;
+    hostCalls++;
+    try {
+      const res = await getWorker().request(method, params, timeoutMs);
+      if (!res || !res.ok) throw engineError(res, fallback);
+      return res.data;
+    } finally {
+      hostCalls--;
+      hostLastAt = Date.now();
+    }
   }
 
   /**
@@ -319,9 +366,44 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return builds.readXml(meta.id, rev.id).xml;
   }
 
+  /** Hypothetical modifier lines saved in a revision: the revision's own record, else read from its XML. */
+  function hypotheticalOf(meta, rev) {
+    if (Array.isArray(rev.extra?.hypothetical?.lines)) return rev.extra.hypothetical.lines;
+    const key = `hyp|${meta.id}|${rev.id}|${rev.sha256}`;
+    if (!xmlConfigCache.has(key)) {
+      if (xmlConfigCache.size > 64) xmlConfigCache.clear();
+      xmlConfigCache.set(key, xmlUtil.hypotheticalLines(xmlOf(meta, rev)));
+    }
+    return xmlConfigCache.get(key);
+  }
+
+  /**
+   * A revision with hypothetical modifiers never lands on main: main is the build the player has. It goes to another
+   * branch, where every answer about it carries the mark.
+   */
+  function refuseHypotheticalOnMain(meta, branch, lines) {
+    if (!lines.length || (branch || meta.current_branch) !== 'main') return;
+    throw new CopilotError(CODES.CONFLICT, "These changes carry hypothetical modifiers (effects the player does not have): they are not saved on 'main'. Save them on another branch (create_build_branch, then branch: '<name>').", {
+      reason: 'hypothetical-on-main',
+      lines,
+    });
+  }
+
+  /**
+   * The saved simulation config with a per-call override on top. Two fields exist only per call (a scenario), never in
+   * the saved config: custom_modifiers (hypothetical modifier lines) and campaign_level (the enemy and the resistance
+   * penalty of a character of that level in the campaign).
+   */
   function simulationOf(override) {
     const sim = { ...readConfig().simulation, ...(override || {}) };
-    return { ...DEFAULT_SIMULATION, ...sim, pob_config: { ...(sim.pob_config || {}) } };
+    const out = { ...DEFAULT_SIMULATION, ...sim, pob_config: { ...(sim.pob_config || {}) } };
+    const lines = modifierLines(override?.custom_modifiers);
+    delete out.custom_modifiers;
+    delete out.campaign_level;
+    if (lines.length) out.custom_modifiers = lines;
+    const lvl = Number(override?.campaign_level);
+    if (override?.campaign_level != null && Number.isFinite(lvl)) out.campaign_level = Math.max(1, Math.min(100, Math.trunc(lvl)));
+    return out;
   }
 
   function configInputsOf(meta, rev) {
@@ -360,20 +442,54 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       const i = unset.indexOf(k);
       if (i >= 0) unset.splice(i, 1);
     }
-    return { context: sim.context === 'BOSS' ? 'BOSS' : 'MAP', set, unset };
+    // The campaign enemy is set by the engine (copilot_bridge.lua apply_config), before set/unset: a scenario that also
+    // names the boss, the enemy level or a resistance keeps its own value.
+    if (Number.isFinite(sim.campaign_level)) {
+      for (const k of CONTEXT_KEYS) {
+        const i = unset.indexOf(k);
+        if (i >= 0) unset.splice(i, 1);
+      }
+    }
+    return {
+      context: sim.context === 'BOSS' ? 'BOSS' : 'MAP',
+      set,
+      unset,
+      ...(sim.custom_modifiers?.length ? { custom_mods: sim.custom_modifiers } : {}),
+      ...(Number.isFinite(sim.campaign_level) ? { campaign_level: sim.campaign_level } : {}),
+    };
+  }
+
+  /** Config keys a session changes on the build, with the build's own values: put back before PoB2 saves it. */
+  function restoreFor(session, meta, rev) {
+    const inputs = configInputsOf(meta, rev);
+    const restore = { set: {}, unset: [] };
+    const keys = new Set([...CONTEXT_KEYS, ...Object.keys(session.config.set), ...session.config.unset]);
+    if (session.config.campaign_level != null) keys.add('resistancePenalty');
+    for (const k of keys) {
+      if (inputs[k] !== undefined) restore.set[k] = inputs[k];
+      else restore.unset.push(k);
+    }
+    return restore;
   }
 
   function assumptionsFor(sim, meta, rev) {
     const o = overridesFor(sim, meta, rev);
     const base = { ...CONTEXT_ASSUMPTIONS[o.context] };
     for (const k of o.unset) base[k] = '(PoB default)';
+    if (o.campaign_level != null) {
+      Object.assign(base, { enemyIsBoss: 'None', enemyLevel: `character level ${o.campaign_level} (capped by PoB2)`, enemyFireResist: '(PoB default)', enemyColdResist: '(PoB default)', enemyLightningResist: '(PoB default)', enemyChaosResist: '(PoB default)' });
+    }
     return {
       context: sim.context,
       enemy: { ...base, ...o.set },
+      ...(o.campaign_level != null ? { campaign_level: o.campaign_level } : {}),
+      ...(o.custom_mods ? { hypothetical_modifiers: o.custom_mods } : {}),
       note:
-        sim.context === 'BUILD'
-          ? "Enemy settings from the build's own PoB Configuration tab."
-          : `Lodestar ${o.context} preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own.`,
+        o.campaign_level != null
+          ? `Campaign enemy for a level ${o.campaign_level} character: not a boss, enemy level = character level, PoB2's default enemy resistances and the elemental resistance penalty PoB2 lists for the act that level falls in (PoB2's own progress estimate).`
+          : sim.context === 'BUILD'
+            ? "Enemy settings from the build's own PoB Configuration tab."
+            : `Lodestar ${o.context} preset (bridge.lua) on top of the build's Configuration tab; other config options are the build's own.`,
     };
   }
 
@@ -384,12 +500,60 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return {
       pob,
       sim,
-      session: { pob_path: pob.path, build_path: xmlPathOverride || builds.xmlPath(meta.id, rev.id), context: o.context, config: { set: o.set, unset: o.unset } },
+      session: {
+        pob_path: pob.path,
+        build_path: xmlPathOverride || builds.xmlPath(meta.id, rev.id),
+        context: o.context,
+        config: { set: o.set, unset: o.unset, ...(o.custom_mods ? { custom_mods: o.custom_mods } : {}), ...(o.campaign_level != null ? { campaign_level: o.campaign_level } : {}) },
+      },
     };
   }
 
   function cacheKey(meta, rev, sim, extra = '') {
     return `${meta.id}|${rev.id}|${rev.sha256}|${JSON.stringify(sim)}|${extra}`;
+  }
+
+  // ---- campaign quest rewards (quest-rewards.cjs, D36) ---------------------------------------------------------------
+  /** Whether the revision's quest rewards are counted in the PoB2 in use: null, or { code, evidence, ... }. */
+  function questRewardsOf(meta, rev, pob) {
+    const key = `${meta.id}|${rev.id}|${rev.sha256}|${pob.program || pob.path}|${pob.version}`;
+    if (!questCache.has(key)) {
+      if (questCache.size > 256) questCache.clear();
+      let found = null;
+      try {
+        const a = quest.assess(quest.questCatalog(pob.program || pob.path), quest.buildFacts(xmlOf(meta, rev)));
+        found = a ? { ...a, legacy: legacyOf(meta, a), pob_version: pob.version || null } : null;
+      } catch (err) {
+        logFn('copilot engine: quest reward check failed', { build: meta.id, error: String(err?.message || err) });
+      }
+      questCache.set(key, found);
+    }
+    return questCache.get(key);
+  }
+
+  /**
+   * Whether a build missing its quest rewards is one from before PoB2 0.27.0 (true) or a newer one whose quest nodes
+   * were never taken or were taken off (false: created here, or corrected here before). The file alone cannot tell
+   * when its tree has quest nodes and no Configuration option is saved, so the register's history decides.
+   */
+  function legacyOf(meta, a) {
+    if (a.evidence !== 'no_quest_nodes') return true;
+    if (meta.source?.kind === 'created') return false;
+    return !(meta.revisions || []).some((r) => r.reason === 'quest_rewards');
+  }
+
+  /** For the "PoB2 version changed" notice: the saved builds whose quest rewards this PoB2 does not count. */
+  function questRewardsAffected(pob) {
+    const rows = [];
+    for (const meta of visibleBuilds()) {
+      try {
+        const a = questRewardsOf(meta, builds.getRevision(meta, meta.current_revision), pob);
+        if (a && a.code === quest.CODE_NOT_COUNTED) rows.push({ id: meta.id, name: meta.name });
+      } catch {
+        /* a build that cannot be read is not counted */
+      }
+    }
+    return rows;
   }
 
   async function snapshotUnlocked(ref, { revision, simulation, withTree = false, withConfig = false, fresh = false } = {}) {
@@ -404,6 +568,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     const data = await hostCall('copilot_session', { session, with_tree: withTree, with_config: withConfig });
     logEngineStart(data, Date.now() - t0);
     const unrecognizedGems = Array.isArray(data.unrecognized_gems) ? data.unrecognized_gems : [];
+    const hypothetical = hypotheticalOf(meta, rev);
+    const questRewards = questRewardsOf(meta, rev, pob);
+    const questLine = quest.warningLine(questRewards, pob.version);
     const snap = {
       build: briefMeta(meta),
       revision: rev,
@@ -411,7 +578,13 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       raw: data.metrics || {},
       equipment: data.equipment || [],
       unrecognized_gems: unrecognizedGems,
-      build_warnings: unrecognizedGemWarnings(unrecognizedGems, pob.version),
+      // Hypothetical modifier lines saved in this revision (a lab change on a branch), and what the scenario of this
+      // call became in PoB2 (each of its lines with a status, the campaign enemy).
+      hypothetical,
+      scenario: data.scenario || null,
+      custom_modifiers: data.config?.custom_modifiers || null,
+      quest_rewards: questRewards,
+      build_warnings: [...(questLine ? [questLine] : []), ...unrecognizedGemWarnings(unrecognizedGems, pob.version), ...fullDpsWarnings(data.build, data.metrics), ...hypotheticalWarnings(hypothetical)],
       slots: data.slots || [],
       presets: data.presets || {},
       tree: data.tree || null,
@@ -585,11 +758,15 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
 
   async function importBuildUnlocked({ input, name, activate = true } = {}) {
     const fetched = await fetchBuildText(input);
-    const xml = xmlFromText(fetched.text);
+    return storeNewBuildUnlocked({ fetched, xml: xmlFromText(fetched.text), name, activate });
+  }
+
+  /** A build XML becomes a build of the register (r1): the same path for an import and for a build made from scratch. */
+  async function storeNewBuildUnlocked({ fetched, xml, name, activate = true, created = false }) {
     const info = infoFromXml(xml);
     const defaultName = `${info.ascendancy || info.class || 'Build'}${info.level ? ` Lv ${info.level}` : ''}`;
     if (link) return importToSourceUnlocked({ fetched, xml, info, name, defaultName, activate });
-    const meta = builds.create({ xml, name: name || defaultName, info, source: { kind: fetched.kind, url: fetched.url } });
+    const meta = builds.create({ xml, name: name || defaultName, info, source: { kind: fetched.kind, url: fetched.url }, ...(created ? { label: 'new build', reason: 'create' } : {}) });
     const warnings = [];
     let snap = null;
     try {
@@ -676,7 +853,12 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         pobError = { code: err.code, message: err.message, details: err.details };
       }
       // With a folder: its version against the checked ones, and whether it changed since the last time.
-      const pobChange = pob ? trackPobVersion(pob.version) : pobChangeOf(pobSeen());
+      let pobChange = pob ? trackPobVersion(pob.version) : pobChangeOf(pobSeen());
+      // The notice says so when a saved build lost its quest rewards with this PoB2 (D36).
+      if (pobChange && pob) {
+        const affected = questRewardsAffected(pob);
+        if (affected.length) pobChange = { ...pobChange, quest_rewards: { code: quest.CODE_NOT_COUNTED, builds: affected.length, names: affected.slice(0, 5).map((b) => b.name) } };
+      }
       const cfg = readConfig();
       const activeId = link ? activeBuildId() : null;
       return {
@@ -693,6 +875,60 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     },
 
     importBuild: (opts) => exclusive(() => importBuildUnlocked(opts)),
+
+    /** Classes and ascendancies of this PoB2's newest passive tree (read once per PoB2 version). */
+    listClasses: () =>
+      exclusive(async () => {
+        const pob = resolvePobPath();
+        const key = `${pob.path}|${pob.version}`;
+        if (classCache.key !== key) {
+          const out = await hostCall('copilot_blank', { pob_path: pob.path, method: 'list_classes', params: {} });
+          snapshotCache.clear();
+          classCache.key = key;
+          classCache.value = { classes: out.result?.classes || [], tree_version: out.result?.tree_version || null };
+        }
+        return { ...classCache.value, pob_version: pob.version || null, source: sourceLabel(pob), as_of: iso(now()) };
+      }),
+
+    /**
+     * A build from scratch: PoB2 itself creates the empty build (class, ascendancy, level) and writes its XML, which
+     * goes into the register like an import (r1).
+     */
+    createBuild: ({ className, ascendancy, level, name, activate = true } = {}) =>
+      exclusive(async () => {
+        const wanted = String(className || '').trim();
+        if (!wanted) throw new CopilotError(CODES.INVALID_ARGS, 'A class is required to create a build.');
+        const pob = resolvePobPath();
+        let made;
+        try {
+          made = (await hostCall('copilot_blank', { pob_path: pob.path, method: 'new_build', params: { class: wanted, ascendancy: ascendancy || '', level: level || 1 } })).result;
+        } catch (err) {
+          const code = err?.details?.engine_code;
+          if (code === 'UNKNOWN_CLASS' || code === 'UNKNOWN_ASCENDANCY') throw new CopilotError(CODES.INVALID_ARGS, err.message, { reason: code === 'UNKNOWN_CLASS' ? 'unknown-class' : 'unknown-ascendancy', ...(err.details?.engine_details || {}) });
+          throw err;
+        }
+        let xml = xmlFromText(made.xml);
+        // A PoB2 with the campaign quest rewards as tree nodes (0.27.0 and newer) creates the build with none of them:
+        // it is born with the ones the old Configuration tab counted by default, the same apply_quest_rewards writes.
+        let questRewards = null;
+        const catalog = quest.questCatalog(pob.program || pob.path);
+        if (catalog && !catalog.has_config && (catalog.trees[made.tree_version] || []).length) {
+          const edited = quest.correct(xml, catalog);
+          if (edited.changed && edited.plan) {
+            xml = edited.xml;
+            questRewards = {
+              mode: edited.plan.mode,
+              allocated: edited.plan.rows.map((r) => ({ lines: r.lines, ...(r.node ? { node: r.node.name } : {}) })),
+              not_added: edited.plan.extra_nodes.map((n) => n.name),
+            };
+          }
+        }
+        // No name given: only what PoB2 knows (ascendancy or class, and the level), no word of any language (D21). The
+        // screen writes its own default name in the player's language and sends it; default_name tells the caller.
+        const given = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const out = await storeNewBuildUnlocked({ fetched: { kind: 'created', url: null }, xml, name: given || `${made.ascendancy || made.class} ${made.level}`, activate, created: true });
+        return { ...out, created: { class: made.class, ascendancy: made.ascendancy || null, level: made.level, tree_version: made.tree_version || null, ...(given ? {} : { default_name: true }), ...(questRewards ? { quest_rewards: questRewards } : {}) }, source: sourceLabel(pob), as_of: iso(now()) };
+      }),
 
     listBuilds() {
       const active = activeBuildId();
@@ -809,6 +1045,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const { meta, rev } = resolveBuild(ref, revId);
         if (rev.id === meta.current_revision) return { build: briefMeta(meta), revision: rev, unchanged: true };
         const xml = xmlOf(meta, rev);
+        refuseHypotheticalOnMain(meta, null, xmlUtil.hypotheticalLines(xml));
         const out = builds.addRevision(meta.id, xml, { label: label || `restore of ${rev.id}`, reason: 'restore', info: infoFromXml(xml) });
         return { build: briefMeta(out.meta), revision: out.revision, restored_from: rev.id };
       }),
@@ -857,9 +1094,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     lua: (method, params, { build, revision, simulation } = {}) =>
       exclusive(async () => {
         const { meta, rev } = resolveBuild(build, revision);
-        const { session, pob } = sessionFor(meta, rev, simulation);
+        const { session, pob, sim } = sessionFor(meta, rev, simulation);
         const out = await hostCall('copilot_lua', { session, method, params });
-        return { result: out.result, meta, rev, source: sourceLabel(pob), as_of: iso(now()) };
+        return { result: out.result, meta, rev, scenario: out.scenario || null, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), source: sourceLabel(pob), as_of: iso(now()) };
       }),
 
     /** Writes an item into a slot as a new revision (verified by the engine before it is kept). */
@@ -895,6 +1132,63 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         }
         const out = builds.addRevision(meta.id, edited.xml, { label: label || `equip ${norm.name || norm.base_name} in ${target}`, reason: 'equip_item' });
         return { build: briefMeta(out.meta), revision: out.revision, previous_revision: rev.id, slot: target, item: norm, source: sourceLabel(pob), as_of: iso(now()) };
+      }),
+
+    /**
+     * The campaign quest rewards of a build saved for the old PoB2 model, written the way the PoB2 in use counts them
+     * (quest-rewards.cjs: quest nodes of the tree, or a custom modifier group when the build's tree has none) and
+     * measured by PoB2 before and after, under the same simulation config. Nothing is saved unless `save`: then the
+     * corrected file becomes a new revision (reason 'quest_rewards') on the current branch and is loaded again to
+     * confirm it. The revision before it stays as it was.
+     */
+    /**
+     * The campaign quest rewards a revision counts, each with the area level of its quest (quest-rewards.cjs
+     * rewardTimeline), for the progression by level. null when the PoB2 in use counts them in its Configuration tab.
+     */
+    questTimeline({ build, revision } = {}) {
+      const { meta, rev } = resolveBuild(build, revision);
+      const pob = resolvePobPath();
+      return quest.rewardTimeline(quest.questCatalog(pob.program || pob.path), xmlOf(meta, rev));
+    },
+
+    applyQuestRewards: ({ build, save = false, label, simulation } = {}) =>
+      exclusive(async () => {
+        const { meta, rev } = resolveBuild(build);
+        const { pob } = sessionFor(meta, rev, simulation);
+        const before = await snapshotUnlocked(meta.id, { revision: rev.id, simulation });
+        const state = before.quest_rewards;
+        const base = { meta, rev, state, before, pob, source: sourceLabel(pob), as_of: iso(now()) };
+        if (!state || state.code !== quest.CODE_NOT_COUNTED) return { ...base, applicable: false, plan: null, after: null, saved: null };
+        const catalog = quest.questCatalog(pob.program || pob.path);
+        const edited = quest.correct(xmlOf(meta, rev), catalog);
+        if (!edited.changed) return { ...base, applicable: false, plan: edited.plan, after: null, saved: null };
+        // Measured on a pending file first: a revision is only kept when PoB2 loads the corrected build.
+        const pendingRel = `builds/${meta.id}/pending-${process.pid}.xml`;
+        store.writeText(pendingRel, edited.xml);
+        let check;
+        try {
+          const { session: s2 } = sessionFor(meta, rev, simulation, store.resolve(pendingRel));
+          check = await hostCall('copilot_session', { session: s2 });
+        } finally {
+          store.remove(pendingRel);
+        }
+        const after = { raw: check.metrics || {}, info: check.build || {} };
+        const left = quest.assess(catalog, quest.buildFacts(edited.xml));
+        if (left) throw new CopilotError(CODES.ENGINE_ERROR, 'The quest rewards could not be written into this build; nothing was saved.', { state: left });
+        if (!save) return { ...base, applicable: true, plan: edited.plan, after, saved: null };
+        const added = builds.addRevision(meta.id, edited.xml, {
+          label: label || 'quest rewards',
+          reason: 'quest_rewards',
+          extra: { quest_rewards: { mode: edited.plan.mode, rewards: edited.plan.rows.length, unmatched: edited.plan.unmatched.length, pob_version: pob.version || null } },
+          info: infoFromXml(edited.xml),
+        });
+        let verified = null;
+        try {
+          verified = await snapshotUnlocked(meta.id, { revision: added.revision.id, simulation });
+        } catch (err) {
+          throw new CopilotError(CODES.ENGINE_ERROR, `Saved revision ${added.revision.id}, but PoB2 could not load it back: ${err?.message || err}. Use restore_revision to go back.`, { revision: added.revision.id });
+        }
+        return { ...base, applicable: true, plan: edited.plan, after: { raw: verified.raw, info: verified.info }, saved: { build: briefMeta(added.meta), revision: added.revision, previous_revision: rev.id } };
       }),
 
     // ---- Build Lab: branches and structured changes ----------------------------------------------------------------
@@ -940,18 +1234,20 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         // Without an explicit revision, a named branch means "on top of that branch's head".
         const rev = !revision && target ? builds.getRevision(meta, meta.branches[target].head) : first.rev;
         const { session, pob, sim } = sessionFor(meta, rev, simulation);
-        const inputs = configInputsOf(meta, rev);
-        const restore = { set: {}, unset: [] };
-        for (const k of new Set([...CONTEXT_KEYS, ...Object.keys(session.config.set), ...session.config.unset])) {
-          if (inputs[k] !== undefined) restore.set[k] = inputs[k];
-          else restore.unset.push(k);
-        }
+        const restore = restoreFor(session, meta, rev);
         const t0 = Date.now();
         const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops, with_xml: !!(save || keepXml), restore } });
         const r = out.result || {};
-        const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0 };
+        // Hypothetical modifier lines the changed build carries (the revision's own plus the ones of these changes).
+        const hypothetical = Array.isArray(r.hypothetical) ? r.hypothetical.map(String) : [];
+        // A what-if measured on a build whose quest rewards are not counted says so: both sides of it are low.
+        const questRewards = questRewardsOf(meta, rev, pob);
+        const questLine = quest.warningLine(questRewards, pob.version);
+        const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), scenario: out.scenario || null, hypothetical, source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0, quest_rewards: questRewards, build_warnings: questLine ? [questLine] : [] };
         if (!save) return base;
         if (!r.applied || !r.xml) throw new CopilotError(CODES.CONFLICT, 'None of the changes could be applied; nothing was saved.', { ops: r.ops || [] });
+        refuseHypotheticalOnMain(meta, target, hypothetical);
+        if (hypothetical.length) extra = { ...(extra || {}), hypothetical: { lines: hypothetical } };
         // The node name PoB2 resolved goes with the recorded change: the version graph reads it without the engine.
         const recorded = ops.map((op, i) => {
           const name = (r.ops || [])[i]?.detail?.name;
@@ -977,12 +1273,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       exclusive(async () => {
         const { meta, rev } = resolveBuild(build, revision);
         const { session } = sessionFor(meta, rev);
-        const inputs = configInputsOf(meta, rev);
-        const restore = { set: {}, unset: [] };
-        for (const k of new Set([...CONTEXT_KEYS, ...Object.keys(session.config.set), ...session.config.unset])) {
-          if (inputs[k] !== undefined) restore.set[k] = inputs[k];
-          else restore.unset.push(k);
-        }
+        const restore = restoreFor(session, meta, rev);
         const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops: [], with_xml: true, force_xml: true, restore } });
         const xml = xmlFromText(out.result?.xml || '');
         return { meta, rev, xml, skillSets: parseSkillSets(xml), treeSpecs: parseTreeSpecs(xml), items: parseItems(xml), config: xmlUtil.parseConfigInputs(xml) };
@@ -997,6 +1288,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const { meta } = resolveBuild(build);
         const target = branch ? builds.resolveBranch(meta, branch) : meta.current_branch;
         const text = xmlFromText(xml);
+        const hypothetical = xmlUtil.hypotheticalLines(text);
+        refuseHypotheticalOnMain(meta, target, hypothetical);
+        if (hypothetical.length) extra = { ...(extra || {}), hypothetical: { lines: hypothetical } };
         const added = builds.addRevision(meta.id, text, { branch: target, parents: parents && parents.length ? parents : [meta.branches[target].head], label, reason, changes, extra, info: infoFromXml(text) });
         let snapshot = null;
         try {
@@ -1007,17 +1301,30 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         return { build: briefMeta(added.meta), revision: added.revision, branch: target, snapshot };
       }),
 
+    /** Milliseconds since the last PoB2 call ended; 0 while one is running; Infinity when none was made yet. */
+    idleMs: () => (hostCalls > 0 ? 0 : hostLastAt ? Date.now() - hostLastAt : Infinity),
+
+    /**
+     * Stops the PoB2 process and forgets what was calculated. The engine stays usable: the next call starts PoB2
+     * again, in whatever folder resolvePobPath() gives then (the managed copy changing version calls this).
+     */
     async shutdown() {
       const w = ownWorker;
       ownWorker = null;
       snapshotCache.clear();
+      pobCache = null;
       if (w) await w.shutdown();
     },
   };
 
   // Helpers the tool layer needs (pure).
-  api.helpers = { metrics, judgeSlot, xml: xmlUtil, sha256, briefMeta, assumptionsFor, CONTEXT_ASSUMPTIONS, BOSS_VALUES };
+  api.helpers = { metrics, judgeSlot, xml: xmlUtil, sha256, briefMeta, assumptionsFor, CONTEXT_ASSUMPTIONS, BOSS_VALUES, modifierLines, hypotheticalWarnings };
+  /** Hypothetical modifier lines saved in a revision ([] when none). */
+  api.hypotheticalOf = (ref, revision) => {
+    const { meta, rev } = resolveBuild(ref, revision);
+    return hypotheticalOf(meta, rev);
+  };
   return api;
 }
 
-module.exports = { createEngine, isNinjaLink, DEFAULT_SIMULATION, CONTEXT_KEYS };
+module.exports = { createEngine, isNinjaLink, DEFAULT_SIMULATION, CONTEXT_KEYS, modifierLines, hypotheticalWarnings, MAX_SCENARIO_MODIFIERS };

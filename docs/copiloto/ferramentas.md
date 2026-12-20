@@ -13,7 +13,7 @@ progressão e exportação para o planner do jogo) estão em [Ferramentas de pla
 | `main/src/copilot/index.cjs` | `createCopilot({ dataDir, pobPath, log, extraServices, groups, engineOptions, knowledge, wiki, market, fetchImpl, league, cx })` devolve `{ engine, toolbox, services, store, dataDir, shutdown }`. Registra os serviços `engine`, `store`, `knowledge`, `wiki`, `market` e `craft` (os três últimos desligáveis com `false`; `wiki` é a consulta à poe2wiki.net do grupo `knowledge`, [`dados.md`](dados.md)); `cx` é a bolsa oficial (instância ou getter), que entra no mercado como segunda fonte. Node puro (sem `require('electron')`); `defaultDataDir()` para CLI e MCP. O app não chama isto direto: usa `app-host.cjs` ([`integracao-ui.md`](integracao-ui.md)). |
 | `main/src/copilot/errors.cjs` | `CopilotError(code, message, details)` e os códigos (`INVALID_ARGS`, `UNKNOWN_TOOL`, `UNAVAILABLE`, `NOT_FOUND`, `TIMEOUT`, `CANCELLED`, `POB_NOT_CONFIGURED`, `ENGINE_ERROR`, `NO_BUILD_LOADED`, `IMPORT_FAILED`, `ITEM_PARSE_FAILED`, `CONFLICT`, `INTERNAL`; mais os da voz e dos provedores: `DISABLED`, `INVALID_INPUT`, `AUTH`, `RATE_LIMITED`, `ABORTED`, `PROVIDER_ERROR`). É o único `CopilotError`: conhecimento, mercado, agente e voz usam este. |
 | `main/src/copilot/tools/registry.cjs` | `createToolbox({ groups, services, log })`: `list()`, `call(name, args, { timeoutMs, signal })`. Valida o JSON Schema de entrada, aplica timeout, nunca lança (devolve `{ ok, data, duration_ms }` ou `{ ok: false, code, error, details, duration_ms }`) e registra a duração. Grupos opcionais `knowledge`, `market`, `plan`, `notes`, `craft` são carregados de `tools/<nome>-tools.cjs` se existirem. |
-| `main/src/copilot/tools/build-tools.cjs` | As 24 ferramentas de build (tabela abaixo). |
+| `main/src/copilot/tools/build-tools.cjs` | As 25 ferramentas de build (tabela abaixo). |
 | `main/src/copilot/tools/plan-tools.cjs` | As 9 ferramentas de plano (grupo `plan`): esquemas e ligação com `optimize/` e `planner/`. |
 | `main/src/copilot/tools/notes-tools.cjs`, `main/src/copilot/notes/notes.cjs` | As 4 ferramentas de notas (grupo `notes`) e o serviço `notes`: as notas do jogador, a memória entre conversas ([Notas do jogador](#notas-do-jogador-grupo-notes)). |
 | `main/src/copilot/optimize/*.cjs` | Buscas limitadas e diagnóstico: `supports.cjs`, `passives.cjs`, `upgrades.cjs`, `diagnose.cjs`, `common.cjs` (objetivos, variações, avisos comparativos, relatório da busca). |
@@ -109,6 +109,7 @@ Só `BUILD` reproduz os números que o PoB2 mostra ao abrir o arquivo (ver relat
 | `simulate_passives` | `build?`, `allocate?`, `deallocate?` (id ou nome exato) | caminho mais curto do PoB, pontos, deltas. Não altera a build. |
 | `simulate_gem_swap` | `build?`, `group`, `gem_index?`, `new_gem`, `level?`, `quality?` | troca (ou acrescenta) uma gema e devolve os deltas. Não altera a build. |
 | `equip_item` | `item_text`, `slot?`, `build?`, `label?` | grava o item como nova revisão, depois de o PoB2 carregá-la com o item no lugar; deltas contra a revisão anterior |
+| `apply_quest_rewards` | `build?`, `save?`, `label?` | build de antes do PoB2 0.27.0 (aviso `QUEST_REWARDS_NOT_ALLOCATED`): mede antes e depois de aplicar as recompensas de quest da campanha; com `save: true` grava como revisão nova (motivo `quest_rewards`; D36) |
 | `get_engine_status` | — | caminho e versão do PoB2 (ou o motivo de não estar configurado), build ativa, configuração, processo |
 
 ### Opcionais
@@ -332,6 +333,10 @@ Observado:
   | Minions | igual | iguais |
   | Titan | 87.104 → 85.940 | iguais |
 
+- **Witchhunter, o salto do Full DPS.** O 0.26.0 soma ao Full DPS a ação de recarregar a besta ("Load Permafrost
+  Bolts", 67.640) como se fosse um ataque com a arma (observado). Que o salto a partir do 0.25.0 vem daí é inferido:
+  o 0.25.0 não foi medido de novo. O PoB2 0.27.0 corrigiu isso e o valor fica em 107.552; a causa e o experimento
+  estão em `docs/decisoes.md` D36.
 - **Deadeye, a maior diferença.** O suporte Rakiata's Flow contava +120% de dano no 0.25.0 e 0% no 0.26.0: o efeito
   dele em `Data/Skills/sup_dex.lua` trocou o stat `treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance`
   por `empowered_skills_treat_enemy_resistances_as_negated_...` (inferido pelo nome do stat: o efeito passou a valer só

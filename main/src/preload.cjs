@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('exilado', {
       clearOrphan: (req) => ipcRenderer.invoke('copilot:notes-clear-orphan', req),
       listen: on('copilot:notes-changed'),
     },
+    // Knowledge base freshness (D34): "check now", closing the notice, and the signal that a check ended.
+    freshness: {
+      check: () => ipcRenderer.invoke('copilot:freshness-check'),
+      dismiss: () => ipcRenderer.invoke('copilot:freshness-dismiss'),
+      listen: on('copilot:freshness-changed'),
+    },
   },
   // Campaign tracker (D33). The HUD window uses only hud.ready, hud.command and hud.onSnapshot.
   campaign: {
@@ -80,6 +86,16 @@ contextBridge.exposeInMainWorld('exilado', {
   pob: {
     validate: (pobPath) => ipcRenderer.invoke('pob:validate', pobPath),
     pickFolder: () => ipcRenderer.invoke('pob:pick-folder'),
+  },
+  pobManaged: {
+    status: () => ipcRenderer.invoke('pob-managed:status'),
+    check: () => ipcRenderer.invoke('pob-managed:check'),
+    set: (patch) => ipcRenderer.invoke('pob-managed:set', patch),
+    install: () => ipcRenderer.invoke('pob-managed:install'),
+    cancel: () => ipcRenderer.invoke('pob-managed:cancel'),
+    rollback: () => ipcRenderer.invoke('pob-managed:rollback'),
+    pickDir: (reset) => ipcRenderer.invoke('pob-managed:pick-dir', reset === true),
+    onChanged: on('pob-managed:changed'),
   },
   update: {
     get: () => ipcRenderer.invoke('update:get'),

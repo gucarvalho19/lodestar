@@ -1,12 +1,14 @@
 'use strict';
 /**
  * Extra methods of the PoB2 host process (main/src/pob/pob-host-process.cjs) for the copilot: copilot_session,
- * copilot_bridge and copilot_lua. They run inside the host child process, next to the inherited handlers, and receive
- * its HostState. The hook that registers them is the only change in the inherited host file.
+ * copilot_bridge, copilot_lua and copilot_blank (no build file: the class list and a new empty build). They run inside
+ * the host child process, next to the inherited handlers, and receive its HostState. The hook that registers them is
+ * the only change in the inherited host file.
  *
  * Every request carries a session { pob_path, build_path, context, config }: the build is (re)loaded only when the file,
  * its bytes, the context or the simulation config changed, so concurrent users of the engine never see each other's
- * state.
+ * state. config = { set, unset, custom_mods?, campaign_level? }: custom_mods are the scenario's hypothetical modifier
+ * lines and campaign_level the enemy of a character of that level (copilot_bridge.lua apply_config).
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -40,7 +42,10 @@ const BRIDGE_ALLOW = new Set([
 ]);
 
 // copilot_bridge.lua methods that leave the build mutated: the host unloads it afterwards.
-const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert', 'apply_changes']);
+const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert', 'apply_changes', 'milestone']);
+
+// copilot_bridge.lua methods that need no build file: they open an empty build themselves.
+const LUA_BLANK = new Set(['list_classes', 'new_build']);
 
 function normalizeContext(value) {
   return String(value || 'MAP').trim().toUpperCase() === 'BOSS' ? 'BOSS' : 'MAP';
@@ -58,7 +63,21 @@ function configSignature(config) {
   const set = config?.set && typeof config.set === 'object' ? config.set : {};
   const unset = Array.isArray(config?.unset) ? config.unset.map(String).sort() : [];
   const keys = Object.keys(set).sort();
-  return JSON.stringify([keys.map((k) => [k, set[k]]), unset]);
+  const sig = [keys.map((k) => [k, set[k]]), unset];
+  const custom = customMods(config);
+  const campaign = campaignLevel(config);
+  // Only when present, so a session without them keeps the signature it always had.
+  if (custom.length || campaign !== null) sig.push(custom, campaign);
+  return JSON.stringify(sig);
+}
+
+function customMods(config) {
+  return Array.isArray(config?.custom_mods) ? config.custom_mods.map((l) => String(l)).filter((l) => l.trim()) : [];
+}
+
+function campaignLevel(config) {
+  const n = Number(config?.campaign_level);
+  return config?.campaign_level != null && Number.isFinite(n) ? Math.trunc(n) : null;
 }
 
 function dispatchCopilotLua(host, method, params = {}) {
@@ -136,7 +155,7 @@ function ensureSession(state, session = {}) {
     !state.treeSet &&
     !state.loadout &&
     prev.sig === sig;
-  if (same) return { reloaded: false, cached: true };
+  if (same) return { reloaded: false, cached: true, scenario: prev.scenario || null };
 
   // A different config on the same build: start from the file again, so removed overrides fall back to the build's.
   if (prev && prev.sig !== sig && state.buildPath === buildPath) invalidate(state);
@@ -149,13 +168,27 @@ function ensureSession(state, session = {}) {
   const bootMs = state.host !== hostBefore ? Date.now() - tBoot : 0;
 
   const res = state.loadBuild({ pob_path: session.pob_path, build_path: buildPath, context, item_set: '', tree_set: '', loadout: '' });
-  const hasConfig = Object.keys(config.set || {}).length > 0 || (config.unset || []).length > 0;
+  const custom = customMods(config);
+  const campaign = campaignLevel(config);
+  const hasConfig = Object.keys(config.set || {}).length > 0 || (config.unset || []).length > 0 || custom.length > 0 || campaign !== null;
+  // What the scenario's own inputs became in PoB2: each hypothetical line with its status, the campaign enemy used.
+  let scenario = prev && prev.sig === sig && prev.buildPath === buildPath ? prev.scenario || null : null;
   // bridge.lua re-applies its context keys on reload and on a context change: overrides go on top every time.
   if (hasConfig && (res.reloaded || !prev || prev.sig !== sig || prev.context !== context || prev.buildPath !== buildPath)) {
-    dispatchCopilotLua(state.host, 'apply_config', { set: config.set || {}, unset: config.unset || [] });
+    const applied = dispatchCopilotLua(state.host, 'apply_config', {
+      set: config.set || {},
+      unset: config.unset || [],
+      ...(custom.length ? { custom_mods: custom } : {}),
+      ...(campaign !== null ? { campaign_level: campaign } : {}),
+    });
+    scenario = {
+      custom_mods: Array.isArray(applied.custom) ? applied.custom : [],
+      campaign: applied.campaign || null,
+      unknown_config: Array.isArray(applied.unknown) ? applied.unknown : [],
+    };
   }
-  state.copilot = { sig, context, buildPath };
-  return { reloaded: !!res.reloaded, cached: false, presets: res.presets, boot_ms: bootMs };
+  state.copilot = { sig, context, buildPath, scenario };
+  return { reloaded: !!res.reloaded, cached: false, presets: res.presets, boot_ms: bootMs, scenario };
 }
 
 function createHostHandlers() {
@@ -184,6 +217,7 @@ function createHostHandlers() {
         slots: equipment.slots || [],
         presets,
         ...extra,
+        scenario: s.scenario || null,
         host_ms: Date.now() - t0,
         boot_ms: s.boot_ms || 0,
       };
@@ -195,7 +229,7 @@ function createHostHandlers() {
       const t0 = Date.now();
       const s = ensureSession(state, params?.session);
       const result = state.host.dispatchBridge(method, params?.params || {});
-      return { result: slim(result), reloaded: s.reloaded, host_ms: Date.now() - t0 };
+      return { result: slim(result), reloaded: s.reloaded, scenario: s.scenario || null, host_ms: Date.now() - t0 };
     },
 
     copilot_lua(state, params) {
@@ -204,12 +238,30 @@ function createHostHandlers() {
       const s = ensureSession(state, params?.session);
       try {
         const result = dispatchCopilotLua(state.host, method, params?.params || {});
-        return { result, reloaded: s.reloaded, host_ms: Date.now() - t0 };
+        return { result, reloaded: s.reloaded, scenario: s.scenario || null, host_ms: Date.now() - t0 };
       } finally {
         if (LUA_MUTATING.has(method)) invalidate(state);
+      }
+    },
+
+    /**
+     * copilot_bridge.lua calls that work on an empty build PoB2 opens itself (no session): the class list and a new
+     * build. Whatever was loaded is dropped before and after, so the next session loads its file again.
+     */
+    copilot_blank(state, params) {
+      const method = String(params?.method || '');
+      if (!LUA_BLANK.has(method)) throw new PobError('METHOD_NOT_ALLOWED', `'${method}' is not a build-less copilot method.`);
+      const t0 = Date.now();
+      state.ensureHost(params?.pob_path);
+      invalidate(state);
+      try {
+        const result = dispatchCopilotLua(state.host, method, params?.params || {});
+        return { result, host_ms: Date.now() - t0 };
+      } finally {
+        invalidate(state);
       }
     },
   };
 }
 
-module.exports = { createHostHandlers, configSignature, BRIDGE_ALLOW, LUA_MUTATING };
+module.exports = { createHostHandlers, configSignature, BRIDGE_ALLOW, LUA_MUTATING, LUA_BLANK };

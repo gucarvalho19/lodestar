@@ -63,6 +63,8 @@ function envelope(snap, data, warnings = []) {
   return {
     build: buildRef(snap),
     ...data,
+    // Campaign quest rewards this PoB2 does not count for the build (or counts twice): code + fields (D36).
+    ...(snap.quest_rewards ? { quest_rewards: snap.quest_rewards } : {}),
     warnings: [...(snap.build_warnings || []), ...warnings],
     assumptions: snap.assumptions,
     source: snap.source,
@@ -198,7 +200,7 @@ function createTools() {
     {
       name: 'delete_build',
       description:
-        "Delete a saved build for good: every revision and branch of it, and the experiments run on it. It cannot be undone; only when the player asked for it, and name the build in the answer. The notes about that build stay (the player clears them in the Notes area) and the game itself is never touched. Refused while an experiment of that build is running. If it was the active build, no build is active afterwards.",
+        "Delete a saved build for good: every revision and branch of it, and the experiments and scenario matrices run on it. It cannot be undone; only when the player asked for it, and name the build in the answer. The notes about that build stay (the player clears them in the Notes area) and the game itself is never touched. Refused while an experiment of that build is running. If it was the active build, no build is active afterwards.",
       inputSchema: obj({ build: { ...BUILD, description: 'Build id or name (see list_builds).' } }, ['build']),
       async handler(args, ctx) {
         const engine = engineOf(ctx);
@@ -207,7 +209,8 @@ function createTools() {
         // Checked before anything is removed: a running experiment still reads this build.
         const experiments = lab ? lab.removeExperimentsOf(meta.id) : [];
         const out = await engine.removeBuild(meta.id);
-        return { deleted: out.removed, name: meta.name, experiments_removed: experiments.length, active: engine.activeBuild()?.id || null, as_of: new Date().toISOString(), source: 'copilot build store' };
+        const matrices = ctx?.services?.scenarios?.removeRunsOf(meta.id) || [];
+        return { deleted: out.removed, name: meta.name, experiments_removed: experiments.length, scenario_matrices_removed: matrices.length, active: engine.activeBuild()?.id || null, as_of: new Date().toISOString(), source: 'copilot build store' };
       },
     },
     {
@@ -551,6 +554,7 @@ function createTools() {
         }
         if (res.chaos.value !== null && res.chaos.value < 0) issues.push({ severity: 'info', code: 'NEGATIVE_CHAOS_RES', message: `chaos resistance ${res.chaos.value}%`, data: res.chaos });
         for (const g of snap.unrecognized_gems || []) issues.push({ severity: 'warning', code: 'UNRECOGNIZED_GEM', message: `gem '${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not in this PoB2 version and counts for nothing`, data: g });
+        if (snap.quest_rewards) issues.push({ severity: 'warning', code: snap.quest_rewards.code, message: snap.quest_rewards.code === 'QUEST_REWARDS_NOT_ALLOCATED' ? `the campaign quest rewards are not counted in this PoB2 version (${snap.quest_rewards.legacy === false ? 'no quest reward node allocated' : 'build from before PoB2 0.27.0'}): life, resistances and Spirit show lower than in the game; see apply_quest_rewards` : 'the campaign quest rewards are counted twice in this PoB2 version: life, resistances and Spirit show higher than in the game', data: snap.quest_rewards });
         const equipped = new Set(snap.equipment.filter((e) => e.equipped).map((e) => e.slot));
         const twoHanded = snap.equipment.some((e) => e.slot === 'Weapon 1' && e.equipped && /Bow|Crossbow|Staff|Two Hand|Quarterstaff/i.test(String(e.type)));
         for (const s of MAIN_SLOTS) if (!equipped.has(s)) issues.push({ severity: 'warning', code: 'EMPTY_SLOT', message: `${s} is empty`, data: { slot: s } });
@@ -582,7 +586,7 @@ function createTools() {
     },
     {
       name: 'list_revisions',
-      description: 'List the revisions of a build, newest first (id, time, label, reason: import/equip_item/restore/checkpoint/external).',
+      description: 'List the revisions of a build, newest first (id, time, label, reason: import/equip_item/restore/checkpoint/external/quest_rewards).',
       inputSchema: obj({ build: BUILD }),
       async handler(args, ctx) {
         const engine = engineOf(ctx);
@@ -688,9 +692,134 @@ function createTools() {
       },
     },
     {
+      name: 'list_build_classes',
+      description:
+        'Classes and ascendancies of the passive tree of the configured PoB2 version, with the tree version. Use it before create_build, and to check an ascendancy name for a set_ascendancy change. No build is needed.',
+      inputSchema: obj(),
+      timeoutMs: 120_000,
+      async handler(_args, ctx) {
+        const engine = engineOf(ctx);
+        const out = await engine.listClasses();
+        return { classes: out.classes, tree_version: out.tree_version, pob_version: out.pob_version || null, as_of: new Date().toISOString(), source: out.source || 'Path of Building 2 engine' };
+      },
+    },
+    {
+      name: 'create_build',
+      description:
+        "Create a build FROM SCRATCH: an empty, valid PoB2 build of a class (optionally with an ascendancy chosen and a character level), saved in the copilot's build store as revision r1 and made the active build. It has no passives, no gems and no gear (in a PoB2 with the campaign quest rewards as tree nodes, 0.27.0 and newer, the quest reward nodes the old Configuration tab counted by default come allocated: from_scratch.quest_rewards): assemble it with apply_build_changes (allocate_passive by name takes the path, add_skill_group adds a skill with its supports, equip_item takes the item text, set_ascendancy, set_level), saving on 'main' as the player approves, and measure as you go. Without gear say 'no equipment' when reporting numbers. Class and ascendancy names come from list_build_classes; an unknown one fails with details.reason 'unknown-class' or 'unknown-ascendancy' and the valid names.",
+      inputSchema: obj(
+        {
+          class: { type: 'string', minLength: 3, maxLength: 40, description: "Class name as in list_build_classes, e.g. 'Ranger'." },
+          ascendancy: { type: 'string', maxLength: 60, description: "Ascendancy of that class (optional; 'None' or omitted = no ascendancy yet)." },
+          level: { type: 'integer', minimum: 1, maximum: 100, description: 'Character level (default 1). It is what the passive point budget and the gem levels are checked against.' },
+          name: { type: 'string', maxLength: 120, description: "Display name, written in the player's language (e.g. the idea of the build). Omitted: the ascendancy or class and the level, such as 'Stormweaver 60', and from_scratch.default_name is true." },
+          activate: { type: 'boolean', default: true, description: 'Make it the active build (default true).' },
+        },
+        ['class'],
+      ),
+      timeoutMs: 240_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const res = await engine.createBuild({ className: args.class, ascendancy: args.ascendancy, level: args.level, name: args.name, activate: args.activate });
+        return envelope(res.snapshot, { created: res.build, from_scratch: res.created, empty: true, summary: headline(engine, res.snapshot), next: res.created?.quest_rewards
+            ? `Empty build: no gems or gear, and no passives except the ${res.created.quest_rewards.allocated.length} campaign quest reward nodes (free; from_scratch.quest_rewards lists them: tell the player they assume the campaign quests done). Assemble it with apply_build_changes (save: true, branch main).`
+            : 'Empty build: no passives, gems or gear. Assemble it with apply_build_changes (save: true, branch main).' }, res.warnings);
+      },
+    },
+    {
+      name: 'get_simulation_options',
+      description:
+        "PoB2 Configuration options (the Configuration tab) for a build: key (the variable name set_simulation_config pob_config, a set_config change and a scenario's config take), label, type (check, count, list...), the possible values of a list, the default and the current value. By default only the options PoB2 shows for THIS build (its skills, items and passives make them relevant); search filters by key or label over all options; section narrows to one section; keys reads specific keys. Use it to translate a request such as 'enemy is shocked', 'I have 3 power charges' or 'against a pinnacle boss' into real keys instead of guessing one. Also lists the custom modifier blocks of the build.",
+      inputSchema: obj({
+        build: BUILD,
+        revision: REVISION,
+        search: { type: 'string', minLength: 2, maxLength: 60, description: 'Text to find in the key, label or tooltip (searches every option, relevant or not).' },
+        section: { type: 'string', maxLength: 60, description: "Section name as returned in `sections`, e.g. 'When In Combat'." },
+        keys: { type: 'array', maxItems: 40, items: { type: 'string', minLength: 1, maxLength: 80 }, description: 'Exact keys to read.' },
+        all: { type: 'boolean', default: false, description: 'Include options PoB2 does not show for this build.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Most options returned (default 80).' },
+      }),
+      timeoutMs: 120_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const params = { all: !!args.all || !!args.search || !!args.keys?.length, limit: args.limit || 80 };
+        if (args.search) params.search = args.search;
+        if (args.section) params.section = args.section;
+        if (args.keys?.length) params.keys = args.keys;
+        const res = await engine.lua('config_options', params, { build: args.build, revision: args.revision });
+        const r = res.result || {};
+        const list = (v) => (Array.isArray(v) ? v : []);
+        const unknown_keys = args.keys?.length ? args.keys.filter((k) => !list(r.options).some((o) => o.key === k)) : [];
+        return {
+          build: res.build,
+          revision: res.revision,
+          options: list(r.options),
+          total: r.total ?? null,
+          relevant: r.relevant ?? null,
+          matched: r.matched ?? list(r.options).length,
+          truncated: !!r.truncated,
+          sections: list(r.sections),
+          custom_modifiers: list(r.custom_modifiers),
+          ...(unknown_keys.length ? { unknown_keys } : {}),
+          simulation: res.simulation || null,
+          note: "`value` is the value in effect for this build under the current simulation config; `set` false means it is PoB2's default. Change one with set_simulation_config pob_config (every following number), a set_config change (one what-if) or a scenario's config.",
+          as_of: new Date().toISOString(),
+          source: res.source || 'Path of Building 2 engine',
+        };
+      },
+    },
+    {
+      name: 'apply_quest_rewards',
+      description:
+        "Fix a build whose campaign quest rewards are not counted (warning QUEST_REWARDS_NOT_ALLOCATED: it was saved before PoB2 0.27.0, when those rewards were options of the Configuration tab; newer PoB2 has them as passive tree nodes and converts nothing, so life, resistances and Spirit show lower than in the game). Writes what the old Configuration tab counted: the rewards it ticked by default and the choices saved in the build. When the build's tree has quest nodes they are allocated (free, no passive point); a reward with no node of the same effect is left out and listed in unmatched. When the tree is older than the quest nodes, the same modifier lines go to a custom modifier group of the Configuration tab. Without save it only measures: PoB2 numbers before and after, nothing changes. With save: true the corrected build becomes a new revision (the previous one stays; restore_revision undoes it). Show the player the before/after and the hypotheses before saving.",
+      inputSchema: obj({ build: BUILD, save: { type: 'boolean', default: false, description: 'true = keep the corrected build as a new revision. Default: measure only.' }, label: { type: 'string', maxLength: 120 } }),
+      timeoutMs: 240_000,
+      // Measuring asks nothing; keeping the corrected build as a revision asks the player first.
+      confirm: (args) => (args.save === true ? 'Apply the campaign quest rewards and save the result as a new revision? The previous revision stays in the history.' : null),
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const out = await engine.applyQuestRewards({ build: args.build, save: args.save === true, label: args.label });
+        const snap = out.before;
+        const p = out.plan;
+        const rows = (list) => (list || []).map((r) => ({ lines: r.lines, origin: r.origin, ...(r.node ? { node: r.node } : {}) }));
+        const data = {
+          applicable: out.applicable,
+          status: out.state ? out.state.code : 'OK',
+          mode: p ? p.mode : null,
+          rewards: p ? rows(p.rows) : [],
+          unmatched: p ? rows(p.unmatched) : [],
+          unticked: p ? p.skipped.length : 0,
+          extra_nodes: p ? p.extra_nodes : [],
+          // What was assumed where the build file does not say (code + fields; the screen writes the sentence).
+          hypotheses: !p
+            ? []
+            : [
+                { code: 'DEFAULTS_AS_OLD_POB', count: p.rows.concat(p.unmatched).filter((r) => r.origin === 'default').length },
+                ...(p.mode === 'nodes' && p.rows.length ? [{ code: 'MATCHED_BY_EFFECT', count: p.rows.length }] : []),
+                ...(p.unmatched.length ? [{ code: 'UNMATCHED_LEFT_OUT', count: p.unmatched.length }] : []),
+                ...(p.extra_nodes.length ? [{ code: 'NEW_REWARDS_NOT_ADDED', count: p.extra_nodes.length, names: p.extra_nodes.map((n) => n.name) }] : []),
+                ...(p.mode === 'custom_mods' ? [{ code: 'TREE_WITHOUT_QUEST_NODES', tree_version: out.state?.tree_version || null }] : []),
+              ],
+          primary: out.after ? primaryDelta(engine, snap.info, snap.raw, out.after.raw) : null,
+          deltas: out.after ? engine.helpers.metrics.deltas(snap.raw, out.after.raw, { primaryField: engine.helpers.metrics.primaryMetric(snap.info, snap.raw).field }) : [],
+          saved_build_changed: !!out.saved,
+          revision: out.saved ? out.saved.revision.id : null,
+          previous_revision: out.saved ? out.saved.previous_revision : null,
+        };
+        const res = envelope(snap, data);
+        // After saving, the warning of the old revision no longer describes the build.
+        if (out.saved) {
+          delete res.quest_rewards;
+          res.warnings = res.warnings.filter((w) => !w.startsWith('QUEST_REWARDS_NOT_ALLOCATED'));
+          res.build = { ...res.build, revision: out.saved.revision.id };
+        }
+        return res;
+      },
+    },
+    {
       name: 'get_engine_status',
       description:
-        'State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state. pob.tested says how the version stands against the versions checked with the app (yes, newer, older, unknown; pob.tested_latest is the newest checked one); pob.build_planner_export is false when the version is older than the Build Planner exporter; pob_change is set when the PoB2 version changed since the last time (numbers of saved builds may differ).',
+        'State of the PoB2 engine: configured folder and version (or why it is not configured), active build, simulation config and worker process state. pob.tested says how the version stands against the versions checked with the app (yes, newer, older, unknown; pob.tested_latest is the newest checked one); pob.build_planner_export is false when the version is older than the Build Planner exporter; pob_change is set when the PoB2 version changed since the last time (numbers of saved builds may differ; pob_change.quest_rewards counts the saved builds whose campaign quest rewards the new version does not count, see apply_quest_rewards).',
       inputSchema: obj(),
       async handler(_args, ctx) {
         const engine = engineOf(ctx);

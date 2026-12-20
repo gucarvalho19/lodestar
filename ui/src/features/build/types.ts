@@ -17,6 +17,22 @@ export interface ImportResult extends Sourced {
   summary?: { main_skill?: string | null; level?: number | null; class?: string | null; ascendancy?: string | null };
 }
 
+/** `list_build_classes`: classes and ascendancies of the passive tree of the player's PoB2. */
+export interface BuildClasses extends Sourced {
+  classes: { id?: number; name: string; ascendancies: string[] }[];
+  tree_version: string | null;
+  pob_version?: string | null;
+}
+
+/** `create_build`: an empty build from scratch, saved as r1. */
+export interface CreateBuildResult extends Sourced {
+  build: BuildRef;
+  /** `default_name`: no name was sent, so the backend used '<ascendancy or class> <level>' (no word of any language). */
+  from_scratch: { class: string; ascendancy: string | null; level: number; tree_version: string | null; default_name?: boolean };
+  empty: boolean;
+  summary?: { main_skill?: string | null; level?: number | null; class?: string | null; ascendancy?: string | null };
+}
+
 /** `list_skills`. */
 export interface SkillGem {
   gem_index: number;
@@ -136,7 +152,7 @@ export interface EngineStatus extends Sourced {
     build_planner_export_since?: string;
   } | null;
   pob_error: { code?: string; message?: string } | string | null;
-  pob_change: { from: string; to: string; at: string | null } | null;
+  pob_change: { from: string; to: string; at: string | null; quest_rewards?: { code: string; builds: number; names: string[] } } | null;
   simulation?: SimulationConfig;
   build_count?: number;
   worker?: { state: string; running: boolean; lastError?: string } | null;
@@ -178,6 +194,40 @@ export interface SimulateItem extends Sourced {
   recommended_slot: string | null;
   results: SlotResult[];
   saved_build_changed: boolean;
+  assumptions?: Assumptions;
+}
+
+/** One campaign quest reward as `apply_quest_rewards` writes it: the modifier lines and where they go. */
+export interface QuestRewardRow {
+  lines: string[];
+  /** default = the old Configuration tab ticked it by itself; choice = the option saved in the build. */
+  origin: 'default' | 'choice' | (string & {});
+  /** The tree node it becomes (mode 'nodes'), with the chosen option when the node has several. */
+  node?: { id: number; name: string; effect_id?: number; option?: string };
+}
+/** What was assumed where the build file does not say: code + fields, the screen writes the sentence. */
+export interface QuestHypothesis {
+  code: 'DEFAULTS_AS_OLD_POB' | 'MATCHED_BY_EFFECT' | 'UNMATCHED_LEFT_OUT' | 'NEW_REWARDS_NOT_ADDED' | 'TREE_WITHOUT_QUEST_NODES' | (string & {});
+  count?: number;
+  names?: string[];
+  tree_version?: string | null;
+}
+/** `apply_quest_rewards` (tools/build-tools.cjs): measured before/after; a new revision only with `save: true`. */
+export interface ApplyQuestRewards extends Sourced {
+  build: BuildRef;
+  applicable: boolean;
+  status: string;
+  mode: 'nodes' | 'custom_mods' | null;
+  rewards: QuestRewardRow[];
+  unmatched: QuestRewardRow[];
+  unticked: number;
+  extra_nodes: { id: number; name: string }[];
+  hypotheses: QuestHypothesis[];
+  primary: SlotResult['primary'] | null;
+  deltas: DeltaRow[];
+  saved_build_changed: boolean;
+  revision: string | null;
+  previous_revision: string | null;
   assumptions?: Assumptions;
 }
 

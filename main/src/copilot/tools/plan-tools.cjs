@@ -12,6 +12,7 @@ const { rankUpgradeCandidates } = require('../optimize/upgrades.cjs');
 const { diagnoseBuild } = require('../optimize/diagnose.cjs');
 const { createProgressionPlan, getProgressionPlan, updateProgressionPlan } = require('../planner/progression.cjs');
 const { exportBuildPlanner, saveBuildPlannerFile } = require('../planner/build-planner.cjs');
+const { simulateProgression, MAX_MILESTONES, GEAR_MODES } = require('../planner/milestones.cjs');
 
 const BUILD = { type: 'string', minLength: 1, maxLength: 200, description: 'Build id or name (see list_builds). Omit to use the active build.' };
 const REVISION = { type: 'string', pattern: '^r[1-9][0-9]{0,5}$', description: 'Revision id (r1, r2...). Omit for the current revision.' };
@@ -159,6 +160,45 @@ function createTools() {
       ),
       timeoutMs: 240_000,
       handler: (args, ctx) => updateProgressionPlan(ctx, args),
+    },
+    {
+      name: 'simulate_progression',
+      description:
+        "Measure a build at earlier levels (milestones), each one calculated by PoB2: the passives that level's points pay for, gems lowered to the level the character can use (unusable ones turned off), the enemy of that point of the campaign (or the current simulation config from the endgame on) and the gear you say. Returns one row per milestone plus the target, with damage, life, EHP, resistances, what was kept and what was dropped, and `hypotheses`: what the tool ASSUMED and PoB2 does not know (the order the passives are taken, when ascendancy points arrive, the gear worn). Always tell the player those hypotheses. Gear: by default each milestone is measured WITHOUT equipment (say 'sem equipamento'); gear 'target_usable' keeps the target build's items the character can already equip, 'target' keeps them all, and milestones[].items gives the items of that level (game text). passive_order gives the order the player takes the passives (names or ids, earliest first); without it the order is a heuristic. Nothing is saved. Unlike create_progression_plan (a checklist of what to take), this one measures.",
+      inputSchema: obj({
+        build: BUILD,
+        revision: REVISION,
+        levels: { type: 'array', minItems: 1, maxItems: MAX_MILESTONES, items: { type: 'integer', minimum: 1, maximum: 100 }, description: 'Milestone levels (default 20, 40, 60, 80). The build as it is (its own level) is always the last row.' },
+        milestones: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_MILESTONES,
+          description: 'Milestones with their own gear or points, instead of `levels`.',
+          items: obj(
+            {
+              level: { type: 'integer', minimum: 1, maximum: 100 },
+              gear: { type: 'string', enum: GEAR_MODES },
+              items: {
+                type: 'array',
+                maxItems: 14,
+                items: obj({ slot: { type: 'string', maxLength: 40 }, item_text: { type: 'string', minLength: 10, maxLength: 8000, description: 'Item text copied from the game (English client).' } }, ['item_text']),
+                description: 'Items worn at this milestone, equipped on top of the gear mode.',
+              },
+              passive_points: { type: 'integer', minimum: 0, maximum: 200, description: 'Passive points at this level, when the player knows the real number.' },
+              ascendancy_points: { type: 'integer', minimum: 0, maximum: 8, description: 'Ascendancy points at this level, when the player knows the real number.' },
+            },
+            ['level'],
+          ),
+        },
+        gear: { type: 'string', enum: GEAR_MODES, description: "Gear at every milestone without its own: none (default, no equipment), target_usable (the target's items the character can already equip) or target (all of them, even above its level)." },
+        enemy: { type: 'string', enum: ['campaign', 'current'], description: "campaign (default): a normal monster of the character's level with that act's resistance penalty, by PoB2's own table; current: the current simulation config, enemy level capped to the character level." },
+        passive_order: { type: 'array', maxItems: 200, items: { type: ['string', 'integer'], maxLength: 80 }, description: 'Passives in the order the player takes them (names or node ids). Their paths come with them; the rest follows the heuristic.' },
+        objective: { ...OBJECTIVE, description: 'What the heuristic passive order favors (default balanced).' },
+        quest_rewards: { type: 'boolean', description: "Turn off the campaign quest rewards of areas above each milestone's level (default true)." },
+        time_limit_s: TIME_LIMIT(60, 180),
+      }),
+      timeoutMs: 300_000,
+      handler: (args, ctx) => simulateProgression(ctx, args),
     },
     {
       name: 'export_build_planner',

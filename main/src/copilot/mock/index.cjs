@@ -30,6 +30,73 @@ function createMockPoe2db({ dataDir, enabled, getKey }) {
   };
   return createPoe2db({ dataDir: path.join(dataDir || require('node:os').tmpdir(), 'mock-poe2db'), fetchImpl, enabled, getKey, sleep: async () => {} });
 }
+/**
+ * The knowledge-base freshness of the simulated backend (D34): the real services (knowledge/patches.cjs,
+ * pob-release.cjs, freshness.cjs) over a network that does not exist. Nothing leaves the computer; every version,
+ * date, note and changelog line is invented here (nothing from the wiki, Steam or the PoB2 repository). The made-up
+ * state is the interesting one: a PoB2 newer than the simulated one is "published", and two "patches" came out after
+ * the simulated PoB2.
+ */
+function createMockFreshness({ dataDir, pobVersion, enabled }) {
+  const { createWiki } = require('../knowledge/wiki.cjs');
+  const { createPatches } = require('../knowledge/patches.cjs');
+  const { createPobRelease } = require('../knowledge/pob-release.cjs');
+  const { createFreshness } = require('../knowledge/freshness.cjs');
+  const day = (ago) => new Date(Date.now() - ago * 86_400_000);
+  const long = (d) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const short = (d) => d.toISOString().slice(0, 10);
+  const VERSIONS = [
+    ['9.1.0c', 2, '<h3>Skill Changes</h3><ul><li>Mock Nova: invented radius lowered to 6 units.</li></ul><h3>Bug Fixes</h3><ul><li>Fixed an invented crash in the mock hideout.</li></ul>'],
+    ['9.1.0b', 5, '<ul><li>Fixed Mock Dart not showing its invented trail.</li></ul>'],
+    ['9.1.0', 12, '<h3>Skill Changes</h3><ul><li>Mock Nova: now has an invented radius of 7 units.<ul><li>Its invented cooldown is 2 seconds.</li></ul></li><li>Mock Dart: deals 12% more invented damage.</li></ul>'],
+  ];
+  const pages = Object.fromEntries(
+    VERSIONS.map(([v, ago, body], i) => [
+      `Version ${v}`,
+      { pageid: 100 + i, revid: 1000 + i, timestamp: day(ago).toISOString(), html: `<table class="wikitable successionbox"><tr><td><b>${v}</b><br />${long(day(ago))}</td></tr></table><h2>Patch notes</h2><p>MOCK note, invented by the simulated backend.</p>${body}` },
+    ]),
+  );
+  pages['Version history'] = { pageid: 99, revid: 999, timestamp: day(2).toISOString(), html: `<ul>${VERSIONS.map(([v, ago]) => `<li>${long(day(ago))} - Version ${v}</li>`).join('')}</ul>` };
+  const published = '9.9.0';
+  const reply = (status, text) => new Response(text, { status });
+  const fetchImpl = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === 'www.poe2wiki.net') {
+      if (u.searchParams.get('generator') === 'allpages') {
+        return reply(200, JSON.stringify({ batchcomplete: true, query: { pages: Object.entries(pages).map(([title, p]) => ({ pageid: p.pageid, title, revisions: [{ revid: p.revid, timestamp: p.timestamp }] })) } }));
+      }
+      const hit = Object.entries(pages).find(([, p]) => String(p.revid) === u.searchParams.get('oldid'));
+      return reply(200, JSON.stringify(hit ? { parse: { title: hit[0], pageid: hit[1].pageid, revid: hit[1].revid, text: hit[1].html } } : { error: { code: 'nosuchrevid' } }));
+    }
+    if (u.hostname === 'api.steampowered.com') {
+      return reply(200, JSON.stringify({ appnews: { newsitems: [{ gid: '1', title: 'MOCK announcement about 9.1.0c', url: 'https://store.steampowered.com/news/app/0/view/1', author: 'mock', contents: 'Invented by the simulated backend.', date: Math.floor(day(2).getTime() / 1000) }] } }));
+    }
+    if (u.pathname.endsWith('/manifest.xml')) return reply(206, `<PoBVersion>\n\t<Version number="${published}" />`);
+    if (u.pathname.endsWith('/changelog.txt')) {
+      return reply(206, `VERSION[${published}][${short(day(1)).replace(/-/g, '/')}]\n\n--- New to Path of Building ---\n* MOCK: invented support for the 9.1.0c changes\n* MOCK: invented fix\n\nVERSION[${pobVersion}][${short(day(9)).replace(/-/g, '/')}]\n\n* MOCK: older invented entry\n`);
+    }
+    return reply(404, 'mock');
+  };
+  const root = path.join(dataDir || require('node:os').tmpdir(), 'mock-freshness');
+  // A first run starts as if the player had last seen 9.1.0b, so the "new patch" notice has something to show.
+  const seen = path.join(root, 'copilot', 'freshness.json');
+  try {
+    if (!fs.existsSync(seen)) {
+      fs.mkdirSync(path.dirname(seen), { recursive: true });
+      fs.writeFileSync(seen, JSON.stringify({ v: 1, checked_at: 0, attempted_at: 0, ack: { game: '9.1.0b', pob: null } }));
+    }
+  } catch {
+    /* without the file the first list is the starting point, as in the app */
+  }
+  const sleep = async () => {};
+  const wiki = createWiki({ dataDir: root, fetchImpl, sleep, userAgent: 'Lodestar-mock' });
+  const patches = createPatches({ dataDir: root, wiki, fetchImpl, sleep, userAgent: 'Lodestar-mock' });
+  const pobRelease = createPobRelease({ dataDir: root, fetchImpl, userAgent: 'Lodestar-mock' });
+  const repoe = { isEnabled: () => true, status: () => ({ enabled: true, game_version: '9.1.0', version_checked_at: new Date().toISOString(), tables: { keyword: { game_version: '9.1.0' } }, last_error: null }) };
+  const freshness = createFreshness({ dataDir: root, patches, pobRelease, repoe, pobInfo: () => ({ version: pobVersion, date: short(day(4)) }), enabled, active: () => true });
+  return { patches, freshness };
+}
+const PATCH_TOOLS = ['list_game_patches', 'get_patch_notes', 'search_patch_notes'];
 const initial = {
   dps: 48760,
   ehp: 14320,
@@ -79,6 +146,12 @@ const tools = [
   'get_craft_pool',
   'list_craft_materials',
   'estimate_craft_step',
+  'list_build_classes',
+  'create_build',
+  'list_scenarios',
+  'run_scenario_matrix',
+  'get_scenario_matrix',
+  'apply_quest_rewards',
 ];
 // Mock build ids are UUIDs; the notes want the app's id format (lower case, digits, dashes), which a UUID already is.
 //
@@ -87,8 +160,60 @@ const tools = [
 // LODESTAR_COPILOT_MOCK_POB_VERSION, then 0.26.0. Saving a path with another number is a version change: the last
 // version seen is kept in <dataDir>/mock-pob.json, as the engine keeps it in config.json. While the version is not a
 // checked one, the build has one gem the PoB2 "does not know" (list_skills, validate_build, export_build_planner).
+// Invented classes and one invented scenario matrix (not game data), with the fields of the real tools
+// (tools/build-tools.cjs list_build_classes and create_build; tools/lab-scenarios.cjs matrixForModel).
+const MOCK_CLASSES = [
+  { id: 1, name: 'Arcanista', ascendancies: ['Guardiã da Tormenta', 'Tecelã de Prismas'] },
+  { id: 2, name: 'Sentinela', ascendancies: ['Forjador', 'Baluarte'] },
+];
+function mockMatrix(b) {
+  const cell = (scenario, dmg, def, extra = {}) => ({
+    scenario,
+    status: 'simulated',
+    damage: Math.round(b.stats.dps * (1 + dmg / 100)),
+    damage_field: 'CombinedDPS',
+    ehp: Math.round(b.stats.ehp * (1 + def / 100)),
+    life: b.stats.life,
+    energy_shield: b.stats.es ?? 0,
+    resists: { fire: b.stats.fire, cold: b.stats.cold, lightning: b.stats.lightning, chaos: b.stats.chaos },
+    ...extra,
+  });
+  const ref = (dmg, def) => ({ vs_reference: { damage_pct: dmg, defense_pct: def } });
+  return {
+    matrix: 'mx-mock0001',
+    title: `${b.name}: map / pinnacle / what if`,
+    build: { id: b.id, name: b.name, revision: 'r1', branch: 'main' },
+    reference_scenario: 'map',
+    scenarios: [
+      { name: 'map', status: 'simulated', origin: 'preset', definition: { name: 'map', enemy: 'map' }, hypothetical: false, enemy: { enemyIsBoss: 'None' } },
+      { name: 'pinnacle', status: 'simulated', origin: 'preset', definition: { name: 'pinnacle', enemy: 'pinnacle' }, hypothetical: false, enemy: { enemyIsBoss: 'Pinnacle' } },
+      {
+        name: 'what if (mock)',
+        status: 'unsupported',
+        origin: 'inline',
+        definition: { name: 'what if (mock)', enemy: 'map', custom_modifiers: ['20% more Damage (mock)', 'Sparks hum a tune (mock)'] },
+        hypothetical: true,
+        modifiers: [
+          { line: '20% more Damage (mock)', status: 'recognized' },
+          { line: 'Sparks hum a tune (mock)', status: 'unsupported', reason: 'NOT_RECOGNIZED' },
+        ],
+        enemy: { enemyIsBoss: 'None' },
+      },
+    ],
+    rows: [{ variant: 'base', title: 'Base', kind: 'base', cells: [cell('map', 0, 0), cell('pinnacle', -18, -6, ref(-18, -6)), { ...cell('what if (mock)', 20, 0, ref(20, 0)), status: 'unsupported' }] }],
+    hypothetical: true,
+    counts: { cells: 3, measured: 3, not_verified: 1, not_measured: 0 },
+    summary: '3 of 3 cells measured by PoB2, 1 of them not verified (a modifier line or config key PoB2 did not read is left out of their numbers): 1 row(s) x 3 scenario(s) (includes hypothetical modifiers)',
+    view: { type: 'scenario_matrix', build: b.id, matrix: 'mx-mock0001' },
+    warnings: [],
+  };
+}
 const MOCK_GEM = { group: 1, gem_index: 2, name: 'Lightning Penetration', enabled: true, message: 'Unrecognised gem name' };
-function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null } = {}) {
+// Campaign quest rewards (docs/decisoes.md D36): from 0.27.0 on, the simulated PoB2 "does not count" them for a build
+// until apply_quest_rewards is saved (same fields as the real tool, invented numbers).
+const MOCK_QUEST_SINCE = '0.27.0';
+const MOCK_QUEST = { life: 100, spirit: 100, fire: 10 };
+function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null, freshness: freshnessOn = true } = {}) {
   const builds = new Map();
   let active = '';
   const root = dataDir || require('node:os').tmpdir();
@@ -119,7 +244,21 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
     else if (compareVersions(seen.version, version) !== 0) writeSeen((seen = { version, previous: seen.version, changed_at: new Date().toISOString() }));
     return seen.previous ? { from: seen.previous, to: seen.version, at: seen.changed_at || null } : null;
   };
-  const engineStatus = () => ({ pob, pob_error: null, pob_change: pobChange(), build_source: 'mock', build_count: builds.size });
+  const questOld = compareVersions(version, MOCK_QUEST_SINCE) >= 0;
+  const questState = (b) =>
+    questOld && b && !b.questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'legacy_config', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 2, legacy: true, pob_version: version } : null;
+  const questWarnings = (b) => (questState(b) ? ['QUEST_REWARDS_NOT_ALLOCATED: the build was saved before PoB2 0.27.0; its campaign quest rewards are NOT counted (MOCK).'] : []);
+  const engineStatus = () => {
+    const change = pobChange();
+    const affected = [...builds.values()].filter((b) => questState(b));
+    return {
+      pob,
+      pob_error: null,
+      pob_change: change && affected.length ? { ...change, quest_rewards: { code: 'QUEST_REWARDS_NOT_ALLOCATED', builds: affected.length, names: affected.slice(0, 5).map((b) => b.name) } } : change,
+      build_source: 'mock',
+      build_count: builds.size,
+    };
+  };
   const unknownGems = () => (pob.tested === 'yes' ? [] : [MOCK_GEM]);
   const gemWarnings = () =>
     unknownGems().map((g) => `UNRECOGNIZED_GEMS: PoB2 ${version} does not know this gem of the build: '${g.name}' (skill group ${g.group}, gem ${g.gem_index}). It counts for nothing in the numbers.`);
@@ -134,15 +273,28 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
       has: (id) => builds.has(id),
     },
   });
+  const kb = createMockFreshness({ dataDir: root, pobVersion: version, enabled: freshnessOn });
+  // As the app does when the window asks for the status: a check when one is due (and the switch is on).
+  kb.freshness.start();
   const toolbox = {
     // The two PoE2DB tools exist only with the switch on and a key saved, as in the app.
-    list: () => [...tools, ...(poe2db?.isEnabled() ? ['search_poe2db', 'get_poe2db_page'] : [])].map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
+    list: () => [...tools, ...PATCH_TOOLS, ...(poe2db?.isEnabled() ? ['search_poe2db', 'get_poe2db_page'] : [])].map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
     async call(name, args = {}) {
       await wait(280);
       if (name === 'search_poe2db' || name === 'get_poe2db_page') {
         try {
           if (!poe2db) throw new CopilotError('UNAVAILABLE', 'PoE2DB lookup is not available in this session.');
           return { ok: true, data: name === 'search_poe2db' ? poe2db.search(args.query, { lang: args.lang }) : await poe2db.getPage(args.name, { lang: args.lang, find: args.find, section: args.section }) };
+        } catch (e) {
+          return { ok: false, code: e.code || 'INVALID', error: e.message, details: e.details ?? null };
+        }
+      }
+      if (PATCH_TOOLS.includes(name)) {
+        // The real patch-notes service over the invented pages above.
+        try {
+          if (name === 'list_game_patches') return { ok: true, data: await kb.patches.list({ limit: args.limit, offset: args.offset }) };
+          if (name === 'get_patch_notes') return { ok: true, data: await kb.patches.getNotes(args.version, { section: args.section, find: args.find, maxChars: args.max_chars, offset: args.offset }) };
+          return { ok: true, data: await kb.patches.search(args.query, { versions: args.versions, perVersion: args.hits_per_patch }) };
         } catch (e) {
           return { ok: false, code: e.code || 'INVALID', error: e.message, details: e.details ?? null };
         }
@@ -183,6 +335,27 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
       if (name === 'list_builds')
         return ok({ active, rows: [...builds.values()].map(({ id, name }) => ({ id, name })) });
       if (name === 'get_engine_status') return ok({ ...engineStatus(), source: 'copilot engine · MOCK' });
+      if (name === 'list_build_classes') return ok({ classes: MOCK_CLASSES, tree_version: 'mock', pob_version: version });
+      if (name === 'list_scenarios')
+        return ok({
+          enemies: [{ id: 'map', summary: 'Normal map monster (mock).' }, { id: 'pinnacle', summary: 'Pinnacle boss (mock).' }],
+          conditions: [{ id: 'enemy_shocked', pob_config: { conditionEnemyShocked: true } }],
+          saved: [],
+          limits: { scenarios_per_matrix: 8, variants_per_matrix: 5, saved: 60 },
+          source: 'copilot scenario store · MOCK',
+        });
+      if (name === 'create_build') {
+        const cls = MOCK_CLASSES.find((c) => c.name === args.class);
+        if (!cls) return { ok: false, code: 'INVALID_ARGS', error: `PoB2 has no class named '${args.class}'`, details: { reason: 'unknown-class', classes: MOCK_CLASSES } };
+        if (args.ascendancy && !cls.ascendancies.includes(args.ascendancy)) return { ok: false, code: 'INVALID_ARGS', error: `'${args.ascendancy}' is not an ascendancy of ${cls.name}`, details: { reason: 'unknown-ascendancy', available: cls.ascendancies } };
+        const level = Number(args.level) || 1;
+        const made = randomUUID();
+        const empty = { ...initial, dps: 0, ehp: 150, life: 60 + level * 12, es: 0, fire: 0, cold: 0, lightning: 0, chaos: 0 };
+        const label = args.name || `${args.ascendancy || cls.name} ${level}`;
+        builds.set(made, { id: made, name: label, input: '', stats: empty, revisions: [{ id: '1', name: 'new build', stats: empty }] });
+        if (args.activate !== false) active = made;
+        return ok({ id: made, build: { id: made, name: label, revision: 'r1' }, from_scratch: { class: cls.name, ascendancy: args.ascendancy || null, level, tree_version: 'mock', ...(args.name ? {} : { default_name: true }) }, empty: true });
+      }
       if (!b) return fail('NO_BUILD');
       const revision = (key) => b.revisions.find((r) => r.id === key);
       switch (name) {
@@ -196,7 +369,8 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
             requirements: { str: 70, dex: 95, int: 178 },
             skills: ['Spark · Arcane Tempo / Pierce', 'Orb of Storms · Magnified Effect'],
             items: ['Wand · Storm Needle', 'Focus · Spirit Ward', 'Ring · Frost Coil'],
-            warnings: ['lightning'],
+            ...(questState(b) ? { quest_rewards: questState(b) } : {}),
+            warnings: ['lightning', ...questWarnings(b)],
           });
         case 'simulate_item':
           return args.item?.trim()
@@ -207,6 +381,37 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
                 warnings: ['cold'],
               })
             : fail('EMPTY');
+        case 'apply_quest_rewards': {
+          const q = questState(b);
+          const none = { applicable: false, status: 'OK', mode: null, rewards: [], unmatched: [], unticked: 0, extra_nodes: [], hypotheses: [], primary: null, deltas: [], saved_build_changed: false, revision: null, previous_revision: null, warnings: [] };
+          if (!q) return ok(none);
+          const after = { ...b.stats, life: b.stats.life + MOCK_QUEST.life, spirit: b.stats.spirit + MOCK_QUEST.spirit, fire: b.stats.fire + MOCK_QUEST.fire };
+          const row = (field, key) => ({ field, before: b.stats[key], after: after[key], abs: after[key] - b.stats[key], pct: Math.round(((after[key] - b.stats[key]) / b.stats[key]) * 1000) / 10, direction: 'better' });
+          const data = {
+            ...none,
+            applicable: true,
+            status: q.code,
+            mode: q.mode,
+            rewards: [
+              { lines: ['+100 to maximum Life (MOCK)'], origin: 'default' },
+              { lines: ['+100 to Spirit (MOCK)'], origin: 'default' },
+              { lines: ['+10% to Fire Resistance (MOCK)'], origin: 'choice' },
+            ],
+            hypotheses: [
+              { code: 'DEFAULTS_AS_OLD_POB', count: 2 },
+              { code: 'TREE_WITHOUT_QUEST_NODES', tree_version: q.tree_version },
+            ],
+            primary: { field: 'CombinedDPS', before: b.stats.dps, after: b.stats.dps, abs: 0, pct: 0 },
+            deltas: [row('Life', 'life'), row('Spirit', 'spirit'), row('FireResist', 'fire')],
+          };
+          if (args.save !== true) return ok({ ...data, quest_rewards: q, warnings: questWarnings(b) });
+          const n = String(b.revisions.length + 1);
+          const previous = b.revisions.length ? b.revisions[b.revisions.length - 1].id : null;
+          b.stats = after;
+          b.questFixed = true;
+          b.revisions.push({ id: n, name: 'quest rewards', stats: after });
+          return ok({ ...data, saved_build_changed: true, revision: n, previous_revision: previous });
+        }
         case 'list_revisions':
           return ok({ rows: b.revisions.map(({ id, name }) => ({ id, name })) });
         case 'save_revision': {
@@ -302,13 +507,17 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
         case 'validate_build':
           return ok({
             valid: true,
-            issues: unknownGems().map((g) => ({
-              severity: 'warning',
-              code: 'UNRECOGNIZED_GEM',
-              message: `'${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not a gem PoB2 ${version} knows: it counts for nothing.`,
-              data: g,
-            })),
-            warnings: gemWarnings(),
+            issues: [
+              ...unknownGems().map((g) => ({
+                severity: 'warning',
+                code: 'UNRECOGNIZED_GEM',
+                message: `'${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not a gem PoB2 ${version} knows: it counts for nothing.`,
+                data: g,
+              })),
+              ...(questState(b) ? [{ severity: 'warning', code: 'QUEST_REWARDS_NOT_ALLOCATED', message: questWarnings(b)[0], data: questState(b) }] : []),
+            ],
+            ...(questState(b) ? { quest_rewards: questState(b) } : {}),
+            warnings: [...gemWarnings(), ...questWarnings(b)],
           });
         case 'export_build_planner':
           if (pob.build_planner_export === false)
@@ -318,6 +527,13 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
             unrecognized_gems: unknownGems(),
             warnings: [...gemWarnings(), ...(unknownGems().length ? ['UNRECOGNIZED_GEMS_NOT_EXPORTED: the gems PoB2 does not know were left out of the exported file.'] : [])],
           });
+        case 'run_scenario_matrix':
+        case 'get_scenario_matrix':
+          if (name === 'get_scenario_matrix' && (args.list || !args.matrix)) {
+            const m = mockMatrix(b);
+            return ok({ matrices: [{ id: m.matrix, title: m.title, build: { id: b.id, name: b.name }, scenarios: m.scenarios.map((s) => s.name), variants: m.rows.map((r) => r.title), hypothetical: true, created_at: new Date().toISOString() }], count: 1 });
+          }
+          return ok(mockMatrix(b));
         default:
           return fail('UNAVAILABLE');
       }
@@ -327,14 +543,23 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
     toolbox,
     notes: createPlayerNotesApi(noteStore),
     /** The part of the host's status() the screen reads about the PoB2: { engine: { pob, pob_change } }. */
-    status: async () => ({ engine: engineStatus() }),
+    status: async () => ({ engine: engineStatus(), freshness: kb.freshness.state() }),
+    /** The same three calls the host offers (app-host.cjs `freshness`), over the simulated network. */
+    freshness: {
+      state: () => kb.freshness.state(),
+      check: () => kb.freshness.check({ manual: true }),
+      dismissNotice: () => kb.freshness.dismissNotice(),
+      onChange: (fn) => kb.freshness.onChange(fn),
+    },
     async dismissPobVersionChange() {
       const seen = readSeen();
       if (!seen?.previous) return { dismissed: false };
       writeSeen({ version: seen.version, previous: null, changed_at: null });
       return { dismissed: true, from: seen.previous, to: seen.version };
     },
-    shutdown() {},
+    shutdown() {
+      kb.freshness.stop();
+    },
   };
 }
 function createAgent({ toolbox, getConfig }) {

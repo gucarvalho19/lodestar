@@ -27,7 +27,7 @@ import { useTool, useToolAction } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { ParetoChart } from './ParetoChart';
 import { errorText, LAB_REFRESH, useAskAgent, useLab, useOpenView } from './hooks';
-import { JevChip, LabError, Pct, SourceLine, StatusBadge } from './shared';
+import { HypotheticalBadge, JevChip, LabError, Pct, SourceLine, StatusBadge } from './shared';
 import type { CandidateDetailResult, CandidateRow, Decision, Experiment, Judgment, PromoteResult } from './types';
 import type { LabViewProps } from './LabView';
 
@@ -241,6 +241,14 @@ export function ExperimentBoard({ id, compact, onAsk, onOpen, onChanged }: { id:
         sim > 0 && <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">{L('noFinalists')}</p>
       )}
 
+      {(d.scenario?.name || d.hypothetical) && (
+        <p className={cn('flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[0.8125rem]', d.hypothetical ? 'border-warn/30 bg-warn-soft' : 'bg-card')}>
+          {d.hypothetical && <HypotheticalBadge lines={d.scenario?.definition?.custom_modifiers} />}
+          {d.scenario?.name && <span>{L('hypo.scenario', { name: d.scenario.name })}</span>}
+          {d.hypothetical && <span className="text-muted-foreground">{L('hypo.tip')}</span>}
+        </p>
+      )}
+
       <Section title={L('baselineOf', { rev: d.base.revision })}>
         <div className="flex flex-wrap gap-x-8 gap-y-3 rounded-xl border bg-card px-4 py-3">
           <Metric size="sm" label={L('dps')} value={d.baseline.primary_dps.value} unverified={d.baseline.primary_dps.confidence === 'low'} />
@@ -325,8 +333,9 @@ function CandidateTable({ candidates, selected, onSelect }: { candidates: Candid
                       <code className="font-mono text-[0.6875rem] text-subtle-foreground">{c.id}</code>
                       <span className={cn('font-medium', !sim && 'font-normal')}>{c.title}</span>
                     </span>
-                    {(c.finalist || c.exotic || c.kept_as || c.promoted || (sim && c.feasible === false)) && (
+                    {(c.finalist || c.exotic || c.kept_as || c.promoted || !!c.hypothetical?.length || (sim && c.feasible === false)) && (
                       <span className="flex flex-wrap gap-1">
+                        {!!c.hypothetical?.length && <HypotheticalBadge short plain lines={c.hypothetical} className="h-4 text-[0.625rem]" />}
                         {c.finalist && <Badge className="h-4 px-1.5 text-[0.625rem]">{L('finalist')}</Badge>}
                         {c.exotic && <span className="inline-flex h-4 items-center rounded-sm border border-dashed border-chart-5/60 px-1.5 text-[0.625rem] text-chart-5">{c.kept_as === 'exotic' ? L('keptExotic') : L('exotic')}</span>}
                         {sim && c.feasible === false && <span className="inline-flex h-4 items-center rounded-sm border border-warn/40 bg-warn-soft px-1.5 text-[0.625rem] text-warn">{L('infeasible')}</span>}

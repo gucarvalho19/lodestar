@@ -97,12 +97,33 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   personagem e de PoB dele são internas: `import_build` recusa esses links antes de qualquer pedido
   (`details.reason: 'ninja-link'`; a tela mostra `build.err.NINJA_LINK`) e o prompt manda pedir o código do PoB.
   Nunca reabra esses endpoints sem o dono decidir.
+- Base de conhecimento (D34, `knowledge/patches.cjs`, `pob-release.cjs`, `freshness.cjs`, `build-lab.md` §4.4): notas de
+  patch pela poe2wiki.net (os pedidos passam pelo serviço da wiki; a chave `wiki` desliga também as ferramentas de
+  patch), anúncios pelo feed da Steam, versão publicada do PoB2 por dois arquivos fixos em `raw.githubusercontent.com`
+  (sem a API REST do GitHub) e o frescor de tudo, com os patches que saíram depois do PoB2 local. O app só avisa:
+  nunca baixa nem atualiza o PoB2. Conferências em segundo plano só no app (`backgroundChecks` em `main.cjs`), com o
+  Build Lab e "Manter a base atualizada" ligados. Textos da wiki e da Steam ficam só no cache do jogador: nunca traga
+  nota de patch para o repositório; `test:copilot-patches` usa páginas inventadas (`-patches-live` usa rede real). O
+  fórum oficial da GGG não é lido; o dono decidiu que ela será uma opção desligada por padrão (outra frente, D34).
 - Esforço de raciocínio (D30): seletor no chat, salvo por provedor (`copilot:effort`).
+- Cenários (D35, `lab/scenarios.cjs`, `planner/milestones.cjs`, `build-lab.md` §9): modificadores hipotéticos pela caixa Custom Modifiers do PoB2 (`custom_modifiers`; linha não lida é `unsupported` e não conta; nunca na `main`), cenários com nome e `run_scenario_matrix`, `get_simulation_options`, `create_build` e `simulate_progression`. Presets só com chaves reais da Configuração; `test:copilot-scenarios-engine` (com PoB2).
+- PoB2 gerenciado (D36, `main/src/pob/pob-managed.cjs`, `build-lab.md` §4.5): segunda origem do PoB2, baixada do
+  repositório oficial para `<userData>/pob2/<versão>` (só o motor, conferido pelo SHA-1 do manifest, com cálculo de
+  teste antes da troca). Nenhum arquivo do PoB2 entra no repositório; `test:pob-managed` usa rede e arquivos
+  inventados; a pasta do jogador nunca é alterada; atualizar sozinho vem ligado por padrão e só age com a origem gerenciada (`AUTO_UPDATE_DEFAULT`, decisão do dono, D36).
+- Recompensas de quest (D36 item 9, `engine/quest-rewards.cjs`, `build-lab.md` §4.6): o PoB2 0.27.0 trocou as opções da
+  Config por nós da árvore e não converte build antiga. A build afetada leva `quest_rewards` e o aviso
+  `QUEST_REWARDS_NOT_ALLOCATED` em toda resposta; `apply_quest_rewards` mede antes/depois e só grava revisão nova com
+  `save`. "E se" e experimentos avisam, não corrigem em memória. Nos testes do motor, importe fixtures por
+  `scripts/copilot-fixture-build.mjs` (`fixtureBuild`), que as entrega corrigidas no PoB2 do modelo novo.
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.
 - Sem `--data-dir`/`LODESTAR_COPILOT_DATA`, a CLI e o chat usam `%APPDATA%\lodestar\copilot`, a mesma pasta do app:
   em testes, aponte para uma pasta própria. O app aceita `GDE_USER_DATA=<pasta>` para rodar com dados separados.
+- O app empacotado (portátil, instalador, `release/win-unpacked`) ignora `GDE_USER_DATA` e as outras variáveis de teste
+  (`TEST_ENV` em `main/src/app/security.cjs`) e abre os dados reais do dono em `%APPDATA%\lodestar`: teste de
+  empacotado não salva configuração, não importa build nem liga o Build Lab. Para testar com dados separados, use `npm run dev`.
 - Testes: `npm run test:copilot-core`, `-engine`, `-lab-engine` e `-plan-engine` (com PoB2), `-host`, `-agent`,
   `-knowledge`, `-market`, `-plan`, `-ui` (ponte IPC com o host real), `test:security`, `check:ipc`, `check:i18n`. Com
   rede ou modelo: `test:copilot-market-live`, `test:copilot-wiki-live`, `test:copilot-poe2db-live`,

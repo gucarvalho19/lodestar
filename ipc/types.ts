@@ -1,7 +1,8 @@
 // Contract between the renderer and the Electron main process (window.exilado, exposed by main/src/preload.cjs).
 // `npm run check:ipc` compares this file, the preload and the channels the main process answers.
 import type { CampaignApi } from './campaign';
-import type { CopilotApi, NotesApi } from './copilot';
+import type { CopilotApi, FreshnessApi, NotesApi } from './copilot';
+import type { PobManagedApi } from './pob-managed';
 
 type Unsub = () => void;
 
@@ -77,6 +78,12 @@ export interface ExiladoBridge {
       clearOrphan: NotesApi['clearOrphan'];
       listen: NotesApi['listen'];
     };
+    /** Knowledge base freshness (D34). Missing in an old preload. */
+    freshness?: {
+      check: FreshnessApi['check'];
+      dismiss: FreshnessApi['dismiss'];
+      listen: FreshnessApi['listen'];
+    };
   };
   /** Campaign tracker (ipc/campaign.ts, D33). Missing in an old preload. */
   campaign?: {
@@ -117,6 +124,17 @@ export interface ExiladoBridge {
   pob: {
     validate(pobPath: string): Promise<PobReply<PobValidationData>>;
     pickFolder(): Promise<string | null>;
+  };
+  /** The PoB2 copy the app downloads and keeps up to date, as the other origin of that folder (ipc/pob-managed.ts). */
+  pobManaged: {
+    status: PobManagedApi['status'];
+    check: PobManagedApi['check'];
+    set: PobManagedApi['set'];
+    install: PobManagedApi['install'];
+    cancel: PobManagedApi['cancel'];
+    rollback: PobManagedApi['rollback'];
+    pickDir: PobManagedApi['pickDir'];
+    onChanged: PobManagedApi['onChanged'];
   };
   update: {
     get(): Promise<UpdateStatus | null>;

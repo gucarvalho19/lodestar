@@ -20,6 +20,7 @@ if (!POB || !validatePobPath(POB).valid) {
 }
 
 const { createCopilot } = require('../main/src/copilot/index.cjs');
+const { fixtureBuild } = await import('./copilot-fixture-build.mjs');
 const { createKnowledge } = require('../main/src/copilot/knowledge/knowledge.cjs');
 const { CODES } = require('../main/src/copilot/errors.cjs');
 
@@ -75,7 +76,7 @@ const passiveIds = (content) => JSON.parse(content).passives.map((p) => (typeof 
 try {
   await test('import_build: Titan (tree 0_3), Stormweaver (tree 0_5), Minions', async () => {
     for (const [key, file] of [['titan', 'warrior-titan'], ['storm', 'sorceress-stormweaver'], ['minions', 'witch-minions']]) {
-      const d = ok(await call('import_build', { input: fs.readFileSync(path.join(FIX, 'builds', `${file}.xml`), 'utf8') }));
+      const d = ok(await call('import_build', { input: fixtureBuild(file, POB) }));
       ids[key] = d.build.id;
     }
   });
@@ -83,7 +84,7 @@ try {
   await test('plan group is loaded with knowledge and market', async () => {
     const g = copilot.toolbox.groups().find((x) => x.name === 'plan');
     assert.equal(g.status, 'loaded');
-    assert.equal(g.tools, 9);
+    assert.equal(g.tools, 10);
   });
 
   await test('diagnose_build: real problems with numbers, ordered by severity', async () => {
@@ -99,7 +100,7 @@ try {
   // The Deadeye fixture fights with weapon set 2 (PoB2 0.25 keeps it as activeItemSet.weaponSet); its spear and
   // sceptre sit in "Weapon 1 Swap"/"Weapon 2 Swap" and the logical Weapon 1/2 must resolve to them.
   await test('weapon set 2: the active set weapons count as equipped (diagnose, validate, summary)', async () => {
-    const d = ok(await call('import_build', { input: fs.readFileSync(path.join(FIX, 'builds', 'ranger-deadeye.xml'), 'utf8') }));
+    const d = ok(await call('import_build', { input: fixtureBuild('ranger-deadeye', POB) }));
     const build = d.build.id;
     ids.deadeye = build;
     const weaponSlot = (p) => /^Weapon [12]/.test(String(p.evidence?.slot || p.data?.slot || ''));

@@ -496,7 +496,7 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   versões conferidas e avisa uma vez quando a versão muda. **Nunca bloqueia:** o jogador atualiza o PoB2 antes de nós,
   e os números continuam vindo do PoB2 dele.
 - **O que ficou feito (backend):**
-  - **Lista num lugar só:** `TESTED_POB_VERSIONS` em `main/src/pob/pob-versions.cjs` (hoje 0.25.0 e 0.26.0), com
+  - **Lista num lugar só:** `TESTED_POB_VERSIONS` em `main/src/pob/pob-versions.cjs` (hoje 0.25.0, 0.26.0 e 0.27.0), com
     `classifyPobVersion` e `pobVersionInfo`. A comparação é por número (0.9.0 é mais velho que 0.26.0). Fica em
     `main/src/pob/` e sem dependências porque três lugares a usam: o motor do Copiloto, o processo do PoB2 que atende
     o Validar e o backend simulado.
@@ -1190,3 +1190,434 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   mais curta que os outros (5 passos no ato 6) e revisão da rota pela comunidade; decidir se a leitura do log deve
   pausar o cronômetro quando estiver desligada (hoje ele segue o jogo aberto); `docs/PRIVACIDADE.md` e
   `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D27).
+
+## D34: Base de conhecimento sempre atualizada: notas de patch e frescor dos dados (feita na branch `gucarvalho19/kb-viva`, 2026-12-20; merge na `main` depende do usuário)
+
+- **Contexto:** o agente respondia sobre o jogo sem saber em que dia estava cada fonte. O PoB2 do jogador pode ficar
+  dias atrás de um patch (D16 avisa só de PoB2 mais novo que o conferido), a wiki era consultada página a página
+  (D17) e ninguém dizia ao jogador "saiu um patch depois do seu PoB2, este número pode estar velho". O dono pediu que
+  a base se mantenha em dia sozinha e que o agente saiba disso sem perguntar.
+- **Decisão:**
+  1. **Notas de patch** (`main/src/copilot/knowledge/patches.cjs`). Fonte principal: a poe2wiki.net, que tem uma
+     página por versão do jogo ("Version 1.0.0c") e a página "Version history" com as datas. Os pedidos passam pelo
+     serviço da wiki (`wiki.request`): a mesma fila, a mesma pausa, o mesmo teto e os mesmos bloqueios da D17. Fonte
+     secundária, só para anúncios: o feed público de notícias da Steam (`ISteamNews/GetNewsForApp/v2`, appid 2694490,
+     `feeds=steam_community_announcements`, sem chave). Dele ficam título, data e link; o link só é aceito quando
+     aponta para a Steam ou para o site do jogo.
+  2. **O fórum oficial da GGG não é lido.** É a fonte mais autoritativa, mas não há termos publicados para leitura
+     automática (`docs/copiloto/dados.md` fonte 7, `docs/pesquisa/apis-oficiais-poe2.md`). **Decidido pelo dono
+     (2026-12-20):** a leitura do fórum entra como **opção desligada por padrão**, ligada só pelo jogador. Fica para
+     outra frente; nada disso está implementado ainda.
+  3. **Onde ficam os textos:** só no cache do jogador, `<pasta de dados>/copilot/patches/` (`index.json`,
+     `notes/v<versão>.json`, `announcements.json`). O texto da wiki é CC BY-NC-SA 3.0 e o da Steam é de quem publicou:
+     nada disso entra no repositório nem no instalador, e os testes usam páginas inventadas. Toda resposta leva fonte,
+     URL, data de lançamento, data da revisão da página e licença. O texto é tratado como dado: limpo, dividido em
+     seções, cortado e devolvido, nunca interpretado.
+  4. **Só o novo é baixado.** A lista de versões é um pedido; as notas das 4 versões mais novas são baixadas à frente
+     e ficam guardadas; uma nota mais antiga só é baixada quando alguém pede (no máximo 8 por chamada de ferramenta).
+     Uma nota já guardada só é baixada de novo quando a página mudou de revisão.
+  5. **PoB2 publicado** (`knowledge/pob-release.cjs`): lido do começo de dois arquivos fixos do repositório do PoB2,
+     `manifest.xml` (versão) e `changelog.txt` (data e o que mudou), em `raw.githubusercontent.com`, com pedido de
+     faixa (`Range`). A API REST do GitHub sem login não é usada (60 pedidos por hora por IP, compartilhados com
+     qualquer outro programa da máquina). **O app não baixa nem atualiza o PoB2:** só diz que há versão nova e mostra o
+     trecho do changelog.
+  6. **Frescor** (`knowledge/freshness.cjs`): junta jogo, PoB2 e RePoE num estado só, com o que há neste computador, o
+     mais novo conhecido, quando foi conferido e a situação (em dia, há versão nova, não conferido com o motivo). E
+     diz **quais patches do jogo saíram depois da data do PoB2 local**; um patch do mesmo dia vem marcado à parte,
+     porque não dá para saber se o PoB2 já o inclui.
+  7. **Quando confere:** ao abrir o app, se a última conferência tem mais de 1 hora, e depois a cada 6 horas (um
+     relógio de 30 minutos decide se já é hora), só com o Build Lab ligado e a chave "Manter a base atualizada" ligada
+     (ligada por padrão, como `wiki` e `repoe`). Desligada, nenhum pedido é feito em segundo plano. "Verificar agora" confere na
+     hora, respeitando o intervalo mínimo de 5 minutos de cada fonte. Falha de rede não quebra nada: a fonte fica "não
+     conferido" com o motivo e o cache continua valendo, com a idade.
+  8. **A chave `wiki` governa tudo que vai à poe2wiki.net.** Com ela desligada, as três ferramentas de patch saem da
+     oferta e a lista de patches não é pedida; o que já está no cache continua aparecendo na tela.
+  9. **Quem liga as conferências é o app, não o host.** `registerCopilot({ backgroundChecks: true })` só é passado pelo
+     `main/src/main.cjs`. Um host criado num script ou num teste não pede nada sozinho.
+  10. **O agente fica sabendo sem perguntar:** cada mensagem leva no `<app_context>` o campo `knowledge_freshness`
+      (patch mais novo e data, versão do PoB2 local, patches depois dele). O prompt de sistema continua fixo e ganhou
+      uma regra: antes de afirmar como algo funciona hoje, procurar nos patches posteriores ao PoB2; se um deles cita
+      a skill ou o item de uma simulação, dar o número do motor e avisar que pode estar desatualizado, por qual patch,
+      sem corrigir o número de cabeça.
+  11. **Ferramentas** (grupo `knowledge`): `list_game_patches`, `get_patch_notes`, `search_patch_notes`; e o campo
+      `freshness` dentro de `get_game_version_info`.
+  12. **Tela:** bloco "Base de conhecimento" em Configurações → Fontes de dados, e um aviso que dá para dispensar
+      quando aparece patch ou PoB2 novo. A situação não usa verde nem vermelho, que no app querem dizer melhor e pior
+      segundo o motor (`ui/DESIGN.md`): "há versão nova" é âmbar e "não conferido" é cinza.
+- **O que sai da máquina:** pedidos a endereços fixos (a listagem de páginas "Version" e ids de revisão na wiki, o
+  feed da Steam, os dois arquivos do repositório do PoB2 e a página de índice do RePoE), com o User-Agent do app. Na
+  busca por termo nada é pedido além das notas: o termo é procurado nos textos já baixados. Nada da build, da conversa
+  ou do jogador.
+- **Observado (2026-12-20):** `npm run test:copilot-patches` 16/16 (rede simulada, páginas inventadas). Com rede real
+  (`npm run test:copilot-patches-live`, 6 pedidos): 68 patches na wiki, o mais novo 1.0.0c de 2026-12-16, os 50 mais
+  novos com data, nota do 1.0.0c com 5 seções; 10 anúncios na Steam, o mais novo de 2026-12-17; PoB2 publicado 0.27.0
+  de 2026-12-20. No app de desenvolvimento (`GDE_USER_DATA` próprio, PoB2 da máquina, CDP): ligar o Build Lab
+  disparou a primeira conferência pelo `net.fetch` do Electron, inclusive os pedidos com `Range`; o bloco mostrou jogo
+  1.0.0c "em dia", PoB2 local 0.26.0 contra 0.27.0 "há versão nova", RePoE 1.0.0.5.3, e os patches 1.0.0c (depois do
+  PoB2) e 1.0.0b (mesmo dia); o aviso apareceu na Visão geral e sumiu ao dispensar; "Verificar agora" e as três
+  ferramentas responderam.
+- **Inferido:** a data de um patch na wiki é a que a página "Version history" ou a própria página da versão escreve;
+  quando nenhuma das duas traz data, o patch entra como "data desconhecida" e não é contado nem como anterior nem
+  como posterior ao PoB2.
+- **Não conferido:** o app empacotado (`npm run dist`) com as conferências ligadas; o comportamento quando a wiki
+  recusa por `maxlag` no meio da primeira conferência (coberto só com rede simulada); uma conversa de verdade com um
+  modelo usando `search_patch_notes` numa build (o teste do agente confere que a linha chega ao modelo, não a
+  qualidade da resposta).
+- **Pendente (decisões do dono):** oferecer ou não um botão para baixar o PoB2 novo
+  (hoje o app só avisa); `docs/PRIVACIDADE.md` ganhou uma linha sobre estas conferências, mas o resto do arquivo
+  continua descrevendo o Guia inteiro (D27).
+
+## D35: Cenários de theorycrafting por conversa: modificadores hipotéticos, matriz de cenários, build do zero e progressão por marcos (feita na branch `gucarvalho19/cenarios`, 2026-12-20; merge na `main` depende do usuário)
+
+- **Contexto:** o dono quer conversar em linguagem natural e montar cenários simulados: "quero testar esta build com uma
+  interação diferente", "e se eu tivesse tal efeito", "como fica contra tal chefe", "como ela está no nível 40 e no 70",
+  "quero testar uma ideia do zero". O laboratório só mudava passivas, gemas, itens, configuração e nível de uma build
+  importada, sob uma configuração de simulação por vez. A regra da D25 continua: nenhum número vem do modelo, e o que o
+  PoB2 não modela é "não verificado", não "não funciona".
+- **Decisão:**
+  1. **Modificadores hipotéticos** pela caixa "Custom Modifiers" do PoB2. Mudança estruturada nova,
+     `custom_modifiers` (`lines`, `mode` `add`/`replace`/`clear`), aceita em `apply_build_changes`, nos candidatos de
+     `run_experiment` e nas variantes da matriz. Cada linha volta `recognized` ou `unsupported` com o motivo
+     (`NOT_RECOGNIZED`, `PARTLY_RECOGNIZED` com o trecho não lido, `NOT_MODELLED`, `NO_EFFECT`, `PARSER_ERROR`),
+     segundo o `modLib.parseMod` do próprio PoB2. Linha não lida ou lida pela metade **não entra na build simulada**:
+     nunca é contada em silêncio.
+  2. **Hipotético nunca vai para a `main`.** O resultado traz `hypothetical.active` e a tela mostra "cenário
+     hipotético". Sem `save` nada é gravado. Com `save`, só em outra branch, e a revisão fica marcada
+     (`extra.hypothetical.lines`; `list_build_branches` e `diff_build_revisions` devolvem a marca). Gravar, restaurar
+     ou fazer merge de uma revisão assim na `main` é recusado (`CONFLICT`, `details.reason: 'hypothetical-on-main'`),
+     porque a `main` é a build que o jogador tem.
+  3. **Cenário** = nome + inimigo + condições + chaves cruas da Configuração do PoB2 + modificadores hipotéticos
+     (opcionais). Presets de inimigo: `map`, `map_boss`, `pinnacle`, `uber`, `build_config` e `campaign` (com `level`);
+     25 presets de condição (inimigo com Choque, eletrocutado, congelado, armadura quebrada, cargas, vida baixa…), cada
+     um uma chave real da Configuração. O jogador e o agente salvam cenários com `save_scenario`
+     (`<dados>/scenarios.json`, até 60); a gravação confere as chaves contra a lista do PoB2 e recusa a que não existe
+     (`details.reason: 'unknown-config-key'`). Um cenário nunca muda a build: é como ela é medida.
+  4. **Matriz de cenários** (`run_scenario_matrix`): a build e até 5 variantes (listas de mudanças ou candidatos de um
+     experimento) medidas em até 8 cenários de uma vez. Cada célula é um cálculo do PoB2; a variante é aplicada de novo
+     em cada cenário. `vs_base` compara com a base no mesmo cenário e `vs_reference` com a mesma linha no primeiro
+     cenário. A matriz fica em `<dados>/scenario-runs/` (as 40 mais novas) e leva `view = { type: 'scenario_matrix',
+     build, matrix }`. `apply_build_changes` e `run_experiment` aceitam `scenario` para medir tudo sob um cenário.
+  5. **Opções da Configuração** (`get_simulation_options`): chave, rótulo, tipo, valores possíveis, padrão e valor
+     atual, por padrão só as que o PoB2 mostra para a build (o `shown()` de cada controle), com busca e filtro por seção.
+     É por ela que o agente traduz "o inimigo está com Choque" numa chave real em vez de adivinhar.
+  6. **Build do zero** (`create_build`, `list_build_classes`): o próprio PoB2 cria a build vazia (classe, ascendência,
+     nível) e grava o XML, que entra no registro como uma importação (`r1`, origem `created`). Para montar: mudanças
+     novas `add_skill_group`, `remove_skill_group` e `set_ascendancy`, `allocate_passive` com `attribute` (o atributo
+     dos nós de atributo do caminho) e gemas no nível que o personagem pode usar por padrão. Na tela, "Nova build" ao
+     lado de "Importar build".
+  7. **Progressão por marcos** (`simulate_progression`): a build medida em níveis anteriores (padrão 20, 40, 60, 80 e o
+     nível dela). Em cada marco o motor mantém as passivas que os pontos daquele nível pagam, baixa as gemas para o
+     nível que o personagem usa (e desliga as que ainda não usa), desliga as recompensas de missão de áreas ainda não
+     alcançadas, põe o inimigo daquele ponto e calcula. O que a ferramenta **supõe** volta em `hypotheses`: a ordem das
+     passivas (heurística, a menos que o jogador dê `passive_order`), os pontos de ascendência por nível (regra prática
+     22/38/60/75, que não é dado do PoB2) e o equipamento. Sem itens informados o marco é medido **sem equipamento** e
+     diz isso; quando falta arma e o dano dá 0, a linha avisa que o dano não foi medido (`NO_WEAPON`).
+  8. **Agente:** seção nova no prompt (`agent/system-prompt.md`): traduzir o pedido em cenário (mudanças +
+     configuração + modificadores hipotéticos), medir, dizer o que o PoB2 leu e o que ficou "não verificado", nunca
+     tratar um modificador hipotético como algo que o jogador tem, e preferir o item, a passiva ou a gema de verdade
+     quando a interação vem de uma fonte real.
+- **Observado (2026-12-20, PoB2 0.26.0 em `F:\IA\Trabalhos\pob2-portable\v0.25.0`):**
+  - A caixa Custom Modifiers é `configTab.configSets[...].customModsList`; `ConfigTab:BuildModList` só aplica a linha
+    quando `modLib.parseMod` devolve modificadores e nenhum resto (`Classes/ConfigTab.lua`). "50% more Damage" levou a
+    fixture de 974.001 para 1.461.533 de DPS; "Banana for everyone" voltou `NOT_RECOGNIZED`; "10% increased Attack
+    Speed while riding a unicorn" voltou `PARTLY_RECOGNIZED`.
+  - `Modules/ConfigOptions.lua` tem 577 opções que não são texto; 103 aparecem para a fixture `ranger-deadeye`.
+  - As 25 chaves de condição e as dos presets de inimigo existem nesse PoB2 (o teste confere contra a lista dele).
+  - Pontos de passiva por nível: `nível - 1` mais os pontos de missão dos atos concluídos, pela tabela `build.acts`
+    (`Data/QuestRewards.lua`) e pela regra de `EstimatePlayerProgress` (`Modules/Build.lua`), reimplementada sem
+    copiar código (`NOTICE.md`).
+  - `test:copilot-scenarios-engine` 12/12; `test:copilot-lab-engine` 13/13; `-engine` 11/11; `-plan-engine` 16/16;
+    `-core` 37; `-agent` 55; `-host` 14; `-plan` 21; `-ui`, `test:security` 18/18, `check:ipc`, `check:i18n`,
+    `ui:lint` e `npm run build` passam.
+  - Conversa real (`copilot:chat`, `claude-code`, `sonnet`, fixture `ranger-deadeye`): para "e se eu tivesse 30% mais
+    dano contra inimigos com Choque e +1 projétil, contra um chefe pináculo?" o agente chamou `run_scenario_matrix` com
+    uma variante `custom_modifiers`, apresentou o resultado como cenário hipotético, com fonte, e disse que o projétil
+    extra não mudou o DPS do PoB2; para a matriz (mapa, chefe de mapa, pináculo, pináculo eletrocutado, campanha 40)
+    e "como estaria no 40 e no 70" chamou `run_scenario_matrix` e `simulate_progression`, e escreveu "não medido" no
+    dano dos marcos sem arma.
+- **Inferido:** uma linha `recognized` pode não mudar o número que o jogador olha (o "+1 projétil" foi lido e o DPS de
+  alvo único não mudou): "lida pelo PoB2" quer dizer que entrou na lista de modificadores, não que o efeito aparece em
+  toda medida. A regra 22/38/60/75 para os pontos de ascendência é uma aproximação de quando as provações costumam ser
+  feitas.
+- **Desconhecido / não coberto:**
+  - **Chefe específico pelo nome:** o PoB2 tem categorias de inimigo (comum, chefe, pináculo, uber), não a ficha de
+    cada chefe. Vida, resistências e dano de um chefe específico só entram se alguém informar `enemy_level` e
+    `enemy_resists` (o PoE2DB, quando ligado, tem esses números).
+  - **Campanha:** o preset mede contra um monstro comum do nível do personagem, com a penalidade de resistência do ato;
+    chefes de ato não são modelados.
+  - **Equipamento por marco:** vem do jogador ou do agente; a ferramenta não inventa itens. A ordem real das passivas
+    também só existe se o jogador disser.
+  - **Tela:** a progressão por marcos e a edição de cenários salvos ainda são só pela conversa; a matriz tem tela.
+  - Joias, passivas de conjunto de armas e nós de joia não foram exercitados na build do zero.
+- **Correções depois da integração (2026-12-20, PR #26):**
+  - **Observado:** com o suporte Living Lightning o PoB2 0.26.0 devolve o Full DPS sem número (não numérico, que
+    chega como `null` no JSON). `resolvePrimaryMetric` (`main/src/pob/pob-verdict.cjs`) escolhia o Full DPS só por a
+    chave existir, e `num()` em `engine/metrics.cjs` e `optimize/common.cjs` lia `null` como 0: a revisão salva
+    mostrava "FullDPS 0" enquanto a mesma revisão, medida ao aplicar a mudança ou num marco, mostrava o TotalDPS
+    (nesse caminho o `null` se perde ao passar pelo Lua). Agora o Full DPS só é o dano principal quando o PoB2 deu um
+    número, e maior que zero se a habilidade principal causa dano; `null` fica `null`; a resposta avisa
+    `FULL_DPS_NOT_A_NUMBER`. Builds com Full DPS numérico não mudam.
+  - O resumo da matriz contava só as células `simulated`; as `unsupported` também são calculadas pelo PoB2. Agora
+    `counts` separa medidas, não verificadas e não medidas, e o texto do resumo diz as três.
+  - O nome padrão de uma build nova deixou de ter palavra em inglês no backend (`Stormweaver 60`, com
+    `from_scratch.default_name`); a tela escreve o nome padrão nos dois idiomas.
+  - **Inferido:** o Full DPS sem número é um defeito do PoB2 nessa combinação (as entradas "Living Bolt" da soma não
+    têm DPS), não uma escolha do jogador.
+- **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por
+  confirmação; (b) a regra prática dos pontos de ascendência, ou pedir sempre ao jogador; (c) o cenário parte das
+  chaves `pob_config` já salvas na configuração de simulação global (hoje parte; a alternativa é ignorá-las);
+  (d) cenário com alguma linha não lida aparece como "não verificado" mesmo com os números das linhas lidas.
+
+## D36: PoB2 gerenciado pelo app: o motor de cálculo baixado do repositório oficial (feita na branch `gucarvalho19/pob-gerenciado`, 2026-12-20; merge na `main` depende do usuário)
+
+- **Contexto:** até aqui o jogador instalava o Path of Building 2 e apontava a pasta; "o app não baixa o PoB2"
+  (`docs/copiloto/build-lab.md` §7, `NOTICE.md`). O dono pediu o motor sempre na versão mais nova, mantido pelo app.
+  Esta decisão **revisa** aquela regra: baixar passa a ser uma segunda origem, escolhida pelo jogador. "Pasta minha"
+  continua igual, e a pasta do jogador nunca é alterada pelo app.
+- **Decisão:**
+  1. **Duas origens** em Configurações → Path of Building 2: "Pasta minha" (como sempre) ou "Gerenciado pelo
+     Lodestar". No primeiro uso há o atalho "Baixar o Path of Building 2". A origem só muda qual pasta o motor lê
+     (`main/src/app/pob-managed-host.cjs`: `pobPath()` dá a cópia gerenciada quando ela é a origem, senão a pasta
+     salva pelo jogador); a pasta salva por ele fica guardada para quando voltar.
+  2. **Instalação por arquivo, a partir do `manifest.xml`** (forma b), tanto na primeira vez quanto nas atualizações,
+     e **só o que o motor headless lê**: `.lua`, DLLs do runtime Lua e dados; imagens, fontes e `.exe` ficam de fora
+     (`SKIP_RE` em `main/src/pob/pob-managed.cjs`). É o mesmo caminho do atualizador do próprio PoB2
+     (`UpdateCheck.lua`): cada arquivo vem de `raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/`
+     e é conferido pelo SHA-1 do manifest. O zip portátil (forma a) foi descartado: são 495 MB para usar cerca de 80,
+     pediria um leitor de zip com proteção de zip slip e traria o `.exe` para a pasta de dados. Consequência aceita: a
+     cópia gerenciada não abre a janela do PoB2; quem quer o programa completo instala o dele e usa "Pasta minha".
+  3. **Versão publicada** lida do `manifest.xml` da branch `master` (um GET, sem a API REST do GitHub); os arquivos
+     são baixados da tag `v<versão>`, e de `master` se a tag não tiver manifest.
+  4. **Onde fica:** `<userData>/pob2/<versão>/` (estado em `<userData>/pob-managed.json`), ou
+     `<pasta escolhida>/lodestar-pob2/<versão>/` se o jogador escolher outra pasta base no diálogo do sistema. Nada
+     no repositório nem no instalador. Ficam em disco a versão em uso e a anterior; as mais velhas saem.
+  5. **Segurança da instalação:** só GET por HTTPS a um host e um repositório fixos, redirecionamento recusado e
+     endereços `Source` do manifest conferidos contra esse prefixo; limites de tamanho (manifest 4 MiB, arquivo
+     96 MiB, total 1 GiB, 20.000 arquivos); nome de arquivo conferido antes de montar qualquer caminho (sem `..`,
+     unidade, caminho absoluto, nome reservado do Windows, `manifest.xml` ou `first.run`); espaço livre conferido
+     antes (400 MiB); tudo montado em `<base>/.staging/<versão>`, validado com `validatePobPath`, movido com um
+     `rename` e testado com **um cálculo de verdade** num processo próprio do motor (`pob-managed-smoke.cjs`) antes
+     de virar a versão em uso. A troca é uma gravação atômica do arquivo de estado e só acontece sem turno de chat
+     rodando e com o motor parado há 5 s; enquanto isso a versão fica como "pronta". Falhou a conferência ou o
+     cálculo: a nova é descartada e a anterior continua. "Usar a versão anterior" troca as duas de lugar.
+     Cancelar para no meio; a tentativa seguinte aproveita o que já foi conferido.
+  6. **Modelo de confiança** igual ao de uma pasta do jogador: nada do que foi baixado é executado pelo app além do
+     que o motor já roda, os `.lua` do PoB2 pelo `lua51.dll` dentro do processo separado do PoB2
+     (`pob-host-process.cjs`). A página nunca informa pasta nem endereço: pede "baixar", "voltar" ou "outra pasta"
+     (`ipc/pob-managed.ts`), e só a janela principal é atendida.
+  7. **Atualizar sozinho: ligado por padrão (decidido pelo dono em 2026-12-20).** O padrão é uma constante só
+     (`AUTO_UPDATE_DEFAULT = true` em `pob-managed.cjs`). Só vale com a origem "Gerenciado pelo Lodestar": com "Pasta
+     minha" nada é perguntado, baixado nem trocado. Ligado, o app confere 15 s depois de abrir e a cada 6 h, baixa em
+     segundo plano e troca quando nenhum cálculo estiver rodando; a troca reinicia o motor e traz o aviso de mudança
+     de versão (D16). Desligado, nenhum pedido sai sem clique. O estado salvo manda: quem já tem `autoUpdate: false`
+     em `pob-managed.json` continua desligado (o arquivo guarda o valor inteiro, então também fica desligado quem
+     instalou a cópia antes desta decisão sem mexer na opção). A versão da qual o jogador voltou e a que falhou no
+     cálculo de teste não são reinstaladas sozinhas. Testes: `test:pob-managed` (padrão, origem, valor salvo, espera
+     pelo cálculo) e `test:copilot-host` (troca automática com o host: espera e aviso da D16).
+  8. **Depois da troca:** o processo do PoB2 é encerrado e o próximo cálculo sobe na pasta nova; o índice de
+     conhecimento é refeito (a chave do cache já depende da versão, D22); o aviso de mudança de versão aparece
+     (D16). `TESTED_POB_VERSIONS` continua sem bloquear nada.
+  9. **Recompensas de quest em builds de antes do PoB2 0.27.0** (`main/src/copilot/engine/quest-rewards.cjs`).
+     Atualizar o motor não pode deixar build antiga com vida, resistências e Spirit errados em silêncio:
+     - **Detecção pela capacidade da pasta, não pelo número da versão:** o PoB2 em uso é do "modelo novo" quando não
+       tem `Data/QuestRewards.lua` e alguma árvore em `TreeData/` tem nós com `isQuestReward`. Nesse PoB2 uma
+       build está afetada quando nenhum nó de quest da árvore dela está alocado e o que a aba Config antiga contaria
+       não é vazio. O motivo vai em `evidence`: `legacy_config` (a build guarda entradas `quest…` da Config
+       antiga), `old_tree` (árvore anterior aos nós de quest) ou `no_quest_nodes` (árvore nova, nada alocado e
+       nenhuma entrada antiga). Tudo é lido dos arquivos (a pasta do PoB2 e o XML da build), sem ligar o motor.
+     - **Aviso com código e campos (D21):** `quest_rewards = { code: QUEST_REWARDS_NOT_ALLOCATED, evidence, mode,
+       rewards, tree_version, legacy_inputs, pob_version }` e a linha `QUEST_REWARDS_NOT_ALLOCATED: …` em
+       `warnings` de toda resposta sobre a build (resumo, cálculo, defesas, simulação de item, "e se" do
+       laboratório, experimento, otimizadores), um problema `high` no `diagnose_build` e um aviso no
+       `validate_build`. O aviso de troca de versão (D16) ganha `pob_change.quest_rewards = { code, builds, names }`
+       quando há build salva afetada. A tela escreve a frase (aviso âmbar no topo de toda área de build e na Visão
+       geral); o agente recebe o motivo na linha do aviso e uma regra no prompt.
+     - **Correção em um passo:** `apply_quest_rewards` (grupo `build`) e o botão "Ver o que muda" do aviso. Sem
+       `save` só mede: aplica a correção num arquivo temporário, o PoB2 calcula antes e depois, nada é gravado.
+       Com `save: true` (o agente pede confirmação ao jogador; na tela é o botão "Aplicar como revisão nova") vira
+       uma **revisão nova**, motivo `quest_rewards`, com o que foi aplicado em `extra.quest_rewards`; a anterior
+       fica no histórico. Dois modos, escolhidos pela árvore da build:
+       - `nodes` (a árvore tem nós de quest): aloca o nó cujas linhas de modificador são as mesmas da recompensa
+         antiga e, nos nós com escolha, grava a opção (`<VariantOverride nodeId effectId/>`). Nós de quest não
+         gastam ponto de passiva.
+       - `custom_mods` (árvore anterior aos nós de quest): as mesmas linhas entram como um grupo de modificadores
+         personalizados da Config, `<CustomModifierBlock title="Quest rewards (Lodestar)">`. A build continua na
+         árvore dela: converter a árvore mudaria as passivas, e isso não é do escopo da correção.
+       A edição do XML preserva o resto do arquivo byte a byte.
+     - **O que entra:** o que a Config antiga contava. As nove recompensas fixas que ela marcava por padrão (tabela
+       `LEGACY_DEFAULTS`: nome da entrada da Config do PoB2 0.26.0 e a linha de modificador; a build só guarda uma
+       entrada dessas quando o jogador a desmarcou, e aí ela fica de fora) e as escolhas que a build guarda (o texto da
+       opção escolhida está no próprio XML). **Hipóteses ditas no resultado** (`hypotheses`, código + campos):
+       `DEFAULTS_AS_OLD_POB` (as fixas entram como no PoB2 antigo; a build não diz se o personagem fez as quests),
+       `MATCHED_BY_EFFECT` (ligação ao nó pelo texto do efeito), `UNMATCHED_LEFT_OUT` (escolha antiga sem nó de
+       mesmo efeito fica de fora e é listada), `NEW_REWARDS_NOT_ADDED` (nós de quest que a Config antiga não tinha
+       não são alocados; os nomes são listados), `TREE_WITHOUT_QUEST_NODES`.
+     - **"E se" e experimentos não aplicam a correção em memória.** Medem a build como ela está e levam o aviso no
+       resultado. Motivo: a mesma revisão mostraria números diferentes conforme a tela, e um candidato gravado a
+       partir de uma base corrigida em silêncio traria a correção sem revisão nem motivo registrados. Depois do passo
+       único, tudo que parte da revisão nova já sai certo.
+     - **Build nova (2026-12-20):** `create_build` num PoB2 do modelo novo já nasce com as recompensas padrão
+       alocadas (o mesmo `correct`), ditas em `from_scratch.quest_rewards`. O aviso ganhou `legacy`: `false` quando a
+       build foi criada aqui ou já foi corrigida (histórico do registro) e mesmo assim não tem nó de quest; a tela
+       escreve então "nenhum nó alocado" em vez de "build de antes da 0.27.0".
+     - **Progressão por marcos (2026-12-20):** no modelo novo, `simulate_progression` tira em cada marco os nós de
+       quest (ou as linhas do grupo `custom_mods`) das quests acima do nível. Os nós não dizem o ato; o nível da área
+       vem de `LEGACY_AREA_LEVELS` (tabela da 0.26.0) ligado pelo texto do modificador, e a hipótese do resultado diz
+       isso. Na mesma passada foi corrigido um erro antigo do marco na 0.26.0: as opções de quest do tipo caixa
+       (`check`) recebiam `"None"` (`x and false or y` do Lua dá sempre `y`) e continuavam ligadas, então vida,
+       Spirit, mana e parte das resistências nunca saíam do marco, embora fossem contadas em `quest_rewards_off`.
+       Depois da correção, a fixture da Deadeye dá os mesmos números nos marcos 5 e 60 nas duas versões.
+     - **Caminho de volta:** uma revisão corrigida no modo `custom_mods` aberta num PoB2 que ainda conta as
+       recompensas pela Config (0.26.0 ou mais velho) fica com elas em dobro; o aviso é
+       `QUEST_REWARDS_COUNTED_TWICE` e a saída é `restore_revision` para a revisão anterior.
+- **Observado (2026-12-20):**
+  - Tamanhos: o zip portátil da 0.27.0 tem 495.499.301 bytes; uma pasta instalada da 0.26.0 tem 474 MB, dos quais
+    367 MB são imagens de `TreeData`. O manifest da 0.27.0 lista 2.105 arquivos: 1.318 entram (1.283 `.lua`, 26 DLLs,
+    6 `.json`, 2 `.txt`, 1 `.md`) e 787 ficam de fora. Da 0.26.0 para a 0.27.0 mudaram 196 arquivos e entraram 41;
+    cerca de 111 são do motor.
+  - O SHA-1 do manifest para arquivos de texto é o da forma CRLF, e o `raw` entrega LF (`.gitattributes` com
+    `* text=auto`). O `UpdateCheck.lua` do PoB2 aceita o SHA-1 do conteúdo como veio ou convertido para CRLF; o app
+    faz o mesmo (`fileMatches`).
+  - O manifest publicado não traz `branch` nem `platform` em `<Version>`; sem eles o PoB2 entra em modo de
+    desenvolvimento. O manifest gravado na cópia leva `branch="master" platform="win32"`.
+  - Instalação real da 0.27.0 pela linha de comando (`node scripts/pob-managed.mjs install --dir <pasta>`): 1.318
+    arquivos, 80.893.569 bytes, 42 s com o cálculo de teste. No app de desenvolvimento (`GDE_USER_DATA` próprio,
+    `net.fetch` do Electron, CDP): o botão do primeiro uso baixou e trocou em 41 s (37 s de download, 3,7 s de
+    cálculo de teste) e passou ao passo 2; uma build importada foi calculada na cópia ("PoB2 headless 0.27.0");
+    trocar para "Pasta minha" com uma pasta 0.26.0 e voltar reiniciou o motor nas duas vezes, com o aviso da D16, e a
+    pasta do jogador continuou salva.
+  - Controle do "só o motor": uma cópia da 0.26.0 sem os arquivos que a instalação deixa de fora passou
+    `test:copilot-engine` (11 de 11, com os mesmos valores conhecidos da Deadeye) e `test:copilot-plan-engine`
+    (16 de 16).
+  - **0.27.0 contra 0.26.0:** `test:copilot-lab-engine` 13 de 13 nas duas. `test:copilot-engine`: 11 de 11 na
+    0.26.0, 10 de 11 na 0.27.0; `test:copilot-plan-engine`: 16 de 16 na 0.26.0, 15 de 16 na 0.27.0. As duas falhas
+    têm a mesma causa: na 0.27.0 as recompensas de quest da campanha saíram da aba Config (onde vinham marcadas por
+    padrão) e viraram nós da árvore (changelog da 0.27.0: "Quest nodes can now be found on the tree instead of the
+    Config tab"), e o PoB2 não converte builds salvas antes. Na fixture da Deadeye: vida 1.677 → 1.577, EHP
+    47.701 → 37.635, resistências 75/75/75 → 75/55/62, DPS igual (974.002). Na da Stormweaver: 15 a menos em cada
+    resistência, vida 1.586 → 1.490 e Spirit livre negativo (-59), o que o `diagnose_build` passa a marcar como
+    crítico. Naquele momento a 0.27.0 ficou fora de `TESTED_POB_VERSIONS`; entrou depois do item 9 (abaixo).
+  - **Como o PoB2 trata as recompensas de quest** (lido nas pastas 0.26.0 e 0.27.0):
+    - Até a 0.26.0: `Data/QuestRewards.lua` vira opções da aba Config (`Modules/ConfigOptions.lua`), com nome
+      `"quest" .. ato .. área .. texto`. As de valor fixo são caixas marcadas por padrão (9); as de escolha são
+      listas com padrão "None", e o valor gravado no XML é o próprio texto da opção
+      (`<Input name="quest…" string="…"/>`). A 0.26.0 já tem a pasta `TreeData/1_0`, sem nenhum nó de quest.
+    - Na 0.27.0: `Data/QuestRewards.lua` não existe mais; só `TreeData/1_0/tree.lua` tem nós de quest, 19, com
+      `isQuestReward = true` e `isFreeAllocate = true` (as árvores 0_1 a 0_5 têm zero). Oito têm escolha
+      (`isMultipleChoiceVariant`, `options[].effectId`). São de graça: `CountAllocNodes` não os conta e eles
+      não precisam de caminho até o início (`Classes/PassiveSpec.lua`). No XML ficam em `Spec nodes="…"` e a
+      escolha em `<Overrides><VariantOverride nodeId effectId/></Overrides>`.
+    - **Não há conversão de build antiga em nenhum caminho** (`ConfigTab`, `Build`, `PassiveSpec`,
+      `ImportTab`, `ConfigOptions`): o `ConfigTab:Load` guarda as entradas `quest…` desconhecidas e as grava
+      de volta, sem efeito no cálculo. Por isso a correção é do app.
+    - Três nós da 1_0 não têm equivalente na Config antiga (Uhtred's Boon, Vorana's Boon, Medved's Boon).
+  - **Depois da correção, a 0.27.0 dá os números da 0.26.0** (`calc_stats`, contexto MAP, as cinco fixtures;
+    medido com `import_build` + `calc_stats` nas duas pastas):
+
+    | Fixture | PoB2 | Vida | ES | Spirit (livre) | Fogo/Gelo/Raio/Caos | EHP | DPS principal |
+    |---|---|---|---|---|---|---|---|
+    | Deadeye | 0.26.0 | 1.677 | 1.895 | 287 (-193) | 75/75/75/35 | 47.701 | 974.002 |
+    | | 0.27.0 sem correção | 1.577 | 1.895 | 187 (-293) | 75/55/62/35 | 37.635 | 974.002 |
+    | | 0.27.0 corrigida | 1.677 | 1.895 | 287 (-193) | 75/75/75/35 | 47.701 | 974.002 |
+    | Stormweaver | 0.26.0 | 1.586 | 0 | 324 (41) | 22/26/29/46 | 9.657 | 115.937 |
+    | | 0.27.0 sem correção | 1.490 | 0 | 224 (-59) | 7/11/14/46 | 8.124 | 112.359 |
+    | | 0.27.0 corrigida | 1.586 | 0 | 324 (41) | 22/26/29/46 | 9.657 | 115.937 |
+    | Witchhunter | 0.26.0 | 1.821 | 87 | 162 (3) | 75/75/75/0 | 32.147 | 240.179 |
+    | | 0.27.0 sem correção | 1.704 | 67 | 62 (-97) | 64/67/68/0 | 25.631 | 107.552 |
+    | | 0.27.0 corrigida | 1.821 | 87 | 162 (3) | 75/75/75/0 | 32.147 | **107.552** |
+    | Minions | 0.26.0 | 1.196 | 918 | 342 (225) | 30/15/26/13 | 3.287 | 299 |
+    | | 0.27.0 sem correção | 1.119 | 918 | 242 (125) | 20/5/16/13 | 2.916 | 299 |
+    | | 0.27.0 corrigida | 1.196 | 918 | 342 (225) | 30/15/26/13 | 3.287 | 299 |
+    | Titan | 0.26.0 | 2.328 | 18 | 100 (-35) | 72/75/75/13 | 34.524 | 85.940 |
+    | | 0.27.0 sem correção | 2.201 | 18 | 0 (-135) | 62/71/72/13 | 30.048 | 85.940 |
+    | | 0.27.0 corrigida | 2.328 | 18 | 100 (-35) | 72/75/75/13 | 34.524 | 85.940 |
+
+    Os valores batem até a última casa que o PoB2 devolve (EHP 47701,118909757 e 9657,2958555644 nas duas versões).
+    As cinco fixtures são afetadas na 0.27.0: três por `legacy_config` (17 recompensas cada, árvore 0_5) e duas por
+    `old_tree` (9 cada, árvore 0_3); nenhuma na 0.26.0. Todas saem no modo `custom_mods`.
+  - **A única diferença que sobra: o Full DPS da Witchhunter** (240.179 → 107.552), que não vem das recompensas (é o
+    mesmo com e sem correção). **Causa isolada: é mudança legítima do PoB2, e o número errado era o da 0.26.0**, que
+    somava a ação de recarregar a besta como se fosse um ataque. Não é defeito da 0.27.0 nem da carga ou da ponte do
+    Lodestar.
+    - **Qual entrada mudou.** Das 71 métricas que o motor lê do PoB2, só `FullDPS` muda nessa build; `TotalDPS`
+      (54.852) e `CombinedDPS` (107.552) são iguais nas duas versões. A composição dada pelo próprio PoB2
+      (`get_composition_audit`): na 0.26.0, "Permafrost Bolts" 54.852 + "Load Permafrost Bolts" 67.640 + "Full
+      Culling DPS" 117.688; na 0.27.0, "Permafrost Bolts" 54.852 + "Full Culling DPS" 52.701. A única entrada que
+      muda é "Load Permafrost Bolts" (`PermafrostBoltsAmmoPlayer`, o segundo efeito da mesma gema: carregar a
+      munição): dano médio 22.145 a 3,05 usos por segundo na 0.26.0, zero na 0.27.0. O "Full Culling DPS" cai junto
+      porque é 0,96 vez a soma das outras entradas (`CullMultiplier` 1,96 nas duas versões).
+    - **Por que a 0.26.0 contava.** O conjunto "Ammunition" dessas skills tem os tipos `Attack` e `Hit`,
+      `baseFlags` vazio e o stat `base_deal_no_damage`. Esses dados são iguais nas duas versões (254 conjuntos com
+      o stat, 18 skills `CrossbowAmmoSkill`). Na 0.26.0, `Modules/CalcActiveSkill.lua` (l. 189 a 192) dava `hit` e
+      `attack` pelo tipo da skill e `Data/SkillStatMap.lua` não mapeava `base_deal_no_damage`, então a recarga era
+      calculada como ataque com a arma. São dois fatores: sem o mapeamento a recarga causa algum dano, e com o
+      `attack` pelo tipo ela usa o dano da besta inteira (sem essa linha, a recarga dá 1.546 em vez de 67.640). O
+      `attack` pelo tipo entrou no PR #2731 do PoB2 (2026-12-12, entre a 0.25.0 e a 0.26.0). Inferido, porque a
+      0.25.0 não foi medida de novo: é a mesma causa do salto dessa build na comparação 0.25.0 x 0.26.0 de
+      `docs/copiloto/ferramentas.md` (106.137 → 240.179).
+    - **O que a 0.27.0 mudou.** Duas correções independentes, e cada uma sozinha já zera a recarga:
+      (1) PR #2750, "Infer baseFlags from skill data instead of manual tags" (2026-12-17): o exportador passa a
+      gravar `attack = true` e `hit = false` nesses conjuntos ("crossbow ammo skills do not hit themselves", 16 em
+      `Data/Skills/act_str.lua` e 2 em `other.lua`), `CalcActiveSkill.lua` passa a respeitar o `hit = false`
+      (l. 189 a 192) e o PR desfaz o #2731 ("it was incorrectly tagging things as attacks"); o teste que ele
+      acrescenta, "loads crossbow ammunition as an attack but only deals damage when firing", exige `TotalDPS` 0
+      no efeito de munição.
+      (2) PR #2973, "Fix skill damage restriction mappings" (2026-12-20): `Data/SkillStatMap.lua` (l. 1814) ganha
+      `["base_deal_no_damage"] = { flag("DealNoDamage") }`, que faltava; segundo o PR, isso impede que "non-damaging
+      skill components, such as Herald buffs and trap throws" causem dano.
+      Fontes: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/2750 e `/pull/2973`.
+    - **Experimento** (cópias descartáveis das duas pastas, fixture Witchhunter, uma mudança por vez):
+
+      | Pasta do PoB2 | DPS de "Load Permafrost Bolts" | Full DPS |
+      |---|---|---|
+      | 0.26.0 | 67.640 | 240.179 |
+      | 0.26.0 com a linha de `base_deal_no_damage` acrescentada | 0 | 107.552 |
+      | 0.26.0 sem a linha do `attack` pelo tipo (PR #2731) | 1.546 | 110.583 |
+      | 0.27.0 | 0 | 107.552 |
+      | 0.27.0 sem as 18 linhas `hit = false` | 0 | 107.552 |
+      | 0.27.0 sem a linha de `base_deal_no_damage` | 0 | 107.552 |
+      | 0.27.0 sem as duas | 67.640 | 240.179 |
+
+      Os valores batem até a última casa (240.178,94698299 e 107.552,13773589).
+    - **Não é do Lodestar.** Nas duas versões o motor reconhece as mesmas gemas e os mesmos 12 grupos, sem gema não
+      reconhecida, sem avisos nem problemas de validação, com `FullDPS` numérico e o mesmo grupo incluído no Full
+      DPS. A ponte já marcava esse efeito como `AMMO_LOAD_DEALS_NO_DAMAGE` (`main/src/pob/lua/bridge.lua`).
+    - **Sem nota de patch do jogo:** os dados do jogo sobre essas skills não mudaram entre as versões; mudou como o
+      PoB2 os lê. O changelog da 0.27.0 não tem linha própria (o mais próximo é "Add and improve skill support").
+    - **Consequência.** Na 0.26.0, o Full DPS de uma build de besta com o grupo marcado no Full DPS vem inflado
+      pela recarga; o valor certo é o da 0.27.0. O mapeamento novo vale para os 254 conjuntos com
+      `base_deal_no_damage`, então outras builds que tinham componente sem dano somado ao Full DPS também caem na
+      0.27.0. Nas outras quatro fixtures nada mudou. Os testes guardam o valor por versão (`KNOWN_OTHERS`).
+  - **Modo `nodes` numa build de árvore 1_0** (montada para o teste a partir da fixture da Warrior): 16 recompensas
+    ligadas a nós (7 com escolha), 1 sem nó de mesmo efeito ("3% increased Movement Speed"), os três "Boons" listados
+    e não alocados; vida 990 → 1.061, Spirit 0 → 100, resistências -60 → -45; `points_used` não muda; o
+    `find_nodes` do PoB2 mostra os nós alocados com o nome da opção; aplicar de novo responde "nada a aplicar".
+  - **Suítes do motor com as fixtures corrigidas por esse passo** (`scripts/copilot-fixture-build.mjs`: a fixture
+    crua no modelo antigo, corrigida no novo): `test:copilot-engine` 12 de 12, `-lab-engine` 13 de 13 e
+    `-plan-engine` 16 de 16, **na 0.26.0 e na 0.27.0**, com os mesmos valores conhecidos da Deadeye nas duas
+    (`KNOWN_DEADEYE`). A saída das suítes de laboratório e de plano é igual nas duas versões, linha a linha (fora os
+    tempos). **A 0.27.0 entrou em `TESTED_POB_VERSIONS`.**
+  - `test:copilot-core`: 41 de 41 (três casos novos com pastas e builds inventadas: catálogo e detecção, correção
+    nos dois modos, e o fluxo aviso → medir → gravar com motor simulado).
+  - `npm run test:pob-managed`: 14 de 14 com rede simulada e arquivos inventados (`pob-managed-fake.cjs`).
+- **Inferido:** as imagens que faltam só fazem falta para a janela do PoB2 (no headless aparecem como "not found" no
+  log e os números não mudam, conforme o controle acima, feito na 0.26.0); o limite de pedidos do `raw` por IP
+  (cerca de 5.000 por hora, segundo relatos da comunidade) cobre uma instalação de 1.320 pedidos, mas não três
+  seguidas atrás do mesmo NAT; o app trata 429/403 com `Retry-After` e guarda o que já baixou.
+  As recompensas que a Config antiga contava por padrão valem como "o personagem tem": é o que o PoB2 fazia, não um
+  fato sobre o personagem. Uma build nova feita na 0.27.0 sem nenhum nó de quest alocado recebe o mesmo aviso
+  (`no_quest_nodes`), com frase própria; o app não distingue "ainda não fiz as quests" de "build antiga".
+- **Desconhecido:** o limite oficial do `raw.githubusercontent.com` (a GitHub não publica um número); o
+  comportamento atrás de proxy corporativo que reescreva HTTPS; se o PoB2 vai converter builds antigas para os nós de
+  quest numa versão futura (se converter, uma build já corrigida no modo `custom_mods` contaria em dobro, e o aviso
+  `QUEST_REWARDS_COUNTED_TWICE` só cobre o PoB2 que ainda tem a Config antiga); o modo `nodes` foi medido numa
+  build montada para o teste, não numa build de jogador salva pela janela do PoB2 0.27.0; se toda release terá a tag
+  `v<versão>` (hoje tem; sem ela o app usa `master`).
+- **Pendente (decisões do dono):** se a cópia gerenciada deve um
+  dia trazer também a janela do PoB2 (o zip); se a troca de pasta base deve oferecer apagar a pasta antiga. Sobre as
+  recompensas de quest: (a) a tabela `LEGACY_DEFAULTS` (nove pares nome da entrada + linha de modificador, tirados do
+  comportamento do PoB2 0.26.0, MIT) fica no código porque a build não guarda o que vinha marcado por padrão; está no
+  `NOTICE.md`, e a alternativa é não contar as fixas; (b) os três "Boons" da árvore 1_0 não são alocados sozinhos;
+  (c) escolha antiga sem nó de mesmo efeito fica de fora em vez de virar modificador personalizado; (d) builds de
+  árvore antiga recebem o grupo de modificadores em vez de serem convertidas para a 1_0; (e) o aviso `no_quest_nodes`
+  em build nova sem nó de quest; (f) "e se" e experimentos avisam em vez de corrigir em memória.

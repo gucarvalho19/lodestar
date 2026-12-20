@@ -154,6 +154,8 @@ await test('system prompt carries the non-negotiable rules', () => {
   assert.match(s, /Numbers come from tools, never from you/);
   assert.match(s, /`source` and `as_of`/);
   assert.match(s, /say that you don't know/);
+  // Campaign quest rewards a newer PoB2 does not count for an old build (D36): the reason is said, the fix is offered.
+  assert.match(s, /`QUEST_REWARDS_NOT_ALLOCATED`[^\n]*offer `apply_quest_rewards`: call it without `save` first/);
   assert.match(s, /Never claim to have seen a fight/);
   // Mechanics: sources first (local data, then the wiki), cited with their date; memory only as a declared last resort.
   assert.match(s, /# How the game works: look it up first/);

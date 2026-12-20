@@ -20,7 +20,24 @@ const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { requirementWarnings, defenseChange, maxHitChange, objectiveScore, change, OBJECTIVES } = require('../optimize/common.cjs');
 const { rankCandidates } = require('./decision.cjs');
 
-const CHANGE_TYPES = ['allocate_passive', 'deallocate_passive', 'set_gem', 'remove_gem', 'equip_item', 'unequip_item', 'set_config', 'set_level', 'set_main_skill'];
+const CHANGE_TYPES = [
+  'allocate_passive',
+  'deallocate_passive',
+  'set_gem',
+  'remove_gem',
+  'add_skill_group',
+  'remove_skill_group',
+  'equip_item',
+  'unequip_item',
+  'set_config',
+  'set_level',
+  'set_main_skill',
+  'set_ascendancy',
+  'custom_modifiers',
+];
+const MAX_MODIFIER_LINES = 20;
+const MAX_GROUP_GEMS = 8;
+const ATTRIBUTES = ['str', 'dex', 'int'];
 const MAX_CANDIDATES = 24;
 const MAX_CHANGES = 40;
 const EXPERIMENT_ID_RE = /^exp-[a-z0-9]{6,20}$/;
@@ -92,7 +109,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
             id = pool[0].id;
             name = pool[0].name || null;
           }
-          ops.push({ op: wantAllocated ? 'deallocate' : 'allocate', node: id, ...(name ? { name } : {}) });
+          const attribute = !wantAllocated && ATTRIBUTES.includes(String(c.attribute || '').toLowerCase()) ? String(c.attribute).toLowerCase() : null;
+          ops.push({ op: wantAllocated ? 'deallocate' : 'allocate', node: id, ...(name ? { name } : {}), ...(attribute ? { attribute } : {}) });
           break;
         }
         case 'set_gem':
@@ -145,6 +163,30 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         case 'set_main_skill':
           ops.push({ op: 'set_main_skill', group: Number(c.group) });
           break;
+        case 'add_skill_group': {
+          const gems = (Array.isArray(c.gems) ? c.gems : [])
+            .map((g) => (typeof g === 'string' ? { gem: g } : g || {}))
+            .filter((g) => String(g.gem || '').trim())
+            .map((g) => ({ gem: String(g.gem).trim(), ...(Number.isFinite(g.level) ? { level: g.level } : {}), ...(Number.isFinite(g.quality) ? { quality: g.quality } : {}) }));
+          if (!gems.length) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: add_skill_group needs gems (the skill gem first, then its supports).`);
+          if (gems.length > MAX_GROUP_GEMS) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: at most ${MAX_GROUP_GEMS} gems in one skill group.`);
+          ops.push({ op: 'add_group', gems, ...(c.label ? { label: clip(c.label, 60) } : {}), ...(c.main ? { main: true } : {}) });
+          break;
+        }
+        case 'remove_skill_group':
+          if (!Number.isInteger(c.group)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: remove_skill_group needs group.`);
+          ops.push({ op: 'remove_group', group: c.group });
+          break;
+        case 'set_ascendancy':
+          ops.push({ op: 'set_ascendancy', name: clip(c.name ?? c.ascendancy ?? '', 60).trim() || 'None' });
+          break;
+        case 'custom_modifiers': {
+          const mode = ['add', 'replace', 'clear'].includes(c.mode) ? c.mode : 'add';
+          const lines = engine.helpers.modifierLines(c.lines).slice(0, MAX_MODIFIER_LINES);
+          if (mode !== 'clear' && !lines.length) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: custom_modifiers needs lines (modifier text in English, as the game writes it).`);
+          ops.push({ op: 'custom_mods', mode, ...(mode === 'clear' ? {} : { lines }) });
+          break;
+        }
         default:
           throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: unknown type '${c.type}'. Use one of ${CHANGE_TYPES.join(', ')}.`);
       }
@@ -174,6 +216,14 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         return `level ${op.level}`;
       case 'set_main_skill':
         return `main skill = group ${op.group}`;
+      case 'add_group':
+        return `+ skill group${d.group ? ` ${d.group}` : ''}: ${(d.gems || op.gems || []).map((g) => g.name || g.gem).join(' + ')}`;
+      case 'remove_group':
+        return `- skill group ${op.group}${(d.gems || []).length ? ` (${d.gems.join(' + ')})` : ''}`;
+      case 'set_ascendancy':
+        return `ascendancy = ${d.after || op.name}`;
+      case 'custom_mods':
+        return op.mode === 'clear' ? 'hypothetical modifiers: none' : `hypothetical: ${(op.lines || []).join('; ')}`;
       default:
         return String(op.op);
     }
@@ -224,11 +274,33 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     };
   }
 
+  /** Each hypothetical modifier line of a change set with what PoB2 made of it (recognized or unsupported + reason). */
+  function modifierRows(rows) {
+    const out = [];
+    for (const r of rows || []) {
+      if (r.op !== 'custom_mods') continue;
+      for (const l of r.detail?.lines || []) out.push({ line: l.line, status: l.status, ...(l.reason ? { reason: l.reason } : {}), ...(l.unparsed ? { unparsed: l.unparsed } : {}), ...(l.parsed ? { parsed: l.parsed } : {}) });
+    }
+    return out;
+  }
+
+  /** One warning per line PoB2 did not count: it is "not verified", never "does not work". */
+  function modifierWarnings(lines) {
+    return (lines || [])
+      .filter((l) => l.status !== 'recognized')
+      .map((l) => `MODIFIER_NOT_VERIFIED: '${l.line}' (${l.reason || 'NOT_RECOGNIZED'}${l.unparsed ? `, unread part: '${l.unparsed}'` : ''}). PoB2 did not count this line, so no number here includes it. That is "not verified", not "does not work".`);
+  }
+
+  const onlyUnreadModifiers = (bad) => bad.length > 0 && bad.every((row) => row.op === 'custom_mods' && row.reason === 'NO_MODIFIER_RECOGNIZED');
+
   function opWarnings(rows, ops) {
     const out = [];
     for (const r of rows || []) {
       if (r.status === 'applied') continue;
-      out.push(`CHANGE_${r.status === 'skipped' ? 'SKIPPED' : 'FAILED'}: #${r.index} ${describeOp(ops[r.index - 1] || { op: r.op }, r)} (${r.reason || 'unknown'})`);
+      const d = r.detail || {};
+      // What PoB2 said was wrong, when it names it: the gems it does not know, the ascendancies the class has.
+      const hint = Array.isArray(d.missing) && d.missing.length ? `: PoB2 has no gem named ${d.missing.map((g) => `'${g}'`).join(', ')}` : Array.isArray(d.available) && d.available.length ? `: ${d.class || 'this class'} has ${d.available.join(', ')}` : '';
+      out.push(`CHANGE_${r.status === 'skipped' ? 'SKIPPED' : 'FAILED'}: #${r.index} ${describeOp(ops[r.index - 1] || { op: r.op }, r)} (${r.reason || 'unknown'}${hint})`);
     }
     return out;
   }
@@ -238,7 +310,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
    * Applies a change set to a build revision. Without `save` nothing is written. With `save` the result becomes a new
    * revision on `branch` (created from the base revision when it does not exist yet) and is loaded again from the file.
    */
-  async function applyChanges({ build, revision, branch, changes, save = false, label, hypothesis } = {}) {
+  async function applyChanges({ build, revision, branch, changes, save = false, label, hypothesis, simulation, scenario } = {}) {
     const meta = engine.getBuild(build);
     let baseRevision = revision;
     let targetBranch = branch || null;
@@ -264,10 +336,19 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       save,
       label: label || clip(hypothesis?.title || '', 120) || undefined,
       extra: hypothesis ? { hypothesis: slimHypothesis(hypothesis) } : undefined,
+      simulation,
     });
     const r = out.result;
     const measured = measure(r.build, r.before, r.after);
-    const warnings = [...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...measured.problems];
+    const modifiers = modifierRows(r.ops);
+    const scenarioMods = out.scenario?.custom_mods || [];
+    const hypothetical = out.hypothetical || [];
+    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...measured.problems];
+    if (hypothetical.length || scenarioMods.some((l) => l.status === 'recognized')) {
+      warnings.push('HYPOTHETICAL: these numbers include modifiers the player does not have. Present the result as a "what if" scenario.');
+    }
+    const flat = (measured.primary.pct === null || Math.abs(measured.primary.pct) < EFFECT_EPS_PCT) && (measured.defense.pct === null || Math.abs(measured.defense.pct) < EFFECT_EPS_PCT) && !measured.deltas.some((d) => d.direction !== 'same');
+    if (flat && modifiers.some((l) => l.status === 'recognized')) warnings.push(`NO_MEASURED_EFFECT: ${NO_EFFECT_NOTE}`);
     if ((r.unrecognized_gems || []).length) warnings.push(`UNRECOGNIZED_GEMS: ${r.unrecognized_gems.map((g) => g.name).join(', ')} count for nothing in PoB2.`);
     const data = {
       build: { id: out.meta.id, name: out.meta.name, revision: out.rev.id, branch: out.rev.branch || 'main' },
@@ -277,6 +358,10 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       ...measured,
       points_used_after: r.points_used ?? null,
       evidence: 'simulated',
+      // Hypothetical modifiers: `lines` are the ones the changed build carries, `modifiers` each line of this call
+      // with PoB2's reading of it. `scenario` is the scenario the measurement ran under, when one was given.
+      hypothetical: { active: hypothetical.length > 0, lines: hypothetical, modifiers },
+      ...(scenario || scenarioMods.length || out.scenario?.campaign ? { scenario: { ...(scenario || {}), ...(scenarioMods.length ? { modifiers: scenarioMods } : {}), ...(out.scenario?.campaign ? { campaign: out.scenario.campaign } : {}) } } : {}),
       saved: false,
       warnings,
       assumptions: out.assumptions,
@@ -404,7 +489,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
    * Starts a campaign. Returns as soon as it is saved; the candidates run one after the other in the background
    * (each alone on the base revision, under the same simulation config), and the file is rewritten after each.
    */
-  async function startExperiment({ build, revision, branch, title, goal, objective = 'balanced', constraints = {}, candidates, parent_experiment, max_finalists = 5, time_limit_s = 240 } = {}) {
+  async function startExperiment({ build, revision, branch, title, goal, objective = 'balanced', constraints = {}, candidates, parent_experiment, max_finalists = 5, time_limit_s = 240, simulation, scenario } = {}) {
     if (!OBJECTIVES.includes(objective)) throw new CopilotError(CODES.INVALID_ARGS, `objective must be one of ${OBJECTIVES.join(', ')}.`);
     if (!Array.isArray(candidates) || !candidates.length) throw new CopilotError(CODES.INVALID_ARGS, 'An experiment needs at least one candidate.');
     if (candidates.length > MAX_CANDIDATES) throw new CopilotError(CODES.INVALID_ARGS, `At most ${MAX_CANDIDATES} candidates per experiment; run another round for more.`);
@@ -418,7 +503,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       if (!baseRev) baseRev = b.head;
     }
     // The baseline, measured once: every candidate is compared with these numbers.
-    const snap = await engine.snapshot(meta.id, { revision: baseRev || undefined });
+    const snap = await engine.snapshot(meta.id, { revision: baseRev || undefined, simulation });
     let parentRound = 0;
     if (parent_experiment) parentRound = readExperiment(parent_experiment).round || 1;
     const id = `exp-${crypto.randomBytes(5).toString('hex')}`;
@@ -438,11 +523,13 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       round: parentRound + 1,
       parent_experiment: parent_experiment || null,
       simulation: snap.simulation,
+      // The scenario every candidate (and the baseline) is measured under, when the experiment was given one.
+      ...(simulation ? { scenario: { ...(scenario || {}), override: simulation, ...(snap.scenario?.custom_mods?.length ? { modifiers: snap.scenario.custom_mods } : {}), ...(snap.scenario?.campaign ? { campaign: snap.scenario.campaign } : {}) } } : {}),
       assumptions: snap.assumptions,
       source: snap.source,
       pob_version: snap.pob?.version || null,
       baseline: headline(snap.info, snap.raw),
-      baseline_warnings: snap.build_warnings || [],
+      baseline_warnings: [...(snap.build_warnings || []), ...modifierWarnings(snap.scenario?.custom_mods)],
       status: 'queued',
       stop_reason: null,
       max_finalists: Math.max(1, Math.min(8, Number(max_finalists) || 5)),
@@ -494,10 +581,21 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         c.reasons = unresolved.map((u) => `#${u.index} ${u.type}${u.node ? ` '${u.node}'` : ''}: ${u.reason}`);
         return;
       }
-      const out = await engine.applyChanges({ ...where, ops, keepXml: true });
+      const out = await engine.applyChanges({ ...where, ops, keepXml: true, simulation: exp.scenario?.override });
       const r = out.result;
       c.change_list = ops.map((op, i) => ({ text: describeOp(op, (r.ops || [])[i]), status: (r.ops || [])[i]?.status || 'unknown', reason: (r.ops || [])[i]?.reason || null }));
       const bad = (r.ops || []).filter((row) => row.status !== 'applied');
+      const modifiers = modifierRows(r.ops);
+      if (modifiers.length) c.modifiers = modifiers;
+      if ((out.hypothetical || []).length) c.hypothetical = out.hypothetical;
+      const unread = modifiers.filter((l) => l.status !== 'recognized');
+      if (unread.length && (!bad.length || onlyUnreadModifiers(bad))) {
+        // PoB2 did not count some of the hypothetical lines: whatever it measured is not this hypothesis.
+        c.status = 'unsupported';
+        c.evidence = 'unsupported';
+        c.reasons = modifierWarnings(unread);
+        return;
+      }
       if (bad.length) {
         // A change set that only partly applies is not the hypothesis: its numbers would describe another build.
         c.status = 'invalid';
@@ -729,6 +827,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         change_list: Array.isArray(r.changes) ? r.changes.slice(0, 12).map((op) => describeOp(op)) : [],
         experiment: r.extra?.experiment || null,
         hypothesis: r.extra?.hypothesis?.title || null,
+        // Hypothetical modifier lines saved in the revision: its numbers include effects the player does not have.
+        hypothetical: Array.isArray(r.extra?.hypothetical?.lines) ? r.extra.hypothetical.lines : [],
       })),
       as_of: iso(),
       source: 'copilot build store',
@@ -811,8 +911,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const primary = m.primaryMetric(cmp.a.info, cmp.a.raw);
     return {
       build: { id: meta.id, name: meta.name },
-      a: { revision: cmp.a.revision.id, branch: cmp.a.revision.branch || 'main', label: cmp.a.revision.label, summary: headline(cmp.a.info, cmp.a.raw) },
-      b: { revision: cmp.b.revision.id, branch: cmp.b.revision.branch || 'main', label: cmp.b.revision.label, summary: headline(cmp.b.info, cmp.b.raw) },
+      a: { revision: cmp.a.revision.id, branch: cmp.a.revision.branch || 'main', label: cmp.a.revision.label, summary: headline(cmp.a.info, cmp.a.raw), hypothetical: cmp.a.hypothetical || [] },
+      b: { revision: cmp.b.revision.id, branch: cmp.b.revision.branch || 'main', label: cmp.b.revision.label, summary: headline(cmp.b.info, cmp.b.raw), hypothetical: cmp.b.hypothetical || [] },
       primary: change(primary.field, cmp.a.raw, cmp.b.raw, 1),
       defense: defenseChange(cmp.a.raw, cmp.b.raw),
       deltas: m.deltas(cmp.a.raw, cmp.b.raw, { primaryField: primary.field }),
@@ -917,6 +1017,12 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     MAX_CANDIDATES,
     applyChanges,
     toOps,
+    describeOp,
+    headline,
+    measure,
+    modifierRows,
+    modifierWarnings,
+    opWarnings,
     startExperiment,
     waitExperiment,
     getExperiment: readExperiment,

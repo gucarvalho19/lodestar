@@ -4,6 +4,7 @@ import type { ToolResultInfo } from '@ipc/copilot';
 import { cn } from '@/lib/utils';
 import { ComparisonView } from './ComparisonView';
 import { ExperimentBoard } from './ExperimentBoard';
+import { ScenarioMatrixView } from './ScenarioMatrix';
 import { LabError } from './shared';
 import { ToolError } from '@/lib/bridge';
 import { VersionGraphView } from './VersionGraph';
@@ -31,12 +32,14 @@ const READS: Record<LabViewRef['type'], string[]> = {
   experiment: ['get_experiment'],
   comparison: ['diff_build_revisions'],
   version_graph: ['list_build_branches'],
+  scenario_matrix: ['get_scenario_matrix'],
 };
 
 /**
- * The one entry point for drawing a lab result (experiment board, comparison, version graph). features/lab owns this
+ * The one entry point for drawing a lab result (experiment board, comparison, version graph, scenario matrix). features/lab owns this
  * file; features/agent only imports it to draw `tool_result.info.view` inside the conversation. Every number is read
- * again from the tools by id (`get_experiment`, `diff_build_revisions`, `list_build_branches`); nothing is computed here.
+ * again from the tools by id (`get_experiment`, `diff_build_revisions`, `list_build_branches`, `get_scenario_matrix`); nothing is
+ * computed here.
  * Without `onOpen`, "open" goes to the lab area at `#/copilot/lab?view=…`; without `onAsk`, a request for the agent is
  * sent as the window event `lodestar:agent-ask` (see `useAskAgent` in ./shared.tsx).
  */
@@ -56,6 +59,8 @@ export function LabView({ view, revision = 0, compact, onAsk, onOpen, onChanged,
     body = <ComparisonView build={view.build} a={view.a} b={view.b} compact={compact} onOpen={onOpen} />;
   } else if (view.type === 'version_graph') {
     body = <VersionGraphView build={view.build} compact={compact} onOpen={onOpen} onChanged={onChanged} />;
+  } else if (view.type === 'scenario_matrix' && view.matrix) {
+    body = <ScenarioMatrixView key={view.matrix} id={view.matrix} compact={compact} onAsk={onAsk} onOpen={onOpen} />;
   } else {
     body = <LabError error={new ToolError('lab_view', 'INVALID', 'view')} />;
   }

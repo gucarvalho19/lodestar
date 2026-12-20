@@ -22,6 +22,7 @@ import { useI18n, type T } from '@/i18n/i18n';
 import { bridge } from '@/lib/bridge';
 import { cn } from '@/lib/utils';
 import { FirstRun } from './FirstRun';
+import { KnowledgeBlock } from './KnowledgeBlock';
 import { isFirstRun, normalize, SECTIONS, UPDATE_KEY, useSettingsStatus, type SectionId } from './lib';
 import { InterfaceBlock, JevBlock, VersionBlock } from './OtherBlocks';
 import { PobBlock } from './PobBlock';
@@ -57,9 +58,16 @@ const BLOCKS: BlockDef[] = [
   {
     id: 'pob',
     section: 'pob',
-    keys: ['settings.pob.title', 'settings.pob.desc', 'settings.pob.folder'],
-    words: 'pob pob2 path of building pasta folder versao version motor engine',
+    keys: ['settings.pob.title', 'settings.pob.desc', 'settings.pob.folder', 'settings.pob.origin', 'settings.pob.origin.managed', 'settings.pob.m.auto'],
+    words: 'pob pob2 path of building pasta folder versao version motor engine baixar download atualizar update gerenciado managed',
     render: (s) => <PobBlock status={s} />,
+  },
+  {
+    id: 'knowledge',
+    section: 'sources',
+    keys: ['settings.kb.title', 'settings.kb.desc', 'settings.kb.check', 'settings.kb.keep', 'settings.kb.src.game', 'settings.kb.src.pob', 'settings.kb.src.repoe'],
+    words: 'base conhecimento knowledge patch patches notas notes atualizada atualizar update versao version frescor freshness steam',
+    render: (s) => <KnowledgeBlock status={s} />,
   },
   { id: 'wiki', section: 'sources', keys: ['cp.wiki', 'cp.wikiHint'], words: 'wiki poe2wiki fonte source', render: (s) => <WikiBlock status={s} /> },
   { id: 'repoe', section: 'sources', keys: ['cp.repoe', 'cp.repoeHint'], words: 'repoe mods runas runes catalogo catalog fonte source', render: (s) => <RepoeBlock status={s} /> },

@@ -19,9 +19,14 @@ resultado; quem mede é o motor (`main/src/copilot/engine/engine.cjs`, sobre `ma
 | Campanha de experimento com candidatos isolados, fronteira de Pareto e finalistas | `run_experiment`, `get_experiment`, `cancel_experiment` |
 | Guardar um candidato numa branch | `promote_experiment_candidate` |
 | Telas geradas a partir do resultado das ferramentas | `ui/src/features/lab/` |
+| "E se eu tivesse este efeito": modificadores hipotéticos lidos pelo PoB2, linha a linha (§9.1) | mudança `custom_modifiers` (`lab/lab.cjs`, `custom_mods` em `copilot_bridge.lua`) |
+| Cenários com nome e matriz de cenários (§9.2) | `list_scenarios`, `save_scenario`, `delete_scenario`, `run_scenario_matrix`, `get_scenario_matrix` (`tools/lab-scenarios.cjs`, `lab/scenarios.cjs`) |
+| Opções da Configuração do PoB2 para a build (§9.3) | `get_simulation_options` (`M.config_options`) |
+| Build do zero (§9.4) | `list_build_classes`, `create_build` (`M.new_build`), mudanças `add_skill_group`, `remove_skill_group`, `set_ascendancy` |
+| Progressão por marcos de nível (§9.5) | `simulate_progression` (`planner/milestones.cjs`, `M.milestone`) |
 
-O que **não** entra no MVP (seção 6): sandbox de mecânicas, banco de builds públicas, busca evolutiva própria, Jev,
-OAuth da GGG, automação do jogo.
+O que **não** entra no MVP (seção 6): sandbox de mecânicas além do que o PoB2 lê, banco de builds públicas, busca
+evolutiva própria, benchmark do Jev, OAuth da GGG, automação do jogo.
 
 ## 2. Mudanças estruturadas
 
@@ -29,14 +34,18 @@ Uma mudança é um objeto com `type`. O agente nunca escreve XML.
 
 | `type` | Campos |
 |---|---|
-| `allocate_passive`, `deallocate_passive` | `node` (id ou nome exato) |
-| `set_gem` | `group`, `gem`, `gem_index` (omitir para adicionar), `level`, `quality` |
+| `allocate_passive`, `deallocate_passive` | `node` (id ou nome exato); ao alocar, o caminho mais curto vem junto e `attribute` (`str`, `dex`, `int`) escolhe o atributo dos nós de atributo do caminho |
+| `set_gem` | `group`, `gem`, `gem_index` (omitir para adicionar), `level` (padrão: o maior que o personagem usa), `quality` |
 | `remove_gem` | `group`, `gem_index` |
+| `add_skill_group` | `gems` (a habilidade primeiro, depois os suportes; nome ou `{ gem, level, quality }`), `label`, `main` |
+| `remove_skill_group` | `group` |
 | `equip_item` | `item_text` (texto do jogo), `slot` |
 | `unequip_item` | `slot` |
 | `set_config` | `key` (variável da Configuração do PoB), `value` (`null` = padrão) |
 | `set_level` | `level` |
 | `set_main_skill` | `group` |
+| `set_ascendancy` | `name` (uma ascendência da classe, ou `None`; os nós da anterior saem) |
+| `custom_modifiers` | `lines` (modificadores **hipotéticos**, em inglês, como o jogo escreve), `mode` (`add`, `replace`, `clear`); ver §9.1 |
 
 - A lista é aplicada inteira, na ordem, numa sessão do PoB2; o resultado traz cada mudança com `applied`, `skipped` ou
   `failed` e o motivo.
@@ -188,26 +197,151 @@ próxima mensagem e fica salvo por provedor.
 Não conferido: nenhum servidor `openai-compatible` foi testado com `reasoning_effort`; um servidor que recuse o campo
 devolve erro, e a saída é voltar para "Padrão".
 
+### 4.4 Base de conhecimento sempre atualizada (D34)
+
+O que o agente sabe do jogo tem data. Este bloco mantém três datas à vista e faz o agente levar isso em conta: o patch
+mais novo do jogo, a versão do PoB2 do jogador contra a publicada, e a versão do catálogo RePoE. Fontes, pedidos,
+cache e licenças estão em [`dados.md`](dados.md), fonte 9.
+
+- **Arquivos:** `main/src/copilot/knowledge/patches.cjs` (notas de patch), `pob-release.cjs` (PoB2 publicado) e
+  `freshness.cjs` (junta tudo e agenda). Criados em `createCopilot` (`index.cjs`): `services.patches`,
+  `services.pobRelease`, `services.freshness`.
+- **Ferramentas** (grupo `knowledge`):
+
+  | Ferramenta | Para quê |
+  |---|---|
+  | `list_game_patches` | os patches conhecidos, do mais novo para o mais antigo: versão, data, URL da nota, se a nota está guardada e `pob_relation` |
+  | `get_patch_notes` | a nota de um patch em texto (`version` ou `"latest"`), inteira aos pedaços, uma seção (`section`) ou a partir de uma linha (`find`) |
+  | `search_patch_notes` | o que os patches dizem de um termo: por patch, a seção e o trecho; olha os `versions` mais novos e toda nota antiga já guardada |
+
+  As três levam `pob_relation` (`after`, `same_day`, `before`, `unknown`) em relação ao PoB2 do jogador.
+  `get_game_version_info` passa a trazer `freshness`, com o mesmo estado da tela. Com a chave `wiki` desligada as
+  três saem da oferta, porque todo pedido delas vai à poe2wiki.net.
+- **O que o agente recebe sem pedir:** o campo `knowledge_freshness` no `<app_context>` de cada mensagem
+  (`agent/agent.cjs`, texto montado por `freshness.contextNote()`): patch mais novo e data, PoB2 local e, se houver, o
+  publicado, e os patches depois do PoB2. Não é gravado na conversa. O prompt de sistema (`agent/system-prompt.md`)
+  continua fixo e manda: procurar nos patches posteriores ao PoB2 antes de afirmar como algo funciona hoje; se um
+  deles cita a skill ou o item de uma simulação, dar o número do motor e dizer que pode estar desatualizado, por qual
+  patch, e que só o PoB2 atualizado confirma. O agente não corrige número de cabeça.
+- **Quando confere:** ao abrir o app, se a última conferência tem mais de 1 hora, e depois a cada 6 horas; só com o
+  Build Lab ligado e "Manter a base atualizada" ligado (padrão ligado, chave `freshness` da configuração). O app
+  liga isso com `registerCopilot({ backgroundChecks: true })` em `main/src/main.cjs`; fora do app (CLI, MCP, testes)
+  nada é pedido em segundo plano. Cada conferência são poucos pedidos a endereços fixos; na primeira vez baixa também
+  as notas das 4 versões mais novas.
+- **Sem rede:** nada quebra. A fonte fica "não conferido" com o motivo, o cache continua valendo e as respostas dizem
+  de quando ele é.
+- **Tela:** Configurações → Fontes de dados → "Base de conhecimento" (`ui/src/features/settings/KnowledgeBlock.tsx`):
+  uma linha por fonte com o que há neste computador, o mais novo conhecido e a situação (em dia, há versão nova, não
+  conferido), os patches que saíram depois do PoB2, o que muda no PoB2 publicado, os anúncios recentes, o botão
+  "Verificar agora" e o interruptor. Quando aparece patch ou PoB2 novo, um aviso que dá para dispensar entra na Visão
+  geral e no Mercado (`KnowledgeNotice`, dentro de `EngineNotices`), com o link da fonte. A primeira conferência não
+  gera aviso de patch: ela só registra o ponto de partida.
+- **IPC** (`ipc/copilot.ts`): `Status.freshness` (tipo `Freshness`), `config.freshness`,
+  `copilot.freshness.check()` (`copilot:freshness-check`), `.dismiss()` (`copilot:freshness-dismiss`) e
+  `.listen(fn)` (`copilot:freshness-changed`, sem dados: a tela lê o status de novo). Os dois pedidos só valem da
+  janela principal. O backend simulado (`LODESTAR_COPILOT_MOCK=1`) roda os mesmos serviços sobre páginas inventadas.
+- **O app não atualiza o PoB2.** Ele avisa que há versão nova e mostra o changelog; atualizar é pelo próprio PoB2.
+- **Como ver:** `npm run dev` com `GDE_USER_DATA=<pasta de teste>`, Build Lab ligado, Configurações → Fontes de dados.
+  Arquivos gravados: `<pasta>/copilot/patches/`, `pob-release.json` e `freshness.json`.
+
+### 4.5 PoB2 gerenciado pelo app
+
+Decisão e medições em `docs/decisoes.md` D36. Código: `main/src/pob/pob-managed.cjs` (o gerenciador, Node puro),
+`pob-managed-smoke.cjs` (o cálculo de teste), `pob-managed-ipc.cjs` (a ponte), `main/src/app/pob-managed-host.cjs` (a
+ligação com o app e com o motor), `ipc/pob-managed.ts` (contrato) e `ui/src/features/settings/PobManaged.tsx` (a tela).
+
+- **O que é baixado:** os arquivos que o motor headless lê (`.lua`, DLLs do Lua, dados), cerca de 80 MB e 1.300
+  arquivos, do repositório oficial `PathOfBuildingCommunity/PathOfBuilding-PoE2` por `raw.githubusercontent.com`,
+  cada um conferido pelo SHA-1 do `manifest.xml`. Imagens, fontes e o `.exe` não vêm: a cópia calcula, mas não abre a
+  janela do PoB2.
+- **Onde fica:** `<userData>/pob2/<versão>/`, ou `<pasta escolhida>/lodestar-pob2/<versão>/`. Estado em
+  `<userData>/pob-managed.json`. Ficam a versão em uso e a anterior.
+- **Ciclo:** baixar em `.staging` → conferir cada arquivo → `validatePobPath` → um cálculo de teste num processo
+  próprio → troca atômica quando nenhum cálculo estiver rodando → motor reiniciado na pasta nova, índice de
+  conhecimento refeito e aviso de mudança de versão (D16). Qualquer falha deixa a versão anterior em uso.
+- **Tela:** origem, versão instalada e publicada, "Baixar"/"Atualizar para X" com progresso e "Cancelar", "Usar a
+  versão anterior", "Atualizar sozinho quando sair versão nova" (ligado por padrão, só para a origem gerenciada; quem salvou desligado continua desligado: `AUTO_UPDATE_DEFAULT`, D36), pasta
+  base. Os erros chegam como código (`OFFLINE`, `INTEGRITY`, `NO_SPACE`, `SMOKE_FAILED`, `ENGINE_BUSY`, ...) e a tela
+  escreve o texto (`settings.pob.m.err.*`).
+- **Fora do app:** `npm run pob:managed -- install --dir <pasta de teste>` instala a versão publicada em
+  `<pasta>/pob2/<versão>` e faz o cálculo de teste (`check`, `status` e `rollback` também existem). Use uma pasta
+  fora do repositório: os arquivos do PoB2 nunca entram nele.
+- **Backend simulado** (`LODESTAR_COPILOT_MOCK=1`) e `npm run ui:dev`: um repositório inventado em memória
+  (`pob-managed-fake.cjs`) e um download simulado, com os mesmos campos; nenhum pedido sai.
+- **PoB2 0.27.0:** está em `TESTED_POB_VERSIONS` (conferida com as três suítes do motor, D36). Nela as recompensas
+  de quest passaram da aba Config para nós da árvore; o que o app faz com builds salvas antes está em §4.6.
+- **Conferir uma versão nova do PoB2:** rode `test:copilot-engine`, `-lab-engine` e `-plan-engine` com
+  `LODESTAR_POB_PATH` na pasta nova e na última conferida, compare os valores (`KNOWN_DEADEYE` em
+  `scripts/test-copilot-engine.mjs` tem os números por versão) e só então acrescente a versão a
+  `TESTED_POB_VERSIONS` (`main/src/pob/pob-versions.cjs`; `test:copilot-core` confere a lista).
+
+### 4.6 Recompensas de quest em builds de antes do PoB2 0.27.0
+
+Decisão, leitura do código do PoB2 e medições em `docs/decisoes.md` D36 (item 9). Código:
+`main/src/copilot/engine/quest-rewards.cjs` (detecção, plano e edição do XML; Node puro, sem motor),
+`engine.cjs` (`questRewardsOf`, `applyQuestRewards`), `tools/build-tools.cjs` (`apply_quest_rewards`) e
+`ui/src/features/build/QuestRewards.tsx` (o aviso e o passo único).
+
+- **O problema:** até a 0.26.0 as recompensas de quest da campanha eram opções da aba Config do PoB2, as de valor
+  fixo marcadas por padrão. Na 0.27.0 viraram nós da árvore 1_0, e o PoB2 não converte build antiga: ela abre com
+  menos vida, resistências e Spirit do que tem no jogo (na fixture da Deadeye, 100 de vida, 100 de Spirit e até 20 de
+  resistência a menos).
+- **Aviso:** toda resposta sobre uma build afetada traz `quest_rewards` (código `QUEST_REWARDS_NOT_ALLOCATED` e
+  campos) e a linha correspondente em `warnings`; o `diagnose_build` lista como problema `high` e o
+  `validate_build` como aviso; o aviso de troca de versão conta as builds salvas afetadas
+  (`pob_change.quest_rewards`). Na tela: aviso âmbar no topo da Visão geral e de cada área de build.
+- **Passo único:** "Ver o que muda" chama `apply_quest_rewards` sem `save` e mostra o antes e depois medido pelo
+  PoB2, as recompensas e as hipóteses usadas; "Aplicar como revisão nova" chama com `save: true`. A revisão anterior
+  fica no histórico (motivo da nova: `quest_rewards`). Pelo agente o `save` pede confirmação.
+- **Como aplica:** se a árvore da build tem nós de quest, aloca os de mesmo efeito (de graça) com a opção escolhida;
+  senão grava as mesmas linhas num grupo de modificadores personalizados da Config
+  ("Quest rewards (Lodestar)"). Escolha antiga sem nó de mesmo efeito fica de fora e é listada; nós de quest que a
+  Config antiga não tinha não são alocados e são listados.
+- **"E se" e experimentos** medem a build como ela está e levam o aviso; não aplicam a correção em memória.
+- **Voltar para um PoB2 antigo** com uma revisão corrigida conta as recompensas em dobro: o aviso passa a ser
+  `QUEST_REWARDS_COUNTED_TWICE` e a saída é restaurar a revisão anterior.
+- **Fixtures dos testes do motor:** `scripts/copilot-fixture-build.mjs` entrega a fixture crua num PoB2 do modelo
+  antigo e corrigida por esse mesmo passo num PoB2 do modelo novo, e assim os valores conhecidos valem nas duas.
+- **Build nova e build que perdeu os nós:** num PoB2 do modelo novo, `create_build` já nasce com as recompensas
+  padrão alocadas (as mesmas que `apply_quest_rewards` aplicaria; `from_scratch.quest_rewards` lista os nós). Se o
+  jogador tirar esses nós, o aviso volta com `legacy: false` e a tela diz que nenhum nó de quest está alocado, sem
+  chamar a build de antiga (`build.quest.why.no_quest_nodes.current`). `legacy` sai do registro: origem `created` ou
+  uma revisão `quest_rewards` no histórico; a evidência `legacy_config` ou `old_tree` é sempre `legacy: true`.
+- **Progressão por nível (§9.5):** os nós de quest não dizem o ato. O nível da área de cada recompensa vem de
+  `LEGACY_AREA_LEVELS` (o `Data/QuestRewards.lua` da 0.26.0), ligado pelo texto do modificador (`rewardTimeline`); em
+  cada marco saem os nós, ou as linhas do grupo "Quest rewards (Lodestar)", das quests acima do nível. Nó de quest sem
+  equivalente na 0.26.0 (Uhtred's Boon, Medved's Boon) fica em todo marco, e a hipótese diz quais.
+- **Backend simulado:** com a pasta simulada em 0.27.0 ou mais (`C:\PoB2-0.27.0`), a build do mock vem afetada até
+  o `apply_quest_rewards` com `save`; no `npm run ui:dev` a segunda build do exemplo vem afetada.
+
 ## 5. Telas (Generative UI)
 
-O resultado das ferramentas do laboratório leva `view = { type, build, experiment | a, b }`, só com ids. O agente
+O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
 (`agent/tool-gate.cjs`, `resultInfo`) copia esse `view` para `tool_result.info`, que também é gravado na conversa. A
 tela desenha a partir do `view` e lê os dados de novo pelo id (`CopilotApi.call`), então uma conversa reaberta mostra as
 mesmas telas com os dados atuais.
 
 | `view.type` | Componente | O que mostra |
 |---|---|---|
-| `experiment` | `lab-view.component.ts` | progresso e botão de parar; base; gráfico dano × defesa; candidatos com situação, hipótese, mudanças e deltas; "Guardar em branch" |
-| `comparison` | idem | dano e defesa dos dois lados, o que mudou na estrutura e a tabela de medidas |
-| `version_graph` | idem | branches (usar, comparar com a atual, trazer para a atual, apagar nome) e histórico com as linhas de cada branch |
+| `experiment` | `ui/src/features/lab/ExperimentBoard.tsx` | progresso e botão de parar; base; gráfico dano × defesa; candidatos com situação, hipótese, mudanças e deltas; "Guardar em branch"; o cenário do experimento e a marca "cenário hipotético" quando houver |
+| `comparison` | `ComparisonView.tsx` | dano e defesa dos dois lados, o que mudou na estrutura e a tabela de medidas |
+| `version_graph` | `VersionGraph.tsx` | branches (usar, comparar com a atual, trazer para a atual, apagar nome) e histórico com as linhas de cada branch; revisão com modificadores hipotéticos leva a marca |
+| `scenario_matrix` | `ScenarioMatrix.tsx` | uma coluna por cenário e uma linha por variante: dano, EHP, vida, ES e resistências de cada célula, a variação contra a base no mesmo cenário, o que cada cenário configura e como o PoB2 leu cada linha hipotética |
 
-A aba **Laboratório** (`lab-workspace.component.ts`) junta o resultado em foco, o grafo de versões e a lista de
-experimentos da build. Os componentes só leem e formatam; nenhum número é calculado na tela.
+A área **Laboratório** (`LabPage.tsx`) junta o resultado em foco (`LabView.tsx` escolhe o componente), a lista de
+experimentos e a lista de matrizes de cenários da build. Os componentes só leem e formatam; nenhum número é calculado na
+tela. A marca "cenário hipotético" (`HypotheticalBadge` em `shared.tsx`, âmbar) aparece em tudo que inclui modificadores
+que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, com "não verificado" e o motivo.
 
 ## 6. Fora do MVP
 
-- **Sandbox de mecânicas** e validador de regras do jogo além do PoB2: o que o PoB2 não modela aparece como
+- **Sandbox de mecânicas** e validador de regras do jogo além do PoB2: os modificadores hipotéticos (§9.1) cobrem o
+  que a caixa Custom Modifiers do PoB2 lê; o que ela não lê, e toda mecânica que o PoB2 não modela, aparece como
   "não verificado".
+- **Chefe específico pelo nome** e chefes de ato: o PoB2 tem categorias de inimigo (comum, chefe, pináculo, uber), não
+  a ficha de cada chefe (§9.2).
+- **Equipamento de cada nível** na progressão: vem do jogador ou do agente; a ferramenta não inventa itens (§9.5).
+- **Tela da progressão por marcos e editor de cenários salvos:** hoje só pela conversa.
 - **Novidade contra builds públicas:** não há banco de builds públicas; o agente não chama nada de inédito.
 - **Busca evolutiva, MAP-Elites, banco vetorial, grafo de conhecimento:** as buscas que existem são as do motor
   (`suggest_passives`, `optimize_supports`) e a campanha de candidatos proposta pelo agente.
@@ -219,7 +353,9 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 ## 7. Como testar no app
 
 1. **Abrir:** `npm run dev` com o Node 24.21.0 sozinho no PATH (ver `CLAUDE.md`, "Ambiente").
-2. **PoB2:** em Configurações → Build Lab, escolha a pasta do Path of Building 2 (PoE2). O app não baixa o PoB2.
+2. **PoB2:** em Configurações → Path of Building 2, escolha a origem: "Pasta minha" (a pasta do Path of Building 2
+   que você instalou; o app só lê) ou "Gerenciado pelo Lodestar" (o app baixa o motor de cálculo do repositório
+   oficial; §4.5). No primeiro uso, "Baixar o Path of Building 2" faz a segunda opção em um clique.
 3. **Provedor de IA:** na mesma tela. `claude-code` usa a CLI `claude` já logada na máquina; `anthropic` e
    `openai-compatible` pedem a chave do jogador (guardada com `safeStorage`). Sem provedor, importar, comparar e as telas
    do laboratório funcionam; só o chat fica desligado.
@@ -231,6 +367,11 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
    - "Guarde o melhor candidato numa branch e compare com a principal."
    - "Faça uma rodada de refino combinando os dois melhores."
    - "Traga a branch para a principal." (pede confirmação)
+   - "E se eu tivesse 30% mais dano contra inimigos com Choque? Como fica contra um chefe pináculo?" (cenário
+     hipotético, §9.1)
+   - "Compare a build em mapa, contra chefe de mapa, contra pináculo e com o inimigo eletrocutado." (matriz, §9.2)
+   - "Como esta build estaria no nível 40 e no 70?" (progressão, §9.5)
+   - Visão geral → **Nova build**, e depois "monte uma build de Spark do zero" (§9.4)
 6. **Aba Laboratório:** o experimento aparece com o gráfico e os candidatos; "Guardar em branch" cria a branch sem
    mexer na principal; no grafo de versões dá para trocar de branch, comparar e trazer para a atual.
 
@@ -238,9 +379,130 @@ experimentos da build. Os componentes só leem e formatam; nenhum número é cal
 
 | Comando | O que cobre |
 |---|---|
+| `npm run test:pob-managed` | 16 casos do PoB2 gerenciado com rede simulada e arquivos inventados: nomes e manifest, instalação, integridade recusada, saída da pasta e endereço de fora recusados, atualização com troca atômica e volta, cálculo de teste que falha, troca que espera o motor, cancelar e retomar, sem espaço e limites de tamanho, sem rede e limite de pedidos, pasta do jogador intacta, atualizar sozinho ligado por padrão só no gerenciado (desligado salvo continua desligado; a troca espera o cálculo), outra pasta base, ponte da tela |
 | `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
+| `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
-| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 15 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false` |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 12 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0 |
+| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas (41 no total) |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.
+
+## 9. Cenários de theorycrafting (D35)
+
+O jogador descreve uma situação em linguagem natural e o agente a traduz num cenário que o PoB2 mede. Um cenário tem
+até três partes: **mudanças** na build (§2), **configuração de simulação** (inimigo e condições) e **modificadores
+hipotéticos**. O agente diz o que o PoB2 mediu e o que ficou "não verificado" (`agent/system-prompt.md`, seção
+"Scenarios").
+
+### 9.1 Modificadores hipotéticos ("e se eu tivesse este efeito")
+
+- A mudança `custom_modifiers` escreve as linhas na caixa **Custom Modifiers** do PoB2, num bloco próprio
+  ("Lodestar hypothetical"); `mode`: `add` (padrão), `replace` ou `clear`. As linhas são em inglês, como o jogo escreve
+  modificadores ("20% more Damage against Shocked Enemies").
+- Cada linha volta em `hypothetical.modifiers` com `status`:
+  - `recognized`: o `modLib.parseMod` do PoB2 leu a linha inteira; `parsed` traz o que ele entendeu (nome, tipo, valor).
+  - `unsupported`: não entrou na build simulada. `reason` diz por quê: `NOT_RECOGNIZED` (o PoB2 não conhece a linha),
+    `PARTLY_RECOGNIZED` (leu só uma parte; `unparsed` é o resto), `NOT_MODELLED`, `NO_EFFECT`, `PARSER_ERROR`.
+- Linha lida pela metade **não é contada**: o próprio PoB2 a ignoraria na caixa, e contar meia linha seria um número
+  que ninguém pediu. O resultado avisa `MODIFIER_NOT_VERIFIED` ("not verified", nunca "does not work").
+- `hypothetical.active` e o aviso `HYPOTHETICAL` marcam que os números incluem efeitos que o jogador não tem. Sem
+  `save` nada é gravado. Com `save`, só em outra branch: gravar, restaurar ou trazer para a `main` uma revisão com
+  linhas hipotéticas é recusado (`CONFLICT`, `details.reason: 'hypothetical-on-main'`). A revisão guarda as linhas
+  (`extra.hypothetical.lines`) e o grafo de versões e o diff as devolvem.
+- Num experimento, o candidato com alguma linha não lida fica `unsupported` (não entra na disputa com um número
+  incompleto).
+- Limites: 20 linhas por mudança ou cenário, 300 caracteres por linha.
+
+### 9.2 Cenários com nome e matriz de cenários
+
+Um cenário é `{ name, enemy, level, enemy_level, enemy_resists, conditions, pob_config, custom_modifiers, note }`, ou
+uma string: o nome de um cenário salvo, um preset, `campaign:<nível>` ou `current`. `use` parte de um cenário salvo ou
+preset e acrescenta campos.
+
+| Preset de inimigo | O que configura |
+|---|---|
+| `map` | monstro comum de mapa (contexto `MAP` do motor) |
+| `map_boss` | chefe de mapa (contexto `BOSS`) |
+| `pinnacle`, `uber` | `enemyIsBoss` = `Pinnacle` ou `Uber`, com nível e resistências no padrão do PoB2 |
+| `build_config` | a aba Configuração da própria build |
+| `campaign` (com `level`) | não é chefe, inimigo no nível do personagem e a penalidade de resistência do ato em que aquele nível cai, pela tabela do PoB2 |
+
+- 25 presets de condição (`enemy_shocked`, `enemy_electrocuted`, `enemy_frozen`, `enemy_armour_broken`,
+  `power_charges`, `low_life`…), cada um uma chave real da Configuração; `list_scenarios` mostra a chave de cada um. O
+  teste confere todas contra a lista de opções do PoB2 do jogador.
+- O cenário é montado **por cima** das chaves `pob_config` já salvas na configuração de simulação global
+  (`set_simulation_config`); o que o cenário define ganha.
+- `save_scenario` guarda em `<dados>/scenarios.json` (até 60; mesmo nome substitui) e, com uma build à mão, confere as
+  chaves cruas contra o PoB2 (`unknown-config-key`) e classifica as linhas hipotéticas. `created_by` diz se foi o
+  jogador ou o agente.
+- `run_scenario_matrix`: `scenarios` (até 8) e, opcionais, `variants` (até 5 listas de mudanças) e/ou `experiment` +
+  `candidates` (padrão: os finalistas). Cada célula é um cálculo do PoB2; a variante é aplicada de novo em cada
+  cenário. Estados da célula: `simulated`, `unsupported` (alguma linha ou chave não lida: os números não a incluem),
+  `invalid`, `failed`, `skipped`. `vs_base`: contra a base no mesmo cenário. `vs_reference`: contra a mesma linha no
+  primeiro cenário. Nada é gravado na build. `counts` traz `cells`, `measured`, `not_verified` e `not_measured`: uma
+  célula `unsupported` também foi calculada pelo PoB2, então conta como medida e, à parte, como não verificada; só
+  `invalid`, `failed` e `skipped` são não medidas. A tela escreve a contagem no cabeçalho da matriz.
+- A matriz fica em `<dados>/scenario-runs/mx-<id>.json` (as 40 mais novas); `get_scenario_matrix` lê uma pelo id ou
+  lista as de uma build. `delete_build` leva as matrizes da build.
+- `apply_build_changes` e `run_experiment` aceitam `scenario`: o "antes", o "depois" e todos os candidatos são medidos
+  sob ele.
+- **Não coberto:** chefe específico pelo nome. O PoB2 só tem categorias; para um chefe em particular é preciso
+  informar `enemy_level` e `enemy_resists` (o PoE2DB, quando ligado, tem os números). Linhas de inimigos diferentes
+  não se comparam como se fossem a mesma luta; o agente é instruído a dizer isso.
+
+### 9.3 Opções da Configuração do PoB2
+
+`get_simulation_options` lê `Modules/ConfigOptions.lua` pela sessão da build: `key` (a que `set_simulation_config`,
+`set_config` e um cenário aceitam), `label`, `type` (`check`, `count`, `list`…), `options` de uma lista, `default`,
+`value` (o valor em vigor), `set`, `section` e `relevant`. Por padrão só as que o PoB2 mostra para a build (o `shown()`
+do controle; 103 de 577 na fixture `ranger-deadeye`); `search`, `section`, `keys` e `all` ampliam. Também devolve os
+blocos de Custom Modifiers da build, com a origem (`build`, `hypothetical`, `scenario`).
+
+### 9.4 Build do zero
+
+- `list_build_classes`: classes e ascendências da árvore do PoB2 do jogador (nada disso fica no repositório).
+- `create_build({ class, ascendancy?, level?, name? })`: o PoB2 cria a build vazia e grava o XML; ela entra no registro
+  como `r1` (origem `created`) e vira a ativa. Sem `name`, o backend grava só o que o PoB2 sabe (ascendência ou
+  classe e o nível, como `Stormweaver 60`) e marca `from_scratch.default_name`; palavra de idioma é com a tela (D21),
+  que escreve o nome padrão em pt-BR ou en (`build.new.defaultName`) e manda como `name`. Classe ou ascendência que não existe: `INVALID_ARGS` com
+  `details.reason` `unknown-class` ou `unknown-ascendancy` e a lista válida. Num PoB2 com as recompensas de quest como
+  nós da árvore (0.27.0 ou mais), a build nasce com os nós de quest padrão alocados (de graça), ditos em
+  `from_scratch.quest_rewards` e no `next` (§4.6).
+- Montagem só com mudanças estruturadas (§2): `set_ascendancy`, `add_skill_group`, `allocate_passive` por nome (com o
+  caminho e `attribute`), `equip_item` pelo texto do item, `set_level`. Uma gema nova entra no maior nível que o
+  personagem pode usar.
+- Na tela: **Nova build** ao lado de **Importar build** na Visão geral (`ui/src/features/build/NewBuildPanel.tsx`),
+  com classe, ascendência, nível e nome; depois de criar, o aviso oferece "Montar com o agente".
+- Enquanto faltar arma, equipamento ou atributo, o agente é instruído a dizer o que falta em vez de interpretar os
+  números de um personagem pela metade.
+
+### 9.5 Progressão por marcos de nível
+
+`simulate_progression({ levels | milestones, gear, enemy, passive_order, objective, quest_rewards })` mede a build em
+níveis anteriores (padrão 20, 40, 60 e 80; a última linha é sempre a build como está). Em cada marco o PoB2 calcula a
+build com:
+
+| O que muda no marco | De onde vem |
+|---|---|
+| Pontos de passiva: `nível - 1` + pontos de missão dos atos concluídos | regra e tabela do PoB2 (`build.acts`, `Data/QuestRewards.lua`); ou `milestones[].passive_points` |
+| Quais passivas ficam | a ordem da build pronta: as de `passive_order` primeiro (com o caminho), depois a heurística do plano (`M.plan_data`) |
+| Pontos de ascendência | regra prática: 2 no 22, 4 no 38, 6 no 60, 8 no 75 (não é dado do PoB2); ou `milestones[].ascendancy_points` |
+| Gemas | no maior nível que o personagem usa, nunca acima do nível na build pronta; a que ainda não pode ser usada é desligada |
+| Equipamento | `gear`: `none` (padrão, sem equipamento), `target_usable` (os itens da build pronta que o nível já equipa) ou `target`; `milestones[].items` equipa por cima os itens daquele nível |
+| Recompensas de missão | desligadas quando a área está acima do nível do marco: as opções da Configuração (até a 0.26.0) ou, da 0.27.0 em diante, os nós de quest e as linhas do grupo "Quest rewards (Lodestar)", com o nível da área tirado da tabela da 0.26.0 (§4.6) |
+| Inimigo | na campanha, o preset `campaign` daquele nível; depois dela, a configuração atual com o nível do inimigo limitado ao do personagem |
+
+- A última linha (`phase: target`) é a build como toda outra ferramenta mede. O dano principal é o Full DPS só
+  quando a build lista habilidades nele **e** o PoB2 devolveu um número: com uma habilidade disparada sem taxa (o
+  suporte Living Lightning, no PoB2 0.26.0) o Full DPS sai sem número e chega como `null`; aí vale o número da
+  habilidade principal e a resposta traz o aviso `FULL_DPS_NOT_A_NUMBER` (`main/src/pob/pob-verdict.cjs`,
+  `engine/metrics.cjs`). `null` do PoB2 nunca é lido como zero medido.
+- A resposta traz `hypotheses`: o que a ferramenta supôs (`passive_order`, `passive_points`, `ascendancy_points`,
+  `gems`, `gear`, `enemy`, `quest_rewards`), cada uma com a base (`heuristic`, `given`, `pob2 rule`…). O agente deve
+  dizê-las ao jogador.
+- Marco sem itens é medido **sem equipamento**. Sem arma, uma habilidade de ataque dá dano 0: a linha leva o problema
+  `NO_WEAPON` e o agente diz "não medido", não "0 de dano".
+- Diferente de `create_progression_plan` (a lista do que pegar e quando), esta ferramenta mede. Nada é gravado.

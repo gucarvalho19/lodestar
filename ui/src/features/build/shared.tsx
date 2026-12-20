@@ -10,9 +10,11 @@ import { copilot, ToolError } from '@/lib/bridge';
 import { formatDateTime } from '@/lib/format';
 import { useCopilotStatus } from '@/lib/status';
 import { useSelectedBuild } from '@/lib/selection';
+import { KnowledgeNotice } from '@/features/settings/KnowledgeBlock';
 import { cn } from '@/lib/utils';
 import { splitWarning, toolErrorText, warningText } from './engine-text';
 import { toastToolError } from './hooks';
+import { QuestRewardsBanner } from './QuestRewards';
 
 /** Source and date of a result, as small metadata. Both come from the backend; nothing here is made up. */
 export function SourceLine({ source, asOf, extra, className }: { source?: string | null; asOf?: string | null; extra?: ReactNode; className?: string }) {
@@ -64,13 +66,17 @@ export function EmptyBox({ title, hint, action, className }: { title: ReactNode;
   );
 }
 
-/** Engine warnings ("CODE: detail") as sentences, amber: they are the engine's, not the screen's judgment. */
+/**
+ * Engine warnings ("CODE: detail") as sentences, amber: they are the engine's, not the screen's judgment. The quest
+ * reward warning is left out: every build area shows it once on top, with its fix (QuestRewards.tsx).
+ */
 export function WarningList({ warnings, className }: { warnings: string[]; className?: string }) {
   const { t, locale } = useI18n();
-  if (!warnings.length) return null;
+  const rows = warnings.filter((w) => !w.startsWith('QUEST_REWARDS_'));
+  if (!rows.length) return null;
   return (
     <ul className={cn('flex flex-col gap-1.5', className)}>
-      {warnings.map((w) => (
+      {rows.map((w) => (
         <li key={w} className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-[0.8125rem]">
           <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warn" />
           <span className="flex-1">{warningText(t, locale, w)}</span>
@@ -84,6 +90,7 @@ export function WarningList({ warnings, className }: { warnings: string[]; class
 /**
  * The PoB2 notices every build area shows: the engine could not start, the PoB2 folder changed version since last
  * time (until the player dismisses it: `dismissPobChange`), or the version is newer/older than the checked one.
+ * Last, the knowledge-base notice (a new game patch or a newer PoB2 was published; D34).
  */
 export function EngineNotices() {
   const { t } = useI18n();
@@ -123,7 +130,10 @@ export function EngineNotices() {
       {s.pobChange && (
         <output className="flex items-start gap-2 rounded-lg border border-primary/30 bg-signal-soft px-3 py-2 text-[0.8125rem]">
           <InfoIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />
-          <span className="flex-1">{t('cp.pobChanged', { from: s.pobChange.from, to: s.pobChange.to })}</span>
+          <span className="flex-1">
+            {t('cp.pobChanged', { from: s.pobChange.from, to: s.pobChange.to })}
+            {s.pobChange.quest_rewards && <> {t('cp.pobChanged.quest', { n: String(s.pobChange.quest_rewards.builds), names: s.pobChange.quest_rewards.names.join(', ') })}</>}
+          </span>
           <Button size="xs" variant="ghost" onClick={() => void dismiss()}>
             <XIcon /> {t('cp.dismiss')}
           </Button>
@@ -141,6 +151,7 @@ export function EngineNotices() {
           {t('cp.older', { latest: s.pob.tested_latest })}
         </output>
       )}
+      <KnowledgeNotice />
     </>
   );
 }
@@ -174,7 +185,10 @@ export function BuildAreaPage({
       ) : builds.length === 0 || !id ? (
         <NoBuildState />
       ) : (
-        children(id)
+        <>
+          <QuestRewardsBanner buildId={id} />
+          {children(id)}
+        </>
       )}
     </Page>
   );

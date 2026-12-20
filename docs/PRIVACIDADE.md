@@ -8,7 +8,10 @@ O Lodestar não coleta nem envia dados pessoais. Não tem telemetria nem anúnci
   com a aba aberta e, se os avisos estiverem ligados e houver uma conta, a cada 5 minutos; nada é enviado além do nome da liga.
 - **Site público de preços da comunidade:** preços da aba Economia e do price check.
 - **Sites de builds:** só quando você importa ou segue uma build.
-- **GitHub:** procurar e baixar atualizações (dá para desligar em Configurações → Versão).
+- **GitHub:** procurar e baixar atualizações (dá para desligar em Configurações → Versão). Se você escolher "Gerenciado
+  pelo Lodestar" em Configurações → Path of Building 2, o app também lê a versão publicada do PoB2 e baixa os arquivos
+  dele do repositório oficial; o pedido não leva nenhum dado seu.
+- **Base de conhecimento do Build Lab:** com o Build Lab ligado, o app confere ao abrir e a cada 6 horas a lista de patches do jogo (poe2wiki.net), os anúncios do jogo na Steam, a versão publicada do Path of Building 2 (GitHub) e a versão do catálogo RePoE. São pedidos a endereços fixos, que não levam nada da sua build, da conversa nem de você. Dá para desligar em Configurações → Fontes de dados ("Manter a base atualizada").
 - **Status da live:** a cada 3 minutos o app pergunta a um servidor de status se o canal está ao vivo. O pedido não leva nenhum dado seu.
 
 ---
@@ -20,5 +23,8 @@ Lodestar does not collect or send personal data. No telemetry or ads. Signing in
 - **Official Path of Exile site:** trade, prices, item images and the public castle war scoreboard (Castles tab).
 - **Public community price site:** prices for the Economy tab and the price check.
 - **Build sites:** only when you import or follow a build.
-- **GitHub:** checking for and downloading updates (can be turned off in Settings → Version).
+- **GitHub:** checking for and downloading updates (can be turned off in Settings → Version). If you pick "Managed by
+  Lodestar" in Settings → Path of Building 2, the app also reads the published PoB2 version and downloads its files from
+  the official repository; the request carries none of your data.
+- **Build Lab knowledge base:** with the Build Lab on, the app checks on opening and every 6 hours the list of game patches (poe2wiki.net), the game's announcements on Steam, the published Path of Building 2 version (GitHub) and the RePoE data version. These are requests to fixed addresses and carry nothing about your build, your conversation or you. It can be turned off in Settings → Data sources ("Keep the knowledge base up to date").
 - **Live status:** every 3 minutes the app asks a status server whether the channel is live. The request carries none of your data.

@@ -15,6 +15,8 @@ import type {
   GraphRevision,
   Headline,
   Judgment,
+  MatrixCell,
+  ScenarioMatrix,
 } from './types';
 
 const SOURCE = 'PoB2 · simulado';
@@ -24,6 +26,86 @@ const minsAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
 const fail = (code: string, error: string) => ({ code, error });
 const ASSUMPTIONS = { context: 'MAP' };
+
+// ---- scenario matrix (invented: one build, four scenarios, two variants) -------------------------------------------------
+
+/** One matrix of the first build: scenarios as columns, the build and two variants as rows. Invented percentages. */
+function mockMatrix(): ScenarioMatrix & { view: object; summary: string } {
+  const base = BASES['mock-prisma']!;
+  const h = base.headline;
+  // Each scenario scales the map numbers by an invented percentage (damage, defence).
+  const cols: { name: string; dmg: number; def: number }[] = [
+    { name: 'map', dmg: 0, def: 0 },
+    { name: 'pinnacle', dmg: -18.4, def: -6.2 },
+    { name: 'Pináculo eletrocutado', dmg: -4.1, def: -6.2 },
+    { name: 'E se as faíscas encadeassem +2', dmg: 22.7, def: 0 },
+  ];
+  const cell = (rowDmg: number, rowDef: number, c: (typeof cols)[number], i: number, isBase: boolean, status: MatrixCell['status'] = 'simulated'): MatrixCell => {
+    const n = scaled(scaled(h, c.dmg, c.def), rowDmg, rowDef);
+    return {
+      scenario: c.name,
+      status,
+      damage: n.primary_dps.value,
+      damage_field: n.primary_dps.field,
+      ehp: n.ehp,
+      life: n.life,
+      energy_shield: n.energy_shield,
+      resists: n.resists,
+      ...(isBase ? {} : { vs_base: { damage_pct: rowDmg, defense_pct: rowDef } }),
+      ...(i > 0 ? { vs_reference: { damage_pct: c.dmg, defense_pct: c.def } } : {}),
+    };
+  };
+  const last = cols.length - 1;
+  return {
+    matrix: 'mx-mock0001',
+    title: 'Prisma de Faíscas: mapa, pináculo e uma ideia',
+    build: { id: 'mock-prisma', name: base.name, revision: 'r3', branch: 'main' },
+    reference_scenario: 'map',
+    scenarios: [
+      { name: 'map', status: 'simulated', origin: 'preset', definition: { name: 'map', enemy: 'map' }, hypothetical: false, enemy: { enemyIsBoss: 'None', enemyLevel: 82 } },
+      { name: 'pinnacle', status: 'simulated', origin: 'preset', definition: { name: 'pinnacle', enemy: 'pinnacle' }, hypothetical: false, enemy: { enemyIsBoss: 'Pinnacle' } },
+      { name: 'Pináculo eletrocutado', status: 'simulated', origin: 'saved', definition: { name: 'Pináculo eletrocutado', enemy: 'pinnacle', conditions: ['enemy_electrocuted'], note: 'Como fica na janela de dano do chefe.' }, hypothetical: false, enemy: { enemyIsBoss: 'Pinnacle' } },
+      {
+        name: 'E se as faíscas encadeassem +2',
+        status: 'unsupported',
+        origin: 'inline',
+        definition: { name: 'E se as faíscas encadeassem +2', enemy: 'map', custom_modifiers: ['Sparks chain 2 additional times (mock)', 'Sparks hum a little tune (mock)'] },
+        hypothetical: true,
+        modifiers: [
+          { line: 'Sparks chain 2 additional times (mock)', status: 'recognized' },
+          { line: 'Sparks hum a little tune (mock)', status: 'unsupported', reason: 'NOT_RECOGNIZED' },
+        ],
+        enemy: { enemyIsBoss: 'None', enemyLevel: 82 },
+      },
+    ],
+    rows: [
+      { variant: 'base', title: 'Base', kind: 'base', cells: cols.map((c, i) => cell(0, 0, c, i, true, i === last ? 'unsupported' : 'simulated')) },
+      {
+        variant: 'v1',
+        title: 'Com Eco Arcano no lugar de Perfurar',
+        kind: 'changes',
+        changes: ['~ Perfurar -> Eco Arcano (group 1)'],
+        cells: cols.map((c, i) => cell(9.3, 0, c, i, false, i === last ? 'unsupported' : 'simulated')),
+      },
+      {
+        variant: 'v2',
+        title: 'E se o anel desse +120 de vida',
+        kind: 'changes',
+        changes: ['hypothetical: +120 to maximum Life (mock)'],
+        hypothetical: ['+120 to maximum Life (mock)'],
+        modifiers: [{ line: '+120 to maximum Life (mock)', status: 'recognized' }],
+        cells: cols.map((c, i) => ({ ...cell(0, 3.4, c, i, false, i === last ? 'unsupported' : 'simulated'), ...(i === 1 ? { problems: ['RES_DEFICIT: lightning 68/75 (mock)'] } : {}) })),
+      },
+    ],
+    hypothetical: true,
+    counts: { cells: 12, measured: 12, not_verified: 3, not_measured: 0 },
+    summary: '12 of 12 cells measured by PoB2, 3 of them not verified (a modifier line or config key PoB2 did not read is left out of their numbers): 3 row(s) x 4 scenario(s) (includes hypothetical modifiers)',
+    view: { type: 'scenario_matrix', build: 'mock-prisma', matrix: 'mx-mock0001' },
+    warnings: [],
+    source: SOURCE,
+    as_of: minsAgo(18),
+  };
+}
 
 // ---- builds: headline numbers (the same invented values as lib/bridge-mock.ts) -------------------------------------------
 
@@ -701,6 +783,17 @@ registerMockTools({
   diff_build_revisions(args, ctx) {
     const { id, g } = graphOf(ctx);
     return diffOf(id, g, String(args.a), String(args.b));
+  },
+
+  get_scenario_matrix(args: Args, ctx) {
+    const m = mockMatrix();
+    if (args.list || !args.matrix) {
+      const mine = !ctx.build || ctx.build.id === m.build.id;
+      const matrices = mine ? [{ id: m.matrix, title: m.title, build: { id: m.build.id, name: m.build.name }, scenarios: m.scenarios.map((s) => s.name), variants: m.rows.map((r) => r.title), hypothetical: m.hypothetical, created_at: minsAgo(18) }] : [];
+      return { matrices, count: matrices.length, as_of: now(), source: 'copilot build lab' };
+    }
+    if (args.matrix !== m.matrix) throw fail('NOT_FOUND', `Scenario matrix '${String(args.matrix)}' not found.`);
+    return m;
   },
 
   compare_builds(args) {

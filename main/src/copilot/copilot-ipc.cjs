@@ -16,12 +16,17 @@ exports.registerCopilot = ({
   host,
   startupError,
   mock = process.env.LODESTAR_COPILOT_MOCK === '1',
+  // The app passes true: the knowledge base is then checked in the background (D34). Off by default, so a bridge
+  // built in a test asks the network nothing by itself.
+  backgroundChecks = false,
+  managedPob = null, // the PoB2 copy kept by the app (app/pob-managed-host.cjs): its folder is never "the player's"
 }) => {
   const file = path.join(dataDir, mock ? 'mock-settings.json' : 'settings.json');
   let config = {
     enabled: false,
     wiki: true,
     repoe: true,
+    freshness: true,
     poe2db: false,
     provider: '',
     url: '',
@@ -37,7 +42,8 @@ exports.registerCopilot = ({
     core,
     agent,
     starting,
-    stopNotes;
+    stopNotes,
+    stopFreshness;
   const runs = new Map(),
     confirmations = new Map();
   try {
@@ -49,7 +55,7 @@ exports.registerCopilot = ({
           typeof saved.config.enabled === 'boolean' &&
           ['', ...providers].includes(saved.config.provider),
       );
-      config = { ...saved.config, wiki: saved.config.wiki !== false, repoe: saved.config.repoe !== false, poe2db: saved.config.poe2db === true };
+      config = { ...saved.config, wiki: saved.config.wiki !== false, repoe: saved.config.repoe !== false, freshness: saved.config.freshness !== false, poe2db: saved.config.poe2db === true };
       keys = saved.keys;
       firecrawl = typeof saved.firecrawl === 'string' ? saved.firecrawl : '';
     }
@@ -82,6 +88,7 @@ exports.registerCopilot = ({
         dataDir,
         pobPath: config.pobPath,
         poe2db: mockPoe2db,
+        freshness: () => config.freshness !== false,
         log: () => {},
         extraServices: {},
       });
@@ -101,6 +108,12 @@ exports.registerCopilot = ({
       stopNotes = core?.notes?.onChange((change) => {
         const webContents = shared.mainWin?.webContents;
         if (webContents && !webContents.isDestroyed()) webContents.send('copilot:notes-changed', change);
+      });
+      // A check of the knowledge base ended (D34): the main window reads the status again.
+      stopFreshness?.();
+      stopFreshness = core?.freshness?.onChange?.(() => {
+        const webContents = shared.mainWin?.webContents;
+        if (webContents && !webContents.isDestroyed()) webContents.send('copilot:freshness-changed', {});
       });
     }
   }
@@ -132,28 +145,35 @@ exports.registerCopilot = ({
     };
   };
   const status = async (probe = false) => {
-    let models, available, engine;
+    let models, available, engine, freshness;
     if (host) {
       const c = host.config.get(),
         state = await host.status({ probeProviders: probe });
       engine = state.engine;
+      freshness = state.freshness ?? null;
       models = Object.fromEntries(providers.map((id) => [id, c[section[id]].model]));
       config = {
         enabled: state.enabled,
         wiki: c.wiki,
         repoe: c.repoe !== false,
+        freshness: c.freshness !== false,
         poe2db: c.poe2db === true,
         provider: c.provider || '',
         model: models[c.provider] || '',
         url: c.openaiCompatible.baseUrl,
         language: c.language || 'pt-BR',
-        pobPath: c.pobPath || state.engine?.pob?.path || config.pobPath,
+        // The folder field shows the player's own folder; with the managed copy in use, the engine's folder is not it.
+        pobPath: c.pobPath || (managedPob?.owns(state.engine?.pob?.path) ? '' : state.engine?.pob?.path || config.pobPath),
       };
       keys = Object.fromEntries(
         providers.filter((id) => host.secrets.has(id + '.apiKey')).map((id) => [id, true]),
       );
       available = state.providers;
-    } else if (core?.status) engine = (await core.status()).engine;
+    } else if (core?.status) {
+      const state = await core.status();
+      engine = state.engine;
+      freshness = state.freshness ?? null;
+    }
     // PoE2DB through Firecrawl (docs/copiloto/integracao-ui.md §2.4): only whether a key is saved, never the key.
     const fc = host ? host.poe2db?.status?.() : mockPoe2db?.status();
     const poe2db = fc
@@ -178,6 +198,7 @@ exports.registerCopilot = ({
       ...(jev ? { jev } : {}),
       pob: pobOf(engine),
       pobChange: engine?.pob_change ?? null,
+      freshness: freshness ?? null,
       models,
       providers: available,
       config,
@@ -202,7 +223,11 @@ exports.registerCopilot = ({
   // The Copilot screen is open (it asks for the status): get the knowledge index ready in a worker thread, so the
   // first question does not wait for it. Not awaited; the host does nothing while the copilot is off or without PoB2.
   const warm = (sender) => {
-    if (sender === shared.mainWin?.webContents) void host?.warmup?.();
+    if (sender !== shared.mainWin?.webContents) return;
+    void host?.warmup?.();
+    // The same moment starts the background checks of the knowledge base (D34): only with the Build Lab on and the
+    // "keep the base up to date" switch on; the host refuses otherwise.
+    if (backgroundChecks) host?.freshness?.start?.();
   };
   handle(
     'status',
@@ -217,6 +242,17 @@ exports.registerCopilot = ({
     await core?.dismissPobVersionChange?.();
     return status();
   });
+  // Knowledge base (D34), main window only. 'freshness-check': the player clicked "check now" (asks the sources that
+  // are on, whatever the background switch says; never fails, a source that did not answer stays "not checked").
+  // 'freshness-dismiss': the player closed the "new patch / new PoB2" notice. Both answer with the new status.
+  handle('freshness-check', async () => {
+    await core?.freshness?.check?.();
+    return status();
+  });
+  handle('freshness-dismiss', async () => {
+    await core?.freshness?.dismissNotice?.();
+    return status();
+  });
   handle('providers', async () => ((await agent?.providers()) ?? providers).map((p) => p.id || p));
   handle('save', async (_, c, key) => {
     check(
@@ -224,6 +260,7 @@ exports.registerCopilot = ({
         typeof c.enabled === 'boolean' &&
         typeof c.wiki === 'boolean' &&
         (c.repoe === undefined || typeof c.repoe === 'boolean') &&
+        (c.freshness === undefined || typeof c.freshness === 'boolean') &&
         (c.poe2db === undefined || typeof c.poe2db === 'boolean') &&
         ['pt-BR', 'en'].includes(c.language) &&
         ['', ...providers].includes(c.provider) &&
@@ -260,9 +297,10 @@ exports.registerCopilot = ({
         enabled: c.enabled,
         wiki: c.wiki,
         ...(typeof c.repoe === 'boolean' ? { repoe: c.repoe } : {}),
+        ...(typeof c.freshness === 'boolean' ? { freshness: c.freshness } : {}),
         ...(typeof c.poe2db === 'boolean' ? { poe2db: c.poe2db } : {}),
         language: c.language,
-        pobPath: c.pobPath,
+        pobPath: managedPob?.owns(c.pobPath) ? old.pobPath : c.pobPath,
         ...(provider
           ? {
               [section[provider]]: {
@@ -300,6 +338,7 @@ exports.registerCopilot = ({
       enabled: c.enabled,
       wiki: c.wiki,
       repoe: typeof c.repoe === 'boolean' ? c.repoe : config.repoe !== false,
+      freshness: typeof c.freshness === 'boolean' ? c.freshness : config.freshness !== false,
       poe2db: typeof c.poe2db === 'boolean' ? c.poe2db : config.poe2db === true,
       provider: c.provider,
       model: c.model,
@@ -539,6 +578,8 @@ exports.registerCopilot = ({
   );
   ipcMain.handle('copilot:status', handlers.status);
   ipcMain.handle('copilot:dismiss-pob-change', handlers['dismiss-pob-change']);
+  ipcMain.handle('copilot:freshness-check', handlers['freshness-check']);
+  ipcMain.handle('copilot:freshness-dismiss', handlers['freshness-dismiss']);
   ipcMain.handle('copilot:providers', handlers.providers);
   ipcMain.handle('copilot:save', handlers.save);
   ipcMain.handle('copilot:test', handlers.test);
@@ -561,11 +602,15 @@ exports.registerCopilot = ({
   ipcMain.handle('copilot:note-remove', handlers['note-remove']);
   ipcMain.handle('copilot:note-restore', handlers['note-restore']);
   ipcMain.handle('copilot:notes-clear-orphan', handlers['notes-clear-orphan']);
-  return () => {
+  const stop = () => {
     stopNotes?.();
+    stopFreshness?.();
     for (const id of runs.keys()) agent.cancel(id);
     return core?.shutdown();
   };
+  /** A chat turn is running: the PoB2 folder must not change under it. */
+  stop.busy = () => runs.size > 0;
+  return stop;
 };
 
 /**

@@ -30,6 +30,13 @@ export function formatRelative(locale: string, iso: string | null | undefined): 
   return rtf.format(Math.round(value), 'year');
 }
 
+/** A calendar day ("2026-12-16", no time zone) in the player's language. Anything else is shown as it came. */
+export function formatDay(locale: string, day: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? '');
+  if (!m) return day || '—';
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'short' }).format(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+}
+
 export function formatDateTime(locale: string, iso: string | null | undefined): string {
   if (!iso) return '—';
   return new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));

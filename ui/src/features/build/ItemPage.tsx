@@ -2,7 +2,6 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowRightIcon, LoaderCircleIcon, MessageSquareTextIcon, ScanSearchIcon, StarIcon } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -17,9 +16,10 @@ import { cn } from '@/lib/utils';
 import { askAgent } from './agent-ask';
 import { AssumptionLine } from './BuildPage';
 import { useBuildCommands } from './commands';
+import { DeltaTable } from './DeltaTable';
 import { engineText, isPercentField, lowerIsBetter, slotText, verdictText } from './engine-text';
 import { BuildAreaPage, EmptyBox, SourceLine, ToolErrorState, WarningList } from './shared';
-import type { DeltaRow, SimulateItem, SlotResult } from './types';
+import type { SimulateItem, SlotResult } from './types';
 
 const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt'];
 const AUTO = 'auto';
@@ -266,62 +266,5 @@ function ItemResult({ data, result, onSlot, buildId, itemText }: { data: Simulat
       <AssumptionLine assumptions={data.assumptions} />
       <SourceLine source={data.source} asOf={data.as_of} extra={t('build.item.notSaved')} />
     </>
-  );
-}
-
-function DeltaTable({ deltas, resists, locale }: { deltas: DeltaRow[]; resists: NonNullable<SlotResult['resists']>; locale: string }) {
-  const { t } = useI18n();
-  const n = (v: number | null | undefined, field: string) =>
-    v == null ? '—' : `${v.toLocaleString(locale, { maximumFractionDigits: isPercentField(field) || Math.abs(v) < 1000 ? 1 : 0 })}${isPercentField(field) ? '%' : ''}`;
-  const signed = (v: number | null | undefined, digits = 1) => (v == null ? '—' : v.toLocaleString(locale, { maximumFractionDigits: digits, signDisplay: 'exceptZero' }));
-  const tone = (dir?: string) => (dir === 'better' || dir === 'positive' ? 'text-gain' : dir === 'worse' || dir === 'negative' ? 'text-loss' : 'text-muted-foreground');
-  const resRows = resists.filter((r) => r.cur !== r.cand || r.state === 'CAP_LOST' || r.state === 'CAP_REACHED');
-  if (!deltas.length && !resRows.length) return <p className="text-[0.8125rem] text-muted-foreground">{t('cp.same')}</p>;
-  return (
-    <div className="overflow-hidden rounded-xl border bg-card">
-      <table className="w-full text-[0.8125rem]">
-        <thead className="text-xs text-muted-foreground">
-          <tr className="border-b">
-            <th className="px-3 py-2 text-left font-normal">{t('cp.stats')}</th>
-            <th className="px-3 py-2 text-right font-normal">{t('cp.before')}</th>
-            <th className="px-3 py-2 text-right font-normal">{t('cp.after')}</th>
-            <th className="px-3 py-2 text-right font-normal">Δ</th>
-            <th className="px-3 py-2 text-right font-normal">Δ %</th>
-          </tr>
-        </thead>
-        <tbody>
-          {deltas.map((d) => (
-            <tr key={d.field} className="border-b last:border-0">
-              <td className="px-3 py-1.5">{engineText(t, d.field, d.label ?? d.field)}</td>
-              <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{n(d.before, d.field)}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{n(d.after, d.field)}</td>
-              <td className={cn('px-3 py-1.5 text-right tabular-nums', tone(d.direction))}>
-                {signed(d.abs, Math.abs(d.abs ?? 0) >= 1000 ? 0 : 1)}
-                {isPercentField(d.field) && d.abs ? ` ${t('cp.pp')}` : ''}
-              </td>
-              <td className={cn('px-3 py-1.5 text-right tabular-nums', tone(d.direction))}>{d.pct == null ? '' : `${signed(d.pct)}%`}</td>
-            </tr>
-          ))}
-          {resRows.map((r) => {
-            // Color from the engine's cap state only: the screen does not compare or subtract resistances itself.
-            const dir = r.state === 'CAP_LOST' ? 'worse' : r.state === 'CAP_REACHED' ? 'better' : 'neutral';
-            return (
-              <tr key={`res-${r.key}`} className="border-b last:border-0">
-                <td className="px-3 py-1.5">
-                  {engineText(t, r.key)}
-                  {r.cap != null && <span className="ml-1.5 text-[0.6875rem] text-subtle-foreground">{t('cp.cap')} {r.cap}%</span>}
-                </td>
-                <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{n(r.cur, 'fire')}</td>
-                <td className={cn('px-3 py-1.5 text-right tabular-nums', dir !== 'neutral' && tone(dir))}>{n(r.cand, 'fire')}</td>
-                <td className="px-3 py-1.5 text-right text-subtle-foreground">—</td>
-                <td className="px-3 py-1.5 text-right">
-                  {r.state && r.state !== 'AT_CAP' && r.state !== 'BELOW_CAP' && <Badge variant="outline" className="text-[0.625rem] font-normal">{t(`build.res.state.${r.state}`)}</Badge>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }

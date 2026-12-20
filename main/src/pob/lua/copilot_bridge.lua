@@ -68,11 +68,201 @@ local function sync_list_control(k, v)
 	end
 end
 
+local function trim(v)
+	return (tostring(v or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- ---- Hypothetical modifiers: PoB2's own "Custom Modifiers" box (ConfigTab customModsList) -----------------------------
+-- Two blocks belong to Lodestar: HYPO_TITLE is part of a change set (it is saved with the build when the change is saved
+-- on a branch) and SCENARIO_TITLE is the scenario a measurement runs under (never saved). The player's own blocks are
+-- left as they are. A line only goes into a block when modLib.parseMod reads all of it, which is exactly the test
+-- ConfigTab:BuildModList applies before counting a line; every other line is reported and never counted.
+local HYPO_TITLE = "Lodestar hypothetical"
+local SCENARIO_TITLE = "Lodestar scenario"
+-- The quest reward group engine/quest-rewards.cjs writes (BLOCK_TITLE there).
+local QUEST_BLOCK_TITLE = "Quest rewards (Lodestar)"
+local MAX_MOD_LINES = 40
+
+local function custom_blocks()
+	local tab = build.configTab
+	local set = tab.configSets and tab.configSets[tab.activeConfigSetId]
+	if not set then return nil end
+	set.customModsList = set.customModsList or {}
+	return set.customModsList
+end
+
+local function mod_brief(mod)
+	local value = mod.value
+	if type(value) ~= "number" and type(value) ~= "boolean" and type(value) ~= "string" then
+		local ok, text = pcall(modLib.formatValue, value)
+		value = ok and text or nil
+	end
+	local row = { name = mod.name, type = mod.type, value = value }
+	local ok, tags = pcall(modLib.formatTags, mod)
+	if ok and type(tags) == "string" and tags ~= "" and tags ~= "-" then row.conditions = tags end
+	return row
+end
+
+-- status recognized: PoB2 turned the whole line into modifiers. unsupported + reason: NOT_RECOGNIZED (PoB2 does not know
+-- the line), PARTLY_RECOGNIZED (it read a part and left `unparsed`; PoB2 itself ignores such a line), NOT_MODELLED (PoB2
+-- knows the line and lists it as not supported by its calculations), NO_EFFECT (known line with nothing to calculate),
+-- PARSER_ERROR, EMPTY.
+local function classify_mod_line(raw)
+	local line = trim(StripEscapes(tostring(raw or "")))
+	local row = { line = line, status = "unsupported" }
+	if line == "" then
+		row.reason = "EMPTY"
+		return row
+	end
+	local ok, mods, extra = pcall(modLib.parseMod, line)
+	if not ok then
+		row.reason = "PARSER_ERROR"
+	elseif not mods then
+		row.reason = "NOT_RECOGNIZED"
+	elseif extra then
+		if #mods == 0 then
+			row.reason = "NOT_MODELLED"
+		else
+			row.reason = "PARTLY_RECOGNIZED"
+			row.unparsed = trim(extra)
+		end
+	elseif #mods == 0 then
+		row.reason = "NO_EFFECT"
+	else
+		row.status = "recognized"
+		row.parsed = {}
+		for i = 1, math.min(#mods, 6) do
+			if type(mods[i]) == "table" then row.parsed[#row.parsed + 1] = mod_brief(mods[i]) end
+		end
+	end
+	return row
+end
+
+local function find_block(title)
+	local list = custom_blocks()
+	for i, block in ipairs(list or {}) do
+		if block.title == title then return block, i, list end
+	end
+	return nil, nil, list
+end
+
+local function block_lines(title)
+	local block = find_block(title)
+	local out = {}
+	if block and block.enabled ~= false then
+		for line in tostring(block.text or ""):gmatch("[^\n]+") do
+			local t = trim(line)
+			if t ~= "" then out[#out + 1] = t end
+		end
+	end
+	return out
+end
+
+local function set_block(title, lines)
+	local block, index, list = find_block(title)
+	if not list then return end
+	if #lines == 0 then
+		if block then table.remove(list, index) end
+		-- PoB2 always keeps one block (ConfigTab does the same when the last one is removed).
+		if #list == 0 then list[1] = { title = "Default", enabled = true, text = "" } end
+		return
+	end
+	if not block then
+		block = { title = title }
+		list[#list + 1] = block
+	end
+	block.enabled = true
+	block.text = table.concat(lines, "\n")
+end
+
+-- Classifies `lines` and writes the recognized ones into the block (mode add keeps what the block already has).
+local function write_custom_lines(title, lines, mode)
+	local rows, keep, recognized = {}, {}, 0
+	if mode == "add" then keep = block_lines(title) end
+	for _, raw in ipairs(lines or {}) do
+		if #rows >= MAX_MOD_LINES then break end
+		local row = classify_mod_line(raw)
+		rows[#rows + 1] = row
+		if row.status == "recognized" then
+			recognized = recognized + 1
+			if #keep < MAX_MOD_LINES then keep[#keep + 1] = row.line end
+		end
+	end
+	set_block(title, keep)
+	return rows, recognized, keep
+end
+
+-- Every custom modifier block of the build, line by line, with what PoB2 makes of each line.
+local function custom_blocks_report()
+	local out = {}
+	for _, block in ipairs(custom_blocks() or {}) do
+		local lines = {}
+		for line in tostring(block.text or ""):gmatch("[^\n]+") do
+			if trim(line) ~= "" and #lines < MAX_MOD_LINES then lines[#lines + 1] = classify_mod_line(line) end
+		end
+		if #lines > 0 then
+			out[#out + 1] = {
+				title = block.title or "Default",
+				enabled = block.enabled ~= false,
+				origin = block.title == HYPO_TITLE and "hypothetical" or block.title == SCENARIO_TITLE and "scenario" or "build",
+				lines = lines,
+			}
+		end
+	end
+	return out
+end
+
+-- Where a character of `level` stands in the campaign, by the rule PoB2 itself uses to estimate progress
+-- (buildMode:EstimatePlayerProgress over build.acts, which comes from Data/QuestRewards.lua): the act, the quest passive
+-- points already earned and the elemental resistance penalty PoB2 lists for that act.
+local function progress_at(level)
+	local acts = build.acts or { { level = 1, questPoints = 0 } }
+	local max_acts = build.maxActs or #acts
+	local act = 1
+	while act < max_acts and level > acts[act + 1].level do
+		act = act + 1
+	end
+	local vd = config_var("resistancePenalty")
+	local penalty = nil
+	if vd and vd.list and #vd.list > 0 then
+		local entry = vd.list[math.min(act, #vd.list)]
+		if act >= max_acts then entry = vd.list[#vd.list] end
+		penalty = entry and entry.val
+	end
+	return {
+		act = act < max_acts and act or nil,
+		endgame = act >= max_acts,
+		quest_points = acts[act].questPoints or 0,
+		resistance_penalty = penalty,
+	}
+end
+
 -- Simulation config: raw PoB Configuration inputs. set = { key = value }, unset = { key, ... } (back to PoB's default,
 -- as when the build's XML does not mention the option). Unknown keys are reported, not applied.
+-- custom_mods = { line, ... }: hypothetical modifier lines of the scenario (never saved). campaign_level: the enemy and
+-- the resistance penalty of a character of that level in the campaign (progress_at).
 function M.apply_config(params)
 	local input = build.configTab.input
 	local changed, unknown = 0, {}
+	local campaign = nil
+	local campaign_level = tonumber(params.campaign_level)
+	if campaign_level then
+		campaign_level = math.max(1, math.min(100, math.floor(campaign_level)))
+		local at = progress_at(campaign_level)
+		local enemy_level = math.min(campaign_level, data.misc.MaxEnemyLevel or campaign_level)
+		input.enemyIsBoss = "None"
+		sync_list_control("enemyIsBoss", "None")
+		input.enemyLevel = enemy_level
+		for _, k in ipairs({ "enemyFireResist", "enemyColdResist", "enemyLightningResist", "enemyChaosResist" }) do
+			input[k] = nil
+		end
+		if at.resistance_penalty ~= nil then
+			input.resistancePenalty = at.resistance_penalty
+			sync_list_control("resistancePenalty", at.resistance_penalty)
+		end
+		campaign = { level = campaign_level, act = at.act, endgame = at.endgame, enemy_level = enemy_level, resistance_penalty = at.resistance_penalty }
+		changed = changed + 1
+	end
 	for k, v in pairs(params.set or {}) do
 		local vd = config_var(k)
 		if not vd then
@@ -93,6 +283,11 @@ function M.apply_config(params)
 			changed = changed + 1
 		end
 	end
+	local custom = nil
+	if type(params.custom_mods) == "table" and #params.custom_mods > 0 then
+		custom = write_custom_lines(SCENARIO_TITLE, params.custom_mods, "replace")
+		changed = changed + 1
+	end
 	-- Twice: the boss option sets enemy placeholders that UpdateLevel reads at the start of the next pass (the GUI
 	-- converges the same way over frames).
 	build.configTab:BuildModList()
@@ -100,7 +295,8 @@ function M.apply_config(params)
 	build.buildFlag = true
 	runCallback("OnFrame")
 	recalc()
-	return { changed = changed, unknown = unknown }
+	table.sort(unknown)
+	return { changed = changed, unknown = unknown, custom = custom, campaign = campaign }
 end
 
 function M.get_config()
@@ -110,7 +306,102 @@ function M.get_config()
 			out[k] = v
 		end
 	end
-	return { input = out }
+	return { input = out, custom_modifiers = custom_blocks_report() }
+end
+
+-- Every option of PoB2's Configuration tab (Modules/ConfigOptions.lua) with its current value in the loaded build.
+-- `relevant` is PoB2's own test for showing the option to this build (the control's shown()). params: all (also the
+-- options PoB2 hides for this build), search (text in the label or key), section, keys (exact keys), limit.
+function M.config_options(params)
+	local ok, var_list = pcall(require, "Modules.ConfigOptions")
+	if not ok or type(var_list) ~= "table" then
+		error({ code = "CONFIG_OPTIONS_UNAVAILABLE", message = "this PoB2 has no Modules/ConfigOptions.lua list" })
+	end
+	local tab = build.configTab
+	local input = tab.input or {}
+	local placeholder = tab.placeholder or {}
+	local search = trim(params.search):lower()
+	local section_filter = trim(params.section):lower()
+	local keys = nil
+	if type(params.keys) == "table" and #params.keys > 0 then
+		keys = {}
+		for _, k in ipairs(params.keys) do keys[tostring(k)] = true end
+	end
+	local limit = math.max(1, math.min(400, math.floor(tonumber(params.limit) or 120)))
+	local rows, sections, section_index = {}, {}, {}
+	local total, relevant_total, matched = 0, 0, 0
+	local section = ""
+	for _, vd in ipairs(var_list) do
+		if vd.section then
+			section = StripEscapes(tostring(vd.section))
+		elseif vd.var and vd.type ~= "text" and section ~= "Custom Modifiers" then
+			total = total + 1
+			local control = tab.varControls and tab.varControls[vd.var]
+			local relevant = true
+			if control and type(control.shown) == "function" then
+				local shown_ok, shown = pcall(control.shown)
+				relevant = shown_ok and shown and true or false
+			elseif control and control.shown == false then
+				relevant = false
+			elseif not control then
+				relevant = false
+			end
+			local value = input[vd.var]
+			local default = config_default(vd)
+			local is_set = plain(value) and value ~= default and not (default == nil and (value == false or value == 0 or value == ""))
+			if relevant then relevant_total = relevant_total + 1 end
+			local label = type(vd.label) == "string" and trim(StripEscapes(vd.label):gsub(":%s*$", "")) or vd.var
+			local wanted
+			if keys then
+				wanted = keys[vd.var] == true
+			else
+				wanted = params.all or relevant or is_set
+				if wanted and search ~= "" then
+					wanted = label:lower():find(search, 1, true) ~= nil or vd.var:lower():find(search, 1, true) ~= nil
+				end
+				if wanted and section_filter ~= "" then wanted = section:lower():find(section_filter, 1, true) ~= nil end
+			end
+			if wanted then
+				matched = matched + 1
+				if not section_index[section] then
+					section_index[section] = #sections + 1
+					sections[#sections + 1] = { name = section, count = 0 }
+				end
+				sections[section_index[section]].count = sections[section_index[section]].count + 1
+				if #rows < limit then
+					local row = { key = vd.var, label = label, type = vd.type, section = section, relevant = relevant }
+					if plain(value) then row.value = value end
+					if plain(default) then row.default = default end
+					if plain(placeholder[vd.var]) then row.placeholder = placeholder[vd.var] end
+					if is_set then row.set = true end
+					if vd.list then
+						row.options = {}
+						for i, item in ipairs(vd.list) do
+							if i > 40 then break end
+							row.options[#row.options + 1] = { value = item.val, label = trim(StripEscapes(tostring(item.label or ""))) }
+						end
+					end
+					if type(vd.tooltip) == "string" then
+						local tip = trim(StripEscapes(vd.tooltip):gsub("%s+", " "))
+						if tip ~= "" then row.tooltip = #tip > 240 and (tip:sub(1, 240) .. "...") or tip end
+					end
+					if vd.ifOption then row.depends_on = type(vd.ifOption) == "table" and vd.ifOption or { vd.ifOption } end
+					if vd.legacy then row.legacy = true end
+					rows[#rows + 1] = row
+				end
+			end
+		end
+	end
+	return {
+		options = rows,
+		total = total,
+		relevant = relevant_total,
+		matched = matched,
+		truncated = matched > #rows,
+		sections = sections,
+		custom_modifiers = custom_blocks_report(),
+		character_level = build.characterLevel,
+	}
 end
 
 local function node_row(id, node)
@@ -1052,7 +1343,8 @@ local function gem_at_level(gem, char_level)
 end
 
 -- Data for a progression plan of the loaded (target) build: passive order, key-node importance, gems by level.
--- params: levels (checkpoint character levels), objective, metric, time_limit_ms, fields.
+-- params: levels (checkpoint character levels), objective, metric, time_limit_ms, fields, priority (node ids to take
+-- first, in that order).
 function M.plan_data(params)
 	local t0 = os.clock()
 	local limit_ms = tonumber(params.time_limit_ms) or 20000
@@ -1154,6 +1446,24 @@ function M.plan_data(params)
 	end
 	local pending = {}
 	for _, node in ipairs(keys) do pending[node.id] = node end
+	-- params.priority: nodes to take first, in the order given (each with its path), before the worth-based order.
+	local priority_missing = {}
+	for _, raw_id in ipairs(params.priority or {}) do
+		local id = tonumber(raw_id)
+		if id and nodes[id] then
+			if not taken[id] then
+				local dist, parent = bfs()
+				if dist[id] then
+					take_path(id, parent, id)
+				else
+					priority_missing[#priority_missing + 1] = id
+				end
+			end
+			pending[id] = nil
+		else
+			priority_missing[#priority_missing + 1] = raw_id
+		end
+	end
 	while next(pending) do
 		local dist, parent = bfs()
 		local best, best_value, best_cost = nil, -1, math.huge
@@ -1183,7 +1493,9 @@ function M.plan_data(params)
 	end
 	local unreachable = {}
 	for id, node in pairs(nodes) do
-		if not taken[id] then unreachable[#unreachable + 1] = node_brief(node) end
+		-- Campaign quest reward nodes (PoB2 0.27.0 and newer) are free and stand apart from the class paths: never
+		-- connected, and not a defect of the tree. The milestones handle them by quest (M.milestone).
+		if not taken[id] and not node.isQuestReward then unreachable[#unreachable + 1] = node_brief(node) end
 	end
 
 	-- Ascendancy nodes: path order from the ascendancy start.
@@ -1255,6 +1567,7 @@ function M.plan_data(params)
 		ascendancy_points_used = asc_used,
 		tree_version = spec.treeVersion,
 		sequence = sequence,
+		priority_missing = priority_missing,
 		unreachable = unreachable,
 		keys = key_rows,
 		ascendancy_order = asc_order,
@@ -1404,11 +1717,46 @@ end
 -- ---- Build Lab: apply a list of changes to the loaded build ------------------------------------------------------------
 -- ops (in order): allocate/deallocate { node }, set_gem { group, gem_index?, gem, level?, quality? },
 -- remove_gem { group, gem_index }, equip { slot, item_raw }, unequip { slot }, set_config { key, value|nil },
--- set_level { level }, set_main_skill { group }. One op failing never stops the others: each gets a row with
+-- set_level { level }, set_main_skill { group }, custom_mods { lines, mode = add | replace | clear } (hypothetical
+-- modifiers: PoB2's Custom Modifiers box), set_ascendancy { name }, add_group { label?, gems = { { gem, level?,
+-- quality? } }, main? }, remove_group { group }. allocate takes attribute = str | dex | int for the attribute nodes on
+-- its path. One op failing never stops the others: each gets a row with
 -- status applied | skipped | failed and a reason. Measures before and after with the session's simulation config.
 -- with_xml: the build as PoB2 itself saves it, after putting back the session's config overrides (restore = { set,
 -- unset }, the build's own values) so the lab's enemy preset is not baked into the saved build. Keys an op set on
 -- purpose are kept. Mutating: the host unloads the build afterwards.
+-- Gem level to use when the change does not name one: the highest level the character can use (PoB2 gem data), 1 when
+-- even the first level asks for more.
+local function default_gem_level(gem_data, char_level)
+	local at = gem_at_level({ gemData = gem_data, level = 20 }, char_level)
+	return at and at.gem_level or 1, at ~= nil
+end
+
+local function lab_gem(gem_id, gem_data, level, quality)
+	return {
+		nameSpec = gem_data.name,
+		gemId = gem_id,
+		skillId = gem_data.grantedEffectId,
+		level = level,
+		quality = quality or 0,
+		enabled = true,
+		enableGlobal1 = true,
+		enableGlobal2 = true,
+		count = 1,
+		statSet = { index = 1 },
+		statSetCalcs = { index = 1 },
+	}
+end
+
+local function ascendancy_names(class)
+	local out = {}
+	for id, asc in pairs(class and class.classes or {}) do
+		if id ~= 0 and asc.name then out[#out + 1] = asc.name end
+	end
+	table.sort(out)
+	return out
+end
+
 local function lab_op(op, touched_config)
 	local kind = tostring(op.op or "")
 	local spec = build.spec
@@ -1432,14 +1780,30 @@ local function lab_op(op, touched_config)
 		if not path or #path == 0 then return "skipped", "UNREACHABLE", { id = id, name = name } end
 		local had = {}
 		for nid in pairs(spec.allocNodes) do had[nid] = true end
+		-- PoB2 gives the attribute nodes on the path the attribute in spec.attributeIndex (PassiveSpec:AllocNode).
+		local attr = attribute_index(spec, op.attribute)
+		local attr_before = spec.attributeIndex
+		if attr then spec.attributeIndex = attr end
 		spec:AllocNode(node)
+		spec.attributeIndex = attr_before
 		spec:BuildAllDependsAndPaths()
-		local path_ids = {}
+		local path_ids, attribute_nodes = {}, 0
 		for nid, n in pairs(spec.allocNodes) do
-			if not had[nid] and not n.ascendancyName then path_ids[#path_ids + 1] = nid end
+			if not had[nid] and not n.ascendancyName then
+				path_ids[#path_ids + 1] = nid
+				if n.isAttribute then attribute_nodes = attribute_nodes + 1 end
+			end
 		end
 		table.sort(path_ids)
-		return "applied", nil, { id = id, name = name, path = path_ids, cost = #path_ids }
+		return "applied", nil, {
+			id = id,
+			name = name,
+			path = path_ids,
+			cost = #path_ids,
+			ascendancy = node.ascendancyName or nil,
+			attribute_nodes = attribute_nodes > 0 and attribute_nodes or nil,
+			attribute = attribute_nodes > 0 and (attr and tostring(op.attribute):lower() or "default") or nil,
+		}
 	elseif kind == "set_gem" or kind == "remove_gem" then
 		local group = build.skillsTab.socketGroupList[tonumber(op.group) or -1]
 		if not group then return "failed", "INVALID_GROUP" end
@@ -1454,19 +1818,7 @@ local function lab_op(op, touched_config)
 		end
 		local gem_id, gem_data = find_gem(op.gem)
 		if not gem_id then return "failed", "GEM_NOT_FOUND", { gem = op.gem } end
-		local gem = {
-			nameSpec = gem_data.name,
-			gemId = gem_id,
-			skillId = gem_data.grantedEffectId,
-			level = tonumber(op.level) or (old and old.level) or 20,
-			quality = tonumber(op.quality) or (old and old.quality) or 0,
-			enabled = true,
-			enableGlobal1 = true,
-			enableGlobal2 = true,
-			count = 1,
-			statSet = { index = 1 },
-			statSetCalcs = { index = 1 },
-		}
+		local gem = lab_gem(gem_id, gem_data, tonumber(op.level) or (old and old.level) or default_gem_level(gem_data, build.characterLevel), tonumber(op.quality) or (old and old.quality) or 0)
 		if old then group.gemList[index] = gem else group.gemList[#group.gemList + 1] = gem end
 		build.skillsTab:ProcessSocketGroup(group)
 		return "applied", nil, {
@@ -1529,6 +1881,82 @@ local function lab_op(op, touched_config)
 		local before = build.mainSocketGroup
 		build.mainSocketGroup = index
 		return "applied", nil, { before = before, after = index }
+	elseif kind == "custom_mods" then
+		local mode = tostring(op.mode or "add")
+		if mode == "clear" then
+			local had = block_lines(HYPO_TITLE)
+			if #had == 0 then return "skipped", "NO_HYPOTHETICAL_MODIFIERS", { mode = mode } end
+			set_block(HYPO_TITLE, {})
+			build.configTab:BuildModList()
+			return "applied", nil, { mode = mode, removed = had, active = {} }
+		end
+		if mode ~= "add" and mode ~= "replace" then return "failed", "INVALID_MODE", { mode = mode } end
+		local before = block_lines(HYPO_TITLE)
+		local rows, recognized, active = write_custom_lines(HYPO_TITLE, op.lines, mode)
+		if recognized == 0 then
+			-- Nothing PoB2 can count: the block stays as it was.
+			set_block(HYPO_TITLE, before)
+			return "failed", "NO_MODIFIER_RECOGNIZED", { mode = mode, lines = rows, recognized = 0, unsupported = #rows }
+		end
+		build.configTab:BuildModList()
+		return "applied", nil, { mode = mode, lines = rows, recognized = recognized, unsupported = #rows - recognized, active = active }
+	elseif kind == "set_ascendancy" then
+		local want = trim(op.name):lower()
+		local class = spec.curClass
+		local target = nil
+		if want == "" or want == "none" then
+			target = 0
+		else
+			for id, asc in pairs(class and class.classes or {}) do
+				if id ~= 0 and (tostring(asc.name or ""):lower() == want or tostring(asc.id or ""):lower() == want) then target = id end
+			end
+		end
+		if target == nil then
+			return "failed", "UNKNOWN_ASCENDANCY", { name = op.name, class = spec.curClassName, available = ascendancy_names(class) }
+		end
+		local before = spec.curAscendClassName
+		if (spec.curAscendClassId or 0) == target then return "skipped", "ALREADY_SELECTED", { ascendancy = before } end
+		local _, asc_before = spec:CountAllocNodes()
+		spec:SelectAscendClass(target)
+		spec:BuildAllDependsAndPaths()
+		local _, asc_after = spec:CountAllocNodes()
+		return "applied", nil, { class = spec.curClassName, before = before, after = spec.curAscendClassName, removed_ascendancy_nodes = math.max(0, (asc_before or 0) - (asc_after or 0)) }
+	elseif kind == "add_group" then
+		local list = build.skillsTab.socketGroupList
+		if #list >= 40 then return "failed", "TOO_MANY_GROUPS" end
+		local gems, missing, rows = {}, {}, {}
+		for _, g in ipairs(op.gems or {}) do
+			local gem_id, gem_data = find_gem(g.gem)
+			if not gem_id then
+				missing[#missing + 1] = tostring(g.gem)
+			else
+				local level, usable = tonumber(g.level), true
+				if not level then level, usable = default_gem_level(gem_data, build.characterLevel) end
+				gems[#gems + 1] = lab_gem(gem_id, gem_data, level, tonumber(g.quality) or 0)
+				rows[#rows + 1] = { name = gem_data.name, level = level, quality = tonumber(g.quality) or 0, above_character_level = (not usable) or nil }
+			end
+		end
+		if #missing > 0 then return "failed", "GEM_NOT_FOUND", { missing = missing } end
+		if #gems == 0 then return "failed", "NO_GEMS" end
+		local group = { label = tostring(op.label or ""), enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1, includeInFullDPS = true }
+		list[#list + 1] = group
+		build.skillsTab:ProcessSocketGroup(group)
+		local before_main = build.mainSocketGroup
+		if op.main or #list == 1 then build.mainSocketGroup = #list end
+		return "applied", nil, { group = #list, label = group.label, gems = rows, main = build.mainSocketGroup == #list or nil, main_before = before_main }
+	elseif kind == "remove_group" then
+		local list = build.skillsTab.socketGroupList
+		local index = tonumber(op.group)
+		local group = index and list[index]
+		if not group then return "failed", "INVALID_GROUP" end
+		if group.source then return "failed", "GROUP_FROM_ITEM", { group = index, source = tostring(group.source) } end
+		local names = {}
+		for _, gem in ipairs(group.gemList or {}) do names[#names + 1] = gem_name(gem) end
+		table.remove(list, index)
+		local main = build.mainSocketGroup or 1
+		if main > index then main = main - 1 elseif main == index then main = 1 end
+		build.mainSocketGroup = math.max(1, math.min(main, math.max(1, #list)))
+		return "applied", nil, { group = index, label = group.label or "", gems = names, main_skill_group = build.mainSocketGroup }
 	end
 	return "failed", "UNKNOWN_OP"
 end
@@ -1559,10 +1987,15 @@ function M.apply_changes(params)
 		points_used = build.spec:CountAllocNodes(),
 		build = info,
 		unrecognized_gems = unrecognized_gems_in(build.skillsTab.socketGroupList),
+		-- Hypothetical modifier lines the changed build carries (they are saved with it) and the scenario's own lines.
+		hypothetical = block_lines(HYPO_TITLE),
+		scenario_mods = block_lines(SCENARIO_TITLE),
 	}
 	if params.with_xml and (applied > 0 or params.force_xml) then
 		local restore = params.restore or {}
 		local input = build.configTab.input
+		-- The scenario's modifiers are how the build was measured, never part of it.
+		set_block(SCENARIO_TITLE, {})
 		for k, v in pairs(restore.set or {}) do
 			if not touched_config[k] and config_var(k) and plain(v) then
 				input[k] = v
@@ -1584,6 +2017,315 @@ function M.apply_changes(params)
 		out.xml = build:SaveDB("lodestar-lab")
 	end
 	return out
+end
+
+-- ---- Build from scratch ---------------------------------------------------------------------------------------------
+local function class_list()
+	local out = {}
+	for id, class in pairs(build.spec.tree.classes or {}) do
+		if class.name then out[#out + 1] = { id = id, name = class.name, ascendancies = ascendancy_names(class) } end
+	end
+	table.sort(out, function(a, b) return a.name < b.name end)
+	return out
+end
+
+-- Classes and ascendancies of the newest passive tree of this PoB2. Opens an empty build to read them: the host
+-- unloads whatever was loaded before and after.
+function M.list_classes()
+	newBuild()
+	return { classes = class_list(), tree_version = build.spec.treeVersion }
+end
+
+-- An empty build as PoB2 itself creates it (File > New), with the class, ascendancy and level asked for; returns the
+-- XML PoB2 saves for it. params: class, ascendancy?, level?.
+function M.new_build(params)
+	newBuild()
+	local spec = build.spec
+	local want = trim(params.class):lower()
+	local class_id = nil
+	for id, class in pairs(spec.tree.classes or {}) do
+		if tostring(class.name or ""):lower() == want then class_id = id end
+	end
+	if class_id == nil then
+		error({ code = "UNKNOWN_CLASS", message = "PoB2 has no class named '" .. tostring(params.class) .. "'", details = { classes = class_list() } })
+	end
+	spec:SelectClass(class_id)
+	local asc = trim(params.ascendancy):lower()
+	if asc ~= "" and asc ~= "none" then
+		local asc_id = nil
+		for id, a in pairs(spec.curClass.classes or {}) do
+			if id ~= 0 and (tostring(a.name or ""):lower() == asc or tostring(a.id or ""):lower() == asc) then asc_id = id end
+		end
+		if asc_id == nil then
+			error({ code = "UNKNOWN_ASCENDANCY", message = "'" .. tostring(params.ascendancy) .. "' is not an ascendancy of " .. tostring(spec.curClassName), details = { class = spec.curClassName, available = ascendancy_names(spec.curClass) } })
+		end
+		spec:SelectAscendClass(asc_id)
+	end
+	local level = math.max(1, math.min(100, math.floor(tonumber(params.level) or 1)))
+	build.characterLevelAutoMode = false
+	build.characterLevel = level
+	if build.configTab then build.configTab:UpdateLevel() end
+	spec:BuildAllDependsAndPaths()
+	build.buildFlag = true
+	recalc()
+	return {
+		xml = build:SaveDB("lodestar-new"),
+		class = spec.curClassName,
+		ascendancy = (spec.curAscendClassId or 0) ~= 0 and spec.curAscendClassName or nil,
+		level = level,
+		tree_version = spec.treeVersion,
+	}
+end
+
+-- ---- Progression: the loaded (target) build as it would be at an earlier level ---------------------------------------
+-- params: level; order = node ids of the main tree in the order they are taken (the rest of the tree is dropped once
+-- the points of that level run out); passive_points (explicit budget; default is PoB2's own rule, level - 1 plus the
+-- quest points of the acts already done); ascendancy_points (ascendancy nodes kept, in path order from its start);
+-- gear = none | target | target_usable (target items whose level requirement is met); items = { { slot, item_raw } }
+-- equipped on top; quests (default true: campaign quest rewards of areas above the level are turned off).
+-- Mutating: the host unloads the build afterwards.
+function M.milestone(params)
+	local spec = build.spec
+	local level = math.max(1, math.min(100, math.floor(tonumber(params.level) or 1)))
+	local target_level = build.characterLevel
+	local at = progress_at(level)
+	local warnings = {}
+
+	-- Passive points.
+	local used_before, asc_before = spec:CountAllocNodes()
+	local budget = tonumber(params.passive_points)
+	local budget_basis = "given"
+	if not budget then
+		budget = (level - 1) + (at.quest_points or 0)
+		budget_basis = "pob_rule"
+	end
+	budget = math.max(0, math.floor(budget))
+	local keep = {}
+	local main, ws = 0, { 0, 0, 0 }
+	local full = false
+	for _, raw_id in ipairs(params.order or {}) do
+		local id = tonumber(raw_id)
+		local node = id and spec.allocNodes[id]
+		if node and not node.ascendancyName and node.type ~= "ClassStart" and not full then
+			local mode = tonumber(node.allocMode) or 0
+			local next_main, next_ws = main, { ws[1], ws[2], ws[3] }
+			if node.isFreeAllocate == nil then
+				if mode >= 1 and mode <= 3 then next_ws[mode] = next_ws[mode] + 1 else next_main = next_main + 1 end
+			end
+			if next_main + math.max(next_ws[1], next_ws[2], next_ws[3]) > budget then
+				full = true
+			else
+				main, ws = next_main, next_ws
+				keep[id] = true
+			end
+		end
+	end
+	-- Ascendancy nodes: path order from the ascendancy start, as many points as asked.
+	local asc_budget = math.max(0, math.floor(tonumber(params.ascendancy_points) or 0))
+	local asc_kept = 0
+	local asc_start = nil
+	for _, node in pairs(spec.allocNodes) do
+		if node.type == "AscendClassStart" then asc_start = node end
+	end
+	if asc_start and asc_budget > 0 then
+		local seen, queue, head = { [asc_start.id] = true }, { asc_start }, 1
+		while head <= #queue do
+			local node = queue[head]
+			head = head + 1
+			for _, nb in ipairs(node.linked or {}) do
+				if nb.alloc and nb.ascendancyName and not seen[nb.id] then
+					seen[nb.id] = true
+					local cost = nb.isMultipleChoiceOption and 0 or 1
+					if asc_kept + cost <= asc_budget then
+						asc_kept = asc_kept + cost
+						keep[nb.id] = true
+						queue[#queue + 1] = nb
+					end
+				end
+			end
+		end
+	end
+	-- Campaign quest rewards that are tree nodes (PoB2 0.27.0 and newer): free, so the points above never count them.
+	-- With quest_nodes_off (the caller knows the area level of each) a reward node is kept unless its quest comes
+	-- after this level; without it they follow the order like any node (older PoB2 has no such node).
+	local quest_nodes_off = 0
+	if type(params.quest_nodes_off) == "table" then
+		local off = {}
+		for _, raw_id in ipairs(params.quest_nodes_off) do
+			local id = tonumber(raw_id)
+			if id then off[id] = true end
+		end
+		for id, node in pairs(spec.allocNodes) do
+			if node.isQuestReward then
+				if off[id] then
+					keep[id] = nil
+					quest_nodes_off = quest_nodes_off + 1
+				else
+					keep[id] = true
+				end
+			end
+		end
+	end
+	local drop = {}
+	for id, node in pairs(spec.allocNodes) do
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and not keep[id] then drop[#drop + 1] = node end
+	end
+	for _, node in ipairs(drop) do
+		if node.isAttribute or node.isMultipleChoiceVariant then spec.hashOverrides[node.id] = nil end
+		spec:DeallocSingleNode(node)
+	end
+	spec:BuildAllDependsAndPaths()
+	local used_after, asc_after = spec:CountAllocNodes()
+
+	-- Level.
+	build.characterLevelAutoMode = false
+	build.characterLevel = level
+	if build.configTab then build.configTab:UpdateLevel() end
+
+	-- Gems: the level the character can use, capped at the level in the target build; gems it cannot use yet are off.
+	local gem_rows, main_usable = {}, nil
+	for gi, group in ipairs(build.skillsTab.socketGroupList) do
+		local touched = false
+		for _, gem in ipairs(group.gemList or {}) do
+			if gem.gemData and gem.enabled ~= false and group.enabled ~= false then
+				local usable = gem_at_level(gem, level)
+				local support = is_support_instance(gem)
+				local row = { group = gi, name = gem_name(gem), support = support or nil, target_level = gem.level }
+				if usable then
+					row.level = usable.gem_level
+					if usable.gem_level ~= gem.level then
+						gem.level = usable.gem_level
+						touched = true
+					end
+				else
+					row.usable = false
+					gem.enabled = false
+					touched = true
+				end
+				if build.mainSocketGroup == gi and not support and main_usable == nil then main_usable = usable ~= nil end
+				if not group.source then gem_rows[#gem_rows + 1] = row end
+			end
+		end
+		if touched then build.skillsTab:ProcessSocketGroup(group) end
+	end
+
+	-- Gear.
+	local it = build.itemsTab
+	local gear = tostring(params.gear or "none")
+	local kept_items, removed_items = {}, {}
+	local slot_names = {}
+	for name in pairs(it.slots) do slot_names[#slot_names + 1] = name end
+	table.sort(slot_names)
+	for _, name in ipairs(slot_names) do
+		local slot = it.slots[name]
+		local item = slot.selItemId and slot.selItemId ~= 0 and it.items[slot.selItemId] or nil
+		if item then
+			local req = item.requirements and tonumber(item.requirements.level) or 0
+			local keep_it = gear == "target" or (gear == "target_usable" and req <= level)
+			if keep_it then
+				kept_items[#kept_items + 1] = { slot = name, name = item.name, required_level = req, above_level = req > level or nil }
+			else
+				removed_items[#removed_items + 1] = { slot = name, name = item.name, required_level = req }
+				slot:SetSelItemId(0)
+			end
+		end
+	end
+	it:PopulateSlots()
+	local item_rows = {}
+	for i, entry in ipairs(params.items or {}) do
+		local ok, status, reason, detail = pcall(lab_op, { op = "equip", slot = entry.slot, item_raw = entry.item_raw }, {})
+		if not ok then status, reason, detail = "failed", "ENGINE_ERROR", { error = tostring(status) } end
+		item_rows[#item_rows + 1] = { index = i, slot = entry.slot, status = status, reason = reason, detail = detail }
+	end
+
+	-- Campaign quest rewards of areas the character has not reached yet.
+	local quests_off = quest_nodes_off
+	-- The same rewards written by this app as a custom modifier group (a build from before the tree had quest nodes,
+	-- corrected for PoB2 0.27.0 or newer): the lines of later quests leave the group for this milestone.
+	if type(params.quest_lines_off) == "table" and #params.quest_lines_off > 0 then
+		local block = find_block(QUEST_BLOCK_TITLE)
+		if block then
+			local pending = {}
+			for _, line in ipairs(params.quest_lines_off) do
+				local t = trim(tostring(line))
+				pending[t] = (pending[t] or 0) + 1
+			end
+			local kept = {}
+			for line in tostring(block.text or ""):gmatch("[^\n]+") do
+				local t = trim(line)
+				if t ~= "" and (pending[t] or 0) > 0 then
+					pending[t] = pending[t] - 1
+				elseif t ~= "" then
+					kept[#kept + 1] = t
+				end
+			end
+			block.text = table.concat(kept, "\n")
+			quests_off = quests_off + math.max(0, math.floor(tonumber(params.quest_lines_rewards) or 0))
+		end
+	end
+	if params.quests ~= false then
+		local input = build.configTab.input
+		for _, quest in ipairs(data.questRewards or {}) do
+			if quest.useConfig ~= false and (tonumber(quest.AreaLevel) or 0) > level then
+				local key = "quest" .. tostring(quest.Description) .. tostring(quest.Area) .. tostring(quest.Info)
+				local vd = config_var(key)
+				if vd then
+					-- Not `vd.type == "check" and false or "None"`: with false in the middle that is always "None", a
+					-- truthy string that leaves a check option on.
+					local off = "None"
+					if vd.type == "check" then off = false end
+					if input[key] ~= off then
+						input[key] = off
+						sync_list_control(key, off)
+						quests_off = quests_off + 1
+					end
+				end
+			end
+		end
+	end
+
+	build.configTab:BuildModList()
+	build.configTab:BuildModList()
+	build.buildFlag = true
+	runCallback("OnFrame")
+	recalc()
+	local raw = bridge_call("get_metrics", {}).raw
+	local info = bridge_call("get_build_info", {}).build
+	return {
+		level = level,
+		target_level = target_level,
+		metrics = raw,
+		build = info,
+		progress = at,
+		passives = {
+			budget = budget,
+			budget_basis = budget_basis,
+			level_points = level - 1,
+			quest_points = at.quest_points or 0,
+			kept = used_after,
+			target = used_before,
+			truncated = full,
+			weapon_set = { ws[1], ws[2], ws[3] },
+		},
+		ascendancy = { points = asc_budget, kept = asc_after, target = asc_before },
+		gems = gem_rows,
+		main_skill_usable = main_usable,
+		gear = { mode = gear, kept = kept_items, removed = removed_items, added = item_rows },
+		quests_off = quests_off,
+		enemy_level = build.configTab.enemyLevel,
+		hypothetical = block_lines(HYPO_TITLE),
+		warnings = warnings,
+	}
+end
+
+-- Campaign milestones PoB2 knows (build.acts: the level of the last passive-point quest of each act and the quest
+-- points earned by then) for the loaded build.
+function M.progress_table()
+	local out = {}
+	for i, act in ipairs(build.acts or {}) do
+		out[#out + 1] = { index = i, level = act.level, quest_points = act.questPoints }
+	end
+	return { acts = out, max_enemy_level = data.misc.MaxEnemyLevel, character_level = build.characterLevel }
 end
 
 function lodestar_copilot_dispatch(json_text)

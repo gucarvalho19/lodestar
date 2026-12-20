@@ -50,21 +50,25 @@ app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 
 let stopCopilot;
 let campaign;
+let managedPob;
 function registerIpc() {
   appIpc.registerAppIpc();
   campaign = require('./campaign/campaign-host.cjs').registerCampaign({ dataDir: app.getPath('userData'), log: dlog });
   const mock = process.env.LODESTAR_COPILOT_MOCK === '1';
+  // The PoB2 copy the app downloads and keeps (D36); only used when the player picks it as the origin.
+  managedPob = require('./app/pob-managed-host.cjs').createManagedPob({ mock });
   let host, startupError;
   if (!mock) {
     try {
-      // The Build Lab keeps its own builds (<userData>/copilot/builds); the PoB2 folder is the one saved on its screen,
-      // then LODESTAR_POB_PATH, then automatic discovery.
+      // The Build Lab keeps its own builds (<userData>/copilot/builds); the PoB2 folder is the managed copy when the
+      // player chose it, else the one saved on its screen, then LODESTAR_POB_PATH, then automatic discovery.
       host = require('./copilot/app-host.cjs').createCopilotHost({
         userDataDir: app.getPath('userData'),
         safeStorage,
         log: dlog,
         fetchImpl: (url, init) => net.fetch(url, init),
         importer: require('./copilot/site-importer.cjs').createSiteImporter({ log: dlog }),
+        copilotOptions: { pobPath: () => managedPob.pobPath(host?.config.get().pobPath) },
       });
     } catch (err) {
       startupError = String(err.message).split('\n')[0];
@@ -77,8 +81,12 @@ function registerIpc() {
     host,
     startupError,
     mock,
+    backgroundChecks: true,
+    managedPob,
     dataDir: path.join(app.getPath('userData'), 'copilot'),
   });
+  managedPob.attach({ host, busy: stopCopilot.busy });
+  require('./pob/pob-managed-ipc.cjs').registerPobManaged({ ipcMain, shared, manager: managedPob.manager, pickFolder: managedPob.pickFolder });
 }
 
 app.on('second-instance', () => mainWindow.showMain());
@@ -101,6 +109,7 @@ app.on('web-contents-created', (_e, wc) => {
 app.on('before-quit', () => {
   shared.quitting = true;
   campaign?.stop();
+  void managedPob?.manager.dispose();
   void stopCopilot?.();
 });
 
@@ -121,6 +130,7 @@ app.whenReady().then(() => {
   registerIpc();
   mainWindow.createMainWindow();
   campaign.start();
+  managedPob.manager.start();
 
   shared.updater = new Updater((st) => mainWindow.send('update:status', st), dlog);
   const autoCheck = () => {

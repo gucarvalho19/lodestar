@@ -92,6 +92,36 @@ function parseConfigInputs(xml) {
   return out;
 }
 
+/** Title of the custom modifier block that holds hypothetical modifiers of a lab change (copilot_bridge.lua). */
+const HYPOTHETICAL_BLOCK = 'Lodestar hypothetical';
+
+/** Custom modifier blocks of the active Configuration set: [{ title, enabled, lines }] (PoB2's "Custom Modifiers"). */
+function parseCustomModifiers(xml) {
+  const text = String(xml || '');
+  const cfg = text.match(/<Config\b([^>]*)>([\s\S]*?)<\/Config>/);
+  if (!cfg) return [];
+  const active = attrsOf(cfg[1]).activeConfigSet || '1';
+  let body = cfg[2];
+  const sets = [...body.matchAll(/<ConfigSet\b([^>]*)>([\s\S]*?)<\/ConfigSet>/g)];
+  if (sets.length) {
+    const hit = sets.find((s) => attrsOf(s[1]).id === active) || sets[0];
+    body = hit[2];
+  }
+  const out = [];
+  for (const m of body.matchAll(/<CustomModifierBlock\b([^>]*)>([\s\S]*?)<\/CustomModifierBlock>/g)) {
+    const a = attrsOf(m[1]);
+    const lines = decodeXml(m[2]).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length) out.push({ title: a.title || 'Default', enabled: a.enabled !== 'false', lines });
+  }
+  return out;
+}
+
+/** Hypothetical modifier lines a saved build carries (the Lodestar block of its Custom Modifiers), [] when none. */
+function hypotheticalLines(xml) {
+  const block = parseCustomModifiers(xml).find((b) => b.title === HYPOTHETICAL_BLOCK && b.enabled);
+  return block ? block.lines : [];
+}
+
 /**
  * Puts an item (PoB raw text) in a slot of the active item set and returns the new XML. Everything else in the file
  * stays byte-identical. Equipment slots only (jewel sockets live in the tree spec).
@@ -137,5 +167,8 @@ module.exports = {
   parsePlayerStats,
   parseBuildAttrs,
   parseConfigInputs,
+  parseCustomModifiers,
+  hypotheticalLines,
+  HYPOTHETICAL_BLOCK,
   setSlotItem,
 };

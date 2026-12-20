@@ -457,9 +457,10 @@ de item; `dismissPobChange()` só na janela principal.
 
 ```json
 {
-  "pob": { "path": "<pasta do PoB2>", "version": "0.27.0", "tested": "newer", "tested_latest": "0.26.0",
+  "pob": { "path": "<pasta do PoB2>", "version": "0.28.0", "tested": "newer", "tested_latest": "0.27.0",
            "build_planner_export": true, "build_planner_export_since": "0.24.0" },
-  "pobChange": { "from": "0.26.0", "to": "0.27.0", "at": "2026-12-15T12:00:00.000Z" }
+  "pobChange": { "from": "0.26.0", "to": "0.28.0", "at": "2026-12-15T12:00:00.000Z",
+                 "quest_rewards": { "code": "QUEST_REWARDS_NOT_ALLOCATED", "builds": 2, "names": ["…", "…"] } }
 }
 ```
 
@@ -558,7 +559,7 @@ O mock devolve `pob` e `pobChange` em `status()`, atende `dismissPobChange()` e 
 `get_engine_status`, `list_skills`, `validate_build` e `export_build_planner` com a forma real dos campos desta seção.
 
 - **Versão do PoB2 simulado:** é o primeiro número de versão escrito no caminho da pasta do PoB2 nas configurações.
-  Salve a pasta como `C:\PoB2-0.27.0` para ver `newer`, `C:\PoB2-0.23.0` para `older` com
+  Salve a pasta como `C:\PoB2-0.28.0` para ver `newer`, `C:\PoB2-0.23.0` para `older` com
   `build_planner_export: false`, `C:\PoB2-0.26.0` para `yes`. Sem número no caminho vale
   `LODESTAR_COPILOT_MOCK_POB_VERSION`, e sem ela 0.26.0. O mock não lê a pasta: o Validar continua sendo o do app.
 - **Troca de versão:** salvar um caminho com outro número é uma troca: `pobChange` vem preenchido até
@@ -572,7 +573,7 @@ O mock devolve `pob` e `pobChange` em `status()`, atende `dismissPobChange()` e 
 
 ### Quando sair uma versão nova do PoB2 (para quem mantém o backend)
 
-Rode os testes com o motor contra a versão nova (`como-testar.md` › "PoB2 0.25.0 e 0.26.0"), acerte o que mudou e
+Rode os testes com o motor contra a versão nova (`build-lab.md` §4.5, "Conferir uma versão nova do PoB2"), acerte o que mudou e
 acrescente a versão em `TESTED_POB_VERSIONS` (`main/src/pob/pob-versions.cjs`). É o único lugar; `test:copilot-core`
 tem a lista escrita e precisa mudar junto. A lista vai dentro do app: uma versão nova conferida chega ao jogador numa
 release do Lodestar.
@@ -654,6 +655,34 @@ computador e nenhuma chave real é conferida:
 - Com o interruptor ligado e chave salva, as duas ferramentas existem. Uma mensagem com "poe2db" no chat faz o modelo
   simulado chamar `get_poe2db_page`: a página é sempre a mesma, inventada (nada do poe2db.tw), "copiada" duas horas
   antes do pedido, e custa 1 crédito na primeira leitura (`usage` conta).
+
+## 2.5 Base de conhecimento: frescor, "Verificar agora" e aviso de versão nova (D34)
+
+O que é e de onde vem: [`build-lab.md`](build-lab.md) §4.4 e [`dados.md`](dados.md) fonte 9. Tela:
+`ui/src/features/settings/KnowledgeBlock.tsx` (bloco em Configurações → Fontes de dados e o aviso `KnowledgeNotice`).
+
+| Membro | Canal | O que faz |
+|---|---|---|
+| `status()` → `Status.freshness` | `copilot:status` | O estado inteiro (tipo `Freshness`), lido do que está salvo: pedir o status não vai à rede. `null` quando o backend não tem o serviço. |
+| `save(config)` com `config.freshness: boolean` | `copilot:save` | Liga ou desliga as conferências em segundo plano. Campo opcional: uma tela que não o manda mantém o valor salvo. Padrão ligado. |
+| `freshness.check()` | `copilot:freshness-check` | "Verificar agora": manda as fontes ligadas conferirem, espera e devolve o `Status` novo. Nunca falha: fonte que não respondeu fica `unknown` com `reason` e `error`. Só a janela principal. |
+| `freshness.dismiss()` | `copilot:freshness-dismiss` | O jogador fechou o aviso: o que é mais novo agora deixa de ser novidade. Devolve o `Status` novo. Só a janela principal. |
+| `freshness.listen(fn)` | `copilot:freshness-changed` | Avisa, sem dados, que uma conferência terminou; a tela lê o status de novo (`useFreshnessSync` em `settings/lib.ts`). |
+
+Campos de `Freshness` que a tela usa: `enabled` (o interruptor), `active` (Build Lab ligado), `checking`,
+`checked_at`, `next_check_at`, `interval_hours`; por fonte (`game`, `pob`, `repoe`) `status` (`current`, `behind`,
+`unknown`, `off`), `reason`, `stale`, `local`, `latest`, `checked_at`, `error`; `patches_after_pob`
+(`{ basis, patches[] }` com `relation` `after`, `same_day` ou `date_unknown`); `recent_patches`; `announcements`;
+`pob.changes` (linhas do changelog do PoB2 publicado); `notice` (`{ patches[], pob }` ou `null`).
+
+O backend manda códigos e a tela escreve o texto (D21): `kb.*` em `ui/src/features/settings/text.ts`, pt-BR e en.
+A situação não usa verde nem vermelho (`ui/DESIGN.md`): "há versão nova" é âmbar, "não conferido" é cinza tracejado.
+
+O host (`createCopilotHost`) expõe `host.freshness = { state, start, check, dismissNotice, onChange }` e não começa
+conferência sozinho: quem chama `start()` é o `copilot-ipc.cjs`, quando a janela principal pede o status ou salva a
+configuração, e só se `registerCopilot` recebeu `backgroundChecks: true` (o `main.cjs` passa). O backend simulado
+(`LODESTAR_COPILOT_MOCK=1`) roda os serviços de verdade sobre páginas inventadas e já abre com um aviso para a tela
+poder ser vista.
 
 ## 3. Ferramentas
 
