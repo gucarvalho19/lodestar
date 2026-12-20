@@ -473,10 +473,11 @@ com `stale: true`.
   **Inferido:** pode diferir em um dia da data que a GGG considera (a página não traz fuso).
 - **Direitos:** o texto é da Grinding Gear Games. Fica só no cache do jogador; nada dele entra no repositório nem no
   instalador, e os testes usam posts inventados.
-- **Não verificado (2026-12-20):** o caminho real do código do app até o Firecrawl. O formato das páginas foi
-  observado pelo conector do Firecrawl da sessão de trabalho, não pelo `forum.cjs`; o teste
-  `test:copilot-forum-live` está escrito e **não foi rodado** (não havia chave no ambiente). Para conferir:
-  `LODESTAR_FIRECRAWL_KEY=<chave> npm run test:copilot-forum-live` (gasta até 2 créditos).
+- **Observado com rede real em 2026-12-20** (`LODESTAR_FIRECRAWL_KEY=<chave> npm run test:copilot-forum-live`, rodado
+  pelo coordenador com uma chave do dono): o `forum.cjs` leu a lista e a nota mais nova pelo Firecrawl. 20 notas na
+  lista, a mais nova o 1.0.0c hotfix 5, de 2026-12-17; 2 créditos gastos; 2 pedidos, os dois só a
+  `api.firecrawl.dev`. **Não verificado:** o app empacotado com a fonte ligada e uma recusa real do site ou do
+  Firecrawl (coberta só com rede simulada).
 
 ## Ferramentas
 
@@ -548,7 +549,8 @@ Erros usam `CopilotError(code, message, details)`: `UNAVAILABLE` (serviço ou Po
   401; pausa de 24 h nas recusas; sem rede; ligação no `createCopilot`. 12 testes (28 no comando) em 2026-12-20.
 - `npm run test:copilot-forum-live` (`scripts/test-copilot-forum-live.mjs`): opcional, rede real, precisa de
   `LODESTAR_FIRECRAWL_KEY` (pula com aviso sem ela) e **gasta até 2 créditos**: a lista e a nota mais nova, só pelo
-  Firecrawl; falha se algum pedido for a outro host. **Não rodado em 2026-12-20.**
+  Firecrawl; falha se algum pedido for a outro host. Rodado em 2026-12-20 pelo coordenador com uma chave do dono:
+  passou (20 notas na lista, a mais nova 1.0.0c hotfix 5 de 2026-12-17, 2 créditos, 2 pedidos).
 - `npm run test:copilot-market` (`scripts/test-copilot-market.mjs`): `fetch` falso com respostas gravadas do poe.ninja
   (`scripts/fixtures/copilot-market/`, cortadas de respostas reais de 2026-12-14): cache em memória e disco, idade, TTL,
   refresh mínimo, erro de rede com e sem cache, 429 com `Retry-After`, `X-Rate-Limit` restrito, hosts fechados, conversão,

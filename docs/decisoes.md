@@ -1751,21 +1751,24 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   chave e posts inventados): sem chave não pede nada, desligado não pede nada, teto diário, 402, 429 e 401 com as
   pausas, recusa do site com pausa de 24 horas gravada, origem por trecho, hotfix só do fórum no frescor.
   `test:copilot-host` 17/17 (ligada por padrão, nada sem a chave, "desligado" salvo continua desligado),
-  `test:copilot-ui` com o caso do fórum no backend simulado, `-core` 41/41, `-agent` 55/55, `-knowledge` 35/35,
+  `test:copilot-ui` com o caso do fórum no backend simulado, `-core` 42/42 (41 antes do merge do Full DPS, PR #28), `-agent` 55/55, `-knowledge` 35/35,
   `test:security` 18/18, `check:ipc`, `check:i18n`, `ui:lint` e `build` passando. A pesquisa do formato das páginas
   gastou **8 créditos** do Firecrawl (conector da sessão de trabalho) e 9 pedidos diretos, estes antes da decisão
   final e só a `robots.txt`, Termos, índice e lista do fórum antigo, a casca do site novo e o feed.
-- **Não verificado:** **o caminho real do código do app até o Firecrawl.** O formato foi visto pelo conector da
-  sessão, não pelo `forum.cjs`, e o teste com rede real está escrito e **não foi rodado**: não havia chave no
-  ambiente e o dono mandou não buscar chave em outro lugar. Para conferir (até 2 créditos):
-  `LODESTAR_FIRECRAWL_KEY=<chave> npm run test:copilot-forum-live`. Também não conferido: o app empacotado com a
-  fonte ligada.
+- **Observado com rede real (2026-12-20):** o caminho do código do app até o Firecrawl. O coordenador rodou
+  `LODESTAR_FIRECRAWL_KEY=<chave> npm run test:copilot-forum-live` com uma chave do dono e o teste passou: o
+  `forum.cjs` leu **20 notas na lista**, a mais nova o **1.0.0c hotfix 5, de 2026-12-17**, e a nota dela, com **2
+  créditos** e **2 pedidos, os dois só a `api.firecrawl.dev`** (nenhum pedido a outro host). Antes disso o formato
+  só tinha sido visto pelo conector do Firecrawl da sessão de trabalho.
+- **Não verificado:** o app empacotado com a fonte ligada; a leitura dentro do app aberto com uma chave de verdade
+  (a tela foi conferida com o backend simulado); uma recusa real do site ou do Firecrawl (coberta só com rede
+  simulada).
 - **Inferido:** a data de um post é o dia do calendário escrito no atributo `title` da página, no fuso de quem
   renderizou; pode diferir em um dia da data que a GGG considera. O Firecrawl, ao renderizar, chama a API interna
   do site pelo navegador dele; o app não a vê.
 - **Desconhecido:** como a lista se comporta com mais de 20 posts (hoje cabe tudo numa página; se paginar, o app só
   vê a primeira); se a GGG edita uma nota depois de publicar (uma nota guardada não é lida de novo); se o Firecrawl
   ou a GGG passam a recusar essa leitura; se a GGG daria aprovação por escrito a um pedido formal.
-- **Pendente (decisões do dono):** rever a ressalva do padrão ligado; rodar o teste com rede real; pedir ou não a
+- **Pendente (decisões do dono):** rever a ressalva do padrão ligado; pedir ou não a
   aprovação por escrito da GGG; `docs/POLITICAS_GGG.md` continua descrevendo o Guia inteiro (D27) e não cita esta
   exceção.

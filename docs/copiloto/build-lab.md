@@ -234,7 +234,7 @@ cache e licenças estão em [`dados.md`](dados.md), fontes 9 e 10.
   link "Ver as notas oficiais no fórum", que abre no navegador e funciona com tudo desligado. IPC: `config.forum` e
   `Status.forum` (tipo `ForumStatus`). Testes: os casos do fórum em `npm run test:copilot-patches` (Firecrawl
   simulado, posts inventados) e `npm run test:copilot-forum-live` (rede real, com `LODESTAR_FIRECRAWL_KEY`, até 2
-  créditos; **não rodado em 2026-12-20**).
+  créditos; passou em 2026-12-20 com uma chave do dono: 20 notas na lista, a mais nova 1.0.0c hotfix 5).
 - **O que o agente recebe sem pedir:** o campo `knowledge_freshness` no `<app_context>` de cada mensagem
   (`agent/agent.cjs`, texto montado por `freshness.contextNote()`): patch mais novo e data, PoB2 local e, se houver, o
   publicado, e os patches depois do PoB2. Não é gravado na conversa. O prompt de sistema (`agent/system-prompt.md`)
