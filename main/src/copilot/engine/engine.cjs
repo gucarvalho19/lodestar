@@ -72,6 +72,18 @@ function unrecognizedGemWarnings(gems, pobVersion) {
   ];
 }
 
+/**
+ * The build lists Full DPS skills and PoB2 produced no number for Full DPS (not-a-number: a listed skill has no rate
+ * PoB2 can use, a triggered bolt for one). The primary damage is then the main skill's own figure (pob-verdict.cjs).
+ */
+function fullDpsWarnings(info, raw) {
+  const listed = Array.isArray(info?.full_dps_skills) ? info.full_dps_skills.filter((s) => String(s).trim()) : [];
+  if (!listed.length || !raw || !('FullDPS' in raw) || raw.FullDPS !== null) return [];
+  return [
+    `FULL_DPS_NOT_A_NUMBER: PoB2 did not produce a number for Full DPS (skills listed: ${listed.join(', ')}); a skill in that sum has no rate PoB2 can use. The damage reported is the main skill's own figure, not the sum.`,
+  ];
+}
+
 /** A poe.ninja character link or a poe.ninja PoB link, as classifyInput (main/src/follow/import-input.cjs) reads it. */
 /** Hypothetical modifier lines as the engine takes them: trimmed, one per entry, capped. */
 function modifierLines(value) {
@@ -561,7 +573,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       scenario: data.scenario || null,
       custom_modifiers: data.config?.custom_modifiers || null,
       quest_rewards: questRewards,
-      build_warnings: [...(questLine ? [questLine] : []), ...unrecognizedGemWarnings(unrecognizedGems, pob.version), ...hypotheticalWarnings(hypothetical)],
+      build_warnings: [...(questLine ? [questLine] : []), ...unrecognizedGemWarnings(unrecognizedGems, pob.version), ...fullDpsWarnings(data.build, data.metrics), ...hypotheticalWarnings(hypothetical)],
       slots: data.slots || [],
       presets: data.presets || {},
       tree: data.tree || null,
@@ -885,9 +897,11 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
           throw err;
         }
         const xml = xmlFromText(made.xml);
-        const label = `${made.ascendancy || made.class} Lv ${made.level}`;
-        const out = await storeNewBuildUnlocked({ fetched: { kind: 'created', url: null }, xml, name: String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120) || `${label} (new)`, activate, created: true });
-        return { ...out, created: { class: made.class, ascendancy: made.ascendancy || null, level: made.level, tree_version: made.tree_version || null }, source: sourceLabel(pob), as_of: iso(now()) };
+        // No name given: only what PoB2 knows (ascendancy or class, and the level), no word of any language (D21). The
+        // screen writes its own default name in the player's language and sends it; default_name tells the caller.
+        const given = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const out = await storeNewBuildUnlocked({ fetched: { kind: 'created', url: null }, xml, name: given || `${made.ascendancy || made.class} ${made.level}`, activate, created: true });
+        return { ...out, created: { class: made.class, ascendancy: made.ascendancy || null, level: made.level, tree_version: made.tree_version || null, ...(given ? {} : { default_name: true }) }, source: sourceLabel(pob), as_of: iso(now()) };
       }),
 
     listBuilds() {

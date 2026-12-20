@@ -154,6 +154,9 @@ export const PT: Record<string, string> = {
   // scenarios and hypothetical modifiers (D35)
   'mx.title': 'Matriz de cenários',
   'mx.size': 'linhas {rows} · cenários {cols}',
+  'mx.measured': '{m} de {t} células medidas',
+  'mx.notVerified': '{n} não verificadas',
+  'mx.notMeasured': '{n} não medidas',
   'mx.scenario': 'Cenário',
   'mx.variant': 'Variante',
   'mx.base': 'Build como está',
@@ -381,6 +384,9 @@ export const EN: Record<string, string> = {
   // scenarios and hypothetical modifiers (D35)
   'mx.title': 'Scenario matrix',
   'mx.size': 'rows {rows} · scenarios {cols}',
+  'mx.measured': '{m} of {t} cells measured',
+  'mx.notVerified': '{n} not verified',
+  'mx.notMeasured': '{n} not measured',
   'mx.scenario': 'Scenario',
   'mx.variant': 'Variant',
   'mx.base': 'Build as it is',

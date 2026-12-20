@@ -357,6 +357,8 @@ export interface ScenarioMatrix extends Sourced {
   scenarios: MatrixScenario[];
   rows: MatrixRow[];
   hypothetical: boolean;
+  /** Cells PoB2 calculated; `not_verified` of them left out a line or key it did not read. Older runs have none. */
+  counts?: { cells: number; measured: number; not_verified: number; not_measured: number };
 }
 
 /** `get_scenario_matrix({ list: true })` (`lab/scenarios.cjs` `listRuns`). */

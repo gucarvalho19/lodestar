@@ -27,7 +27,8 @@ export interface BuildClasses extends Sourced {
 /** `create_build`: an empty build from scratch, saved as r1. */
 export interface CreateBuildResult extends Sourced {
   build: BuildRef;
-  from_scratch: { class: string; ascendancy: string | null; level: number; tree_version: string | null };
+  /** `default_name`: no name was sent, so the backend used '<ascendancy or class> <level>' (no word of any language). */
+  from_scratch: { class: string; ascendancy: string | null; level: number; tree_version: string | null; default_name?: boolean };
   empty: boolean;
   summary?: { main_skill?: string | null; level?: number | null; class?: string | null; ascendancy?: string | null };
 }

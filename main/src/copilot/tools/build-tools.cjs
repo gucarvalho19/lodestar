@@ -712,7 +712,7 @@ function createTools() {
           class: { type: 'string', minLength: 3, maxLength: 40, description: "Class name as in list_build_classes, e.g. 'Ranger'." },
           ascendancy: { type: 'string', maxLength: 60, description: "Ascendancy of that class (optional; 'None' or omitted = no ascendancy yet)." },
           level: { type: 'integer', minimum: 1, maximum: 100, description: 'Character level (default 1). It is what the passive point budget and the gem levels are checked against.' },
-          name: { type: 'string', maxLength: 120, description: 'Display name (default: class or ascendancy + level).' },
+          name: { type: 'string', maxLength: 120, description: "Display name, written in the player's language (e.g. the idea of the build). Omitted: the ascendancy or class and the level, such as 'Stormweaver 60', and from_scratch.default_name is true." },
           activate: { type: 'boolean', default: true, description: 'Make it the active build (default true).' },
         },
         ['class'],

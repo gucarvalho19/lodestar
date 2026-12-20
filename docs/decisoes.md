@@ -1348,6 +1348,20 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     também só existe se o jogador disser.
   - **Tela:** a progressão por marcos e a edição de cenários salvos ainda são só pela conversa; a matriz tem tela.
   - Joias, passivas de conjunto de armas e nós de joia não foram exercitados na build do zero.
+- **Correções depois da integração (2026-12-20, PR #26):**
+  - **Observado:** com o suporte Living Lightning o PoB2 0.26.0 devolve o Full DPS sem número (não numérico, que
+    chega como `null` no JSON). `resolvePrimaryMetric` (`main/src/pob/pob-verdict.cjs`) escolhia o Full DPS só por a
+    chave existir, e `num()` em `engine/metrics.cjs` e `optimize/common.cjs` lia `null` como 0: a revisão salva
+    mostrava "FullDPS 0" enquanto a mesma revisão, medida ao aplicar a mudança ou num marco, mostrava o TotalDPS
+    (nesse caminho o `null` se perde ao passar pelo Lua). Agora o Full DPS só é o dano principal quando o PoB2 deu um
+    número, e maior que zero se a habilidade principal causa dano; `null` fica `null`; a resposta avisa
+    `FULL_DPS_NOT_A_NUMBER`. Builds com Full DPS numérico não mudam.
+  - O resumo da matriz contava só as células `simulated`; as `unsupported` também são calculadas pelo PoB2. Agora
+    `counts` separa medidas, não verificadas e não medidas, e o texto do resumo diz as três.
+  - O nome padrão de uma build nova deixou de ter palavra em inglês no backend (`Stormweaver 60`, com
+    `from_scratch.default_name`); a tela escreve o nome padrão nos dois idiomas.
+  - **Inferido:** o Full DPS sem número é um defeito do PoB2 nessa combinação (as entradas "Living Bolt" da soma não
+    têm DPS), não uma escolha do jogador.
 - **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por
   confirmação; (b) a regra prática dos pontos de ascendência, ou pedir sempre ao jogador; (c) o cenário parte das
   chaves `pob_config` já salvas na configuração de simulação global (hoje parte; a alternativa é ignorá-las);

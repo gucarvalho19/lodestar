@@ -91,7 +91,10 @@ function matrixForModel(run) {
         ...(c.reasons?.length ? { reasons: c.reasons } : {}),
       };
     });
-  const measured = run.cells.filter((c) => c.status === 'simulated').length;
+  // 'unsupported' cells were measured too: PoB2 calculated them and left out the line or key it did not read.
+  const notVerified = run.cells.filter((c) => c.status === 'unsupported').length;
+  const measured = run.cells.filter((c) => c.status === 'simulated').length + notVerified;
+  const counts = { cells: run.cells.length, measured, not_verified: notVerified, not_measured: run.cells.length - measured };
   return {
     matrix: run.id,
     title: run.title,
@@ -117,7 +120,12 @@ function matrixForModel(run) {
       cells: cellsOf(v.id),
     })),
     hypothetical: !!run.hypothetical,
-    summary: `${measured} of ${run.cells.length} cells measured by PoB2: ${run.variants.length} row(s) x ${run.scenarios.length} scenario(s)${run.hypothetical ? ' (includes hypothetical modifiers)' : ''}`,
+    counts,
+    summary:
+      `${measured} of ${run.cells.length} cells measured by PoB2` +
+      (notVerified ? `, ${notVerified} of them not verified (a modifier line or config key PoB2 did not read is left out of their numbers)` : '') +
+      (counts.not_measured ? `, ${counts.not_measured} not measured (skipped, invalid or failed)` : '') +
+      `: ${run.variants.length} row(s) x ${run.scenarios.length} scenario(s)${run.hypothetical ? ' (includes hypothetical modifiers)' : ''}`,
     notes: [
       'Every cell was calculated by PoB2: the base revision loaded under that scenario, and each variant applied again on it under the same scenario. vs_base compares a variant with the base in the SAME scenario; vs_reference compares a cell with the same row in the first scenario.',
       "A cell or scenario with status 'unsupported' has a modifier line or a config key PoB2 did not read: its numbers do not include it. Say \"not verified\", never \"does not work\".",
