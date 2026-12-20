@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('exilado', {
       clearOrphan: (req) => ipcRenderer.invoke('copilot:notes-clear-orphan', req),
       listen: on('copilot:notes-changed'),
     },
+    // Knowledge base freshness (D34): "check now", closing the notice, and the signal that a check ended.
+    freshness: {
+      check: () => ipcRenderer.invoke('copilot:freshness-check'),
+      dismiss: () => ipcRenderer.invoke('copilot:freshness-dismiss'),
+      listen: on('copilot:freshness-changed'),
+    },
   },
   // Campaign tracker (D33). The HUD window uses only hud.ready, hud.command and hud.onSnapshot.
   campaign: {

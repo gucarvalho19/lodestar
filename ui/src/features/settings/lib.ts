@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Config, NotesChange, NotesResult, NoteTarget, Provider, Status } from '@ipc/copilot';
 import type { T } from '@/i18n/i18n';
@@ -22,6 +23,12 @@ export function useStatusAction() {
     mutationFn: (run: () => Promise<Status>) => run(),
     onSuccess: (s) => qc.setQueryData(STATUS_KEY, s),
   });
+}
+
+/** A check of the knowledge base ended in the main process (also the background ones): read the status again. */
+export function useFreshnessSync() {
+  const qc = useQueryClient();
+  useEffect(() => copilot().freshness?.listen(() => void qc.invalidateQueries({ queryKey: STATUS_KEY })), [qc]);
 }
 
 /** Saves the config with only `patch` changed; the rest is what the backend has now. */

@@ -2,7 +2,7 @@
 // skills, items and numbers are not game data and must stay that way (CLAUDE.md, clean-room and GGG rules).
 // It answers the same shapes as the real tools (see ./tool-types.ts) so screens built against it work in the app.
 // Tools it does not know answer `ok: false` with code MOCK_UNSUPPORTED: add them here when a screen needs them.
-import type { Args, Config, ErrorDetails, EventData, Note, NotesChange, Status, Turn } from '@ipc/copilot';
+import type { Args, Config, ErrorDetails, EventData, Freshness, Note, NotesChange, Status, Turn } from '@ipc/copilot';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
 import type { BuildRow, BuildSummary, CalcStats } from './tool-types';
 
@@ -261,6 +261,7 @@ export function createMockBridge(): ExiladoBridge {
       enabled: !firstRun,
       wiki: true,
       repoe: true,
+      freshness: true,
       poe2db: false,
       provider: firstRun ? '' : 'claude-code',
       model: firstRun ? '' : 'sonnet',
@@ -283,6 +284,47 @@ export function createMockBridge(): ExiladoBridge {
         : { id: 'openai-compatible', ready: false, reasonCode: 'NO_API_KEY' },
   ];
 
+  // Knowledge base (D34): invented versions and dates, the same fields as the app. A newer PoB2 is "published" and one
+  // "patch" came out after the simulated PoB2; the notice shows until dismissed. Nothing is asked to any site.
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString();
+  const patch = (version: string, ago: number) => ({ version, release_date: day(ago).slice(0, 10), url: `https://www.poe2wiki.net/wiki/Version_${version}` });
+  const freshnessListeners = new Set<(p: Record<string, never>) => void>();
+  const freshness = (c: Config): Freshness => {
+    const kb = store.get<{ checked: string | null; seenGame: string; seenPob: string }>('freshness', { checked: day(0.1), seenGame: '9.1.0b', seenPob: '' });
+    const on = c.freshness !== false;
+    const active = c.enabled && !!c.provider;
+    const patches = [patch('9.1.0c', 2), patch('9.1.0b', 5), patch('9.1.0', 12)];
+    const pobUrl = 'https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases/tag/v9.9.0';
+    const source = { stale: false, checked_at: kb.checked, error: null, reason: null };
+    const local = c.pobPath ? { version: '0.26.0', date: day(4).slice(0, 10) } : null;
+    return {
+      enabled: on,
+      active,
+      checking: false,
+      checked_at: kb.checked,
+      next_check_at: on && active ? new Date(Date.now() + 6 * 3600_000).toISOString() : null,
+      interval_hours: 6,
+      game: { ...source, status: c.wiki ? 'current' : 'off', reason: c.wiki ? null : 'SOURCE_OFF', latest: patches[0]!, patches_known: 3, notes_saved: 3, source: 'Path of Exile 2 Wiki (simulado)', license: 'CC BY-NC-SA 3.0' },
+      pob: {
+        ...source,
+        status: local ? 'behind' : 'unknown',
+        reason: local ? null : 'NO_POB',
+        local,
+        latest: { version: '9.9.0', date: day(1).slice(0, 10), url: pobUrl },
+        changes: local ? [{ version: '9.9.0', date: day(1).slice(0, 10), lines: ['--- New to Path of Building ---', '* MOCK: invented support for the 9.1.0c changes', '* MOCK: invented fix'], total_lines: 3 }] : [],
+        source: 'Path of Building 2 (simulado)',
+      },
+      repoe: c.repoe === false ? { ...source, status: 'off', reason: 'SOURCE_OFF', checked_at: null, local: null, latest: null } : { ...source, status: 'current', local: { versions: ['9.1.0'], tables: 1 }, latest: { version: '9.1.0' } },
+      patches_after_pob: local ? { basis: { pob_version: local.version, pob_date: local.date }, patches: [{ ...patches[0]!, relation: 'after' }] } : null,
+      recent_patches: patches.map((p, i) => ({ ...p, relation: !local ? 'unknown' : i === 0 ? 'after' : 'before' })),
+      announcements: { enabled: true, items: [{ id: '1', title: 'MOCK announcement about 9.1.0c', url: 'https://store.steampowered.com/news/app/0/view/1', date: day(2) }], fetched_at: kb.checked, error: null, source: 'Steam (simulado)' },
+      notice:
+        kb.seenGame !== '9.1.0c' || (local && kb.seenPob !== '9.9.0')
+          ? { patches: kb.seenGame !== '9.1.0c' ? [patches[0]!] : [], pob: local && kb.seenPob !== '9.9.0' ? { local: local.version, latest: '9.9.0', date: day(1).slice(0, 10), url: pobUrl } : null }
+          : null,
+    };
+  };
+
   const status = (): Status => {
     const c = config();
     const s = secrets();
@@ -301,6 +343,7 @@ export function createMockBridge(): ExiladoBridge {
           }
         : null,
       pobChange: null,
+      freshness: freshness(c),
       keys: ['anthropic', 'openai-compatible'].filter((p) => s[p]),
       models: { 'claude-code': 'sonnet', anthropic: 'claude-sonnet-simulado', 'openai-compatible': '' },
       providers: readiness(c),
@@ -543,6 +586,22 @@ export function createMockBridge(): ExiladoBridge {
     copilot: {
       status: async () => status(),
       dismissPobChange: async () => status(),
+      freshness: {
+        check: async () => {
+          await wait(900);
+          store.set('freshness', { ...store.get('freshness', { seenGame: '9.1.0b', seenPob: '' }), checked: now() });
+          for (const cb of freshnessListeners) cb({});
+          return status();
+        },
+        dismiss: async () => {
+          store.set('freshness', { checked: store.get<{ checked: string | null }>('freshness', { checked: now() }).checked, seenGame: '9.1.0c', seenPob: '9.9.0' });
+          return status();
+        },
+        listen: (cb) => {
+          freshnessListeners.add(cb);
+          return () => freshnessListeners.delete(cb);
+        },
+      },
       providers: async () => ['claude-code', 'anthropic', 'openai-compatible'],
       save: async (cfg, key) => {
         await wait(260);

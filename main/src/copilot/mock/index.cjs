@@ -30,6 +30,73 @@ function createMockPoe2db({ dataDir, enabled, getKey }) {
   };
   return createPoe2db({ dataDir: path.join(dataDir || require('node:os').tmpdir(), 'mock-poe2db'), fetchImpl, enabled, getKey, sleep: async () => {} });
 }
+/**
+ * The knowledge-base freshness of the simulated backend (D34): the real services (knowledge/patches.cjs,
+ * pob-release.cjs, freshness.cjs) over a network that does not exist. Nothing leaves the computer; every version,
+ * date, note and changelog line is invented here (nothing from the wiki, Steam or the PoB2 repository). The made-up
+ * state is the interesting one: a PoB2 newer than the simulated one is "published", and two "patches" came out after
+ * the simulated PoB2.
+ */
+function createMockFreshness({ dataDir, pobVersion, enabled }) {
+  const { createWiki } = require('../knowledge/wiki.cjs');
+  const { createPatches } = require('../knowledge/patches.cjs');
+  const { createPobRelease } = require('../knowledge/pob-release.cjs');
+  const { createFreshness } = require('../knowledge/freshness.cjs');
+  const day = (ago) => new Date(Date.now() - ago * 86_400_000);
+  const long = (d) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const short = (d) => d.toISOString().slice(0, 10);
+  const VERSIONS = [
+    ['9.1.0c', 2, '<h3>Skill Changes</h3><ul><li>Mock Nova: invented radius lowered to 6 units.</li></ul><h3>Bug Fixes</h3><ul><li>Fixed an invented crash in the mock hideout.</li></ul>'],
+    ['9.1.0b', 5, '<ul><li>Fixed Mock Dart not showing its invented trail.</li></ul>'],
+    ['9.1.0', 12, '<h3>Skill Changes</h3><ul><li>Mock Nova: now has an invented radius of 7 units.<ul><li>Its invented cooldown is 2 seconds.</li></ul></li><li>Mock Dart: deals 12% more invented damage.</li></ul>'],
+  ];
+  const pages = Object.fromEntries(
+    VERSIONS.map(([v, ago, body], i) => [
+      `Version ${v}`,
+      { pageid: 100 + i, revid: 1000 + i, timestamp: day(ago).toISOString(), html: `<table class="wikitable successionbox"><tr><td><b>${v}</b><br />${long(day(ago))}</td></tr></table><h2>Patch notes</h2><p>MOCK note, invented by the simulated backend.</p>${body}` },
+    ]),
+  );
+  pages['Version history'] = { pageid: 99, revid: 999, timestamp: day(2).toISOString(), html: `<ul>${VERSIONS.map(([v, ago]) => `<li>${long(day(ago))} - Version ${v}</li>`).join('')}</ul>` };
+  const published = '9.9.0';
+  const reply = (status, text) => new Response(text, { status });
+  const fetchImpl = async (url) => {
+    const u = new URL(url);
+    if (u.hostname === 'www.poe2wiki.net') {
+      if (u.searchParams.get('generator') === 'allpages') {
+        return reply(200, JSON.stringify({ batchcomplete: true, query: { pages: Object.entries(pages).map(([title, p]) => ({ pageid: p.pageid, title, revisions: [{ revid: p.revid, timestamp: p.timestamp }] })) } }));
+      }
+      const hit = Object.entries(pages).find(([, p]) => String(p.revid) === u.searchParams.get('oldid'));
+      return reply(200, JSON.stringify(hit ? { parse: { title: hit[0], pageid: hit[1].pageid, revid: hit[1].revid, text: hit[1].html } } : { error: { code: 'nosuchrevid' } }));
+    }
+    if (u.hostname === 'api.steampowered.com') {
+      return reply(200, JSON.stringify({ appnews: { newsitems: [{ gid: '1', title: 'MOCK announcement about 9.1.0c', url: 'https://store.steampowered.com/news/app/0/view/1', author: 'mock', contents: 'Invented by the simulated backend.', date: Math.floor(day(2).getTime() / 1000) }] } }));
+    }
+    if (u.pathname.endsWith('/manifest.xml')) return reply(206, `<PoBVersion>\n\t<Version number="${published}" />`);
+    if (u.pathname.endsWith('/changelog.txt')) {
+      return reply(206, `VERSION[${published}][${short(day(1)).replace(/-/g, '/')}]\n\n--- New to Path of Building ---\n* MOCK: invented support for the 9.1.0c changes\n* MOCK: invented fix\n\nVERSION[${pobVersion}][${short(day(9)).replace(/-/g, '/')}]\n\n* MOCK: older invented entry\n`);
+    }
+    return reply(404, 'mock');
+  };
+  const root = path.join(dataDir || require('node:os').tmpdir(), 'mock-freshness');
+  // A first run starts as if the player had last seen 9.1.0b, so the "new patch" notice has something to show.
+  const seen = path.join(root, 'copilot', 'freshness.json');
+  try {
+    if (!fs.existsSync(seen)) {
+      fs.mkdirSync(path.dirname(seen), { recursive: true });
+      fs.writeFileSync(seen, JSON.stringify({ v: 1, checked_at: 0, attempted_at: 0, ack: { game: '9.1.0b', pob: null } }));
+    }
+  } catch {
+    /* without the file the first list is the starting point, as in the app */
+  }
+  const sleep = async () => {};
+  const wiki = createWiki({ dataDir: root, fetchImpl, sleep, userAgent: 'Lodestar-mock' });
+  const patches = createPatches({ dataDir: root, wiki, fetchImpl, sleep, userAgent: 'Lodestar-mock' });
+  const pobRelease = createPobRelease({ dataDir: root, fetchImpl, userAgent: 'Lodestar-mock' });
+  const repoe = { isEnabled: () => true, status: () => ({ enabled: true, game_version: '9.1.0', version_checked_at: new Date().toISOString(), tables: { keyword: { game_version: '9.1.0' } }, last_error: null }) };
+  const freshness = createFreshness({ dataDir: root, patches, pobRelease, repoe, pobInfo: () => ({ version: pobVersion, date: short(day(4)) }), enabled, active: () => true });
+  return { patches, freshness };
+}
+const PATCH_TOOLS = ['list_game_patches', 'get_patch_notes', 'search_patch_notes'];
 const initial = {
   dps: 48760,
   ehp: 14320,
@@ -88,7 +155,7 @@ const tools = [
 // version seen is kept in <dataDir>/mock-pob.json, as the engine keeps it in config.json. While the version is not a
 // checked one, the build has one gem the PoB2 "does not know" (list_skills, validate_build, export_build_planner).
 const MOCK_GEM = { group: 1, gem_index: 2, name: 'Lightning Penetration', enabled: true, message: 'Unrecognised gem name' };
-function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null } = {}) {
+function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null, freshness: freshnessOn = true } = {}) {
   const builds = new Map();
   let active = '';
   const root = dataDir || require('node:os').tmpdir();
@@ -134,15 +201,28 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
       has: (id) => builds.has(id),
     },
   });
+  const kb = createMockFreshness({ dataDir: root, pobVersion: version, enabled: freshnessOn });
+  // As the app does when the window asks for the status: a check when one is due (and the switch is on).
+  kb.freshness.start();
   const toolbox = {
     // The two PoE2DB tools exist only with the switch on and a key saved, as in the app.
-    list: () => [...tools, ...(poe2db?.isEnabled() ? ['search_poe2db', 'get_poe2db_page'] : [])].map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
+    list: () => [...tools, ...PATCH_TOOLS, ...(poe2db?.isEnabled() ? ['search_poe2db', 'get_poe2db_page'] : [])].map((name) => ({ name, description: name, inputSchema: { type: 'object' } })),
     async call(name, args = {}) {
       await wait(280);
       if (name === 'search_poe2db' || name === 'get_poe2db_page') {
         try {
           if (!poe2db) throw new CopilotError('UNAVAILABLE', 'PoE2DB lookup is not available in this session.');
           return { ok: true, data: name === 'search_poe2db' ? poe2db.search(args.query, { lang: args.lang }) : await poe2db.getPage(args.name, { lang: args.lang, find: args.find, section: args.section }) };
+        } catch (e) {
+          return { ok: false, code: e.code || 'INVALID', error: e.message, details: e.details ?? null };
+        }
+      }
+      if (PATCH_TOOLS.includes(name)) {
+        // The real patch-notes service over the invented pages above.
+        try {
+          if (name === 'list_game_patches') return { ok: true, data: await kb.patches.list({ limit: args.limit, offset: args.offset }) };
+          if (name === 'get_patch_notes') return { ok: true, data: await kb.patches.getNotes(args.version, { section: args.section, find: args.find, maxChars: args.max_chars, offset: args.offset }) };
+          return { ok: true, data: await kb.patches.search(args.query, { versions: args.versions, perVersion: args.hits_per_patch }) };
         } catch (e) {
           return { ok: false, code: e.code || 'INVALID', error: e.message, details: e.details ?? null };
         }
@@ -327,14 +407,23 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
     toolbox,
     notes: createPlayerNotesApi(noteStore),
     /** The part of the host's status() the screen reads about the PoB2: { engine: { pob, pob_change } }. */
-    status: async () => ({ engine: engineStatus() }),
+    status: async () => ({ engine: engineStatus(), freshness: kb.freshness.state() }),
+    /** The same three calls the host offers (app-host.cjs `freshness`), over the simulated network. */
+    freshness: {
+      state: () => kb.freshness.state(),
+      check: () => kb.freshness.check({ manual: true }),
+      dismissNotice: () => kb.freshness.dismissNotice(),
+      onChange: (fn) => kb.freshness.onChange(fn),
+    },
     async dismissPobVersionChange() {
       const seen = readSeen();
       if (!seen?.previous) return { dismissed: false };
       writeSeen({ version: seen.version, previous: null, changed_at: null });
       return { dismissed: true, from: seen.previous, to: seen.version };
     },
-    shutdown() {},
+    shutdown() {
+      kb.freshness.stop();
+    },
   };
 }
 function createAgent({ toolbox, getConfig }) {

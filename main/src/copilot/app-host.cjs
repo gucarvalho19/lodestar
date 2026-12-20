@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   league: '', // market league; empty = the app's price league, then the current trade league
   repoe: true, // read the RePoE game data export when the model asks (fixed files from repoe-fork.github.io; nothing about the player goes out); false = never
   wiki: true, // look mechanics up in poe2wiki.net when the model asks (only the search term goes out); false = never
+  freshness: true, // keep the knowledge base up to date: check for new game patches, a newer PoB2 and a newer data export when the app opens and every few hours (fixed addresses; nothing about the player goes out); false = only when the player clicks "check now"
   poe2db: false, // read poe2db.tw pages through Firecrawl when the model asks (the page URL goes to Firecrawl, with the player's key; each page costs the player credits); off until the player turns it on
   jev: { enabled: false, route: 'typesafe', model: '' }, // Jev judges simulated candidates of an experiment (the goal, the hypothesis, the changes and PoB2's numbers of each go to TypeSafe or to Vercel AI Gateway, with the player's key); off until the player turns it on
   language: '', // answer language sent as context.language when a turn names none ('' = the agent's default, pt-BR)
@@ -109,6 +110,7 @@ function normalizeSettings(raw, extraProviders = []) {
     league: str(r.league, 80),
     wiki: r.wiki !== false,
     repoe: r.repoe !== false,
+    freshness: r.freshness !== false,
     poe2db: r.poe2db === true,
     jev: { enabled: isObj(r.jev) && r.jev.enabled === true, route: isObj(r.jev) && r.jev.route === 'vercel' ? 'vercel' : 'typesafe', model: isObj(r.jev) ? str(r.jev.model, 100) : '' },
     language: /^[a-z]{2}(-[A-Z]{2})?$/.test(String(r.language || '')) ? r.language : '',
@@ -332,6 +334,8 @@ function createCopilotHost({
     repoe: () => settings.repoe !== false,
     poe2db: { enabled: () => settings.poe2db === true, getKey: () => secrets.get(SECRET_NAMES.firecrawl) },
     jev: { enabled: () => settings.jev?.enabled === true, getKey: () => secrets.get(SECRET_NAMES.jev), settings: () => settings.jev || {} },
+    // Background checks of the knowledge base (D34): only with the switch on and the Build Lab on.
+    freshness: { enabled: () => settings.freshness !== false, active: () => isActive() && !closing },
     ...copilotOptions,
     engineOptions: { env, ...(importer ? { importer } : {}), ...(copilotOptions.engineOptions || {}) },
   });
@@ -432,6 +436,8 @@ function createCopilotHost({
       poe2db: copilot.services.poe2db?.status?.() ?? null,
       // Jev as decision provider: { enabled, switch, key (only whether one is saved), reason, route, model, usage, last }.
       jev: copilot.services.jev?.status?.() ?? null,
+      // How up to date the knowledge base is (knowledge/freshness.cjs state()): read from what is saved, asks nothing.
+      freshness: freshnessState(),
       secrets: secrets.list(),
       secure_storage: secrets.available(),
     };
@@ -477,6 +483,39 @@ function createCopilotHost({
       if (!service?.testKey) return { ok: false, code: 'UNAVAILABLE', error: 'Jev is not available.' };
       return service.testKey({ key });
     },
+  };
+
+  // ---- knowledge base freshness (D34) -----------------------------------------------------------------------------
+  function freshnessState() {
+    try {
+      return copilot.services.freshness?.state?.() ?? null;
+    } catch (err) {
+      logFn('copiloto: estado do frescor', { msg: String(err?.message || err) });
+      return null;
+    }
+  }
+  /**
+   * Starts the background checks when they are allowed (switch on, Build Lab on). Safe to call often. The host never
+   * calls it by itself: the app does (copilot-ipc.cjs, when the main window asks for the status), so a host built in
+   * a script or a test asks nothing in the background.
+   */
+  function startFreshness() {
+    try {
+      if (closing || !isActive() || settings.freshness === false) return false;
+      return copilot.services.freshness?.start?.() === true;
+    } catch {
+      return false;
+    }
+  }
+  const freshness = {
+    state: freshnessState,
+    start: startFreshness,
+    /** The player clicked "check now": asks every source that is on, whatever the background switch says. */
+    check: async () => (await copilot.services.freshness?.check?.({ manual: true })) ?? null,
+    /** The player closed the "new patch / new PoB2" notice. */
+    dismissNotice: () => copilot.services.freshness?.dismissNotice?.() ?? null,
+    /** fn(state) after every check (the screen reads the status again). Returns the function that stops it. */
+    onChange: (fn) => copilot.services.freshness?.onChange?.(fn) ?? (() => {}),
   };
 
   /**
@@ -550,6 +589,7 @@ function createCopilotHost({
     notes,
     poe2db,
     jev,
+    freshness,
     status,
     warmup,
     dismissPobVersionChange,

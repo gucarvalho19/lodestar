@@ -1,7 +1,7 @@
 // Contract between the renderer and the Electron main process (window.exilado, exposed by main/src/preload.cjs).
 // `npm run check:ipc` compares this file, the preload and the channels the main process answers.
 import type { CampaignApi } from './campaign';
-import type { CopilotApi, NotesApi } from './copilot';
+import type { CopilotApi, FreshnessApi, NotesApi } from './copilot';
 
 type Unsub = () => void;
 
@@ -76,6 +76,12 @@ export interface ExiladoBridge {
       restore: NotesApi['restore'];
       clearOrphan: NotesApi['clearOrphan'];
       listen: NotesApi['listen'];
+    };
+    /** Knowledge base freshness (D34). Missing in an old preload. */
+    freshness?: {
+      check: FreshnessApi['check'];
+      dismiss: FreshnessApi['dismiss'];
+      listen: FreshnessApi['listen'];
     };
   };
   /** Campaign tracker (ipc/campaign.ts, D33). Missing in an old preload. */

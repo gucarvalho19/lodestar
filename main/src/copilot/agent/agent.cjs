@@ -18,7 +18,7 @@ const AUTO_ORDER = ['claude-code', 'anthropic', 'openai-compatible'];
 const MAX_TEXT_CHARS = 20_000;
 const MAX_STORED_CONTEXT_CHARS = 20_000;
 const WIKI_OFF_NOTE =
-  'The player turned the wiki lookup off in the copilot settings: search_wiki and get_wiki_page are not available. Use the local game data only. When it does not cover the question, say so and that the wiki lookup is off (it can be turned on in the copilot settings).';
+  'The player turned the wiki lookup off in the copilot settings: search_wiki and get_wiki_page are not available, and neither are the patch-note tools (list_game_patches, get_patch_notes, search_patch_notes), which read the same wiki. Use the local game data only. When it does not cover the question, say so and that the wiki lookup is off (it can be turned on in the copilot settings).';
 
 // The copilot agent: talks to a model, lets it call the copilot tools and
 // streams the answer back as events.
@@ -237,6 +237,18 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       }
     } catch (err) {
       safeLog.warn(`[copilot] aviso de versão do PoB2 indisponível: ${err?.message || err}`);
+    }
+
+    // How up to date the knowledge base is (D34): the newest game patch known, the player's PoB2 and the patches that
+    // came out after it, as one line in <app_context> of this message (never stored). Read from what is saved: this
+    // asks nothing. Without the service, or before the first check, there is no line.
+    try {
+      const freshNote = toolbox?.services?.freshness?.contextNote?.();
+      if (typeof freshNote === 'string' && freshNote) {
+        turnContext = { ...(turnContext && typeof turnContext === 'object' && !Array.isArray(turnContext) ? turnContext : {}), knowledge_freshness: freshNote };
+      }
+    } catch (err) {
+      safeLog.warn(`[copilot] estado da base de conhecimento indisponível: ${err?.message || err}`);
     }
 
     // Wiki lookup turned off in the settings: its two tools are not offered (the toolbox leaves them out), and the

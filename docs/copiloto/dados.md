@@ -15,6 +15,9 @@ verificado.
 | Wiki | `createWiki({ dataDir, fetchImpl, log, enabled })` (`knowledge/wiki.cjs`) | poe2wiki.net (API MediaWiki), só quando o modelo chama | `<dataDir>/copilot/wiki/cache/` |
 | PoE2DB | `createPoe2db({ dataDir, fetchImpl, log, enabled, getKey, gameVersion })` (`knowledge/poe2db.cjs`) | poe2db.tw, lido pelo Firecrawl com a chave do jogador; desligado por padrão, só quando o modelo chama | `<dataDir>/copilot/poe2db/` |
 | Mercado | `createMarket({ dataDir, fetchImpl, log, league })` | poe.ninja (API de economia); bolsa oficial da GGG quando a PR #4 entrar | `<dataDir>/copilot/market/` |
+| Notas de patch | `createPatches({ dataDir, wiki, fetchImpl, log })` (`knowledge/patches.cjs`, D34) | poe2wiki.net (uma página por versão do jogo); anúncios pelo feed de notícias da Steam | `<dataDir>/copilot/patches/` |
+| PoB2 publicado | `createPobRelease({ dataDir, fetchImpl, log })` (`knowledge/pob-release.cjs`, D34) | `manifest.xml` e `changelog.txt` do repositório do PoB2, em `raw.githubusercontent.com` | `<dataDir>/copilot/pob-release.json` |
+| Frescor | `createFreshness({ dataDir, patches, pobRelease, repoe, pobInfo, enabled, active })` (`knowledge/freshness.cjs`, D34) | junta os três acima com o PoB2 local e o RePoE; não tem fonte própria | `<dataDir>/copilot/freshness.json` |
 
 Há um quarto serviço de dados, o de craft (`createCraft`, `main/src/copilot/craft/`, D19): lê do disco os arquivos da
 aba Craft (`renderer/public/data/craft/`, coletados do poe2db.tw; os pesos são estimativa da comunidade) e não grava
@@ -295,7 +298,8 @@ O app não embute chave nenhuma.
   milhares de caracteres e não há busca por termo. **Inferido**: vale como fonte seguinte (baixar só a nota do patch
   atual quando o jogador perguntar de mudança, com o mesmo cache e limites), mas pede decisão do usuário: não há
   termos publicados para leitura automática do fórum (`docs/pesquisa/apis-oficiais-poe2.md`). Hoje a wiki cobre parte
-  disso pela "Version history" de cada página.
+  disso pela "Version history" de cada página. Desde a D34 as notas de patch vêm da wiki (fonte 9); o fórum continua
+  sem leitura, à espera da decisão do dono.
 - **poe2db.tw lido direto pelo app** (sem o Firecrawl). Na avaliação da wiki eu não recomendei raspar o site sem
   termos claros. O dono pediu depois a leitura pelo Firecrawl, com a chave do jogador e desligada por padrão (fonte 6
   acima, D18); a ressalva sobre os termos continua valendo e está registrada lá.
@@ -306,6 +310,59 @@ O app não embute chave nenhuma.
 
 As ferramentas do copiloto **não** chamam `/api/trade2` (busca nem dados). Para um raro, a resposta é `confidence: 'none'`
 sem valor, com o motivo e a indicação do price check e do Upgrader do app, que pesquisam o trade com o login do jogador.
+
+### 9. Notas de patch e frescor da base (D34, 2026-12-20)
+
+Três serviços novos em `main/src/copilot/knowledge/`. O uso no Build Lab (tela, interruptor, o que o agente recebe) está
+em [`build-lab.md`](build-lab.md) §4.4.
+
+**Notas de patch** (`patches.cjs`):
+
+- **O que é pedido** (observado no código e com rede real em 2026-12-20): tudo pelo `wiki.request` do serviço da wiki
+  (fonte 5), então com a mesma fila, pausa, teto e bloqueios. A lista de versões é um pedido
+  (`action=query&generator=allpages&gapprefix=Version `, com id e data da revisão de cada página); a página "Version
+  history" (`action=parse&oldid=<revisão>`) dá as datas de lançamento e só é pedida de novo quando muda de revisão; cada
+  nota é um `action=parse&oldid=<revisão>` da página da versão.
+- **Quanto é baixado:** as notas das 4 versões mais novas ficam guardadas à frente (`KEEP_LATEST`); as mais antigas só
+  quando uma ferramenta pede, no máximo 8 por chamada. Uma nota guardada só é baixada de novo se a revisão da página
+  mudou. A lista vale 6 horas e não é repetida em menos de 5 minutos, nem a pedido.
+- **Cache:** `<dataDir>/copilot/patches/index.json` (versões, datas, revisões), `notes/v<versão>.json` (a nota em
+  seções) e `announcements.json`. Sem rede, lista e notas saem do cache com `checked_at`, `stale` e o erro da fonte.
+- **Busca por termo:** feita na máquina, nos textos já baixados; o termo não vai para a wiki. A resposta traz, do mais
+  novo para o mais antigo, a versão, a data, a seção e o trecho (a linha que tem o termo e os itens abaixo dela).
+- **Anúncios da Steam:** `https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=2694490&feeds=steam_community_announcements`
+  (pública, sem chave), pelo cliente HTTP do mercado (`market/http-client.cjs`: respeita `Retry-After` e os limites do
+  host). Ficam título, data e link de até 10 anúncios; link fora da Steam ou do site do jogo é descartado. Serve para
+  "saiu anúncio novo", não substitui as notas.
+- **Licença e direitos:** o texto da wiki é CC BY-NC-SA 3.0 e o da Steam é de quem publicou. Nada disso entra no
+  repositório nem no instalador; toda resposta leva `source`, `url`, `release_date`, `last_revised` e `license`.
+- **Texto de terceiros é dado:** a wiki é editável por qualquer pessoa. O texto é limpo, dividido em seções, cortado
+  (`max_chars` até 8000 por chamada) e devolvido com o aviso de que não é instrução.
+- **Observado em 2026-12-20** (`npm run test:copilot-patches-live`): 68 páginas de versão, a mais nova 1.0.0c
+  (2026-12-16); as 50 mais novas com data; a nota do 1.0.0c tem 5 seções e cerca de 18 mil caracteres; 10 anúncios na
+  Steam, o mais novo de 2026-12-17.
+- **Inferido:** a wiki copia as notas oficiais, mas uma página pode estar incompleta ou ser editada depois; por isso a
+  resposta leva a data da revisão. **Desconhecido:** em quanto tempo a wiki publica a página de um patch novo (não
+  foi medido).
+
+**PoB2 publicado** (`pob-release.cjs`):
+
+- Dois arquivos fixos do repositório `PathOfBuildingCommunity/PathOfBuilding-PoE2`, branch `master`, em
+  `raw.githubusercontent.com`: `manifest.xml` (os primeiros 2 KB, de onde sai a versão) e `changelog.txt` (os
+  primeiros 48 KB, de onde saem a data e as linhas das 6 versões mais novas). Pedido de faixa (`Range`); um servidor
+  que ignore a faixa devolve o arquivo inteiro e só o começo é lido.
+- A API REST do GitHub sem login não é usada: são 60 pedidos por hora por IP, divididos com qualquer outro programa
+  da máquina (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+- O app **não baixa nem atualiza o PoB2**: informa a versão nova, a data, o link das releases e o trecho do changelog.
+- Vale 6 horas; a pedido, não repete em menos de 5 minutos. Observado em 2026-12-20: 0.27.0 publicado nesse dia; o
+  PoB2 desta máquina era o 0.26.0 de 2026-12-14.
+
+**Frescor** (`freshness.cjs`): não pede nada por conta própria além de mandar as três fontes conferirem (lista de
+patches e anúncios, PoB2 publicado, versão do export do RePoE). Devolve, por fonte, o que há neste computador, o mais
+novo conhecido, quando foi conferido e a situação (`current`, `behind`, `unknown` com `reason`, `off`), e a lista
+`patches_after_pob`: os patches com data depois da do PoB2 local (`after`), os do mesmo dia (`same_day`, não dá para
+saber se o PoB2 já os inclui) e os sem data (`date_unknown`). Uma lista de patches conferida há mais de 26 horas vem
+com `stale: true`.
 
 ## Ferramentas
 
@@ -363,6 +420,13 @@ Erros usam `CopilotError(code, message, details)`: `UNAVAILABLE` (serviço ou Po
   de gema, uma de chefe (vida e resistências), a versão em português e uma página inexistente.
 - `npm run test:copilot-wiki-live` (`scripts/test-copilot-wiki-live.mjs`): opcional, rede real, 3 pedidos à wiki
   (busca e página "Infusion"); pula com aviso sem rede.
+- `npm run test:copilot-patches` (`scripts/test-copilot-patches.mjs`, D34): rede simulada e páginas inventadas (versões
+  9.x, skills que não existem, PoB2 0.50/0.51): versões e datas, conversão da página em seções, lista, nota, busca por
+  termo, só o novo é baixado, cache e idade sem rede, wiki desligada, anúncios da Steam e links recusados, PoB2
+  publicado com `Range`, frescor (em dia, atrás, não conferido, patches depois do PoB2), relógio das conferências,
+  aviso e dispensa, ferramentas. 16 testes em 2026-12-20.
+- `npm run test:copilot-patches-live` (`scripts/test-copilot-patches-live.mjs`): opcional, rede real, 6 pedidos (3 à
+  wiki, 1 à Steam, 2 ao repositório do PoB2); imprime só versões, datas e contagens, nunca o texto.
 - `npm run test:copilot-market` (`scripts/test-copilot-market.mjs`): `fetch` falso com respostas gravadas do poe.ninja
   (`scripts/fixtures/copilot-market/`, cortadas de respostas reais de 2026-12-14): cache em memória e disco, idade, TTL,
   refresh mínimo, erro de rede com e sem cache, 429 com `Retry-After`, `X-Rate-Limit` restrito, hosts fechados, conversão,
@@ -390,6 +454,8 @@ Falta ou é limitado:
 - **Histórico do poe.ninja**: só a sparkline de 7 dias do overview (pontos diários derivados da variação %); o endpoint de
   detalhes não foi usado (não verifiquei se está na superfície pública).
 - **Versão do jogo**: inferida do nome da árvore mais nova do PoB2; o PoB2 pode atrasar dias em relação a um patch.
+  Desde a D34 o app sabe qual é o patch mais novo e quais saíram depois do PoB2 local (fonte 9), mas continua sem
+  saber o que o PoB2 já modela de cada patch: isso é dito ao jogador como "pode estar desatualizado", não corrigido.
 
 ## Integração (feita em 2026-12-14, branch `feat/copilot-mvp`; wiki em `gucarvalho19/mecanicas-fonte-atual`)
 

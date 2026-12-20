@@ -1190,3 +1190,78 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   mais curta que os outros (5 passos no ato 6) e revisão da rota pela comunidade; decidir se a leitura do log deve
   pausar o cronômetro quando estiver desligada (hoje ele segue o jogo aberto); `docs/PRIVACIDADE.md` e
   `docs/POLITICAS_GGG.md` ainda descrevem o Guia inteiro e devem citar a leitura do `Client.txt` (D27).
+
+## D34: Base de conhecimento sempre atualizada: notas de patch e frescor dos dados (feita na branch `gucarvalho19/kb-viva`, 2026-12-20; merge na `main` depende do usuário)
+
+- **Contexto:** o agente respondia sobre o jogo sem saber em que dia estava cada fonte. O PoB2 do jogador pode ficar
+  dias atrás de um patch (D16 avisa só de PoB2 mais novo que o conferido), a wiki era consultada página a página
+  (D17) e ninguém dizia ao jogador "saiu um patch depois do seu PoB2, este número pode estar velho". O dono pediu que
+  a base se mantenha em dia sozinha e que o agente saiba disso sem perguntar.
+- **Decisão:**
+  1. **Notas de patch** (`main/src/copilot/knowledge/patches.cjs`). Fonte principal: a poe2wiki.net, que tem uma
+     página por versão do jogo ("Version 1.0.0c") e a página "Version history" com as datas. Os pedidos passam pelo
+     serviço da wiki (`wiki.request`): a mesma fila, a mesma pausa, o mesmo teto e os mesmos bloqueios da D17. Fonte
+     secundária, só para anúncios: o feed público de notícias da Steam (`ISteamNews/GetNewsForApp/v2`, appid 2694490,
+     `feeds=steam_community_announcements`, sem chave). Dele ficam título, data e link; o link só é aceito quando
+     aponta para a Steam ou para o site do jogo.
+  2. **O fórum oficial da GGG não é lido.** É a fonte mais autoritativa, mas não há termos publicados para leitura
+     automática (`docs/copiloto/dados.md` fonte 7, `docs/pesquisa/apis-oficiais-poe2.md`). Ligar essa fonte é decisão
+     do dono e fica em aberto.
+  3. **Onde ficam os textos:** só no cache do jogador, `<pasta de dados>/copilot/patches/` (`index.json`,
+     `notes/v<versão>.json`, `announcements.json`). O texto da wiki é CC BY-NC-SA 3.0 e o da Steam é de quem publicou:
+     nada disso entra no repositório nem no instalador, e os testes usam páginas inventadas. Toda resposta leva fonte,
+     URL, data de lançamento, data da revisão da página e licença. O texto é tratado como dado: limpo, dividido em
+     seções, cortado e devolvido, nunca interpretado.
+  4. **Só o novo é baixado.** A lista de versões é um pedido; as notas das 4 versões mais novas são baixadas à frente
+     e ficam guardadas; uma nota mais antiga só é baixada quando alguém pede (no máximo 8 por chamada de ferramenta).
+     Uma nota já guardada só é baixada de novo quando a página mudou de revisão.
+  5. **PoB2 publicado** (`knowledge/pob-release.cjs`): lido do começo de dois arquivos fixos do repositório do PoB2,
+     `manifest.xml` (versão) e `changelog.txt` (data e o que mudou), em `raw.githubusercontent.com`, com pedido de
+     faixa (`Range`). A API REST do GitHub sem login não é usada (60 pedidos por hora por IP, compartilhados com
+     qualquer outro programa da máquina). **O app não baixa nem atualiza o PoB2:** só diz que há versão nova e mostra o
+     trecho do changelog.
+  6. **Frescor** (`knowledge/freshness.cjs`): junta jogo, PoB2 e RePoE num estado só, com o que há neste computador, o
+     mais novo conhecido, quando foi conferido e a situação (em dia, há versão nova, não conferido com o motivo). E
+     diz **quais patches do jogo saíram depois da data do PoB2 local**; um patch do mesmo dia vem marcado à parte,
+     porque não dá para saber se o PoB2 já o inclui.
+  7. **Quando confere:** ao abrir o app, se a última conferência tem mais de 1 hora, e depois a cada 6 horas (um
+     relógio de 30 minutos decide se já é hora), só com o Build Lab ligado e a chave "Manter a base atualizada" ligada
+     (ligada por padrão, como `wiki` e `repoe`). Desligada, nenhum pedido é feito em segundo plano. "Verificar agora" confere na
+     hora, respeitando o intervalo mínimo de 5 minutos de cada fonte. Falha de rede não quebra nada: a fonte fica "não
+     conferido" com o motivo e o cache continua valendo, com a idade.
+  8. **A chave `wiki` governa tudo que vai à poe2wiki.net.** Com ela desligada, as três ferramentas de patch saem da
+     oferta e a lista de patches não é pedida; o que já está no cache continua aparecendo na tela.
+  9. **Quem liga as conferências é o app, não o host.** `registerCopilot({ backgroundChecks: true })` só é passado pelo
+     `main/src/main.cjs`. Um host criado num script ou num teste não pede nada sozinho.
+  10. **O agente fica sabendo sem perguntar:** cada mensagem leva no `<app_context>` o campo `knowledge_freshness`
+      (patch mais novo e data, versão do PoB2 local, patches depois dele). O prompt de sistema continua fixo e ganhou
+      uma regra: antes de afirmar como algo funciona hoje, procurar nos patches posteriores ao PoB2; se um deles cita
+      a skill ou o item de uma simulação, dar o número do motor e avisar que pode estar desatualizado, por qual patch,
+      sem corrigir o número de cabeça.
+  11. **Ferramentas** (grupo `knowledge`): `list_game_patches`, `get_patch_notes`, `search_patch_notes`; e o campo
+      `freshness` dentro de `get_game_version_info`.
+  12. **Tela:** bloco "Base de conhecimento" em Configurações → Fontes de dados, e um aviso que dá para dispensar
+      quando aparece patch ou PoB2 novo. A situação não usa verde nem vermelho, que no app querem dizer melhor e pior
+      segundo o motor (`ui/DESIGN.md`): "há versão nova" é âmbar e "não conferido" é cinza.
+- **O que sai da máquina:** pedidos a endereços fixos (a listagem de páginas "Version" e ids de revisão na wiki, o
+  feed da Steam, os dois arquivos do repositório do PoB2 e a página de índice do RePoE), com o User-Agent do app. Na
+  busca por termo nada é pedido além das notas: o termo é procurado nos textos já baixados. Nada da build, da conversa
+  ou do jogador.
+- **Observado (2026-12-20):** `npm run test:copilot-patches` 16/16 (rede simulada, páginas inventadas). Com rede real
+  (`npm run test:copilot-patches-live`, 6 pedidos): 68 patches na wiki, o mais novo 1.0.0c de 2026-12-16, os 50 mais
+  novos com data, nota do 1.0.0c com 5 seções; 10 anúncios na Steam, o mais novo de 2026-12-17; PoB2 publicado 0.27.0
+  de 2026-12-20. No app de desenvolvimento (`GDE_USER_DATA` próprio, PoB2 da máquina, CDP): ligar o Build Lab
+  disparou a primeira conferência pelo `net.fetch` do Electron, inclusive os pedidos com `Range`; o bloco mostrou jogo
+  1.0.0c "em dia", PoB2 local 0.26.0 contra 0.27.0 "há versão nova", RePoE 1.0.0.5.3, e os patches 1.0.0c (depois do
+  PoB2) e 1.0.0b (mesmo dia); o aviso apareceu na Visão geral e sumiu ao dispensar; "Verificar agora" e as três
+  ferramentas responderam.
+- **Inferido:** a data de um patch na wiki é a que a página "Version history" ou a própria página da versão escreve;
+  quando nenhuma das duas traz data, o patch entra como "data desconhecida" e não é contado nem como anterior nem
+  como posterior ao PoB2.
+- **Não conferido:** o app empacotado (`npm run dist`) com as conferências ligadas; o comportamento quando a wiki
+  recusa por `maxlag` no meio da primeira conferência (coberto só com rede simulada); uma conversa de verdade com um
+  modelo usando `search_patch_notes` numa build (o teste do agente confere que a linha chega ao modelo, não a
+  qualidade da resposta).
+- **Pendente (decisões do dono):** ler ou não o fórum oficial da GGG; oferecer ou não um botão para baixar o PoB2 novo
+  (hoje o app só avisa); `docs/PRIVACIDADE.md` ganhou uma linha sobre estas conferências, mas o resto do arquivo
+  continua descrevendo o Guia inteiro (D27).

@@ -10,6 +10,7 @@ import { copilot, ToolError } from '@/lib/bridge';
 import { formatDateTime } from '@/lib/format';
 import { useCopilotStatus } from '@/lib/status';
 import { useSelectedBuild } from '@/lib/selection';
+import { KnowledgeNotice } from '@/features/settings/KnowledgeBlock';
 import { cn } from '@/lib/utils';
 import { splitWarning, toolErrorText, warningText } from './engine-text';
 import { toastToolError } from './hooks';
@@ -84,6 +85,7 @@ export function WarningList({ warnings, className }: { warnings: string[]; class
 /**
  * The PoB2 notices every build area shows: the engine could not start, the PoB2 folder changed version since last
  * time (until the player dismisses it: `dismissPobChange`), or the version is newer/older than the checked one.
+ * Last, the knowledge-base notice (a new game patch or a newer PoB2 was published; D34).
  */
 export function EngineNotices() {
   const { t } = useI18n();
@@ -141,6 +143,7 @@ export function EngineNotices() {
           {t('cp.older', { latest: s.pob.tested_latest })}
         </output>
       )}
+      <KnowledgeNotice />
     </>
   );
 }

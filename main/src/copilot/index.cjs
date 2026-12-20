@@ -60,6 +60,8 @@ function defaultDataDir(env = process.env) {
  * @param {object} [opts.jev] Jev as the lab's decision provider: { enabled: boolean|Function, getKey: () => string, settings: () => ({ route, baseUrl, model }) }.
  * @param {object} [opts.poe2db] PoE2DB lookups through Firecrawl: { enabled: boolean|Function, getKey: () => string }.
  *   Off by default; without the switch or the player's key its two tools are not offered (docs/decisoes.md D18)
+ * @param {object} [opts.freshness] background checks of the knowledge base (D34): { enabled: boolean|Function, active: () => boolean }.
+ *   Without `active` nothing is checked in the background (CLI, MCP server); the state is still read from what is saved
  * @param {Function} [opts.fetchImpl] network for the market, the wiki and PoE2DB (Electron net.fetch in the app; Node fetch by default)
  * @param {string|Function} [opts.league] market league when a call names none (default: the current trade league)
  */
@@ -76,6 +78,7 @@ function createCopilot({
   repoe: withRepoe = true,
   poe2db: poe2dbOptions = null,
   jev: jevOptions = null,
+  freshness: freshnessOptions = null,
   fetchImpl,
   league,
 } = {}) {
@@ -132,6 +135,47 @@ function createCopilot({
     };
     services.poe2db = createPoe2db({ dataDir: root, fetchImpl, log: logFn, enabled: poe2dbOptions?.enabled ?? false, getKey: poe2dbOptions?.getKey, gameVersion });
   }
+  if (services.patches === undefined && withKnowledge && services.wiki) {
+    // Game patch notes (D34): read through the wiki service (same switch, pause and cap), saved in the player's cache.
+    const { createPatches } = require('./knowledge/patches.cjs');
+    services.patches = createPatches({ dataDir: root, wiki: services.wiki, fetchImpl, log: logFn });
+  }
+  if (services.pobRelease === undefined && withKnowledge) {
+    // The newest PoB2 published: only reported, never downloaded.
+    const { createPobRelease } = require('./knowledge/pob-release.cjs');
+    services.pobRelease = createPobRelease({ dataDir: root, fetchImpl, log: logFn });
+  }
+  if (services.freshness === undefined && withKnowledge) {
+    // How up to date the base is (D34). Asks nothing by itself here: the app starts the background checks
+    // (app-host.cjs); the CLI and the MCP server only read what is saved.
+    const { createFreshness } = require('./knowledge/freshness.cjs');
+    const reader = require('./knowledge/pob-data-reader.cjs');
+    let seen = { at: 0, pob: '', info: null };
+    const pobInfo = () => {
+      let pob = null;
+      try {
+        pob = engine.resolvePobPath?.() || null;
+      } catch {
+        pob = null;
+      }
+      const folder = pob?.path || '';
+      if (seen.pob === folder && Date.now() - seen.at < 5 * 60_000) return seen.info;
+      const program = folder ? reader.programFolder(folder) : null;
+      const info = program ? reader.versionInfo(program) : null;
+      seen = { at: Date.now(), pob: folder, info: folder ? { version: pob.version || info?.pob_version || null, date: info?.pob_release_date || null } : null };
+      return seen.info;
+    };
+    services.freshness = createFreshness({
+      dataDir: root,
+      patches: services.patches || null,
+      pobRelease: services.pobRelease || null,
+      repoe: services.repoe || null,
+      pobInfo,
+      enabled: freshnessOptions?.enabled ?? true,
+      active: freshnessOptions?.active ?? (() => false),
+      log: logFn,
+    });
+  }
   if (services.market === undefined && withMarket) {
     const { createMarket } = require('./market/market.cjs');
     services.market = createMarket({ dataDir: root, fetchImpl, log: logFn, league });
@@ -153,6 +197,7 @@ function createCopilot({
   async function shutdown() {
     if (closed) return;
     closed = true;
+    services.freshness?.stop?.();
     try {
       await services.lab?.shutdown?.();
     } catch (err) {
