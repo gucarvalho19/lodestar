@@ -481,6 +481,72 @@ await test('poe2db lookup: off by default; needs the switch and the player\'s Fi
   await host.shutdown();
 });
 
+await test('official forum (D37): on by default, asks nothing without the Firecrawl key; the key of PoE2DB turns it on; a saved "off" stays off', async () => {
+  const dir = path.join(TMP, 'forum');
+  const KEY = 'fc-hosttestkey0123456789abcdef';
+  const calls = [];
+  // An invented list page, in the shape the forum has (nothing from the site).
+  const LIST = '<div class="feed-item feed__post"><a href="https://pathofexile2.com/community/post/77" class="default-feed"><h2 class="default-feed__title">9.9.0 Hotfix</h2></a><div class="feed-author default-feed__author"><span class="profile-link profile-link--theme-staff">Test_STAFF</span><span title="March 9, 2031 at 1:00:00 PM">x</span></div></div>';
+  const open = (userDataDir) =>
+    createCopilotHost({
+      userDataDir,
+      safeStorage: fakeSafeStorage(),
+      env: {},
+      fetchImpl: async (url, init) => {
+        const host = new URL(String(url)).hostname;
+        calls.push({ host, auth: init?.headers?.Authorization, body: init?.body ? JSON.parse(init.body) : null });
+        if (host !== 'api.firecrawl.dev') return new Response('nope', { status: 404 });
+        return new Response(JSON.stringify({ success: true, data: { html: LIST, metadata: { statusCode: 200, url: JSON.parse(init.body).url, creditsUsed: 1 } } }), { status: 200 });
+      },
+      copilotOptions: { engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
+      agentProviders: [createScriptedProvider({ script: [[{ text: 'ok' }]] })],
+    });
+  const firecrawl = () => calls.filter((c) => c.host === 'api.firecrawl.dev');
+  let host = open(dir);
+  assert.equal(host.config.defaults().forum, true, 'on by default (decision of the owner, D37)');
+  assert.equal(host.config.get().forum, true);
+  let st = await host.status();
+  assert.deepEqual([st.forum.enabled, st.forum.switch, st.forum.key, st.forum.reason], [false, true, false, 'NO_KEY']);
+  await host.copilot.services.patches.refresh({ force: true });
+  await host.freshness.check();
+  assert.equal(firecrawl().length, 0, 'without the key nothing goes to Firecrawl');
+  assert.ok(!calls.some((c) => /pathofexile/.test(c.host)), 'and the app never asks the game site itself');
+
+  // The key the player saves for PoE2DB is the one the forum uses; the two switches stay apart.
+  host.poe2db.setKey(KEY);
+  st = await host.status();
+  assert.deepEqual([st.forum.enabled, st.forum.key, st.forum.reason], [true, true, null]);
+  assert.deepEqual([st.poe2db.enabled, st.poe2db.reason], [false, 'OFF']);
+  await host.copilot.services.patches.refresh({ force: true });
+  assert.deepEqual(firecrawl().map((c) => [c.auth, c.body.url]), [[`Bearer ${KEY}`, 'https://pathofexile2.com/community/patch-notes'], [`Bearer ${KEY}`, 'https://pathofexile2.com/community/post/77']]);
+  st = await host.status();
+  assert.equal(st.freshness.game.latest.version, '9.9.0 hotfix');
+  assert.equal(st.freshness.game.latest.source, 'forum');
+  assert.equal(st.forum.usage.day_credits, 2);
+  assert.ok(!JSON.stringify(st).includes(KEY), 'the key never comes back in the status');
+
+  // Turned off: nothing more is asked, and it stays off after reopening.
+  host.config.set({ forum: false });
+  st = await host.status();
+  assert.deepEqual([st.forum.enabled, st.forum.switch, st.forum.reason], [false, false, 'OFF']);
+  const n = firecrawl().length;
+  await host.copilot.services.patches.refresh({ force: true });
+  assert.equal(firecrawl().length, n);
+  await host.shutdown();
+  host = open(dir);
+  assert.equal(host.config.get().forum, false, 'a saved "off" stays off');
+  await host.shutdown();
+
+  // Settings saved before this source existed have no such field: the default applies.
+  const old = path.join(TMP, 'forum-old');
+  fs.mkdirSync(path.join(old, 'copilot'), { recursive: true });
+  fs.writeFileSync(path.join(old, 'copilot', 'copilot-settings.json'), JSON.stringify({ v: 1, enabled: false, provider: null, wiki: true, poe2db: false }));
+  host = open(old);
+  assert.equal(host.config.get().forum, true);
+  assert.equal((await host.status()).forum.reason, 'NO_KEY');
+  await host.shutdown();
+});
+
 await test('wiki lookup: on by default; the setting turns it off (no request at all) and back on', async () => {
   const dir = path.join(TMP, 'wiki');
   const calls = [];

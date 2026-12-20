@@ -1,6 +1,7 @@
 // Patch notes and the freshness of the knowledge base (main/src/copilot/knowledge/patches.cjs, pob-release.cjs,
 // freshness.cjs) over a network that does not exist. Every page, announcement and changelog here is made up for the
-// test: no wiki, Steam or PoB2 text is committed (docs/decisoes.md D34).
+// test: no wiki, Steam or PoB2 text is committed (docs/decisoes.md D34). The cases about the official forum as a
+// second source (D37) are in scripts/test-copilot-patches-forum.mjs, run from here.
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -157,7 +158,7 @@ function setup(name, { wikiOn = () => true, pob = { version: '0.50.0', date: '20
 // ------------------------------------------------------------------------------------------------------------------
 
 await test('versões: ordem com letra de hotfix, datas da wiki, manifesto e changelog do PoB2', async () => {
-  assert.deepEqual(parseGameVersion('Version 1.0.0c'), [1, 0, 0, 0, 3]);
+  assert.deepEqual(parseGameVersion('Version 1.0.0c'), [1, 0, 0, 0, 3, 0]);
   assert.equal(parseGameVersion('Version history'), null);
   const sorted = ['9.1.0', '9.0.5h', '9.1.0c', '9.1.1', '9.1.0b', '10.0.0'].sort(compareGameVersions);
   assert.deepEqual(sorted, ['9.0.5h', '9.1.0', '9.1.0b', '9.1.0c', '9.1.1', '10.0.0']);
@@ -205,7 +206,7 @@ await test('índice: 2 pedidos (lista e datas), só as notas mais novas baixadas
   assert.deepEqual(list.patches.map((p) => p.version), ['9.1.0c', '9.1.0b', '9.1.0']);
   assert.equal(list.total, 5);
   assert.equal(list.has_more, true);
-  assert.deepEqual(list.latest, { version: '9.1.0c', release_date: '2031-03-09', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0c', last_revised: '2031-03-09T12:00:00Z', note_saved: true });
+  assert.deepEqual(list.latest, { version: '9.1.0c', release_date: '2031-03-09', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0c', source: 'wiki', last_revised: '2031-03-09T12:00:00Z', note_saved: true });
   assert.match(list.source, /wiki/i);
   assert.equal(list.license, 'CC BY-NC-SA 3.0');
   assert.ok(list.checked_at && list.attribution && list.note);
@@ -414,7 +415,7 @@ await test('frescor: PoB2 atrasado e os patches que saíram depois dele', async 
 
   const st = await s.freshness.check();
   assert.equal(st.game.status, 'current');
-  assert.deepEqual(st.game.latest, { version: '9.1.0c', release_date: '2031-03-09', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0c' });
+  assert.deepEqual(st.game.latest, { version: '9.1.0c', release_date: '2031-03-09', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0c', source: 'wiki' });
   assert.equal(st.game.patches_known, 5);
   assert.equal(st.game.notes_saved, 4);
   assert.equal(st.pob.status, 'behind');
@@ -426,8 +427,8 @@ await test('frescor: PoB2 atrasado e os patches que saíram depois dele', async 
   assert.deepEqual(st.patches_after_pob, {
     basis: { pob_version: '0.50.0', pob_date: '2031-03-06' },
     patches: [
-      { version: '9.1.0c', release_date: '2031-03-09', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0c', relation: 'after' },
-      { version: '9.1.0b', release_date: '2031-03-06', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0b', relation: 'same_day' },
+      { version: '9.1.0c', release_date: '2031-03-09', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0c', relation: 'after', source: 'wiki' },
+      { version: '9.1.0b', release_date: '2031-03-06', url: 'https://www.poe2wiki.net/wiki/Version_9.1.0b', relation: 'same_day', source: 'wiki' },
     ],
   });
   assert.deepEqual(st.recent_patches.map((p) => p.relation), ['after', 'same_day', 'before', 'before', 'before']);
@@ -483,7 +484,7 @@ await test('aviso: patch novo e PoB2 novo aparecem uma vez; dispensar guarda o q
   s.net.pob = { version: '0.52.0', changelog: CHANGELOG([['0.52.0', '2031/03/21', ['* Invented support for 9.1.1']], ['0.51.0', '2031/03/12', ['* Older']]]) };
   s.clock.t += 7 * HOUR;
   const st = await s.freshness.check();
-  assert.deepEqual(st.notice.patches, [{ version: '9.1.1', release_date: '2031-03-20', url: 'https://www.poe2wiki.net/wiki/Version_9.1.1' }]);
+  assert.deepEqual(st.notice.patches, [{ version: '9.1.1', release_date: '2031-03-20', url: 'https://www.poe2wiki.net/wiki/Version_9.1.1', source: 'wiki' }]);
   assert.deepEqual(st.notice.pob, { local: '0.51.0', latest: '0.52.0', date: '2031-03-21', url: 'https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/releases/tag/v0.52.0' });
   assert.deepEqual(st.patches_after_pob.patches.map((p) => p.version), ['9.1.1']);
   assert.equal(s.freshness.dismissNotice().notice, null);
@@ -592,6 +593,8 @@ await test('ferramentas: list_game_patches, get_patch_notes, search_patch_notes 
   assert.ok(names().includes('get_game_version_info'));
   await copilot.shutdown?.();
 });
+
+await (await import('./test-copilot-patches-forum.mjs')).run({ test, TMP, fakeNet, T0, UA });
 
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${passed} ok, ${failed} falharam`);

@@ -1,6 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { FORUM_DEFAULT } = require('./knowledge/forum.cjs');
 const providers = ['claude-code', 'anthropic', 'openai-compatible'];
 const check = (condition) => {
   if (!condition) throw Error('Invalid copilot request');
@@ -28,6 +29,7 @@ exports.registerCopilot = ({
     repoe: true,
     freshness: true,
     poe2db: false,
+    forum: FORUM_DEFAULT, // the official forum as a source of patch notes (D37): on, and asks nothing without a Firecrawl key
     provider: '',
     url: '',
     language: 'pt-BR',
@@ -55,7 +57,7 @@ exports.registerCopilot = ({
           typeof saved.config.enabled === 'boolean' &&
           ['', ...providers].includes(saved.config.provider),
       );
-      config = { ...saved.config, wiki: saved.config.wiki !== false, repoe: saved.config.repoe !== false, freshness: saved.config.freshness !== false, poe2db: saved.config.poe2db === true };
+      config = { ...saved.config, wiki: saved.config.wiki !== false, repoe: saved.config.repoe !== false, freshness: saved.config.freshness !== false, poe2db: saved.config.poe2db === true, forum: typeof saved.config.forum === 'boolean' ? saved.config.forum : FORUM_DEFAULT };
       keys = saved.keys;
       firecrawl = typeof saved.firecrawl === 'string' ? saved.firecrawl : '';
     }
@@ -88,6 +90,7 @@ exports.registerCopilot = ({
         dataDir,
         pobPath: config.pobPath,
         poe2db: mockPoe2db,
+        forum: { enabled: () => config.forum === true, getKey: () => firecrawlPlain },
         freshness: () => config.freshness !== false,
         log: () => {},
         extraServices: {},
@@ -145,12 +148,13 @@ exports.registerCopilot = ({
     };
   };
   const status = async (probe = false) => {
-    let models, available, engine, freshness;
+    let models, available, engine, freshness, forumState;
     if (host) {
       const c = host.config.get(),
         state = await host.status({ probeProviders: probe });
       engine = state.engine;
       freshness = state.freshness ?? null;
+      forumState = state.forum ?? null;
       models = Object.fromEntries(providers.map((id) => [id, c[section[id]].model]));
       config = {
         enabled: state.enabled,
@@ -158,6 +162,7 @@ exports.registerCopilot = ({
         repoe: c.repoe !== false,
         freshness: c.freshness !== false,
         poe2db: c.poe2db === true,
+        forum: typeof c.forum === 'boolean' ? c.forum : FORUM_DEFAULT,
         provider: c.provider || '',
         model: models[c.provider] || '',
         url: c.openaiCompatible.baseUrl,
@@ -173,6 +178,7 @@ exports.registerCopilot = ({
       const state = await core.status();
       engine = state.engine;
       freshness = state.freshness ?? null;
+      forumState = state.forum ?? null;
     }
     // PoE2DB through Firecrawl (docs/copiloto/integracao-ui.md §2.4): only whether a key is saved, never the key.
     const fc = host ? host.poe2db?.status?.() : mockPoe2db?.status();
@@ -186,6 +192,24 @@ exports.registerCopilot = ({
           last_error: null,
           blocked_until: null,
         };
+    // The official forum as a source of patch notes (D37), read through Firecrawl with that same key: the switch,
+    // whether a key is saved (never the key), what it cost and whether it is paused.
+    const forum = forumState
+      ? {
+          enabled: forumState.enabled,
+          switch: forumState.switch,
+          key: forumState.key,
+          reason: forumState.reason,
+          usage: forumState.usage,
+          last_error: forumState.last_error,
+          blocked_until: forumState.blocked_until,
+          blocked_reason: forumState.blocked_reason,
+          checked_at: forumState.checked_at,
+          posts: forumState.posts,
+          notes_saved: forumState.notes_saved,
+          list_interval_hours: forumState.list_interval_hours,
+        }
+      : null;
     // Jev as the lab's decision provider: the switch, the route and whether a key is saved; never the key.
     const jv = host?.jev?.status?.() ?? null;
     const jev = jv ? { enabled: jv.enabled, switch: jv.switch, key: jv.key, reason: jv.reason, route: jv.route, model: jv.model, usage: jv.usage, last: jv.last } : undefined;
@@ -194,6 +218,7 @@ exports.registerCopilot = ({
     const effort = { value: effortList.includes(savedEffort) ? savedEffort : '', options: effortList };
     return {
       poe2db,
+      forum,
       effort,
       ...(jev ? { jev } : {}),
       pob: pobOf(engine),
@@ -262,6 +287,7 @@ exports.registerCopilot = ({
         (c.repoe === undefined || typeof c.repoe === 'boolean') &&
         (c.freshness === undefined || typeof c.freshness === 'boolean') &&
         (c.poe2db === undefined || typeof c.poe2db === 'boolean') &&
+        (c.forum === undefined || typeof c.forum === 'boolean') &&
         ['pt-BR', 'en'].includes(c.language) &&
         ['', ...providers].includes(c.provider) &&
         string(c.model) &&
@@ -299,6 +325,7 @@ exports.registerCopilot = ({
         ...(typeof c.repoe === 'boolean' ? { repoe: c.repoe } : {}),
         ...(typeof c.freshness === 'boolean' ? { freshness: c.freshness } : {}),
         ...(typeof c.poe2db === 'boolean' ? { poe2db: c.poe2db } : {}),
+        ...(typeof c.forum === 'boolean' ? { forum: c.forum } : {}),
         language: c.language,
         pobPath: managedPob?.owns(c.pobPath) ? old.pobPath : c.pobPath,
         ...(provider
@@ -340,6 +367,7 @@ exports.registerCopilot = ({
       repoe: typeof c.repoe === 'boolean' ? c.repoe : config.repoe !== false,
       freshness: typeof c.freshness === 'boolean' ? c.freshness : config.freshness !== false,
       poe2db: typeof c.poe2db === 'boolean' ? c.poe2db : config.poe2db === true,
+      forum: typeof c.forum === 'boolean' ? c.forum : typeof config.forum === 'boolean' ? config.forum : FORUM_DEFAULT,
       provider: c.provider,
       model: c.model,
       url: c.url,
@@ -410,6 +438,7 @@ exports.registerCopilot = ({
     firecrawl = key === null ? '' : (await safeStorage.encryptStringAsync(key.trim())).toString('base64');
     firecrawlPlain = key === null ? '' : key.trim();
     mockPoe2db?.keyChanged();
+    core?.forum?.keyChanged?.();
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(file + '.tmp', JSON.stringify({ config, keys, firecrawl }));
     fs.renameSync(file + '.tmp', file);

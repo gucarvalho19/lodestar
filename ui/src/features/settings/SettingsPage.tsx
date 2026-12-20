@@ -27,7 +27,7 @@ import { isFirstRun, normalize, SECTIONS, UPDATE_KEY, useSettingsStatus, type Se
 import { InterfaceBlock, JevBlock, VersionBlock } from './OtherBlocks';
 import { PobBlock } from './PobBlock';
 import { ProviderBlock } from './ProviderBlock';
-import { Poe2dbBlock, RepoeBlock, WikiBlock } from './SourcesBlocks';
+import { ForumBlock, Poe2dbBlock, RepoeBlock, WikiBlock } from './SourcesBlocks';
 
 const SECTION_ICON: Record<SectionId, LucideIcon> = {
   copilot: SparklesIcon,
@@ -77,6 +77,13 @@ const BLOCKS: BlockDef[] = [
     keys: ['cp.fc.title', 'cp.fc.intro', 'cp.fc.key', 'cp.fc.keyTest'],
     words: 'poe2db firecrawl creditos credits chave key fonte source',
     render: (s) => <Poe2dbBlock status={s} />,
+  },
+  {
+    id: 'forum',
+    section: 'sources',
+    keys: ['settings.forum.title', 'settings.forum.intro', 'settings.forum.switch', 'settings.forum.terms'],
+    words: 'forum forum oficial official ggg grinding gear notas notes patch hotfix firecrawl creditos credits fonte source',
+    render: (s) => <ForumBlock status={s} />,
   },
   {
     id: 'jev',

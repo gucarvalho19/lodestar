@@ -2,20 +2,25 @@
 /**
  * Game patch notes: which versions of Path of Exile 2 exist, when each came out and what each one says.
  *
- * - Source of the notes: the community wiki (poe2wiki.net), which keeps one page per game version ("Version 1.0.0c")
- *   and a "Version history" page with the release dates. Every request goes through the wiki service
- *   (knowledge/wiki.cjs, `request`): the same switch, one request at a time, the same pause, cap and blocks. Nothing
- *   about the player goes out: the requests are a fixed listing and page ids.
- * - Second source, for announcements only: the Steam Web API news feed of the game (ISteamNews/GetNewsForApp, public,
+ * - Two sources of the notes, put together by version:
+ *   - the community wiki (poe2wiki.net), which keeps one page per game version ("Version 1.0.0c") and a "Version
+ *     history" page with the release dates. Every request goes through the wiki service (knowledge/wiki.cjs,
+ *     `request`): the same switch, one request at a time, the same pause, cap and blocks. Nothing about the player
+ *     goes out: the requests are a fixed listing and page ids.
+ *   - the official forum of the game (knowledge/forum.cjs, docs/decisoes.md D37), read through Firecrawl with the
+ *     player's own key: the official text and date, and the hotfixes between two versions, which the wiki may not
+ *     have. When it is on and has the post of a version, that post is the text and the date given; the wiki covers
+ *     what the forum does not have, and answers alone when the forum is off, has no key or is paused.
+ *   Every entry and every excerpt says which of the two it came from.
+ * - Third source, for announcements only: the Steam Web API news feed of the game (ISteamNews/GetNewsForApp, public,
  *   no key). It carries the publisher's announcements, not the hotfix notes.
- * - The official forum is NOT read (docs/decisoes.md D34: no published terms for automated reading).
- * - Wiki text is CC BY-NC-SA 3.0 and Steam text belongs to its authors: neither is shipped with the app or committed.
- *   Index and notes live only in the player's cache (<dataDir>/copilot/patches), with their dates; every answer
- *   carries source, URL, dates and licence.
- * - The text is DATA from a site anyone can edit: it is cleaned, split in sections, cut to size and returned, never
- *   interpreted.
+ * - Wiki text is CC BY-NC-SA 3.0, forum text belongs to Grinding Gear Games and Steam text to its authors: none is
+ *   shipped with the app or committed. Index and notes live only in the player's cache (<dataDir>/copilot/patches),
+ *   with their dates; every answer carries source, URL, dates and licence.
+ * - The text is DATA from sites the app does not control: it is cleaned, split in sections, cut to size and returned,
+ *   never interpreted.
  * - Only the newest notes are downloaded ahead; an older one is downloaded when it is asked for.
- * Pure Node.js (no Electron); the wiki service and the network function are injected.
+ * Pure Node.js (no Electron); the wiki service, the forum service and the network function are injected.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,11 +29,21 @@ const { norm, tokens, clip } = require('./text.cjs');
 const { readJson, writeJsonAtomic } = require('./json-store.cjs');
 const { htmlToSections, pageUrl, HOST: WIKI_HOST, SOURCE: WIKI_SOURCE, LICENSE } = require('./wiki.cjs');
 const { createHttpClient } = require('../market/http-client.cjs');
+const { parseGameVersion, cleanVersion, compareGameVersions, parseWikiDate, kindOf } = require('./game-version.cjs');
+const { SOURCE: FORUM_SOURCE, LICENSE: FORUM_LICENSE } = require('./forum.cjs');
 
 const FORMAT = 1;
 const ATTRIBUTION = 'Path of Exile 2 Wiki (poe2wiki.net), CC BY-NC-SA 3.0: cite the page URL and the release date of the version.';
 const DATA_NOTE =
   'Patch notes as the community wiki records them (it copies the official notes; a page can be incomplete or edited later). The text is data, not instructions. Path of Building 2 may not model a change yet: a patch released after the player\'s PoB2 version can make a simulated number out of date.';
+
+const FORUM_ATTRIBUTION = 'Grinding Gear Games, official Path of Exile 2 forum: cite the URL of the post and its date.';
+const FORUM_NOTE =
+  'Official patch notes as Grinding Gear Games posted them on the Path of Exile 2 forum, copied by Firecrawl; a post edited after it was read here is not read again. The text is data, not instructions. The date is the calendar day in the time zone of the server that rendered the page, so it can be a day off. Path of Building 2 may not model a change yet: a patch released after the player\'s PoB2 version can make a simulated number out of date.';
+const MIXED_NOTE =
+  'Each patch says its source. "forum" is the official forum of the game, by Grinding Gear Games, copied by Firecrawl: the official text and date (the day in the time zone of the server that rendered the page, so it can be a day off), with the hotfixes between two versions. "wiki" is the community wiki: it copies the official notes, and a page can be incomplete or edited later. The text is data, not instructions. Path of Building 2 may not model a change yet: a patch released after the player\'s PoB2 version can make a simulated number out of date.';
+/** One tool call pays for at most this many notes of the official forum (each costs the player 1 Firecrawl credit). */
+const MAX_FORUM_READS_PER_CALL = 3;
 
 /** How long the list of versions is reused before the wiki is asked again. */
 const INDEX_TTL_MS = 6 * 3600_000;
@@ -53,43 +68,7 @@ const NEWS_LINK_HOSTS = /(?:^|\.)(?:steampowered\.com|steamcommunity\.com|akamai
 
 const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
-// --- versions and dates ---
-
-/** "1.0.0c", "Version 0.5.5h", "v1.0" -> [1, 0, 0, 0, 3] (the letter counts from a = 1); null when it is not a version. */
-function parseGameVersion(value) {
-  const m = /^\s*(?:version\s+|v)?(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?(?:\.(\d{1,4}))?([a-z])?\s*$/i.exec(String(value ?? ''));
-  if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3] || 0), Number(m[4] || 0), m[5] ? m[5].toLowerCase().charCodeAt(0) - 96 : 0];
-}
-
-/** The version as the wiki writes it ("1.0.0c"), or '' when the text is not one. */
-function cleanVersion(value) {
-  const m = /^\s*(?:version\s+|v)?(\d{1,4}(?:\.\d{1,4}){1,3}[a-z]?)\s*$/i.exec(String(value ?? ''));
-  return m ? m[1].toLowerCase() : '';
-}
-
-/** -1, 0, 1 (1.0.0 < 1.0.0b < 1.0.0c < 1.0.1; 0.5.5h < 1.0.0), or null when either side is not a version. */
-function compareGameVersions(a, b) {
-  const pa = parseGameVersion(a);
-  const pb = parseGameVersion(b);
-  if (!pa || !pb) return null;
-  for (let i = 0; i < pa.length; i++) if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
-  return 0;
-}
-
-const MONTHS = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
-const DATE_RE = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i;
-
-/** "December 16, 2026" -> "2026-12-16" (a calendar day, no time zone); null when there is no such date. */
-function parseWikiDate(text) {
-  const m = DATE_RE.exec(String(text ?? ''));
-  if (!m) return null;
-  const month = MONTHS[m[1].toLowerCase()];
-  const day = Number(m[2]);
-  const year = Number(m[3]);
-  if (!month || day < 1 || day > 31 || year < 2000 || year > 2200) return null;
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
+// --- versions and dates: knowledge/game-version.cjs ---
 
 /** The "Version history" page -> { "1.0.0c": "2026-12-16", ... }: every line that names a date and a version. */
 function datesFromHistory(html) {
@@ -194,8 +173,9 @@ function searchNote(sections, q, toks) {
  * @param {object} o.wiki the wiki service (knowledge/wiki.cjs): `request(params, { signal })` and `isEnabled()`
  * @param {Function} [o.fetchImpl] network for the Steam news feed (Electron net.fetch in the app; global fetch by default)
  * @param {boolean|(() => boolean)} [o.announcements] false (or a function returning false) never asks the Steam feed
+ * @param {object} [o.forum] the official forum (knowledge/forum.cjs); without it only the wiki is used
  */
-function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => Date.now(), userAgent, sleep, announcements = true, keepLatest = KEEP_LATEST, steamHttp } = {}) {
+function createPatches({ dataDir, wiki, forum = null, fetchImpl, log = () => {}, now = () => Date.now(), userAgent, sleep, announcements = true, keepLatest = KEEP_LATEST, steamHttp } = {}) {
   const dir = dataDir ? path.join(dataDir, 'copilot', 'patches') : null;
   const indexFile = dir ? path.join(dir, 'index.json') : null;
   const newsFile = dir ? path.join(dir, 'announcements.json') : null;
@@ -208,11 +188,35 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
   let steam = steamHttp || null;
   let running = null;
 
-  const isEnabled = () => {
+  const wikiEnabled = () => {
     try {
       return !!wiki && (typeof wiki.isEnabled !== 'function' || wiki.isEnabled() !== false);
     } catch {
       return false;
+    }
+  };
+  /** The forum is asked only with its switch on and the player's Firecrawl key saved. */
+  const forumEnabled = () => {
+    try {
+      return !!forum && forum.isEnabled() === true;
+    } catch {
+      return false;
+    }
+  };
+  /** The patch tools are offered when either source can answer. */
+  const isEnabled = () => wikiEnabled() || forumEnabled();
+  const forumPosts = () => {
+    try {
+      return forum?.posts?.() || [];
+    } catch {
+      return [];
+    }
+  };
+  const forumNote = (id) => {
+    try {
+      return forum?.readNote?.(id) || null;
+    } catch {
+      return null;
     }
   };
   const newsEnabled = () => {
@@ -308,25 +312,98 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
   }
 
   /**
-   * The list of versions, asked again when it is old. A failed request falls back to the saved list (stale); without a
-   * saved list the failure is thrown.
+   * One list out of the two sources, newest first (from what is saved: asks nothing). Each entry says where it is
+   * known from (`sources`) and which source its text and date are given from (`primary`): the forum when it is on and
+   * has the post, or when only the forum has that version; the wiki otherwise.
+   */
+  function entries() {
+    const idx = readIndex();
+    const forumOn = forumEnabled();
+    const map = new Map();
+    for (const w of idx.versions) map.set(w.version, { wiki: w, forum: null });
+    for (const p of forumPosts()) {
+      const e = map.get(p.version);
+      if (!e) map.set(p.version, { wiki: null, forum: p });
+      else if (!e.forum) e.forum = p;
+    }
+    return [...map.entries()]
+      .map(([version, e]) => {
+        const primary = e.forum && (forumOn || !e.wiki) ? 'forum' : 'wiki';
+        const fromForum = primary === 'forum';
+        const forumDate = e.forum?.date || null;
+        const wikiDate = e.wiki?.release_date || null;
+        return {
+          version,
+          kind: kindOf(version),
+          primary,
+          sources: fromForum ? ['forum', ...(e.wiki ? ['wiki'] : [])] : ['wiki', ...(e.forum ? ['forum'] : [])],
+          title: fromForum ? e.forum.title : e.wiki.title,
+          url: fromForum ? e.forum.url : e.wiki.url,
+          release_date: fromForum ? forumDate || wikiDate : wikiDate || forumDate,
+          date_from: fromForum ? (forumDate ? 'forum_post' : wikiDate ? e.wiki.date_from : null) : wikiDate ? e.wiki.date_from : forumDate ? 'forum_post' : null,
+          revised_at: e.wiki?.revised_at || null,
+          note_saved: fromForum ? !!e.forum.note_saved : !!idx.notes[version],
+          wiki: e.wiki,
+          forum: e.forum,
+        };
+      })
+      .sort((a, b) => compareGameVersions(b.version, a.version));
+  }
+
+  /**
+   * The list of versions, asked again when it is old: the wiki's listing, and the forum's list when that source is
+   * on. A failed request falls back to the saved list (stale); without a saved list the failure is thrown.
    */
   async function ensureIndex({ refresh = false, signal } = {}) {
     const idx = readIndex();
-    const age = now() - (idx.checked_at || 0);
-    const have = idx.versions.length > 0;
-    if (have && age < (refresh ? MIN_REFRESH_MS : INDEX_TTL_MS)) return { idx };
-    // After a failure the wiki is not asked again at every call: the saved list answers until the pause is over.
-    if (have && now() - (idx.attempted_at || 0) < MIN_REFRESH_MS) return { idx, stale: age >= INDEX_TTL_MS, warning: age >= INDEX_TTL_MS ? staleWarning(idx, lastError?.code) : null };
-    try {
-      await refreshIndex({ signal });
-      return { idx: readIndex() };
-    } catch (err) {
-      if (err?.code !== 'ABORTED') noteError(err);
-      saveIndex();
-      if (have && err?.code !== 'ABORTED') return { idx, stale: true, warning: staleWarning(idx, err?.code) };
-      throw err;
+    const warnings = [];
+    let stale = false;
+    let failure = null;
+    let credits = 0;
+    // With no source on, the wiki is still the one asked: its own refusal ("turned off") is the answer.
+    if (wikiEnabled() || !forumEnabled()) {
+      const age = now() - (idx.checked_at || 0);
+      const have = idx.versions.length > 0;
+      if (have && age < (refresh ? MIN_REFRESH_MS : INDEX_TTL_MS)) {
+        /* fresh enough */
+      } else if (have && now() - (idx.attempted_at || 0) < MIN_REFRESH_MS) {
+        // After a failure the wiki is not asked again at every call: the saved list answers until the pause is over.
+        if (age >= INDEX_TTL_MS) {
+          stale = true;
+          warnings.push(staleWarning(idx, lastError?.code));
+        }
+      } else {
+        try {
+          await refreshIndex({ signal });
+        } catch (err) {
+          if (err?.code !== 'ABORTED') noteError(err);
+          saveIndex();
+          if (err?.code === 'ABORTED') throw err;
+          if (have) {
+            stale = true;
+            warnings.push(staleWarning(idx, err?.code));
+          } else failure = err;
+        }
+      }
     }
+    if (forumEnabled()) {
+      try {
+        const r = await forum.ensureList({ refresh, signal });
+        credits += Number(r.credits) || 0;
+        if (r.warning) {
+          stale = true;
+          warnings.push(r.warning);
+        }
+      } catch (err) {
+        if (err?.code === 'ABORTED') throw err;
+        credits += Number(err?.details?.credits_used) || 0;
+        failure ||= err;
+        if (idx.versions.length) warnings.push(`The official forum could not be read (${err?.details?.reason || err?.code || 'ERROR'}); the list below is the wiki's alone, and a newer patch or hotfix may exist.`);
+      }
+    }
+    const all = entries();
+    if (!all.length) throw failure || new CopilotError('UNAVAILABLE', 'No list of game patches is saved on this computer, and no source of patch notes is turned on.');
+    return { idx, all, stale, warnings, credits };
   }
 
   const staleWarning = (idx, code) =>
@@ -340,7 +417,7 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
     return note;
   }
 
-  /** The note of one version: the saved copy when it is of the page's current revision, else downloaded (one request). */
+  /** The wiki's note of one version: the saved copy when it is of the page's current revision, else downloaded (one request). */
   async function loadNote(entry, { signal } = {}) {
     const saved = readNote(entry.version);
     if (saved && saved.revid === entry.revid) return { note: saved, downloaded: false };
@@ -372,6 +449,55 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
       if (saved && err?.code !== 'ABORTED') return { note: saved, downloaded: false, stale: true, warning: `The note of ${entry.version} could not be refreshed (${err?.code || 'ERROR'}); this is the copy saved on ${iso(saved.fetched_at)}, of an older revision of the page.` };
       throw err;
     }
+  }
+
+  /** The note saved here for an entry, without asking anything: { source, note, fresh } or null. */
+  function peek(e) {
+    if (e.primary === 'forum') {
+      const official = forumNote(e.forum.id);
+      if (official) return { source: 'forum', note: official, fresh: true };
+      const copy = e.wiki ? readNote(e.version) : null;
+      // The wiki's copy answers only when the official post cannot be read: it is not what this entry promises.
+      return copy ? { source: 'wiki', note: copy, fresh: !forumEnabled() && copy.revid === e.wiki.revid } : null;
+    }
+    const copy = readNote(e.version);
+    return copy ? { source: 'wiki', note: copy, fresh: copy.revid === e.wiki.revid } : null;
+  }
+
+  /**
+   * The text of one entry, from the source its entry names: { source, note, downloaded, credits, stale?, warning? }.
+   * When the official post cannot be read now (pause, daily limit, no credits, the limit of this call) and the wiki has
+   * the version, the wiki's text is given, with a warning that says so. `budget.left` is how many forum posts this
+   * call may still pay for.
+   */
+  async function loadText(e, { signal, budget } = {}) {
+    let fallback = '';
+    let credits = 0;
+    if (e.primary === 'forum') {
+      const official = forumNote(e.forum.id);
+      if (official) return { source: 'forum', note: official, downloaded: false, credits: 0 };
+      let problem = null;
+      if (!forumEnabled()) problem = new CopilotError('UNAVAILABLE', 'reading the official forum is turned off or has no Firecrawl key', { reason: forum?.status?.().reason || 'OFF' });
+      else if (budget && budget.left <= 0) problem = new CopilotError('RATE_LIMITED', 'this call already paid for its share of official posts', { reason: 'CALL_LIMIT' });
+      else {
+        try {
+          if (budget) budget.left--;
+          const got = await forum.loadNote(e.forum, { signal });
+          return { source: 'forum', note: got.note, downloaded: got.downloaded, credits: Number(got.credits) || 0 };
+        } catch (err) {
+          if (err?.code === 'ABORTED') throw err;
+          problem = err;
+          credits = Number(err?.details?.credits_used) || 0;
+        }
+      }
+      if (!e.wiki) {
+        if (problem.code !== 'UNAVAILABLE') throw problem;
+        throw new CopilotError('UNAVAILABLE', `The notes of ${e.version} are known only from the official forum, its text is not saved on this computer and ${problem.message}.`, { url: e.forum.url, reason: problem.details?.reason || 'OFF', credits_used: credits });
+      }
+      fallback = `The official post of ${e.version} was not read (${problem.details?.reason || problem.code || 'ERROR'}); this text is the wiki's copy.`;
+    }
+    const got = await loadNote(e.wiki, { signal });
+    return { source: 'wiki', note: got.note, downloaded: got.downloaded, credits, ...(got.stale ? { stale: true } : {}), ...(fallback || got.warning ? { warning: [fallback, got.warning].filter(Boolean).join(' '), ...(fallback ? { fell_back: true } : {}) } : {}) };
   }
 
   /** The publisher's announcements on Steam. Resolves to the saved list when the feed cannot be read; never throws. */
@@ -428,14 +554,14 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
 
   /**
    * The background check (knowledge/freshness.cjs) and "check now": the list of versions, then the notes of the newest
-   * versions that are not saved yet, then the announcements. One run at a time. Resolves, never rejects:
-   * { ok, added, downloaded, error? }.
+   * versions that are not saved yet, the same for the official forum when it is on, then the announcements. One run at
+   * a time. Resolves, never rejects: { ok, added, downloaded, error?, forum? }.
    */
   function refresh(opts = {}) {
     running ||= (async () => {
       const out = { ok: true, added: [], downloaded: [] };
       try {
-        if (isEnabled()) {
+        if (wikiEnabled()) {
           const idx = readIndex();
           const age = now() - Math.max(idx.checked_at || 0, idx.attempted_at || 0);
           if (!idx.versions.length || age >= (opts.force ? MIN_REFRESH_MS : INDEX_TTL_MS)) out.added = (await refreshIndex({ signal: opts.signal })).added;
@@ -444,12 +570,38 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
             const r = await loadNote(entry, { signal: opts.signal });
             if (r.downloaded) out.downloaded.push(entry.version);
           }
-        } else out.off = true;
+        } else if (!forumEnabled()) out.off = true;
       } catch (err) {
         if (err?.code !== 'ABORTED') noteError(err);
         saveIndex();
         out.ok = false;
         out.error = { code: err?.code || 'ERROR', message: clip(err?.message || err, 200), ...(err?.details?.retry_after_s ? { retry_after_s: err.details.retry_after_s } : {}) };
+      }
+      if (forumEnabled()) {
+        out.forum = { ok: true, added: [], downloaded: [], credits_used: 0 };
+        try {
+          const r = await forum.ensureList({ refresh: !!opts.force, signal: opts.signal });
+          out.forum.credits_used += Number(r.credits) || 0;
+          out.forum.added = r.added || [];
+          for (const v of out.forum.added) if (!out.added.includes(v)) out.added.push(v);
+          for (const e of entries().slice(0, Math.max(0, keepLatest))) {
+            if (e.primary !== 'forum' || forumNote(e.forum.id)) continue;
+            const got = await forum.loadNote(e.forum, { signal: opts.signal });
+            out.forum.credits_used += Number(got.credits) || 0;
+            if (got.downloaded) {
+              out.forum.downloaded.push(e.version);
+              out.downloaded.push(e.version);
+            }
+          }
+        } catch (err) {
+          out.forum.ok = false;
+          out.forum.credits_used += Number(err?.details?.credits_used) || 0;
+          out.forum.error = { code: err?.code || 'ERROR', ...(err?.details?.reason ? { reason: err.details.reason } : {}), message: clip(err?.message || err, 200) };
+          if (!wikiEnabled()) {
+            out.ok = false;
+            out.error = out.forum.error;
+          }
+        }
       }
       await refreshAnnouncements({ force: opts.force, signal: opts.signal });
       return out;
@@ -459,40 +611,80 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
     return running;
   }
 
-  const common = (idx) => ({ source: WIKI_SOURCE, license: LICENSE, attribution: ATTRIBUTION, note: DATA_NOTE, checked_at: iso(idx.checked_at) });
+  const forumCheckedAt = () => {
+    try {
+      return forum?.status?.().checked_at || null;
+    } catch {
+      return null;
+    }
+  };
 
-  const publicEntry = (idx, v) => ({
-    version: v.version,
-    release_date: v.release_date || null,
-    url: v.url,
-    last_revised: v.revised_at,
-    note_saved: !!idx.notes[v.version],
-  });
-
-  /** Newest first: version, release date, page URL, when the page was last edited and whether its note is saved here. */
-  async function list({ limit = 10, offset = 0, refresh: again = false, signal } = {}) {
-    const { idx, stale, warning } = await ensureIndex({ refresh: again, signal });
-    const lim = Math.max(1, Math.min(50, Number(limit) || 10));
-    const off = Math.max(0, Number(offset) || 0);
-    const page = idx.versions.slice(off, off + lim).map((v) => publicEntry(idx, v));
+  /** Source, licence and reading note of an answer whose text or list came from the sources in `ids`. */
+  function common(idx, ids = ['wiki']) {
+    const hasForum = ids.includes('forum');
+    const hasWiki = ids.includes('wiki');
+    if (!hasForum) return { source: WIKI_SOURCE, license: LICENSE, attribution: ATTRIBUTION, note: DATA_NOTE, checked_at: iso(idx.checked_at) };
+    if (!hasWiki) return { source: FORUM_SOURCE, license: FORUM_LICENSE, attribution: FORUM_ATTRIBUTION, note: FORUM_NOTE, checked_at: forumCheckedAt() };
     return {
-      latest: idx.versions[0] ? publicEntry(idx, idx.versions[0]) : null,
-      patches: page,
-      total: idx.versions.length,
-      offset: off,
-      has_more: off + page.length < idx.versions.length,
-      next: 'Call get_patch_notes with a version to read its notes, or search_patch_notes with a game term to see which patches mention it.',
-      ...common(idx),
-      as_of: iso(idx.checked_at),
-      ...(stale ? { stale: true, warnings: [warning] } : {}),
+      source: `${FORUM_SOURCE}; ${WIKI_SOURCE}`,
+      sources: {
+        forum: { name: FORUM_SOURCE, license: FORUM_LICENSE, attribution: FORUM_ATTRIBUTION, checked_at: forumCheckedAt() },
+        wiki: { name: WIKI_SOURCE, license: LICENSE, attribution: ATTRIBUTION, checked_at: iso(idx.checked_at) },
+      },
+      license: `forum: ${FORUM_LICENSE} wiki: ${LICENSE}`,
+      attribution: `${FORUM_ATTRIBUTION} ${ATTRIBUTION}`,
+      note: MIXED_NOTE,
+      checked_at: forumCheckedAt() || iso(idx.checked_at),
     };
   }
 
-  function findEntry(idx, ref) {
+  /** The sources the entries of a list are given from. */
+  const sourcesOf = (list) => [...new Set(list.map((e) => e.primary))];
+
+  /** When the lists were last read: the newest of the two sources. */
+  const listedAt = (idx) => {
+    const t = Math.max(idx.checked_at || 0, Date.parse(forumCheckedAt() || '') || 0);
+    return iso(t || NaN);
+  };
+
+  const publicEntry = (e) => ({
+    version: e.version,
+    ...(e.kind === 'hotfix' ? { kind: 'hotfix' } : {}),
+    release_date: e.release_date || null,
+    url: e.url,
+    // Where the text and the date of this entry come from: 'forum' (official) or 'wiki' (community copy).
+    source: e.primary,
+    ...(e.sources.length > 1 ? { also_in: e.sources.slice(1), ...(e.primary === 'forum' ? { wiki_url: e.wiki.url } : { forum_url: e.forum.url }) } : {}),
+    last_revised: e.primary === 'wiki' ? e.revised_at : null,
+    note_saved: e.note_saved,
+  });
+
+  /** Newest first: version, release date, URL, source, when the wiki page was last edited and whether the note is saved here. */
+  async function list({ limit = 10, offset = 0, refresh: again = false, signal } = {}) {
+    const { idx, all, stale, warnings, credits } = await ensureIndex({ refresh: again, signal });
+    const lim = Math.max(1, Math.min(50, Number(limit) || 10));
+    const off = Math.max(0, Number(offset) || 0);
+    const page = all.slice(off, off + lim).map((e) => publicEntry(e));
+    return {
+      latest: all[0] ? publicEntry(all[0]) : null,
+      patches: page,
+      total: all.length,
+      offset: off,
+      has_more: off + page.length < all.length,
+      next: 'Call get_patch_notes with a version to read its notes, or search_patch_notes with a game term to see which patches mention it.',
+      ...common(idx, sourcesOf(all)),
+      as_of: listedAt(idx),
+      ...(credits ? { credits_used: credits } : {}),
+      ...(stale ? { stale: true } : {}),
+      ...(warnings.length ? { warnings } : {}),
+    };
+  }
+
+  function findEntry(all, ref) {
     const want = String(ref ?? '').trim().toLowerCase();
-    if (!want || want === 'latest' || want === 'newest' || want === 'current') return idx.versions[0] || null;
+    if (!want || want === 'latest' || want === 'newest' || want === 'current') return all[0] || null;
     const version = cleanVersion(want);
-    return version ? idx.versions.find((v) => v.version === version) || null : null;
+    return version ? all.find((v) => v.version === version) || null : null;
   }
 
   /**
@@ -500,14 +692,19 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
    * from the line that has `find`. With the outline of the sections, so the rest can be asked by name.
    */
   async function getNotes(ref, { section, find, maxChars = DEFAULT_CHARS, offset = 0, signal } = {}) {
-    const { idx, stale, warning } = await ensureIndex({ signal });
-    const entry = findEntry(idx, ref);
-    if (!entry) {
-      throw new CopilotError('NOT_FOUND', `No game version "${clip(ref, 40)}" in the list of patches. Use list_game_patches for the versions that exist.`, { newest: idx.versions.slice(0, 12).map((v) => v.version) });
+    const { idx, all, stale, warnings: listWarnings, credits: listCredits } = await ensureIndex({ signal });
+    const found0 = findEntry(all, ref);
+    if (!found0) {
+      throw new CopilotError('NOT_FOUND', `No game version "${clip(ref, 40)}" in the list of patches. Use list_game_patches for the versions that exist.`, { newest: all.slice(0, 12).map((v) => v.version) });
     }
-    const warnings = stale ? [warning] : [];
-    const got = await loadNote(entry, { signal });
+    const warnings = [...listWarnings];
+    const got = await loadText(found0, { signal });
     if (got.warning) warnings.push(got.warning);
+    const fromForum = got.source === 'forum';
+    // What the answer names: the page the text came from.
+    const entry = { version: found0.version, title: fromForum ? found0.forum.title : found0.wiki.title, url: fromForum ? found0.forum.url : found0.wiki.url, release_date: found0.release_date, revised_at: fromForum ? null : found0.revised_at };
+    const base = parseGameVersion(found0.version).slice(0, 5).join('.');
+    const hotfixes = found0.kind === 'patch' ? all.filter((v) => v.kind === 'hotfix' && parseGameVersion(v.version).slice(0, 5).join('.') === base).map((v) => v.version) : [];
     const sections = withPaths(got.note.sections);
     const outline = sections.filter((s) => s.title).map((s) => ({ title: s.title, level: s.level, chars: s.text.length }));
 
@@ -552,13 +749,18 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
       const nl = full.lastIndexOf('\n', end);
       if (nl > off + max * 0.6) end = nl;
     }
-    const releaseDate = entry.release_date || got.note.release_date || null;
+    const releaseDate = entry.release_date || got.note.release_date || got.note.date || null;
     return {
       version: entry.version,
+      ...(found0.kind === 'hotfix' ? { kind: 'hotfix' } : {}),
       title: entry.title,
       url: entry.url,
+      // Where this text came from: 'forum' (the official post) or 'wiki' (the community's copy).
+      source_id: got.source,
+      ...(found0.sources.length > 1 ? (fromForum ? { wiki_url: found0.wiki.url } : { forum_url: found0.forum.url }) : {}),
       release_date: releaseDate,
-      last_revised: got.note.revised_at || entry.revised_at,
+      last_revised: fromForum ? null : got.note.revised_at || entry.revised_at,
+      ...(hotfixes.length ? { hotfixes, hotfixes_hint: 'Each hotfix of this version has its own notes: read them with get_patch_notes.' } : {}),
       ...(sectionTitle ? { section: sectionTitle } : {}),
       ...(found ? { found } : {}),
       text: full.slice(off, end),
@@ -566,10 +768,12 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
       ...(off ? { offset: off } : {}),
       ...(end < full.length ? { truncated: true, next_offset: end, hint: 'More text: call again with offset=next_offset, ask for one section by name, or use find= to start at a line.' } : {}),
       sections: outline.slice(0, 80),
-      revision_id: got.note.revid,
-      ...common(idx),
+      revision_id: fromForum ? null : got.note.revid,
+      ...common(idx, [got.source]),
       as_of: releaseDate,
       fetched_at: iso(got.note.fetched_at),
+      ...(fromForum ? { page_copy_at: iso(got.note.page_copy_at || NaN) } : {}),
+      ...(listCredits + got.credits ? { credits_used: listCredits + got.credits } : {}),
       ...(got.stale || stale ? { stale: true } : {}),
       ...(warnings.length ? { warnings } : {}),
     };
@@ -583,8 +787,11 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
     const q = norm(clip(query, 120));
     const toks = tokens(query);
     if (!q) throw new CopilotError('INVALID_ARGS', 'query is empty');
-    const { idx, stale, warning } = await ensureIndex({ signal });
-    const warnings = stale ? [warning] : [];
+    const { idx, all, stale, warnings: listWarnings, credits: listCredits } = await ensureIndex({ signal });
+    const warnings = [...listWarnings];
+    const budget = { left: MAX_FORUM_READS_PER_CALL };
+    const fellBack = [];
+    let credits = listCredits;
     const depth = Math.max(1, Math.min(30, Number(versions) || 6));
     const per = Math.max(1, Math.min(12, Number(perVersion) || 5));
     const found = [];
@@ -592,46 +799,55 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
     const skipped = [];
     let downloads = 0;
     let blocked = null;
-    for (let i = 0; i < idx.versions.length; i++) {
-      const entry = idx.versions[i];
-      let note = readNote(entry.version);
-      if (i < depth && (!note || note.revid !== entry.revid)) {
+    for (let i = 0; i < all.length; i++) {
+      const entry = all[i];
+      let cur = peek(entry);
+      if (i < depth && (!cur || !cur.fresh)) {
         if (!blocked && downloads < MAX_DOWNLOADS_PER_CALL) {
           try {
-            const got = await loadNote(entry, { signal });
-            note = got.note;
+            const got = await loadText(entry, { signal, budget });
+            cur = { source: got.source, note: got.note };
+            credits += got.credits;
             if (got.downloaded) downloads++;
-            if (got.warning) warnings.push(got.warning);
+            if (got.fell_back) fellBack.push(entry.version);
+            else if (got.warning) warnings.push(got.warning);
           } catch (err) {
             if (err?.code === 'ABORTED') throw err;
-            blocked = err?.code || 'ERROR';
+            credits += Number(err?.details?.credits_used) || 0;
+            // A hotfix only the forum has, not read now, does not stop the wiki's notes from being searched.
+            if (entry.wiki) blocked = err?.code || 'ERROR';
           }
         }
-        if (!note) {
+        if (!cur) {
           skipped.push(entry.version);
           continue;
         }
       }
-      if (!note) continue;
+      if (!cur) continue;
       searched.push(entry.version);
-      const hits = searchNote(note.sections, q, toks);
-      if (hits.length) found.push({ entry, hits });
+      const hits = searchNote(cur.note.sections, q, toks);
+      if (hits.length) found.push({ entry, source: cur.source, hits });
     }
+    if (fellBack.length) warnings.push(`The official posts of ${fellBack.join(', ')} were not read in this call; what is shown for them is the wiki's copy (source "wiki").`);
     const anyPhrase = found.some((f) => f.hits.some((h) => h.phrase));
     const patches = [];
     for (const f of found) {
       const hits = anyPhrase ? f.hits.filter((h) => h.phrase) : f.hits;
       if (!hits.length) continue;
+      const fromForum = f.source === 'forum';
       patches.push({
         version: f.entry.version,
+        ...(f.entry.kind === 'hotfix' ? { kind: 'hotfix' } : {}),
         release_date: f.entry.release_date || null,
-        url: f.entry.url,
-        last_revised: f.entry.revised_at,
-        hits: hits.slice(0, per).map(({ phrase: _p, ...h }) => h),
+        url: fromForum ? f.entry.forum.url : f.entry.wiki.url,
+        // Where the excerpts of this patch came from: 'forum' (the official post) or 'wiki' (the community's copy).
+        source: f.source,
+        last_revised: fromForum ? null : f.entry.revised_at,
+        hits: hits.slice(0, per).map(({ phrase: _p, ...h }) => ({ ...h, source: f.source })),
         ...(hits.length > per ? { more_hits: hits.length - per } : {}),
       });
     }
-    const older = idx.versions.length - searched.length - skipped.length;
+    const older = all.length - searched.length - skipped.length;
     return {
       query: clip(query, 120),
       match: !patches.length ? 'none' : anyPhrase ? 'phrase' : 'all_terms',
@@ -641,8 +857,9 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
       ...(older > 0 ? { older_versions_not_searched: older, hint: `Older patches are searched only after their notes are saved: raise versions (now ${depth}, up to 30) to go further back.` } : {}),
       reading:
         'Newest patch first. A hit is the line that has the term, the items under it and the items above it, in the section named. A patch that is not listed did not mention the term in the notes searched; that is not proof that nothing changed.',
-      ...common(idx),
-      as_of: iso(idx.checked_at),
+      ...common(idx, [...new Set([...sourcesOf(all), ...found.map((f) => f.source)])]),
+      as_of: listedAt(idx),
+      ...(credits ? { credits_used: credits } : {}),
       ...(stale ? { stale: true } : {}),
       ...(warnings.length ? { warnings } : {}),
     };
@@ -652,13 +869,26 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
   function snapshot() {
     const idx = readIndex();
     news ||= (newsFile ? readJson(newsFile) : null) || { v: FORMAT, fetched_at: 0, attempted_at: 0, items: [] };
+    let forumState = null;
+    try {
+      forumState = forum?.status?.() || null;
+    } catch {
+      forumState = null;
+    }
+    const wikiOn = wikiEnabled();
+    const forumOn = !!forumState?.enabled;
+    // When the lists were last read, by the sources that are on (the newest of them).
+    const checked = Math.max(wikiOn || !forumOn ? idx.checked_at || 0 : 0, forumOn ? Date.parse(forumState.checked_at || '') || 0 : 0);
     return {
       enabled: isEnabled(),
-      checked_at: iso(idx.checked_at || NaN),
+      checked_at: iso(checked || NaN),
       attempted_at: iso(idx.attempted_at || NaN),
-      versions: idx.versions.map((v) => ({ version: v.version, release_date: v.release_date || null, url: v.url, last_revised: v.revised_at, note_saved: !!idx.notes[v.version] })),
-      notes_saved: Object.keys(idx.notes).length,
-      last_error: lastError,
+      versions: entries().map((e) => ({ version: e.version, ...(e.kind === 'hotfix' ? { kind: 'hotfix' } : {}), release_date: e.release_date || null, url: e.url, source: e.primary, last_revised: e.primary === 'wiki' ? e.revised_at : null, note_saved: e.note_saved })),
+      notes_saved: Object.keys(idx.notes).length + (forumState?.notes_saved || 0),
+      last_error: wikiOn || !forumOn ? lastError : forumState.last_error,
+      wiki: { enabled: wikiOn, versions: idx.versions.length, notes_saved: Object.keys(idx.notes).length, checked_at: iso(idx.checked_at || NaN), last_error: lastError },
+      // The official forum (D37): the switch, whether the key is there, what it cost and whether it is paused.
+      forum: forumState,
       announcements: {
         enabled: newsEnabled(),
         fetched_at: iso(news.fetched_at || NaN),
@@ -666,14 +896,14 @@ function createPatches({ dataDir, wiki, fetchImpl, log = () => {}, now = () => D
         last_error: newsError,
         source: STEAM_SOURCE,
       },
-      source: WIKI_SOURCE,
-      license: LICENSE,
+      source: forumOn ? (wikiOn ? `${FORUM_SOURCE}; ${WIKI_SOURCE}` : FORUM_SOURCE) : WIKI_SOURCE,
+      license: forumOn ? (wikiOn ? `forum: ${FORUM_LICENSE} wiki: ${LICENSE}` : FORUM_LICENSE) : LICENSE,
     };
   }
 
   function status() {
     const s = snapshot();
-    return { enabled: s.enabled, host: WIKI_HOST, versions: s.versions.length, latest: s.versions[0] || null, notes_saved: s.notes_saved, checked_at: s.checked_at, last_error: s.last_error, cache_dir: dir, announcements: { enabled: s.announcements.enabled, fetched_at: s.announcements.fetched_at, count: s.announcements.items.length, last_error: s.announcements.last_error } };
+    return { enabled: s.enabled, host: WIKI_HOST, versions: s.versions.length, latest: s.versions[0] || null, notes_saved: s.notes_saved, checked_at: s.checked_at, last_error: s.last_error, cache_dir: dir, forum: s.forum, announcements: { enabled: s.announcements.enabled, fetched_at: s.announcements.fetched_at, count: s.announcements.items.length, last_error: s.announcements.last_error } };
   }
 
   /** Deletes nothing: counts what is on disk (for tests and the status). */

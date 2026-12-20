@@ -91,3 +91,7 @@ export function isFirstRun(s: Status | undefined): boolean {
 }
 
 export const UPDATE_KEY = ['update', 'status'] as const;
+
+/** The screen's sentence for why the official forum is paused or failed (D37); a Firecrawl code falls back to its own text. */
+export const forumReason = (t: T, code: string | null | undefined) =>
+  code ? (known(t, `settings.forum.reason.${code}`) ?? known(t, `cp.fc.err.${code}`) ?? t('cp.fc.err.other', { code })) : '';

@@ -15,6 +15,12 @@ export interface Config {
    * `save()` without this field keeps the saved value.
    */
   poe2db?: boolean;
+  /**
+   * Read the official patch notes from the game's forum through Firecrawl, with the player's key (docs/decisoes.md
+   * D37). ON by default, and nothing is read until a Firecrawl key is saved; a saved `false` stays false. `save()`
+   * without this field keeps the saved value.
+   */
+  forum?: boolean;
   provider: Provider;
   model: string;
   url: string;
@@ -63,6 +69,36 @@ export interface Poe2dbStatus {
   /** Lookups are paused until this time (rate limit or a refusal); `null` when not paused. */
   blocked_until: string | null;
 }
+/**
+ * The official forum of the game as a source of patch notes, read through Firecrawl with the player's own key (D37).
+ * The key is the one of the PoE2DB lookup and never comes to the screen.
+ */
+export interface ForumStatus {
+  /** The source reads: the switch is on and a Firecrawl key is saved. */
+  enabled: boolean;
+  /** The switch alone (on by default). */
+  switch: boolean;
+  /** A Firecrawl key is saved. */
+  key: boolean;
+  /** Why it does not read: `OFF` (the switch) or `NO_KEY`; `null` when enabled. */
+  reason: 'OFF' | 'NO_KEY' | null;
+  /** Firecrawl credits this source spent: today (a day of UTC, against the cap), in the calendar month and since the app opened. */
+  usage: { day: string; day_credits: number; daily_cap: number; month: string; month_credits: number; month_pages: number; session_credits: number };
+  last_error: { code: string; at: string | null; reason?: string } | null;
+  /** The source is paused until this time; `null` when not paused. */
+  blocked_until: string | null;
+  /**
+   * Why it is paused: SITE_REFUSED, CHALLENGE, FORMAT, REDIRECTED, FIRECRAWL_REFUSED (a day), NO_CREDITS, AUTH,
+   * RENDER_TIMEOUT (hours), FIRECRAWL_RATE_LIMIT or FIRECRAWL_WAIT (what Firecrawl asked to wait).
+   */
+  blocked_reason: string | null;
+  /** When the list of posts was last read (ISO), or null. */
+  checked_at: string | null;
+  posts: number;
+  notes_saved: number;
+  /** The list is read at most this often. */
+  list_interval_hours: number;
+}
 /** Answer of `poe2dbTest()`: the key was accepted and how many credits the account has, or why not. */
 export type Poe2dbTest =
   | { ok: true; remaining_credits: number | null; plan_credits: number | null; period_end: string | null }
@@ -95,6 +131,10 @@ export interface PatchRef {
   version: string;
   release_date: string | null;
   url: string;
+  /** Where the entry (its date and text) comes from: the official forum (D37) or the community wiki. */
+  source?: 'forum' | 'wiki';
+  /** A small fix between two versions ("1.0.0c hotfix 2"), known from the official forum. */
+  kind?: 'hotfix';
 }
 /** A patch against the release date of the player's PoB2. */
 export type PatchRelation = 'after' | 'same_day' | 'before' | 'unknown' | 'date_unknown';
@@ -128,7 +168,15 @@ export interface Freshness {
   checked_at: string | null;
   next_check_at: string | null;
   interval_hours: number;
-  game: FreshnessSource & { latest: PatchRef | null; patches_known: number; notes_saved: number; source: string | null; license: string | null };
+  game: FreshnessSource & {
+    latest: PatchRef | null;
+    patches_known: number;
+    notes_saved: number;
+    source: string | null;
+    license: string | null;
+    /** The official forum as a source (D37), as the knowledge service sees it; the screen reads `Status.forum`. */
+    forum?: (Pick<ForumStatus, 'enabled' | 'switch' | 'key' | 'reason' | 'blocked_until' | 'blocked_reason' | 'checked_at' | 'posts' | 'notes_saved'> & { usage: ForumStatus['usage'] | null }) | null;
+  };
   pob: FreshnessSource & {
     local: { version: string; date: string | null } | null;
     latest: { version: string; date: string | null; url: string } | null;
@@ -164,6 +212,8 @@ export interface Status {
   config: Config;
   effort?: EffortStatus;
   poe2db?: Poe2dbStatus;
+  /** The official forum as a source of patch notes (D37). Missing in an old backend. */
+  forum?: ForumStatus | null;
   /** Absent in the simulated backend. */
   jev?: JevStatus;
   /** The PoB2 folder in use; `null` when there is none. */

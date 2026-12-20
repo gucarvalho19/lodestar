@@ -1,16 +1,22 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2Icon } from 'lucide-react';
+import { KeyRoundIcon, Loader2Icon } from 'lucide-react';
 import type { Config, Poe2dbTest, Status } from '@ipc/copilot';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useI18n, type T } from '@/i18n/i18n';
 import { copilot } from '@/lib/bridge';
 import { formatDateTime, formatNumber } from '@/lib/format';
-import { known, saveConfig, useStatusAction } from './lib';
+import { forumReason, known, saveConfig, useStatusAction } from './lib';
 import { Block, ExternalLink, Note, Row, SecretField, StateBadge } from './shared';
 
-/** A source switch that saves on change (wiki, RePoE, PoE2DB). */
-function useSourceSwitch(field: 'wiki' | 'repoe' | 'poe2db') {
+/** The Terms of Use the forum block cites (clause 7, "Restrictions"). Only a link for the player's browser. */
+const GGG_TERMS_URL = 'https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy';
+/** The field of the Firecrawl key, in the PoE2DB block: the forum block sends the player there. */
+const FIRECRAWL_KEY_FIELD = 'cp-poe2db-key';
+
+/** A source switch that saves on change (wiki, RePoE, PoE2DB, official forum). */
+function useSourceSwitch(field: 'wiki' | 'repoe' | 'poe2db' | 'forum') {
   const qc = useQueryClient();
   const action = useStatusAction();
   const toggle = (value: boolean) => action.mutate(() => saveConfig(qc, { [field]: value } as Partial<Config>));
@@ -169,6 +175,8 @@ export function Poe2dbBlock({ status }: { status: Status }) {
         onTyping={() => setNote(null)}
       />
       <p className="-mt-2 text-xs text-subtle-foreground">{t('cp.fc.testHint')}</p>
+      {/* The same key turns the official forum on (its switch comes on): said where the key is saved. */}
+      {status.forum?.switch && <p className="max-w-prose text-xs text-muted-foreground">{t('settings.forum.keyShared')}</p>}
       {(testing || keyAction.isPending) && (
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2Icon className="size-3.5 animate-spin" /> {t('cp.wait')}
@@ -195,6 +203,87 @@ export function Poe2dbBlock({ status }: { status: Status }) {
 
       {fc.blocked_until && <Note good={false}>{t('cp.fc.blocked', { time: formatDateTime(locale, fc.blocked_until) })}</Note>}
       {fc.last_error && <Note good={false}>{t('cp.fc.lastError', { date: formatDateTime(locale, fc.last_error.at), reason: fcReason(t, fc.last_error.code) })}</Note>}
+    </Block>
+  );
+}
+
+/** Why the forum is paused or failed, in the player's language. */
+
+/**
+ * The official forum as a source of patch notes, read through Firecrawl with the player's key (docs/decisoes.md D37).
+ * The switch comes on; without the key nothing is read, and the block says so and points at the key field.
+ */
+export function ForumBlock({ status }: { status: Status }) {
+  const { t, locale } = useI18n();
+  const sw = useSourceSwitch('forum');
+  const fo = status.forum;
+  if (!fo) return null;
+
+  const on = status.config.forum !== false;
+  const tone = !on ? 'off' : fo.key ? 'on' : 'warn';
+  const n = (x: number) => formatNumber(locale, Number(x) || 0);
+  const [year, month] = String(fo.usage.month).split('-').map(Number);
+  const monthName = year && month ? new Date(year, month - 1, 1).toLocaleDateString(locale, { month: 'long', year: 'numeric' }) : fo.usage.month;
+  const toKey = () => {
+    const field = document.getElementById(FIRECRAWL_KEY_FIELD);
+    field?.scrollIntoView({ block: 'center' });
+    field?.focus({ preventScroll: true });
+  };
+
+  return (
+    <Block
+      id="forum"
+      title={t('settings.forum.title')}
+      desc={t('settings.forum.intro')}
+      state={<StateBadge tone={tone}>{t(tone === 'on' ? 'settings.state.on' : tone === 'warn' ? 'settings.forum.needsKey' : 'settings.state.off')}</StateBadge>}
+      egress={t('settings.forum.egress')}
+    >
+      <ul className="flex max-w-prose list-disc flex-col gap-1.5 pl-4 text-[0.8125rem] text-muted-foreground marker:text-subtle-foreground">
+        <li>{t('settings.forum.who')}</li>
+        <li>
+          {t('settings.forum.terms')} <ExternalLink url={GGG_TERMS_URL}>{t('settings.forum.termsLink')}</ExternalLink>
+        </li>
+        <li>{t('settings.forum.cost', { hours: fo.list_interval_hours, perDay: Math.round(24 / (fo.list_interval_hours || 6)), cap: fo.usage.daily_cap })}</li>
+        <li>{t('settings.forum.what')}</li>
+      </ul>
+
+      <div className="flex flex-col gap-1">
+        <SourceSwitch id="cp-forum" label={t('settings.forum.switch')} checked={on} onChange={sw.toggle} busy={sw.busy} />
+        <output className={on && !fo.key ? 'block text-xs text-warn' : 'block text-xs text-muted-foreground'}>
+          {t(!on ? 'settings.forum.stateOff' : fo.key ? 'settings.forum.stateOn' : 'settings.forum.stateNoKey')}
+        </output>
+        {on && !fo.key && (
+          <Button size="xs" variant="outline" className="self-start" onClick={toKey}>
+            <KeyRoundIcon /> {t('settings.forum.toKey')}
+          </Button>
+        )}
+        {sw.failed && <Note good={false}>{t('settings.failed')}</Note>}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-xs font-medium text-muted-foreground">{t('settings.forum.usage')}</p>
+        <dl className="grid grid-cols-3 overflow-hidden rounded-lg border">
+          {[
+            [t('settings.forum.usage.day', { cap: n(fo.usage.daily_cap) }), fo.usage.day_credits],
+            [t('settings.poe2db.usage.month', { month: monthName }), fo.usage.month_credits],
+            [t('settings.forum.usage.pages'), fo.usage.month_pages],
+          ].map(([label, value], i) => (
+            <div key={String(label)} className={i < 2 ? 'border-r px-3 py-2' : 'px-3 py-2'}>
+              <dt className="truncate text-[0.6875rem] text-muted-foreground">{label}</dt>
+              <dd className="text-base font-medium tabular-nums">{n(Number(value))}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-[0.6875rem] text-subtle-foreground">
+          {fo.checked_at ? t('settings.forum.checked', { when: formatDateTime(locale, fo.checked_at), posts: n(fo.posts), notes: n(fo.notes_saved) }) : t('settings.forum.neverChecked')}
+        </p>
+      </div>
+
+      {fo.blocked_until && <Note good={false}>{t('settings.forum.blocked', { time: formatDateTime(locale, fo.blocked_until), reason: forumReason(t, fo.blocked_reason) })}</Note>}
+      {fo.last_error && !fo.blocked_until && (
+        <Note good={false}>{t('cp.fc.lastError', { date: formatDateTime(locale, fo.last_error.at), reason: forumReason(t, fo.last_error.reason ?? fo.last_error.code) })}</Note>
+      )}
+      <p className="text-xs text-subtle-foreground">{t('settings.forum.credit')}</p>
     </Block>
   );
 }
