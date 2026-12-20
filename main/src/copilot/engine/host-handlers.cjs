@@ -206,6 +206,14 @@ function createHostHandlers() {
       const extra = {};
       if (params?.with_tree) extra.tree = dispatchCopilotLua(state.host, 'tree_summary', {});
       if (params?.with_config) extra.config = dispatchCopilotLua(state.host, 'get_config', {});
+      // Which skill groups PoB2 counts in Full DPS and why, with the marks of the groups Lodestar created (D35).
+      // A failure here leaves the picture out (null); the build's numbers above do not depend on it.
+      const marks = Array.isArray(params?.full_dps_marks) ? params.full_dps_marks : [];
+      try {
+        extra.full_dps = dispatchCopilotLua(state.host, 'full_dps_groups', { marks });
+      } catch (err) {
+        extra.full_dps = { error: String(err?.code || err?.message || err) };
+      }
       return {
         reloaded: s.reloaded,
         cached: s.cached,

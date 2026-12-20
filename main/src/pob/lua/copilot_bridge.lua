@@ -1757,7 +1757,165 @@ local function ascendancy_names(class)
 	return out
 end
 
-local function lab_op(op, touched_config)
+-- ---- Full DPS of the groups Lodestar creates (D35, decided by the owner on 2026-12-20) -------------------------------
+-- A group made by add_group counts in PoB2's Full DPS only while it is the main skill group; another one counts only
+-- when the agent or the player asked for it (`explicit`). Groups of an imported build stay as the player marked them.
+-- What Lodestar created or set is not part of PoB2's file: the engine keeps it with the revision ("marks") and passes
+-- it in. A mark names a group by its position among the groups that no item or passive grants (`ordinal`): PoB2 adds
+-- and drops granted groups by itself, never the player's, so that position survives a save and a reload. `skill` (the
+-- first gem) is a check: a mark that no longer matches its group is dropped and the group is left as the file has it.
+
+-- Groups no item or passive grants, in list order: { index, group }.
+local function user_groups()
+	local out = {}
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		if not group.source then out[#out + 1] = { index = index, group = group } end
+	end
+	return out
+end
+
+local function group_key(group)
+	local gem = group and group.gemList and group.gemList[1]
+	return gem and tostring(gem.skillId or gem.gemId or gem.nameSpec or "") or ""
+end
+
+-- marks (from the engine) -> state: group table -> { lodestar = bool, explicit = true | false | nil }.
+local function load_full_dps_marks(marks)
+	local state = {}
+	local users = user_groups()
+	for _, m in ipairs(type(marks) == "table" and marks or {}) do
+		local entry = users[tonumber(m.ordinal) or 0]
+		if entry and (m.skill == nil or tostring(m.skill) == group_key(entry.group)) then
+			local explicit = nil
+			if m.explicit == true then explicit = true elseif m.explicit == false then explicit = false end
+			if m.lodestar == true or explicit ~= nil then
+				state[entry.group] = { lodestar = m.lodestar == true, explicit = explicit }
+			end
+		end
+	end
+	return state
+end
+
+local function dump_full_dps_marks(state)
+	local out = {}
+	for ordinal, entry in ipairs(user_groups()) do
+		local s = state[entry.group]
+		if s then out[#out + 1] = { ordinal = ordinal, lodestar = s.lodestar or nil, explicit = s.explicit, skill = group_key(entry.group) } end
+	end
+	return out
+end
+
+-- The flag of every group the state covers: the explicit choice, else (a Lodestar group) whether it is the main one.
+local function apply_full_dps_rule(state)
+	local main = build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+	for group, s in pairs(state) do
+		if s.explicit ~= nil then
+			group.includeInFullDPS = s.explicit
+		elseif s.lodestar then
+			group.includeInFullDPS = group == main
+		end
+	end
+end
+
+local function full_dps_reason(group, s, is_main)
+	if s and s.explicit ~= nil then return "explicit" end
+	if group.source then return "item" end
+	if s and s.lodestar then return is_main and "main" or "not_main" end
+	return "imported"
+end
+
+-- PoB2's own Full DPS rule (Calcs.lua mergeFullDPSPass): a skill adds to Full DPS what its calculation gives as hit DPS,
+-- damage over time or ailment DPS, its minions' included.
+local DAMAGE_FIELDS = { "TotalDPS", "CombinedDPS", "TotalDot", "TotalDotDPS", "IgniteDPS", "PoisonDPS", "BleedDPS", "DecayDPS" }
+local function deals_damage(output)
+	if type(output) ~= "table" then return nil end
+	for _, actor in ipairs({ output, output.Minion }) do
+		if type(actor) == "table" then
+			for _, k in ipairs(DAMAGE_FIELDS) do
+				if type(actor[k]) == "number" and actor[k] > 0 then return true end
+			end
+		end
+	end
+	return false
+end
+
+-- The names of a group's gems, in order (its label when it has none): only to line the rows up with the build file.
+local function gem_names(group)
+	local names = {}
+	for _, gem in ipairs(group.gemList or {}) do
+		if gem.nameSpec and gem.nameSpec ~= "" then names[#names + 1] = tostring(gem.nameSpec) end
+	end
+	if #names == 0 and group.label and group.label ~= "" then names[1] = tostring(group.label) end
+	return names
+end
+
+-- One row per skill group: whether it is in Full DPS and why. Groups in Full DPS because they were asked for (and the
+-- ones `requested` in this change set) are measured as PoB2 measures each skill of the sum, with that group as the main
+-- skill (bridge get_skill_report, which puts the main skill back): `deals_damage` false means it adds nothing.
+local function full_dps_rows(state, requested)
+	local list = build.skillsTab.socketGroupList
+	local main_index = build.mainSocketGroup or 1
+	local rows, measure, row_of = {}, {}, {}
+	for index, group in ipairs(list) do
+		local s = (not group.source) and state[group] or nil
+		local active = group_active_skill(group)
+		local granted = active and active.activeEffect and active.activeEffect.grantedEffect
+		local first = group.gemList and group.gemList[1]
+		local row = {
+			group = index,
+			skill = (granted and granted.name) or (first and gem_name(first)) or "",
+			label = group.label or "",
+			enabled = group.enabled and true or false,
+			main = index == main_index,
+			included = group.includeInFullDPS and true or false,
+			origin = group.source and "item" or ((s and s.lodestar) and "lodestar" or "imported"),
+			source = group.source and tostring(group.source) or nil,
+			gems = gem_names(group),
+			reason = full_dps_reason(group, s, index == main_index),
+			explicit = s and s.explicit,
+			requested = (requested and requested[group]) and true or nil,
+		}
+		rows[#rows + 1] = row
+		row_of[index] = row
+		if row.included and not row.main and row.enabled and ((s and s.explicit == true) or row.requested) then measure[#measure + 1] = index end
+	end
+	if #measure > 0 then
+		local ok, report = pcall(bridge_call, "get_skill_report", { indices = measure })
+		local wanted = {}
+		for _, i in ipairs(measure) do wanted[i] = true end
+		for _, g in ipairs(ok and report.groups or {}) do
+			local row = wanted[tonumber(g.index)] and row_of[tonumber(g.index)]
+			if row then
+				local d = deals_damage(g.output)
+				row.deals_damage = d
+				if d == false then
+					-- A skill without a hit, damage over time or minion in PoB2's data (aura, buff, mark, curse, movement...)
+					-- or one that declares no damage, against a damage skill PoB2 gives 0 for now (an attack without a weapon).
+					row.damage_reason = (g.native_damage_candidate and g.damage_target ~= false) and "NO_DAMAGE_MEASURED" or "NO_DAMAGE_SKILL"
+				end
+			end
+		end
+	end
+	return rows
+end
+
+-- PoB2's breakdown of the Full DPS number (the sidebar's "Skill DPS" list): what each entry added.
+local function full_dps_entries()
+	local ok, audit = pcall(bridge_call, "get_composition_audit", {})
+	local out = {}
+	for _, e in ipairs(ok and audit.entries or {}) do
+		out[#out + 1] = { name = e.name, dps = e.dps, count = e.count }
+	end
+	return out
+end
+
+-- The Full DPS picture of the loaded build, for the engine's snapshot. params: marks.
+function M.full_dps_groups(params)
+	local state = load_full_dps_marks(params.marks)
+	return { groups = full_dps_rows(state, nil), entries = full_dps_entries(), marks = dump_full_dps_marks(state) }
+end
+
+local function lab_op(op, touched_config, fd)
 	local kind = tostring(op.op or "")
 	local spec = build.spec
 	if kind == "allocate" or kind == "deallocate" then
@@ -1938,12 +2096,53 @@ local function lab_op(op, touched_config)
 		end
 		if #missing > 0 then return "failed", "GEM_NOT_FOUND", { missing = missing } end
 		if #gems == 0 then return "failed", "NO_GEMS" end
-		local group = { label = tostring(op.label or ""), enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1, includeInFullDPS = true }
+		-- A new group is in Full DPS only as the main skill, or when the change says so (include_in_full_dps).
+		local explicit = nil
+		if op.include == true then explicit = true elseif op.include == false then explicit = false end
+		local group = { label = tostring(op.label or ""), enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1, includeInFullDPS = false }
 		list[#list + 1] = group
 		build.skillsTab:ProcessSocketGroup(group)
 		local before_main = build.mainSocketGroup
 		if op.main or #list == 1 then build.mainSocketGroup = #list end
-		return "applied", nil, { group = #list, label = group.label, gems = rows, main = build.mainSocketGroup == #list or nil, main_before = before_main }
+		fd.state[group] = { lodestar = true, explicit = explicit }
+		if explicit ~= nil then fd.requested[group] = true end
+		apply_full_dps_rule(fd.state)
+		return "applied", nil, {
+			group = #list, label = group.label, gems = rows, main = build.mainSocketGroup == #list or nil, main_before = before_main,
+			full_dps = { included = group.includeInFullDPS and true or false, reason = full_dps_reason(group, fd.state[group], build.mainSocketGroup == #list) },
+		}
+	elseif kind == "set_full_dps" then
+		-- mode: on / off (the agent or the player asked), auto (back to the rule: a Lodestar group counts while main).
+		local list = build.skillsTab.socketGroupList
+		local index = tonumber(op.group)
+		local group = index and list[index]
+		if not group then return "failed", "INVALID_GROUP" end
+		local mode = tostring(op.mode or "")
+		local before = group.includeInFullDPS and true or false
+		local s = (not group.source) and fd.state[group] or nil
+		if mode == "auto" then
+			if not s or s.explicit == nil then
+				if s and s.lodestar then return "skipped", "ALREADY_AUTOMATIC", { group = index, included = before } end
+				return "skipped", "NOT_CREATED_BY_LODESTAR", { group = index, included = before }
+			end
+			s.explicit = nil
+			if not s.lodestar then fd.state[group] = nil end
+		elseif mode == "on" or mode == "off" then
+			if group.source then
+				-- PoB2 keeps the flag of a granted group itself; Lodestar keeps no mark for it.
+				group.includeInFullDPS = mode == "on"
+			else
+				s = s or { lodestar = false }
+				s.explicit = mode == "on"
+				fd.state[group] = s
+			end
+			if mode == "on" then fd.requested[group] = true end
+		else
+			return "failed", "INVALID_MODE", { mode = mode }
+		end
+		apply_full_dps_rule(fd.state)
+		local after = group.includeInFullDPS and true or false
+		return "applied", nil, { group = index, mode = mode, before = before, after = after, reason = full_dps_reason(group, fd.state[group], index == build.mainSocketGroup) }
 	elseif kind == "remove_group" then
 		local list = build.skillsTab.socketGroupList
 		local index = tonumber(op.group)
@@ -1965,13 +2164,18 @@ function M.apply_changes(params)
 	local before = bridge_call("get_metrics", {}).raw
 	local rows, applied = {}, 0
 	local touched_config = {}
+	-- Full DPS marks of the revision (what Lodestar created or set); `requested` = groups this change set asked to count.
+	local fd = { state = load_full_dps_marks(params.full_dps_marks), requested = {} }
 	for i, op in ipairs(params.ops or {}) do
-		local ok, status, reason, detail = pcall(lab_op, op, touched_config)
+		local ok, status, reason, detail = pcall(lab_op, op, touched_config, fd)
 		if not ok then
 			local e = status
 			status, reason, detail = "failed", (type(e) == "table" and e.code) or "ENGINE_ERROR", { error = type(e) == "table" and e.message or tostring(e) }
 		end
 		if status == "applied" then applied = applied + 1 end
+		-- The main skill may have changed (set_main_skill, a new main group, the main group removed): the automatic mark
+		-- follows it. Explicit marks and the groups of an imported build are not touched.
+		apply_full_dps_rule(fd.state)
 		rows[#rows + 1] = { index = i, op = op.op, status = status, reason = reason, detail = detail }
 	end
 	build.spec:BuildAllDependsAndPaths()
@@ -1991,6 +2195,9 @@ function M.apply_changes(params)
 		hypothetical = block_lines(HYPO_TITLE),
 		scenario_mods = block_lines(SCENARIO_TITLE),
 	}
+	-- Which groups the changed build counts in Full DPS and why, measured under the same simulation config as `after`
+	-- (get_skill_report puts the main skill back and recalculates), and the marks the engine keeps with the revision.
+	out.full_dps = { groups = full_dps_rows(fd.state, fd.requested), entries = full_dps_entries(), marks = dump_full_dps_marks(fd.state) }
 	if params.with_xml and (applied > 0 or params.force_xml) then
 		local restore = params.restore or {}
 		local input = build.configTab.input

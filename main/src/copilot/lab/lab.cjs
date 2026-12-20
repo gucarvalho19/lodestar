@@ -19,6 +19,7 @@ const crypto = require('node:crypto');
 const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { requirementWarnings, defenseChange, maxHitChange, objectiveScore, change, OBJECTIVES } = require('../optimize/common.cjs');
 const { rankCandidates } = require('./decision.cjs');
+const fullDps = require('../engine/full-dps.cjs');
 
 const CHANGE_TYPES = [
   'allocate_passive',
@@ -34,6 +35,7 @@ const CHANGE_TYPES = [
   'set_main_skill',
   'set_ascendancy',
   'custom_modifiers',
+  'set_full_dps',
 ];
 const MAX_MODIFIER_LINES = 20;
 const MAX_GROUP_GEMS = 8;
@@ -170,9 +172,16 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
             .map((g) => ({ gem: String(g.gem).trim(), ...(Number.isFinite(g.level) ? { level: g.level } : {}), ...(Number.isFinite(g.quality) ? { quality: g.quality } : {}) }));
           if (!gems.length) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: add_skill_group needs gems (the skill gem first, then its supports).`);
           if (gems.length > MAX_GROUP_GEMS) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: at most ${MAX_GROUP_GEMS} gems in one skill group.`);
-          ops.push({ op: 'add_group', gems, ...(c.label ? { label: clip(c.label, 60) } : {}), ...(c.main ? { main: true } : {}) });
+          ops.push({ op: 'add_group', gems, ...(c.label ? { label: clip(c.label, 60) } : {}), ...(c.main ? { main: true } : {}), ...(typeof c.include_in_full_dps === 'boolean' ? { include: c.include_in_full_dps } : {}) });
           break;
         }
+        case 'set_full_dps':
+          // true / false: the group counts in Full DPS or not, as asked; null: back to the rule (a group Lodestar created
+          // counts while it is the main skill).
+          if (!Number.isInteger(c.group)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_full_dps needs group.`);
+          if (c.include_in_full_dps !== null && typeof c.include_in_full_dps !== 'boolean') throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_full_dps needs include_in_full_dps (true, false or null).`);
+          ops.push({ op: 'set_full_dps', group: c.group, mode: c.include_in_full_dps === null ? 'auto' : c.include_in_full_dps ? 'on' : 'off' });
+          break;
         case 'remove_skill_group':
           if (!Number.isInteger(c.group)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: remove_skill_group needs group.`);
           ops.push({ op: 'remove_group', group: c.group });
@@ -217,7 +226,9 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       case 'set_main_skill':
         return `main skill = group ${op.group}`;
       case 'add_group':
-        return `+ skill group${d.group ? ` ${d.group}` : ''}: ${(d.gems || op.gems || []).map((g) => g.name || g.gem).join(' + ')}`;
+        return `+ skill group${d.group ? ` ${d.group}` : ''}: ${(d.gems || op.gems || []).map((g) => g.name || g.gem).join(' + ')}${op.include === true ? ' (in Full DPS)' : op.include === false ? ' (not in Full DPS)' : ''}`;
+      case 'set_full_dps':
+        return `Full DPS, group ${op.group}: ${op.mode === 'auto' ? 'automatic' : op.mode === 'on' ? 'counted' : 'not counted'}`;
       case 'remove_group':
         return `- skill group ${op.group}${(d.gems || []).length ? ` (${d.gems.join(' + ')})` : ''}`;
       case 'set_ascendancy':
@@ -234,7 +245,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const primary = m.primaryMetric(info || {}, raw || {});
     const res = m.resistances(raw || {});
     return {
-      primary_dps: { field: primary.field, value: round(primary.value, 1), confidence: primary.confidence },
+      primary_dps: { field: primary.field, value: round(primary.value, 1), confidence: primary.confidence, ...(primary.sum_of ? { sum_of: primary.sum_of } : {}) },
       ehp: round(m.num(raw, 'TotalEHP'), 0),
       life: m.num(raw, 'Life'),
       energy_shield: m.num(raw, 'EnergyShield'),
@@ -343,7 +354,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const modifiers = modifierRows(r.ops);
     const scenarioMods = out.scenario?.custom_mods || [];
     const hypothetical = out.hypothetical || [];
-    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...measured.problems];
+    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...fullDps.warnings(out.full_dps), ...measured.problems];
     if (hypothetical.length || scenarioMods.some((l) => l.status === 'recognized')) {
       warnings.push('HYPOTHETICAL: these numbers include modifiers the player does not have. Present the result as a "what if" scenario.');
     }
@@ -361,6 +372,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       // Hypothetical modifiers: `lines` are the ones the changed build carries, `modifiers` each line of this call
       // with PoB2's reading of it. `scenario` is the scenario the measurement ran under, when one was given.
       hypothetical: { active: hypothetical.length > 0, lines: hypothetical, modifiers },
+      // Which skill groups the changed build counts in Full DPS and why (engine/full-dps.cjs, D35).
+      full_dps: out.full_dps || null,
       ...(scenario || scenarioMods.length || out.scenario?.campaign ? { scenario: { ...(scenario || {}), ...(scenarioMods.length ? { modifiers: scenarioMods } : {}), ...(out.scenario?.campaign ? { campaign: out.scenario.campaign } : {}) } } : {}),
       saved: false,
       warnings,
@@ -621,6 +634,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       if (r.xml) {
         store.writeText(candRel(exp.id, c.id), r.xml);
         c.has_build = true;
+        // The Full DPS marks of the candidate's skill groups go with its build when it becomes a revision.
+        if ((out.full_dps_marks || []).length) c.full_dps_marks = out.full_dps_marks;
       }
       c.status = 'simulated';
       c.evidence = 'simulated';
@@ -776,7 +791,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     if (target.head === exp.base.revision && c.has_build) {
       const xml = store.readText(candRel(exp.id, c.id), null);
       if (!xml) throw new CopilotError(CODES.NOT_FOUND, 'The saved build of this candidate is missing; run the experiment again.');
-      const out = await engine.addLabRevision({ build: exp.build.id, branch: target.name, xml, parents: [exp.base.revision], label: text, reason: 'experiment', changes: c.ops, extra });
+      const out = await engine.addLabRevision({ build: exp.build.id, branch: target.name, xml, parents: [exp.base.revision], label: text, reason: 'experiment', changes: c.ops, extra: fullDps.withMarks(extra, c.full_dps_marks) });
       revision = out.revision;
       verified = out.snapshot ? headline(out.snapshot.info, out.snapshot.raw) : null;
     } else {
@@ -964,7 +979,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const warnings = [];
     if (mode === 'adopt') {
       const xml = engine.exportBuild(meta.id, { revision: src.head }).xml;
-      const out = await engine.addLabRevision({ build: meta.id, branch: dst.name, xml, parents: [dst.head, src.head], label: text, reason: 'merge', extra: { merge: { from: src.name, mode } } });
+      const srcRev = graph.revisions.find((r) => r.id === src.head);
+      const out = await engine.addLabRevision({ build: meta.id, branch: dst.name, xml, parents: [dst.head, src.head], label: text, reason: 'merge', extra: fullDps.withMarks({ merge: { from: src.name, mode } }, fullDps.marksOf(srcRev)) });
       revision = out.revision;
       after = out.snapshot;
       warnings.push(`ADOPTED: '${dst.name}' now holds the build of '${src.name}' as it is; changes made only on '${dst.name}' since the branches split are not in this revision (they stay in the history).`);

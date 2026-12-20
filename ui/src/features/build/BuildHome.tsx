@@ -214,13 +214,18 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
         <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] grid-rows-2 overflow-hidden rounded-xl border bg-card">
           {st ? (
             <>
-              <Metric
-                className="row-span-2 justify-center border-r bg-signal-soft/40 p-5"
-                size="lg"
-                label={t(`cp.${primary?.field ?? 'dps'}`)}
-                value={primary?.value}
-                unverified={primary?.unresolved || primary?.confidence === 'low'}
-              />
+              <div className="row-span-2 flex min-w-0 flex-col justify-center gap-1.5 border-r bg-signal-soft/40 p-5">
+                <Metric
+                  size="lg"
+                  label={t(`cp.${primary?.field ?? 'dps'}`)}
+                  value={primary?.value}
+                  unverified={primary?.unresolved || primary?.confidence === 'low'}
+                />
+                {/* The Full DPS of more than one skill says so, with the skills PoB2 summed (D35). */}
+                {primary?.sum_of && primary.sum_of.length > 1 && (
+                  <p className="text-xs text-muted-foreground">{t('ui.summary.fullDpsSum', { n: primary.sum_of.length, skills: primary.sum_of.join(', ') })}</p>
+                )}
+              </div>
               <Metric className="border-r border-b p-4" label={t('cp.ehp')} value={st.defense.ehp} />
               <Metric className="border-b p-4" label={t('cp.life')} value={st.defense.life} />
               <Metric className="border-r p-4" label={t('cp.es')} value={st.defense.energy_shield} />
@@ -272,6 +277,11 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
                     {!g.enabled && (
                       <Badge variant="outline" className="text-[0.625rem]">
                         {t('ui.summary.disabled')}
+                      </Badge>
+                    )}
+                    {g.enabled && g.full_dps?.included && (
+                      <Badge variant="outline" className="text-[0.625rem]">
+                        {t(g.full_dps.reason === 'explicit' ? 'ui.summary.inFullDpsAsked' : 'ui.summary.inFullDps')}
                       </Badge>
                     )}
                     <span className="ml-auto text-[0.6875rem] text-subtle-foreground tabular-nums">{tn('ui.summary.supports', g.supports.length)}</span>

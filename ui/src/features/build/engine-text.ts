@@ -86,6 +86,12 @@ export function warningText(t: T, locale: string, value: string): string {
       return t('cp.ALSO_USED_IN', { name: detail.split(' (Path of Exile')[0] ?? detail });
     case 'LINEAGE_SUPPORT':
       return t('cp.lineage');
+    // A skill group counted in Full DPS on request that PoB2 measures no damage for (docs/decisoes.md D35).
+    case 'FULL_DPS_NO_DAMAGE': {
+      const m = /^skill group (\d+) \('(.*)'\)/.exec(detail);
+      if (m) return t(detail.includes('NO_DAMAGE_MEASURED') ? 'cp.FULL_DPS_NO_DAMAGE_MEASURED' : 'cp.FULL_DPS_NO_DAMAGE_SKILL', { group: m[1]!, skill: m[2]! });
+      break;
+    }
     // Campaign quest rewards the PoB2 in use does not count, or counts twice (docs/decisoes.md D36).
     case 'QUEST_REWARDS_NOT_ALLOCATED':
     case 'QUEST_REWARDS_COUNTED_TWICE':

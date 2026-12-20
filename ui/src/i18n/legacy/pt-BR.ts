@@ -348,6 +348,8 @@ export const PT_BR: Record<string, string> = {
   'cp.pobChanged': 'O PoB2 mudou de {from} para {to}. Os números das builds salvas podem mudar porque o PoB2 os recalcula com a nova versão.',
   'cp.pobChanged.quest': 'Builds salvas que ficaram sem as recompensas de quest da campanha nesta versão: {n} ({names}). Abra a build: o aviso no topo mostra o antes e depois e aplica as recompensas.',
   'cp.QUEST_REWARDS_NOT_ALLOCATED': 'Esta build é de antes do PoB2 0.27.0: as recompensas de quest da campanha não estão contadas, e vida, resistências e Espírito aparecem menores do que no jogo. O aviso no topo da build aplica as recompensas como revisão nova.',
+  'cp.FULL_DPS_NO_DAMAGE_SKILL': 'O grupo {group} ({skill}) entrou no Full DPS a pedido, mas o PoB2 não mede dano nele: é uma aura, buff, marca ou outra skill sem dano. Ele não soma nada ao Full DPS.',
+  'cp.FULL_DPS_NO_DAMAGE_MEASURED': 'O grupo {group} ({skill}) entrou no Full DPS a pedido, mas o PoB2 mede dano zero nele agora (confira a arma e os requisitos). Ele não soma nada ao Full DPS enquanto for assim.',
   'cp.QUEST_REWARDS_COUNTED_TWICE': 'As recompensas de quest da campanha estão contadas duas vezes nesta revisão: vida, resistências e Espírito aparecem maiores do que no jogo. Volte para a revisão anterior à correção ou use o PoB2 0.27.0 ou mais novo.',
   'cp.dismiss': 'Dispensar',
   'cp.UNRECOGNIZED_GEM': 'O PoB2{version} não reconhece {name} (grupo {group}, gema {index}). Ela não conta nos números. Troque a gema no PoB2 ou atualize a build.',

@@ -6,6 +6,7 @@
  */
 const { CopilotError, CODES } = require('../errors.cjs');
 const { parseItem } = require('../../pob/pob-build-data.cjs');
+const fullDps = require('../engine/full-dps.cjs');
 
 const MAIN_SLOTS = ['Weapon 1', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt'];
 const VERDICT_ORDER = { MEANINGFUL_UPGRADE: 0, MINOR_UPGRADE: 1, SIDEGRADE: 2, UNCERTAIN: 3, MINOR_DOWNGRADE: 4, MEANINGFUL_DOWNGRADE: 5, NOT_VIABLE: 6, NOT_EVALUATED: 7 };
@@ -37,6 +38,13 @@ function mainSkillName(info = {}) {
   return cleanLabel(id.display_label) || cleanLabel(id.skill_name) || cleanLabel(info.main_skill) || (Array.isArray(id.gems) ? id.gems[0] : null) || null;
 }
 
+/** Whether PoB2 counts each skill group of the file in Full DPS and why (engine/full-dps.cjs); null where unknown. */
+function fullDpsOfGroups(snap, fileGroups) {
+  return fullDps.alignTo(snap.full_dps, fileGroups).map((g) =>
+    g ? { included: g.included, reason: g.reason, ...(typeof g.deals_damage === 'boolean' ? { deals_damage: g.deals_damage } : {}), ...(g.damage_reason ? { damage_reason: g.damage_reason } : {}) } : null,
+  );
+}
+
 function buildRef(snap) {
   return { id: snap.build.id, name: snap.build.name, revision: snap.revision.id };
 }
@@ -50,7 +58,7 @@ function headline(engine, snap) {
     ascendancy: noneToNull(snap.info.ascendancy) || noneToNull(snap.build.ascendancy),
     level: m.num(raw, 'CharacterLevel'),
     main_skill: mainSkillName(snap.info),
-    primary_dps: { field: primary.field, value: round(primary.value, 1), confidence: primary.confidence },
+    primary_dps: { field: primary.field, value: round(primary.value, 1), confidence: primary.confidence, ...(primary.sum_of ? { sum_of: primary.sum_of } : {}) },
     life: m.num(raw, 'Life'),
     energy_shield: m.num(raw, 'EnergyShield'),
     mana: m.num(raw, 'Mana'),
@@ -254,6 +262,7 @@ function createTools() {
         const facts = engine.xmlFacts(snap.build.id, { revision: snap.revision.id });
         const skillSet = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { groups: [] };
         const mainIndex = snap.info.main_socket_group;
+        const inFullDps = fullDpsOfGroups(snap, skillSet.groups);
         const groups = skillSet.groups.map((g, i) => ({
           index: i + 1,
           label: cleanLabel(g.label) || null,
@@ -262,6 +271,7 @@ function createTools() {
           granted_by: g.source || null,
           skills: g.gems.filter((x) => !x.support).map((x) => x.name),
           supports: g.gems.filter((x) => x.support).map((x) => x.name),
+          full_dps: inFullDps[i],
         }));
         const items = {};
         for (const e of snap.equipment) if (e.equipped) items[e.slot] = itemBrief(e);
@@ -297,14 +307,14 @@ function createTools() {
     {
       name: 'calc_stats',
       description:
-        "Full PoB2 numbers for a build under the current simulation config: offense (primary DPS metric chosen like PoB's sidebar, hit/DoT/ailment/minion DPS, speed, crit), defense (life, ES, armour, evasion, EHP, resists, worst max hit), resources (mana/spirit reserved and unreserved, costs, regen), attributes and unmet requirements.",
+        "Full PoB2 numbers for a build under the current simulation config: offense (primary DPS metric chosen like PoB's sidebar, hit/DoT/ailment/minion DPS, speed, crit; primary.sum_of lists the skills when the primary is the Full DPS of more than one), full_dps (which skill groups PoB2 counts in Full DPS and why, and what each skill added), defense (life, ES, armour, evasion, EHP, resists, worst max hit), resources (mana/spirit reserved and unreserved, costs, regen), attributes and unmet requirements.",
       inputSchema: obj({ build: BUILD, revision: REVISION }),
       timeoutMs: 240_000,
       async handler(args, ctx) {
         const engine = engineOf(ctx);
         const snap = await engine.snapshot(args.build, { revision: args.revision });
         const stats = engine.helpers.metrics.calcStats(snap.raw, snap.info);
-        return envelope(snap, { main_skill: mainSkillName(snap.info), stats }, [...attributeWarnings(engine, snap.raw), ...resistWarnings(engine, snap.raw)]);
+        return envelope(snap, { main_skill: mainSkillName(snap.info), stats, full_dps: snap.full_dps || null }, [...attributeWarnings(engine, snap.raw), ...resistWarnings(engine, snap.raw)]);
       },
     },
     {
@@ -500,7 +510,7 @@ function createTools() {
     },
     {
       name: 'list_skills',
-      description: 'Skill groups of a build (active skill set): index, label, whether it is the main skill, enabled, what grants it (item/passive), active skills and supports with level and quality. A gem with unrecognized: true is not in this PoB2 version (renamed, merged or removed in the game data) and counts for nothing. The index is the one simulate_gem_swap uses.',
+      description: 'Skill groups of a build (active skill set): index, label, whether it is the main skill, enabled, what grants it (item/passive), active skills and supports with level and quality, and `full_dps` (whether PoB2 counts the group in Full DPS and why: main, not_main, explicit, imported, item). A gem with unrecognized: true is not in this PoB2 version (renamed, merged or removed in the game data) and counts for nothing. The index is the one simulate_gem_swap uses.',
       inputSchema: obj({ build: BUILD, revision: REVISION }),
       timeoutMs: 240_000,
       async handler(args, ctx) {
@@ -509,6 +519,7 @@ function createTools() {
         const facts = engine.xmlFacts(snap.build.id, { revision: snap.revision.id });
         const set = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { groups: [], id: null, title: '' };
         const unknown = new Set((snap.unrecognized_gems || []).map((u) => `${u.group}:${u.gem_index}`));
+        const inFullDps = fullDpsOfGroups(snap, set.groups);
         const groups = set.groups.map((g, i) => ({
           index: i + 1,
           label: cleanLabel(g.label) || null,
@@ -516,6 +527,7 @@ function createTools() {
           enabled: g.enabled,
           granted_by: g.source || null,
           gems: g.gems.map((x, j) => ({ gem_index: j + 1, name: x.name, support: x.support, level: x.level, quality: x.quality, enabled: x.enabled, ...(unknown.has(`${i + 1}:${j + 1}`) ? { unrecognized: true } : {}) })),
+          full_dps: inFullDps[i],
         }));
         return envelope(snap, { skill_set: { id: set.id, title: set.title }, main_skill: mainSkillName(snap.info), groups });
       },

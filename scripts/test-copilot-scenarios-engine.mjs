@@ -400,6 +400,109 @@ await test('Full DPS que o PoB2 não consegue calcular: o dano é o da habilidad
   await call('delete_build', { build: made.build.id });
 });
 
+// ---- 5b. Full DPS of a build from scratch (D35, decided by the owner on 2026-12-20) ------------------------------------
+// A group Lodestar creates counts in Full DPS only while it is the main skill; another one only when asked for. Before
+// this rule every new group counted, so an aura was listed and two damage skills were summed.
+const fdRow = (out, group) => out.full_dps.groups.find((g) => g.group === group);
+const fdView = (out) => out.full_dps.groups.map((g) => [g.group, g.skill, g.included, g.reason]);
+
+await test('Full DPS de build do zero: só a principal conta; outra skill só com pedido explícito, e a marca segue a principal', async () => {
+  const made = await call('create_build', { class: 'Sorceress', ascendancy: 'Stormweaver', level: 60, name: 'Full DPS do zero' });
+  const id = made.build.id;
+  // Uma skill de dano principal, um buff (sem dano) e uma segunda skill de dano.
+  const built = await call('apply_build_changes', {
+    changes: [
+      { type: 'add_skill_group', gems: ['Spark'], main: true },
+      { type: 'add_skill_group', gems: ['Archmage'] },
+      { type: 'add_skill_group', gems: ['Arc'] },
+    ],
+    save: true,
+    branch: 'main',
+  });
+  assert.equal(built.applied, 3, JSON.stringify(built.changes));
+  assert.deepEqual(fdView(built), [
+    [1, 'Spark', true, 'main'],
+    [2, 'Archmage', false, 'not_main'],
+    [3, 'Arc', false, 'not_main'],
+  ]);
+  assert.deepEqual(built.full_dps.counted, [1]);
+  assert.deepEqual(built.full_dps.entries.map((e) => e.name), ['Spark'], 'o Full DPS do PoB2 tem só a Spark');
+  assert.equal(built.after.primary_dps.sum_of, undefined, 'uma skill só: não é soma');
+  const one = await call('calc_stats', {});
+  assert.equal(one.stats.offense.primary.field, 'FullDPS');
+  assert.ok(Math.abs(one.stats.offense.primary.value - one.stats.offense.combined_dps) < 0.01, 'o Full DPS é o da Spark sozinha');
+  assert.deepEqual(one.full_dps.groups.map((g) => g.reason), ['main', 'not_main', 'not_main'], 'a revisão salva e lida de novo diz o mesmo');
+  const sparkDps = one.stats.offense.primary.value;
+
+  // Pedido explícito: a Arc passa a contar e o dano principal diz que é a soma de duas skills.
+  const both = await call('apply_build_changes', { changes: [{ type: 'set_full_dps', group: 3, include_in_full_dps: true }], save: true, branch: 'main' });
+  assert.equal(both.applied, 1);
+  assert.deepEqual(fdView(both)[2], [3, 'Arc', true, 'explicit']);
+  assert.equal(fdRow(both, 3).deals_damage, true, 'a Arc causa dano segundo o PoB2');
+  assert.deepEqual(both.after.primary_dps.sum_of, ['Arc', 'Spark']);
+  const arcDps = both.full_dps.entries.find((e) => e.name === 'Arc').dps;
+  assert.ok(arcDps > 0);
+  assert.ok(Math.abs(both.after.primary_dps.value - (sparkDps + arcDps)) < 0.5, `Full DPS = Spark + Arc (${both.after.primary_dps.value} vs ${sparkDps} + ${arcDps})`);
+  const listed = await call('list_skills', {});
+  assert.deepEqual(listed.groups.map((g) => [g.full_dps.included, g.full_dps.reason]), [[true, 'main'], [false, 'not_main'], [true, 'explicit']], 'a marca explícita fica na revisão');
+
+  // Pedido explícito numa skill sem dano: conta, mas volta com aviso em vez de contar em silêncio.
+  const buff = await call('apply_build_changes', { changes: [{ type: 'set_full_dps', group: 2, include_in_full_dps: true }] });
+  assert.equal(fdRow(buff, 2).included, true);
+  assert.equal(fdRow(buff, 2).deals_damage, false);
+  assert.equal(fdRow(buff, 2).damage_reason, 'NO_DAMAGE_SKILL');
+  assert.ok(buff.warnings.some((w) => w.startsWith("FULL_DPS_NO_DAMAGE: skill group 2 ('Archmage')")), JSON.stringify(buff.warnings));
+  assert.ok(Math.abs(buff.after.primary_dps.value - both.after.primary_dps.value) < 0.01, 'o buff não soma nada ao Full DPS');
+  const buffAtAdd = await call('apply_build_changes', { changes: [{ type: 'add_skill_group', gems: ['Archmage'], include_in_full_dps: true }] });
+  assert.equal(fdRow(buffAtAdd, 4).reason, 'explicit');
+  assert.ok(buffAtAdd.warnings.some((w) => w.startsWith('FULL_DPS_NO_DAMAGE: skill group 4')), 'o aviso vale também ao criar o grupo');
+
+  // Troca da principal: a marca automática passa para o grupo novo e sai do antigo; a explícita fica.
+  const swapAuto = await call('apply_build_changes', { revision: 'r2', changes: [{ type: 'set_main_skill', group: 3 }] });
+  assert.deepEqual(fdView(swapAuto), [
+    [1, 'Spark', false, 'not_main'],
+    [2, 'Archmage', false, 'not_main'],
+    [3, 'Arc', true, 'main'],
+  ]);
+  assert.ok(Math.abs(swapAuto.after.primary_dps.value - arcDps) < 0.5, 'o Full DPS passa a ser o da Arc');
+  const swapExplicit = await call('apply_build_changes', { changes: [{ type: 'set_main_skill', group: 3 }] });
+  assert.deepEqual(fdView(swapExplicit).map((r) => r.slice(2)), [[false, 'not_main'], [false, 'not_main'], [true, 'explicit']]);
+  // Trocar as gemas de um grupo não liga nem desliga a marca automática (ela depende só de ser a principal).
+  const gems = await call('apply_build_changes', { changes: [{ type: 'set_gem', group: 2, gem_index: 1, gem: 'Fireball' }] });
+  assert.equal(fdRow(gems, 2).included, false);
+  assert.equal(fdRow(gems, 2).reason, 'not_main');
+  // null devolve o grupo à regra.
+  const auto = await call('apply_build_changes', { changes: [{ type: 'set_full_dps', group: 3, include_in_full_dps: null }] });
+  assert.deepEqual(fdView(auto).map((r) => r.slice(2)), [[true, 'main'], [false, 'not_main'], [false, 'not_main']]);
+  await call('delete_build', { build: id });
+});
+
+await test('Full DPS de build importada: os grupos ficam como o jogador marcou; só o grupo novo segue a regra', async () => {
+  const xml = fixtureBuild('mercenary-witchhunter', POB);
+  const fx = await call('import_build', { input: xml, name: 'Full DPS importada', activate: false });
+  const before = await call('list_skills', { build: fx.build.id });
+  const stats = await call('calc_stats', { build: fx.build.id });
+  // The file has a group a passive grants that PoB2 does not put in the calculation: the rows are matched by group, not
+  // by number, and that one has no row (null).
+  assert.ok(before.groups.filter((g) => !g.granted_by).every((g) => g.full_dps), JSON.stringify(before.groups.map((g) => g.full_dps)));
+  assert.ok(before.groups.every((g) => g.full_dps === null || ['imported', 'item'].includes(g.full_dps.reason)), 'nenhum grupo importado segue a regra do Lodestar');
+  const marked = [...xml.matchAll(/<Skill\b[^>]*>/g)].map((m, i) => (/includeInFullDPS="true"/.test(m[0]) ? i + 1 : 0)).filter(Boolean);
+  assert.deepEqual(before.groups.filter((g) => g.full_dps?.included).map((g) => g.index), marked, 'as marcas são as do arquivo do jogador');
+  assert.equal(stats.stats.offense.primary.sum_of, undefined);
+  // Trocar a principal de uma build importada não mexe em marca nenhuma.
+  const other = before.groups.find((g) => !g.main && g.enabled && g.full_dps?.reason === 'imported');
+  const swap = await call('apply_build_changes', { build: fx.build.id, changes: [{ type: 'set_main_skill', group: other.index }] });
+  assert.deepEqual(swap.full_dps.groups.map((g) => g.included), stats.full_dps.groups.map((g) => g.included));
+  // Um grupo novo numa build importada é do Lodestar: fora do Full DPS por não ser o principal.
+  const added = await call('apply_build_changes', { build: fx.build.id, changes: [{ type: 'add_skill_group', gems: ['Archmage'] }] });
+  const last = added.full_dps.groups.at(-1);
+  assert.deepEqual([last.skill, last.included, last.reason], ['Archmage', false, 'not_main']);
+  assert.ok(Math.abs(added.after.primary_dps.value - added.before.primary_dps.value) < 0.01, 'o grupo novo não muda o dano da build');
+  const back = await call('apply_build_changes', { build: fx.build.id, changes: [{ type: 'set_full_dps', group: other.index, include_in_full_dps: null }] });
+  assert.equal(back.changes[0].reason, 'NOT_CREATED_BY_LODESTAR', 'não há regra automática para um grupo do jogador');
+  await call('delete_build', { build: fx.build.id });
+});
+
 // ---- 6. campaign quest rewards in milestones and in a build from scratch (both quest reward models) -------------------
 await test('marcos tiram as recompensas de quest dos atos seguintes, com o mesmo efeito nos dois modelos do PoB2', async () => {
   // The fixture loaded as the same character in every PoB2: corrected (modifier group) where the rewards are tree nodes.

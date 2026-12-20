@@ -64,6 +64,20 @@ export interface SkillGroup {
   granted_by: string | null;
   skills: string[];
   supports: string[];
+  /** Whether PoB2 counts the group in Full DPS and why (D35; engine/full-dps.cjs). null when PoB2 does not calculate it. */
+  full_dps?: FullDpsMark | null;
+}
+
+/**
+ * main / not_main: a group Lodestar created, counted only while it is the main skill. explicit: counted (or not) because
+ * it was asked for. imported: as the player marked it in Path of Building. item: granted by an item or a passive.
+ */
+export interface FullDpsMark {
+  included: boolean;
+  reason: 'main' | 'not_main' | 'explicit' | 'imported' | 'item' | (string & {});
+  /** Only for a group counted on request: false = PoB2 measures no damage for it. */
+  deals_damage?: boolean;
+  damage_reason?: 'NO_DAMAGE_SKILL' | 'NO_DAMAGE_MEASURED' | (string & {});
 }
 
 export interface ItemBrief {
@@ -101,6 +115,8 @@ export interface PrimaryMetric {
   value: number | null;
   confidence: string;
   unresolved?: boolean;
+  /** The skills summed when the number is the Full DPS of more than one (D35). */
+  sum_of?: string[];
 }
 
 /** `calc_stats` (engine/metrics.cjs `calcStats`), the parts the overview shows. */

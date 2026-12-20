@@ -1362,6 +1362,54 @@ await test('quest rewards in the engine: warning with code and fields on every a
   }
 });
 
+await test('Full DPS (D35): marks travel with the revision, the picture says which groups count and why, sum_of only for a sum', () => {
+  const fullDps = require('../main/src/copilot/engine/full-dps.cjs');
+  // Marks: only well-formed ones are read; a revision without them (imported, or from before the rule) has none.
+  assert.deepEqual(fullDps.marksOf({ extra: { full_dps: { marks: [{ ordinal: 1, lodestar: true, skill: 'SparkPlayer' }, { ordinal: 0 }, null, 'x'] } } }), [{ ordinal: 1, lodestar: true, skill: 'SparkPlayer' }]);
+  assert.deepEqual(fullDps.marksOf({ extra: {} }), []);
+  assert.deepEqual(fullDps.marksOf(null), []);
+  assert.equal(fullDps.withMarks(undefined, []), undefined, 'no marks: extra stays as it was');
+  assert.deepEqual(fullDps.withMarks({ quest_rewards: { mode: 'x' } }, [{ ordinal: 2, explicit: true }]), { quest_rewards: { mode: 'x' }, full_dps: { marks: [{ ordinal: 2, explicit: true }] } });
+
+  // The picture: PoB2's rows reshaped, nothing computed here.
+  assert.equal(fullDps.picture(null), null);
+  assert.equal(fullDps.picture({ error: 'COPILOT_LUA_ERROR' }), null, 'a bridge failure leaves the picture out');
+  const pic = fullDps.picture({
+    groups: [
+      { group: 1, skill: 'Spark', main: true, enabled: true, included: true, reason: 'main', origin: 'lodestar', gems: ['Spark', 'Arcane Surge'] },
+      { group: 2, skill: 'Archmage', main: false, enabled: true, included: true, reason: 'explicit', origin: 'lodestar', explicit: true, deals_damage: false, damage_reason: 'NO_DAMAGE_SKILL', gems: ['Archmage'] },
+      { group: 3, skill: 'Arc', main: false, enabled: true, included: false, reason: 'not_main', origin: 'lodestar', gems: ['Arc'] },
+      { group: 4, skill: 'Explode', label: 'On Kill Monster Explosion', main: false, enabled: true, included: false, reason: 'item', origin: 'item', source: 'Explode', gems: ['On Kill Monster Explosion'] },
+      { group: 5, skill: 'Odd', main: false, enabled: false, included: true, reason: 'weird' },
+    ],
+    entries: [{ name: 'Spark', dps: 58.8612, count: 1 }],
+  });
+  assert.deepEqual(pic.counted, [1, 2], 'a disabled group does not count, even when marked');
+  assert.deepEqual(pic.entries, [{ name: 'Spark', dps: 58.9, count: 1 }]);
+  assert.equal(pic.groups[3].granted_by, 'Explode');
+  assert.equal(pic.groups[4].reason, 'imported', 'an unknown reason is shown as the player marked it');
+  assert.equal(JSON.stringify(pic).includes('"gems"'), false, 'the gem keys used to match the file stay out of tool answers');
+  const warns = fullDps.warnings(pic);
+  assert.equal(warns.length, 1);
+  assert.match(warns[0], /^FULL_DPS_NO_DAMAGE: skill group 2 \('Archmage'\) .*NO_DAMAGE_SKILL/);
+
+  // Lined up with the build file: PoB2 left out a group a passive grants, the next ones keep their match.
+  const gemsOf = (...names) => names.map((name) => ({ name }));
+  const file = [{ gems: gemsOf('Spark', 'Arcane Surge') }, { gems: gemsOf('Archmage') }, { gems: gemsOf('Sorcery Ward'), source: 'Tree:1' }, { gems: gemsOf('Arc') }, { label: 'On Kill Monster Explosion', gems: [], source: 'Explode' }];
+  assert.deepEqual(fullDps.alignTo(pic, file).map((r) => r && r.skill), ['Spark', 'Archmage', null, 'Arc', 'Explode']);
+  assert.deepEqual(fullDps.alignTo(null, file), [null, null, null, null, null]);
+  // Two groups start with the same gem and PoB2 keeps one: the one with the same gems gets the row, not the first.
+  const dup = fullDps.picture({ groups: [{ group: 1, skill: 'Called Shots', gems: ['Called Shots'] }, { group: 2, skill: 'Spear Throw', gems: ['Spear Throw', 'Deliberation'] }, { group: 3, skill: 'Purity of Fire', gems: ['Purity of Fire'] }] });
+  const dupFile = [{ gems: gemsOf('Spear Throw') }, { gems: gemsOf('Called Shots') }, { gems: gemsOf('Spear Throw', 'Deliberation') }, { gems: gemsOf('Purity of Fire') }];
+  assert.deepEqual(fullDps.alignTo(dup, dupFile).map((r) => r && r.group), [null, 1, 2, 3]);
+
+  // sum_of: only when the primary number is the Full DPS of two or more skills.
+  const raw = { FullDPS: 151.31, CombinedDPS: 58.86 };
+  assert.deepEqual(metrics.primaryMetric({ full_dps_skills: ['Arc', 'Spark'] }, raw).sum_of, ['Arc', 'Spark']);
+  assert.equal(metrics.primaryMetric({ full_dps_skills: ['Spark'] }, raw).sum_of, undefined);
+  assert.equal(metrics.primaryMetric({ full_dps_skills: ['Arc', 'Spark'] }, { CombinedDPS: 58.86 }).sum_of, undefined, 'not the Full DPS: no sum');
+});
+
 await copilot.shutdown();
 fs.rmSync(TMP, { recursive: true, force: true });
 
