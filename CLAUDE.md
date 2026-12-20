@@ -107,6 +107,15 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   fórum oficial da GGG não é lido; ligar essa leitura é decisão do dono.
 - Esforço de raciocínio (D30): seletor no chat, salvo por provedor (`copilot:effort`).
 - Cenários (D35, `lab/scenarios.cjs`, `planner/milestones.cjs`, `build-lab.md` §9): modificadores hipotéticos pela caixa Custom Modifiers do PoB2 (`custom_modifiers`; linha não lida é `unsupported` e não conta; nunca na `main`), cenários com nome e `run_scenario_matrix`, `get_simulation_options`, `create_build` e `simulate_progression`. Presets só com chaves reais da Configuração; `test:copilot-scenarios-engine` (com PoB2).
+- PoB2 gerenciado (D36, `main/src/pob/pob-managed.cjs`, `build-lab.md` §4.5): segunda origem do PoB2, baixada do
+  repositório oficial para `<userData>/pob2/<versão>` (só o motor, conferido pelo SHA-1 do manifest, com cálculo de
+  teste antes da troca). Nenhum arquivo do PoB2 entra no repositório; `test:pob-managed` usa rede e arquivos
+  inventados; a pasta do jogador nunca é alterada; atualizar sozinho é desligado por padrão (`AUTO_UPDATE_DEFAULT`).
+- Recompensas de quest (D36 item 9, `engine/quest-rewards.cjs`, `build-lab.md` §4.6): o PoB2 0.27.0 trocou as opções da
+  Config por nós da árvore e não converte build antiga. A build afetada leva `quest_rewards` e o aviso
+  `QUEST_REWARDS_NOT_ALLOCATED` em toda resposta; `apply_quest_rewards` mede antes/depois e só grava revisão nova com
+  `save`. "E se" e experimentos avisam, não corrigem em memória. Nos testes do motor, importe fixtures por
+  `scripts/copilot-fixture-build.mjs` (`fixtureBuild`), que as entrega corrigidas no PoB2 do modelo novo.
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.

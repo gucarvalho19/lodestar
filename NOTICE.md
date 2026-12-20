@@ -203,13 +203,19 @@ dele vai no instalador. Usa [faster-whisper](https://github.com/SYSTRAN/faster-w
 baixados do Hugging Face pelo jogador. O extra `gpu` instala pacotes da NVIDIA (`nvidia-cublas-cu12`,
 `nvidia-cudnn-cu12`, `nvidia-cuda-nvrtc-cu12`) sob licença proprietária da NVIDIA, que o app não redistribui.
 
-O motor do copiloto usa a instalação do Path of Building Community (PoE2) do próprio jogador (licença acima); o app não
-embute nem baixa o PoB2. Duas regras do PoB2 (MIT) foram reimplementadas em JavaScript, sem copiar código: a de
+O motor do copiloto usa o Path of Building Community (PoE2) do jogador (licença acima): a pasta que ele instalou ou, se
+ele escolher, uma cópia que o app baixa do repositório oficial para a pasta de dados dele (`docs/decisoes.md` D36; os
+arquivos vêm com o `LICENSE.md` do PoB2 e não são alterados). O app não embute o PoB2 no instalador nem no repositório.
+Duas regras do PoB2 (MIT) foram reimplementadas em JavaScript, sem copiar código: a de
 compatibilidade de suportes (`Modules/CalcTools.lua`) e a que monta o texto de um stat a partir das tabelas de
 `Data/StatDescriptions` (`Modules/StatDescriber.lua`), em `main/src/copilot/knowledge/`. Uma terceira, a que estima o
 ato e os pontos de passiva de missão de um nível (`EstimatePlayerProgress` em `Modules/Build.lua`, sobre a tabela
 `build.acts`), foi reimplementada do mesmo modo em `main/src/pob/lua/copilot_bridge.lua` (`progress_at`) e
 `main/src/copilot/planner/milestones.cjs`.
+Para abrir builds salvas antes do PoB2 0.27.0, `main/src/copilot/engine/quest-rewards.cjs` guarda uma tabela de
+compatibilidade com nove pares (o nome da entrada da aba Config do PoB2 0.26.0 e a linha de modificador que ela
+aplicava), tirados do comportamento do PoB2 (MIT, `Data/QuestRewards.lua` e `Modules/ConfigOptions.lua` da 0.26.0); os
+valores são dados do jogo, da Grinding Gear Games (`docs/decisoes.md` D36).
 
 ## poe2db.tw (dados de craft)
 

@@ -87,6 +87,16 @@ contextBridge.exposeInMainWorld('exilado', {
     validate: (pobPath) => ipcRenderer.invoke('pob:validate', pobPath),
     pickFolder: () => ipcRenderer.invoke('pob:pick-folder'),
   },
+  pobManaged: {
+    status: () => ipcRenderer.invoke('pob-managed:status'),
+    check: () => ipcRenderer.invoke('pob-managed:check'),
+    set: (patch) => ipcRenderer.invoke('pob-managed:set', patch),
+    install: () => ipcRenderer.invoke('pob-managed:install'),
+    cancel: () => ipcRenderer.invoke('pob-managed:cancel'),
+    rollback: () => ipcRenderer.invoke('pob-managed:rollback'),
+    pickDir: (reset) => ipcRenderer.invoke('pob-managed:pick-dir', reset === true),
+    onChanged: on('pob-managed:changed'),
+  },
   update: {
     get: () => ipcRenderer.invoke('update:get'),
     check: () => ipcRenderer.invoke('update:check'),

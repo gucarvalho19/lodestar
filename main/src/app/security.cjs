@@ -43,12 +43,20 @@ function stripTestEnv(env) {
 
 // --- IPC senders ---------------------------------------------------------------------------------
 
-// Channels only the main window uses: the ones that open a folder, a file dialog or a link outside the app, and the
-// campaign tracker's settings, progress and the HUD state it publishes.
+// Channels only the main window uses: the ones that open a folder, a file dialog or a link outside the app, the
+// managed PoB2 copy (download, version in use, base folder), and the campaign tracker's settings, progress and the HUD
+// state it publishes.
 const MAIN_WINDOW_ONLY = new Set([
   'shell:openExports',
   'shell:openExternal',
   'pob:pick-folder',
+  'pob-managed:status',
+  'pob-managed:check',
+  'pob-managed:set',
+  'pob-managed:install',
+  'pob-managed:cancel',
+  'pob-managed:rollback',
+  'pob-managed:pick-dir',
   'campaign:pick-log',
   'campaign:set-settings',
   'campaign:save-progress',

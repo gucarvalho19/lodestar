@@ -244,6 +244,67 @@ cache e licenças estão em [`dados.md`](dados.md), fonte 9.
 - **Como ver:** `npm run dev` com `GDE_USER_DATA=<pasta de teste>`, Build Lab ligado, Configurações → Fontes de dados.
   Arquivos gravados: `<pasta>/copilot/patches/`, `pob-release.json` e `freshness.json`.
 
+### 4.5 PoB2 gerenciado pelo app
+
+Decisão e medições em `docs/decisoes.md` D36. Código: `main/src/pob/pob-managed.cjs` (o gerenciador, Node puro),
+`pob-managed-smoke.cjs` (o cálculo de teste), `pob-managed-ipc.cjs` (a ponte), `main/src/app/pob-managed-host.cjs` (a
+ligação com o app e com o motor), `ipc/pob-managed.ts` (contrato) e `ui/src/features/settings/PobManaged.tsx` (a tela).
+
+- **O que é baixado:** os arquivos que o motor headless lê (`.lua`, DLLs do Lua, dados), cerca de 80 MB e 1.300
+  arquivos, do repositório oficial `PathOfBuildingCommunity/PathOfBuilding-PoE2` por `raw.githubusercontent.com`,
+  cada um conferido pelo SHA-1 do `manifest.xml`. Imagens, fontes e o `.exe` não vêm: a cópia calcula, mas não abre a
+  janela do PoB2.
+- **Onde fica:** `<userData>/pob2/<versão>/`, ou `<pasta escolhida>/lodestar-pob2/<versão>/`. Estado em
+  `<userData>/pob-managed.json`. Ficam a versão em uso e a anterior.
+- **Ciclo:** baixar em `.staging` → conferir cada arquivo → `validatePobPath` → um cálculo de teste num processo
+  próprio → troca atômica quando nenhum cálculo estiver rodando → motor reiniciado na pasta nova, índice de
+  conhecimento refeito e aviso de mudança de versão (D16). Qualquer falha deixa a versão anterior em uso.
+- **Tela:** origem, versão instalada e publicada, "Baixar"/"Atualizar para X" com progresso e "Cancelar", "Usar a
+  versão anterior", "Atualizar sozinho quando sair versão nova" (desligado por padrão: `AUTO_UPDATE_DEFAULT`), pasta
+  base. Os erros chegam como código (`OFFLINE`, `INTEGRITY`, `NO_SPACE`, `SMOKE_FAILED`, `ENGINE_BUSY`, ...) e a tela
+  escreve o texto (`settings.pob.m.err.*`).
+- **Fora do app:** `npm run pob:managed -- install --dir <pasta de teste>` instala a versão publicada em
+  `<pasta>/pob2/<versão>` e faz o cálculo de teste (`check`, `status` e `rollback` também existem). Use uma pasta
+  fora do repositório: os arquivos do PoB2 nunca entram nele.
+- **Backend simulado** (`LODESTAR_COPILOT_MOCK=1`) e `npm run ui:dev`: um repositório inventado em memória
+  (`pob-managed-fake.cjs`) e um download simulado, com os mesmos campos; nenhum pedido sai.
+- **PoB2 0.27.0:** está em `TESTED_POB_VERSIONS` (conferida com as três suítes do motor, D36). Nela as recompensas
+  de quest passaram da aba Config para nós da árvore; o que o app faz com builds salvas antes está em §4.6.
+- **Conferir uma versão nova do PoB2:** rode `test:copilot-engine`, `-lab-engine` e `-plan-engine` com
+  `LODESTAR_POB_PATH` na pasta nova e na última conferida, compare os valores (`KNOWN_DEADEYE` em
+  `scripts/test-copilot-engine.mjs` tem os números por versão) e só então acrescente a versão a
+  `TESTED_POB_VERSIONS` (`main/src/pob/pob-versions.cjs`; `test:copilot-core` confere a lista).
+
+### 4.6 Recompensas de quest em builds de antes do PoB2 0.27.0
+
+Decisão, leitura do código do PoB2 e medições em `docs/decisoes.md` D36 (item 9). Código:
+`main/src/copilot/engine/quest-rewards.cjs` (detecção, plano e edição do XML; Node puro, sem motor),
+`engine.cjs` (`questRewardsOf`, `applyQuestRewards`), `tools/build-tools.cjs` (`apply_quest_rewards`) e
+`ui/src/features/build/QuestRewards.tsx` (o aviso e o passo único).
+
+- **O problema:** até a 0.26.0 as recompensas de quest da campanha eram opções da aba Config do PoB2, as de valor
+  fixo marcadas por padrão. Na 0.27.0 viraram nós da árvore 1_0, e o PoB2 não converte build antiga: ela abre com
+  menos vida, resistências e Spirit do que tem no jogo (na fixture da Deadeye, 100 de vida, 100 de Spirit e até 20 de
+  resistência a menos).
+- **Aviso:** toda resposta sobre uma build afetada traz `quest_rewards` (código `QUEST_REWARDS_NOT_ALLOCATED` e
+  campos) e a linha correspondente em `warnings`; o `diagnose_build` lista como problema `high` e o
+  `validate_build` como aviso; o aviso de troca de versão conta as builds salvas afetadas
+  (`pob_change.quest_rewards`). Na tela: aviso âmbar no topo da Visão geral e de cada área de build.
+- **Passo único:** "Ver o que muda" chama `apply_quest_rewards` sem `save` e mostra o antes e depois medido pelo
+  PoB2, as recompensas e as hipóteses usadas; "Aplicar como revisão nova" chama com `save: true`. A revisão anterior
+  fica no histórico (motivo da nova: `quest_rewards`). Pelo agente o `save` pede confirmação.
+- **Como aplica:** se a árvore da build tem nós de quest, aloca os de mesmo efeito (de graça) com a opção escolhida;
+  senão grava as mesmas linhas num grupo de modificadores personalizados da Config
+  ("Quest rewards (Lodestar)"). Escolha antiga sem nó de mesmo efeito fica de fora e é listada; nós de quest que a
+  Config antiga não tinha não são alocados e são listados.
+- **"E se" e experimentos** medem a build como ela está e levam o aviso; não aplicam a correção em memória.
+- **Voltar para um PoB2 antigo** com uma revisão corrigida conta as recompensas em dobro: o aviso passa a ser
+  `QUEST_REWARDS_COUNTED_TWICE` e a saída é restaurar a revisão anterior.
+- **Fixtures dos testes do motor:** `scripts/copilot-fixture-build.mjs` entrega a fixture crua num PoB2 do modelo
+  antigo e corrigida por esse mesmo passo num PoB2 do modelo novo, e assim os valores conhecidos valem nas duas.
+- **Backend simulado:** com a pasta simulada em 0.27.0 ou mais (`C:\PoB2-0.27.0`), a build do mock vem afetada até
+  o `apply_quest_rewards` com `save`; no `npm run ui:dev` a segunda build do exemplo vem afetada.
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
@@ -283,7 +344,9 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 ## 7. Como testar no app
 
 1. **Abrir:** `npm run dev` com o Node 24.21.0 sozinho no PATH (ver `CLAUDE.md`, "Ambiente").
-2. **PoB2:** em Configurações → Build Lab, escolha a pasta do Path of Building 2 (PoE2). O app não baixa o PoB2.
+2. **PoB2:** em Configurações → Path of Building 2, escolha a origem: "Pasta minha" (a pasta do Path of Building 2
+   que você instalou; o app só lê) ou "Gerenciado pelo Lodestar" (o app baixa o motor de cálculo do repositório
+   oficial; §4.5). No primeiro uso, "Baixar o Path of Building 2" faz a segunda opção em um clique.
 3. **Provedor de IA:** na mesma tela. `claude-code` usa a CLI `claude` já logada na máquina; `anthropic` e
    `openai-compatible` pedem a chave do jogador (guardada com `safeStorage`). Sem provedor, importar, comparar e as telas
    do laboratório funcionam; só o chat fica desligado.
@@ -307,12 +370,14 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 
 | Comando | O que cobre |
 |---|---|
+| `npm run test:pob-managed` | 14 casos do PoB2 gerenciado com rede simulada e arquivos inventados: nomes e manifest, instalação, integridade recusada, saída da pasta e endereço de fora recusados, atualização com troca atômica e volta, cálculo de teste que falha, troca que espera o motor, cancelar e retomar, sem espaço e limites de tamanho, sem rede e limite de pedidos, pasta do jogador intacta, atualizar sozinho desligado por padrão, outra pasta base, ponte da tela |
 | `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
 | `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 12 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida |
-| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 12 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0 |
+| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas (41 no total) |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.
 

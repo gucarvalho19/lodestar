@@ -343,7 +343,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const modifiers = modifierRows(r.ops);
     const scenarioMods = out.scenario?.custom_mods || [];
     const hypothetical = out.hypothetical || [];
-    const warnings = [...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...measured.problems];
+    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...measured.problems];
     if (hypothetical.length || scenarioMods.some((l) => l.status === 'recognized')) {
       warnings.push('HYPOTHETICAL: these numbers include modifiers the player does not have. Present the result as a "what if" scenario.');
     }

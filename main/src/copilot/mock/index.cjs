@@ -151,6 +151,7 @@ const tools = [
   'list_scenarios',
   'run_scenario_matrix',
   'get_scenario_matrix',
+  'apply_quest_rewards',
 ];
 // Mock build ids are UUIDs; the notes want the app's id format (lower case, digits, dashes), which a UUID already is.
 //
@@ -207,6 +208,10 @@ function mockMatrix(b) {
   };
 }
 const MOCK_GEM = { group: 1, gem_index: 2, name: 'Lightning Penetration', enabled: true, message: 'Unrecognised gem name' };
+// Campaign quest rewards (docs/decisoes.md D36): from 0.27.0 on, the simulated PoB2 "does not count" them for a build
+// until apply_quest_rewards is saved (same fields as the real tool, invented numbers).
+const MOCK_QUEST_SINCE = '0.27.0';
+const MOCK_QUEST = { life: 100, spirit: 100, fire: 10 };
 function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null, freshness: freshnessOn = true } = {}) {
   const builds = new Map();
   let active = '';
@@ -238,7 +243,21 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
     else if (compareVersions(seen.version, version) !== 0) writeSeen((seen = { version, previous: seen.version, changed_at: new Date().toISOString() }));
     return seen.previous ? { from: seen.previous, to: seen.version, at: seen.changed_at || null } : null;
   };
-  const engineStatus = () => ({ pob, pob_error: null, pob_change: pobChange(), build_source: 'mock', build_count: builds.size });
+  const questOld = compareVersions(version, MOCK_QUEST_SINCE) >= 0;
+  const questState = (b) =>
+    questOld && b && !b.questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'legacy_config', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 2, pob_version: version } : null;
+  const questWarnings = (b) => (questState(b) ? ['QUEST_REWARDS_NOT_ALLOCATED: the build was saved before PoB2 0.27.0; its campaign quest rewards are NOT counted (MOCK).'] : []);
+  const engineStatus = () => {
+    const change = pobChange();
+    const affected = [...builds.values()].filter((b) => questState(b));
+    return {
+      pob,
+      pob_error: null,
+      pob_change: change && affected.length ? { ...change, quest_rewards: { code: 'QUEST_REWARDS_NOT_ALLOCATED', builds: affected.length, names: affected.slice(0, 5).map((b) => b.name) } } : change,
+      build_source: 'mock',
+      build_count: builds.size,
+    };
+  };
   const unknownGems = () => (pob.tested === 'yes' ? [] : [MOCK_GEM]);
   const gemWarnings = () =>
     unknownGems().map((g) => `UNRECOGNIZED_GEMS: PoB2 ${version} does not know this gem of the build: '${g.name}' (skill group ${g.group}, gem ${g.gem_index}). It counts for nothing in the numbers.`);
@@ -349,7 +368,8 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
             requirements: { str: 70, dex: 95, int: 178 },
             skills: ['Spark · Arcane Tempo / Pierce', 'Orb of Storms · Magnified Effect'],
             items: ['Wand · Storm Needle', 'Focus · Spirit Ward', 'Ring · Frost Coil'],
-            warnings: ['lightning'],
+            ...(questState(b) ? { quest_rewards: questState(b) } : {}),
+            warnings: ['lightning', ...questWarnings(b)],
           });
         case 'simulate_item':
           return args.item?.trim()
@@ -360,6 +380,37 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
                 warnings: ['cold'],
               })
             : fail('EMPTY');
+        case 'apply_quest_rewards': {
+          const q = questState(b);
+          const none = { applicable: false, status: 'OK', mode: null, rewards: [], unmatched: [], unticked: 0, extra_nodes: [], hypotheses: [], primary: null, deltas: [], saved_build_changed: false, revision: null, previous_revision: null, warnings: [] };
+          if (!q) return ok(none);
+          const after = { ...b.stats, life: b.stats.life + MOCK_QUEST.life, spirit: b.stats.spirit + MOCK_QUEST.spirit, fire: b.stats.fire + MOCK_QUEST.fire };
+          const row = (field, key) => ({ field, before: b.stats[key], after: after[key], abs: after[key] - b.stats[key], pct: Math.round(((after[key] - b.stats[key]) / b.stats[key]) * 1000) / 10, direction: 'better' });
+          const data = {
+            ...none,
+            applicable: true,
+            status: q.code,
+            mode: q.mode,
+            rewards: [
+              { lines: ['+100 to maximum Life (MOCK)'], origin: 'default' },
+              { lines: ['+100 to Spirit (MOCK)'], origin: 'default' },
+              { lines: ['+10% to Fire Resistance (MOCK)'], origin: 'choice' },
+            ],
+            hypotheses: [
+              { code: 'DEFAULTS_AS_OLD_POB', count: 2 },
+              { code: 'TREE_WITHOUT_QUEST_NODES', tree_version: q.tree_version },
+            ],
+            primary: { field: 'CombinedDPS', before: b.stats.dps, after: b.stats.dps, abs: 0, pct: 0 },
+            deltas: [row('Life', 'life'), row('Spirit', 'spirit'), row('FireResist', 'fire')],
+          };
+          if (args.save !== true) return ok({ ...data, quest_rewards: q, warnings: questWarnings(b) });
+          const n = String(b.revisions.length + 1);
+          const previous = b.revisions.length ? b.revisions[b.revisions.length - 1].id : null;
+          b.stats = after;
+          b.questFixed = true;
+          b.revisions.push({ id: n, name: 'quest rewards', stats: after });
+          return ok({ ...data, saved_build_changed: true, revision: n, previous_revision: previous });
+        }
         case 'list_revisions':
           return ok({ rows: b.revisions.map(({ id, name }) => ({ id, name })) });
         case 'save_revision': {
@@ -455,13 +506,17 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
         case 'validate_build':
           return ok({
             valid: true,
-            issues: unknownGems().map((g) => ({
-              severity: 'warning',
-              code: 'UNRECOGNIZED_GEM',
-              message: `'${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not a gem PoB2 ${version} knows: it counts for nothing.`,
-              data: g,
-            })),
-            warnings: gemWarnings(),
+            issues: [
+              ...unknownGems().map((g) => ({
+                severity: 'warning',
+                code: 'UNRECOGNIZED_GEM',
+                message: `'${g.name}' (skill group ${g.group}, gem ${g.gem_index}) is not a gem PoB2 ${version} knows: it counts for nothing.`,
+                data: g,
+              })),
+              ...(questState(b) ? [{ severity: 'warning', code: 'QUEST_REWARDS_NOT_ALLOCATED', message: questWarnings(b)[0], data: questState(b) }] : []),
+            ],
+            ...(questState(b) ? { quest_rewards: questState(b) } : {}),
+            warnings: [...gemWarnings(), ...questWarnings(b)],
           });
         case 'export_build_planner':
           if (pob.build_planner_export === false)

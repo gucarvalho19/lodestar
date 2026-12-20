@@ -54,6 +54,14 @@ function diagnoseSnapshot(engine, snap) {
     out.push(problem('critical', 'NO_MAIN_SKILL_DAMAGE', 'The main skill shows no damage in PoB2', { field: primary.field, value: primary.value }, { suggestion: 'Check the main skill selection, weapon requirements and the skill setup in PoB2.' }));
   }
 
+  // Before the resistance and reservation findings below are read: they may only be the missing quest rewards.
+  const q = snap.quest_rewards;
+  if (q && q.code === 'QUEST_REWARDS_NOT_ALLOCATED') {
+    out.push(problem('high', q.code, 'The campaign quest rewards are not counted in this PoB2 version', { evidence: q.evidence, tree_version: q.tree_version, rewards: q.rewards, pob_version: q.pob_version }, { suggestion: 'The build is from before PoB2 0.27.0: life, resistances and Spirit show lower than in the game, so resistance and Spirit problems in this list may not be real. Run apply_quest_rewards first.' }));
+  } else if (q && q.code === 'QUEST_REWARDS_COUNTED_TWICE') {
+    out.push(problem('high', q.code, 'The campaign quest rewards are counted twice in this PoB2 version', { evidence: q.evidence, tree_version: q.tree_version, rewards: q.rewards, pob_version: q.pob_version }, { suggestion: 'This revision was corrected for PoB2 0.27.0 or newer and is open in an older PoB2: life, resistances and Spirit show higher than in the game. Restore the revision before the correction.' }));
+  }
+
   for (const g of snap.unrecognized_gems || []) {
     out.push(problem('high', 'UNRECOGNIZED_GEM', `The gem '${g.name}' is not in this PoB2 version`, { name: g.name, group: g.group, gem_index: g.gem_index, pob_message: g.message || null }, { suggestion: 'The game data changed since the build was saved (gem renamed, merged or removed) and the gem counts for nothing. Replace it with the current gem.' }));
   }

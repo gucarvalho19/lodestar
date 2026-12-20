@@ -3,8 +3,9 @@
 // It answers the same shapes as the real tools (see ./tool-types.ts) so screens built against it work in the app.
 // Tools it does not know answer `ok: false` with code MOCK_UNSUPPORTED: add them here when a screen needs them.
 import type { Args, Config, ErrorDetails, EventData, Freshness, Note, NotesChange, Status, Turn } from '@ipc/copilot';
+import type { PobManagedJob, PobManagedReply, PobManagedStatus } from '@ipc/pob-managed';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
-import type { BuildRow, BuildSummary, CalcStats } from './tool-types';
+import type { BuildRow, BuildSummary, CalcStats, QuestRewardsState } from './tool-types';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const now = () => new Date().toISOString();
@@ -235,6 +236,22 @@ export function registerMockCampaign(factory: () => MockCampaign) {
 export function createMockBridge(): ExiladoBridge {
   let active = BUILDS[0]!.row.id;
   const find = (ref: unknown) => BUILDS.find((b) => b.row.id === (ref || active) || b.row.name === ref);
+  // Campaign quest rewards (docs/decisoes.md D36): the second build is "from before PoB2 0.27.0" until the player
+  // applies the fix; kept in memory only. Its numbers above are the ones with the rewards; without them it shows less.
+  const QUEST_BUILD = 'mock-bastiao';
+  const QUEST_DELTA = { life: 150, spirit: 40, fire: 10 };
+  let questFixed = false;
+  const questState = (id: string): QuestRewardsState | null =>
+    id === QUEST_BUILD && !questFixed ? { code: 'QUEST_REWARDS_NOT_ALLOCATED', evidence: 'old_tree', mode: 'custom_mods', rewards: 3, tree_version: '0_4', legacy_inputs: 0, pob_version: status().pob?.version ?? null } : null;
+  const questFields = (id: string, warnings: string[] = []) => {
+    const q = questState(id);
+    return q ? { quest_rewards: q, warnings: ['QUEST_REWARDS_NOT_ALLOCATED: simulated build from before PoB2 0.27.0.', ...warnings] } : { warnings };
+  };
+  const withoutQuest = (s: CalcStats['stats']): CalcStats['stats'] => ({
+    ...s,
+    defense: { ...s.defense, life: (s.defense.life ?? 0) - QUEST_DELTA.life, resists: { ...s.defense.resists, fire: (s.defense.resists.fire ?? 0) - QUEST_DELTA.fire } },
+    resources: { ...s.resources, spirit: (s.resources.spirit ?? 0) - QUEST_DELTA.spirit },
+  });
   const eventListeners = new Set<Listener<{ conversationId: string; event: EventData }>>();
   const noteListeners = new Set<Listener<NotesChange>>();
   const updateListeners = new Set<Listener<UpdateStatus>>();
@@ -269,6 +286,61 @@ export function createMockBridge(): ExiladoBridge {
       pobPath: firstRun ? '' : 'C:\\PoB2 (simulado)',
       language: 'pt-BR',
     });
+  // Managed PoB2 copy (ipc/pob-managed.ts): a download that takes a few seconds; nothing is fetched or written.
+  const MANAGED_LATEST = '0.27.0';
+  const managedKey = firstRun ? 'pob-managed-firstrun' : 'pob-managed';
+  type ManagedSaved = Pick<PobManagedStatus, 'source' | 'autoUpdate' | 'customDir' | 'current' | 'previous' | 'latest' | 'held'>;
+  const managedListeners = new Set<Listener<PobManagedStatus>>();
+  let managedJob: PobManagedJob | null = null;
+  let managedTimer: ReturnType<typeof setInterval> | undefined;
+  const managedSaved = () => store.get<ManagedSaved>(managedKey, { source: 'folder', autoUpdate: false, customDir: false, current: null, previous: null, latest: null, held: null });
+  const managedStatus = (): PobManagedStatus => {
+    const m = managedSaved();
+    return {
+      ...m,
+      baseDir: m.customDir ? 'D:\\Jogos\\lodestar-pob2' : 'C:\\Users\\simulado\\AppData\\Roaming\\lodestar\\pob2',
+      updateAvailable: !!m.latest && m.current?.version !== m.latest.version,
+      rejected: null,
+      pending: null,
+      job: managedJob,
+      lastError: null,
+      checkError: null,
+    };
+  };
+  const managedReply = (patch: Partial<ManagedSaved> = {}): PobManagedReply => {
+    store.set(managedKey, { ...managedSaved(), ...patch });
+    const next = managedStatus();
+    managedListeners.forEach((cb) => cb(next));
+    return { ok: true, status: next };
+  };
+  const managedInstall = () => {
+    if (managedJob) return;
+    const total = 1318;
+    managedJob = { phase: 'downloading', version: MANAGED_LATEST, filesDone: 0, filesTotal: total, bytes: 0, reused: 0, startedAt: Date.now(), auto: false };
+    managedTimer = setInterval(() => {
+      const job = managedJob;
+      if (!job) return;
+      if (job.phase === 'downloading' && job.filesDone < total) {
+        const filesDone = Math.min(total, job.filesDone + 97);
+        managedJob = { ...job, filesDone, bytes: Math.round((filesDone / total) * 80_893_569) };
+      } else if (job.phase === 'downloading') managedJob = { ...job, phase: 'verifying' };
+      else if (job.phase === 'verifying') managedJob = { ...job, phase: 'testing' };
+      else {
+        clearInterval(managedTimer);
+        managedJob = null;
+        const m = managedSaved();
+        const base = managedStatus().baseDir;
+        managedReply({
+          current: { version: MANAGED_LATEST, path: `${base}\\${MANAGED_LATEST}`, installedAt: Date.now(), bytes: 80_893_569, files: total },
+          previous: m.current && m.current.version !== MANAGED_LATEST ? { version: m.current.version } : m.previous,
+          latest: { version: MANAGED_LATEST, checkedAt: Date.now() },
+          held: null,
+        });
+        return;
+      }
+      managedReply();
+    }, 250);
+  };
   /** Saved secrets, by owner ('anthropic', 'openai-compatible', 'poe2db', 'jev'). Only whether one exists ever leaves here. */
   const secrets = () => store.get<Record<string, boolean>>(`${cfgKey}-secrets`, {});
   const setSecret = (owner: string, value: string | null) => store.set(`${cfgKey}-secrets`, { ...secrets(), [owner]: !!value });
@@ -325,6 +397,11 @@ export function createMockBridge(): ExiladoBridge {
     };
   };
 
+  /** The managed copy when it is the origin in use. */
+  const managedPob = () => {
+    const m = managedSaved();
+    return m.source === 'managed' ? m.current : null;
+  };
   const status = (): Status => {
     const c = config();
     const s = secrets();
@@ -332,16 +409,25 @@ export function createMockBridge(): ExiladoBridge {
     return {
       config: c,
       effort: { value: store.get('effort', ''), options: ['', 'low', 'medium', 'high', 'xhigh', 'max'] },
-      pob: c.pobPath
+      pob: managedPob()
         ? {
-            path: c.pobPath,
-            version: '0.26.0',
-            tested: 'yes',
+            path: managedPob()!.path,
+            version: managedPob()!.version,
+            tested: managedPob()!.version === '0.26.0' ? 'yes' : 'newer',
             tested_latest: '0.26.0',
             build_planner_export: true,
             build_planner_export_since: '0.21.0',
           }
-        : null,
+        : c.pobPath
+          ? {
+              path: c.pobPath,
+              version: '0.26.0',
+              tested: 'yes',
+              tested_latest: '0.26.0',
+              build_planner_export: true,
+              build_planner_export_since: '0.21.0',
+            }
+          : null,
       pobChange: null,
       freshness: freshness(c),
       keys: ['anthropic', 'openai-compatible'].filter((p) => s[p]),
@@ -367,7 +453,7 @@ export function createMockBridge(): ExiladoBridge {
       },
       mock: true,
       error: '',
-      tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status'],
+      tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status', 'apply_quest_rewards'],
     };
   };
 
@@ -398,9 +484,46 @@ export function createMockBridge(): ExiladoBridge {
         active = b.row.id;
         return ok({ build: ref, summary: { class: b.row.class, level: b.row.level } });
       case 'get_build_summary':
-        return ok({ build: ref, ...b.summary });
+        return ok({ build: ref, ...b.summary, ...questFields(b.row.id, b.summary.warnings) });
       case 'calc_stats':
-        return ok({ build: ref, main_skill: b.summary.main_skill, stats: b.stats, warnings: b.summary.warnings });
+        return ok({ build: ref, main_skill: b.summary.main_skill, stats: questState(b.row.id) ? withoutQuest(b.stats) : b.stats, ...questFields(b.row.id, b.summary.warnings) });
+      case 'apply_quest_rewards': {
+        // Same fields as the real tool (tools/build-tools.cjs): measured before/after, a new revision only with save.
+        const q = questState(b.row.id);
+        if (!q) return ok({ build: ref, applicable: false, status: 'OK', mode: null, rewards: [], unmatched: [], unticked: 0, extra_nodes: [], hypotheses: [], primary: null, deltas: [], saved_build_changed: false, revision: null, previous_revision: null, warnings: [] });
+        const before = withoutQuest(b.stats);
+        const row = (field: string, from: number, to: number) => ({ field, before: from, after: to, abs: to - from, pct: from ? Math.round(((to - from) / from) * 1000) / 10 : null, direction: 'better' });
+        const data = {
+          applicable: true,
+          status: q.code,
+          mode: q.mode,
+          rewards: [
+            { lines: ['+150 de vida máxima (simulado)'], origin: 'default' },
+            { lines: ['+40 de espírito (simulado)'], origin: 'default' },
+            { lines: ['+10% de resistência a fogo (simulado)'], origin: 'default' },
+          ],
+          unmatched: [],
+          unticked: 0,
+          extra_nodes: [],
+          hypotheses: [
+            { code: 'DEFAULTS_AS_OLD_POB', count: 3 },
+            { code: 'TREE_WITHOUT_QUEST_NODES', tree_version: q.tree_version },
+          ],
+          primary: { field: b.stats.offense.primary.field, before: b.stats.offense.primary.value, after: b.stats.offense.primary.value, abs: 0, pct: 0 },
+          deltas: [
+            row('Life', before.defense.life ?? 0, b.stats.defense.life ?? 0),
+            row('Spirit', before.resources.spirit ?? 0, b.stats.resources.spirit ?? 0),
+            row('FireResist', before.defense.resists.fire ?? 0, b.stats.defense.resists.fire ?? 0),
+          ],
+        };
+        if (args.save !== true) return ok({ build: ref, ...data, saved_build_changed: false, revision: null, previous_revision: null, ...questFields(b.row.id) });
+        const previous = b.row.current_revision;
+        questFixed = true;
+        b.row.revision_count += 1;
+        b.row.current_revision = `r${b.row.revision_count}`;
+        b.row.updated_at = now();
+        return ok({ build: { ...ref, revision: b.row.current_revision }, ...data, saved_build_changed: true, revision: b.row.current_revision, previous_revision: previous, warnings: [] });
+      }
       default:
         return fail('MOCK_UNSUPPORTED', `The simulated bridge has no answer for ${name}.`);
     }
@@ -799,6 +922,34 @@ export function createMockBridge(): ExiladoBridge {
     pob: {
       validate: async (pobPath) => ({ ok: true, data: { valid: true, path: pobPath, version: '0.26.0', tested: 'yes' } }),
       pickFolder: async () => null,
+    },
+    pobManaged: {
+      status: async () => ({ ok: true, status: managedStatus() }),
+      check: async () => {
+        await wait(500);
+        return managedReply({ latest: { version: MANAGED_LATEST, checkedAt: Date.now() } });
+      },
+      set: async (patch) => managedReply(patch),
+      install: async () => {
+        managedInstall();
+        return managedReply();
+      },
+      cancel: async () => {
+        clearInterval(managedTimer);
+        managedJob = null;
+        return managedReply();
+      },
+      rollback: async () => {
+        const m = managedSaved();
+        if (!m.previous || !m.current) return { ok: false, code: 'NO_PREVIOUS', error: 'There is no previous version to go back to.', status: managedStatus() };
+        const base = managedStatus().baseDir;
+        return managedReply({ current: { ...m.current, version: m.previous.version, path: `${base}\\${m.previous.version}` }, previous: { version: m.current.version }, held: m.current.version });
+      },
+      pickDir: async (reset) => managedReply({ customDir: reset !== true, current: null, previous: null }),
+      onChanged: (cb) => {
+        managedListeners.add(cb);
+        return () => managedListeners.delete(cb);
+      },
     },
     update: {
       get: async () => update,

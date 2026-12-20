@@ -43,6 +43,11 @@ export interface PobVersionChange {
   from: string;
   to: string;
   at: string | null;
+  /**
+   * Saved builds whose campaign quest rewards the PoB2 now in use does not count (docs/decisoes.md D36): how many and
+   * the names of the first ones. Absent when there is none.
+   */
+  quest_rewards?: { code: string; builds: number; names: string[] };
 }
 /** PoE2DB through Firecrawl, with the player's own key. The key itself never comes to the screen. */
 export interface Poe2dbStatus {

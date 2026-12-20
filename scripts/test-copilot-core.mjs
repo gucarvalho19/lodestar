@@ -343,11 +343,12 @@ await test('PoB2 versions: compared by number, classified against the checked li
   assert.equal(compareVersions('1.0.0', '0.26.9'), 1);
   assert.equal(compareVersions('unknown', '0.26.0'), null);
 
-  assert.deepEqual([...TESTED_POB_VERSIONS], ['0.25.0', '0.26.0'], 'the checked versions: update this test together with the list');
+  assert.deepEqual([...TESTED_POB_VERSIONS], ['0.25.0', '0.26.0', '0.27.0'], 'the checked versions: update this test together with the list');
   for (const v of TESTED_POB_VERSIONS) assert.equal(classifyPobVersion(v), 'yes');
   assert.equal(classifyPobVersion('0.26'), 'yes');
-  assert.equal(classifyPobVersion('0.26.1'), 'newer');
-  assert.equal(classifyPobVersion('0.27.0'), 'newer');
+  assert.equal(classifyPobVersion('0.26.1'), 'older', 'between two checked versions');
+  assert.equal(classifyPobVersion('0.27.1'), 'newer');
+  assert.equal(classifyPobVersion('0.28.0'), 'newer');
   assert.equal(classifyPobVersion('0.100.0'), 'newer');
   assert.equal(classifyPobVersion('1.0.0'), 'newer');
   assert.equal(classifyPobVersion('0.24.0'), 'older');
@@ -360,10 +361,10 @@ await test('PoB2 versions: compared by number, classified against the checked li
   assert.equal(pobVersionInfo('0.3.0', ['0.10.0', '0.9.0']).tested_latest, '0.10.0');
   assert.equal(classifyPobVersion('0.11.0', ['0.10.0', '0.9.0']), 'newer');
 
-  assert.deepEqual(pobVersionInfo('0.27.0'), { tested: 'newer', tested_latest: '0.26.0', build_planner_export: true, build_planner_export_since: BUILD_PLANNER_EXPORT_SINCE });
+  assert.deepEqual(pobVersionInfo('0.28.0'), { tested: 'newer', tested_latest: '0.27.0', build_planner_export: true, build_planner_export_since: BUILD_PLANNER_EXPORT_SINCE });
   assert.equal(pobVersionInfo('0.24.0').build_planner_export, true);
-  assert.deepEqual(pobVersionInfo('0.23.9'), { tested: 'older', tested_latest: '0.26.0', build_planner_export: false, build_planner_export_since: '0.24.0' });
-  assert.deepEqual(pobVersionInfo('unknown'), { tested: 'unknown', tested_latest: '0.26.0', build_planner_export: null, build_planner_export_since: '0.24.0' });
+  assert.deepEqual(pobVersionInfo('0.23.9'), { tested: 'older', tested_latest: '0.27.0', build_planner_export: false, build_planner_export_since: '0.24.0' });
+  assert.deepEqual(pobVersionInfo('unknown'), { tested: 'unknown', tested_latest: '0.27.0', build_planner_export: null, build_planner_export_since: '0.24.0' });
 });
 
 await test('engine: PoB2 not configured gives a clear error; build is still saved', async () => {
@@ -391,6 +392,39 @@ await test('engine: PoB path order argument > config > env', async () => {
   assert.equal(e2.resolvePobPath().source, 'argument');
   const e3 = createEngine({ dataDir: dir, pobPath: '', worker: fakeWorker(), env: {}, discover: () => FAKE_POB });
   assert.equal(e3.resolvePobPath().source, 'discovery');
+});
+
+await test('engine: idleMs says when no PoB2 call is running; the folder is asked again after shutdown (managed copy, D36)', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'idle-'));
+  const other = path.join(dir, 'outra-pasta');
+  fs.cpSync(FAKE_POB, other, { recursive: true });
+  let folder = FAKE_POB;
+  const worker = fakeWorker();
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const request = worker.request.bind(worker);
+  let started = false;
+  worker.request = async (method, params) => {
+    started = true;
+    await gate;
+    return request(method, params);
+  };
+  const engine = createEngine({ dataDir: dir, pobPath: () => folder, worker, env: {}, discover: false });
+  assert.equal(engine.idleMs(), Infinity, 'no call yet');
+  const running = engine.importBuild({ input: TITAN });
+  for (let i = 0; i < 400 && !started; i++) await new Promise((r) => setTimeout(r, 5));
+  const during = engine.idleMs();
+  release();
+  await running;
+  assert.ok(started, 'the PoB2 call started');
+  assert.equal(during, 0, 'a call is running');
+  const after = engine.idleMs();
+  assert.ok(after >= 0 && after < 5000, `just ended: ${after}`);
+  // Another folder (the managed copy changed version): the engine stays usable after shutdown and reads the new one.
+  assert.equal(path.resolve(engine.resolvePobPath().path), path.resolve(FAKE_POB));
+  folder = other;
+  await engine.shutdown();
+  assert.equal(path.resolve(engine.resolvePobPath().path), path.resolve(other));
 });
 
 await test('engine: import (XML and code), naming, active build, cache, serialization', async () => {
@@ -520,7 +554,7 @@ const call = (name, args = {}) => copilot.toolbox.call(name, args);
 await test('createCopilot: data dir, services, build tools registered, no electron', () => {
   assert.throws(() => resolveDataDir('', {}), (e) => e.code === CODES.INVALID_ARGS);
   assert.equal(copilot.services.engine, copilot.engine);
-  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 27);
+  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 28);
   // Knowledge and market are registered by default (services and tools); nothing is fetched or indexed until a call.
   assert.ok(copilot.services.knowledge && copilot.services.market, 'knowledge and market services');
   const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
@@ -667,7 +701,7 @@ await test('tools: simulation config and engine status', async () => {
   assert.equal(st.data.build_count, 1);
   assert.equal(st.data.pob.source, 'argument');
   // The fake folder has no manifest: the version is unreadable, which is said, not guessed.
-  assert.deepEqual([st.data.pob.tested, st.data.pob.tested_latest, st.data.pob.build_planner_export], ['unknown', '0.26.0', null]);
+  assert.deepEqual([st.data.pob.tested, st.data.pob.tested_latest, st.data.pob.build_planner_export], ['unknown', '0.27.0', null]);
   assert.equal(st.data.pob_change, null);
   assert.equal(copilot.engine.pobVersionNote(), null);
   const described = copilot.toolbox.list().find((t) => t.name === 'get_engine_status').description;
@@ -1113,6 +1147,218 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
   } finally {
     await a.shutdown();
     await b.shutdown();
+  }
+});
+
+// ---- campaign quest rewards across the PoB2 change of model (D36) -----------------------------------------------------
+// Invented PoB2 folders: one of the old model (the Configuration tab counts the rewards) and one of the new model
+// (quest nodes in the newest tree). The node names and the choice lines are made up; the fixed lines come from the
+// module's own table of what the old Configuration tab counted by default.
+const quest = require('../main/src/copilot/engine/quest-rewards.cjs');
+const QUEST_LINE = (i) => quest.LEGACY_DEFAULTS[i][1];
+function questPob(name, { version, model }) {
+  const dir = path.join(TMP, name);
+  fs.cpSync(FAKE_POB, dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'manifest.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<PoBVersion>\n\t<Version number="${version}" platform="win32"/>\n\t<Source part="default" url="https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/{branch}/"/>\n</PoBVersion>\n`);
+  const tree = (nodes) => `return {\n\tnodes={\n${nodes}\n\t}\n}\n`;
+  const plainNode = (id, nodeName, line) => `\t\t[${id}]={\n\t\t\tisFreeAllocate=true,\n\t\t\tisQuestReward=true,\n\t\t\tname="${nodeName}",\n\t\t\tskill=${id},\n\t\t\tstats={\n\t\t\t\t[1]="${line}"\n\t\t\t}\n\t\t},`;
+  const choiceNode =
+    '\t\t[900]={\n\t\t\tisFreeAllocate=true,\n\t\t\tisMultipleChoiceVariant=true,\n\t\t\tisQuestReward=true,\n\t\t\tname="Invented Choice",\n\t\t\toptions={\n' +
+    '\t\t\t\t[1]={\n\t\t\t\t\teffectId=9001,\n\t\t\t\t\tname="Option A",\n\t\t\t\t\tstats={\n\t\t\t\t\t\t[1]="10% increased Invented Stat"\n\t\t\t\t\t}\n\t\t\t\t},\n' +
+    '\t\t\t\t[2]={\n\t\t\t\t\teffectId=9002,\n\t\t\t\t\tname="Option B",\n\t\t\t\t\tstats={\n\t\t\t\t\t\t[1]="+1 to Invented Slot",\n\t\t\t\t\t\t[2]="20% increased Invented Duration"\n\t\t\t\t\t}\n\t\t\t\t}\n' +
+    '\t\t\t},\n\t\t\tskill=900,\n\t\t\tstats={\n\t\t\t}\n\t\t},';
+  const ordinary = '\t\t[5]={\n\t\t\tname="Ordinary",\n\t\t\tskill=5,\n\t\t\tstats={\n\t\t\t\t[1]="+5 to Invented Attribute"\n\t\t\t}\n\t\t},';
+  fs.mkdirSync(path.join(dir, 'TreeData', '0_5'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'TreeData', '1_0'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'TreeData', '0_5', 'tree.lua'), tree(ordinary));
+  if (model === 'config') {
+    fs.writeFileSync(path.join(dir, 'Data', 'QuestRewards.lua'), 'return { }\n');
+    fs.writeFileSync(path.join(dir, 'TreeData', '1_0', 'tree.lua'), tree(ordinary));
+  } else {
+    // Quest nodes for the first three fixed rewards, a choice node, and one reward the old model never had.
+    const nodes = [ordinary, plainNode(101, 'Invented Wolf', QUEST_LINE(0)), plainNode(102, 'Invented Skull', QUEST_LINE(1)), plainNode(103, 'Invented Essence', QUEST_LINE(2)), choiceNode, plainNode(104, 'Invented Boon', '+7 to Invented Boon')];
+    fs.writeFileSync(path.join(dir, 'TreeData', '1_0', 'tree.lua'), tree(nodes.join('\n')));
+  }
+  return dir;
+}
+const questBuild = ({ treeVersion, inputs = '', nodes = '5' }) => `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build level="80" className="Warrior" ascendClassName="None" targetVersion="0_1" mainSocketGroup="1">
+	</Build>
+	<Skills activeSkillSet="1"><SkillSet id="1"/></Skills>
+	<Items activeItemSet="1"><ItemSet id="1"/></Items>
+	<Tree activeSpec="1">
+		<Spec title="Default" treeVersion="${treeVersion}" classId="1" ascendClassId="0" nodes="${nodes}" masteryEffects="">
+			<Overrides/>
+		</Spec>
+	</Tree>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+			<Input name="enemyIsBoss" string="None"/>${inputs}
+		</ConfigSet>
+	</Config>
+</PathOfBuilding2>
+`;
+const OLD_CHOICE =
+  '\n\t\t\t<Input name="questAct 9Invented AreaInvented Quest" string="20% increased Invented Duration\n\t+1 to Invented Slot"/>' +
+  '\n\t\t\t<Input name="questAct 9Invented AreaOther Quest" string="3% increased Invented Speed"/>';
+const UNTICKED = `\n\t\t\t<Input name="${quest.LEGACY_DEFAULTS[2][0]}" boolean="false"/>`;
+
+await test('quest rewards: which model a PoB2 folder has, by its files; a build is flagged only where its rewards do not count', () => {
+  const newPob = questPob('pob-quest-new', { version: '0.27.0', model: 'nodes' });
+  const oldPob = questPob('pob-quest-old', { version: '0.26.0', model: 'config' });
+  const cNew = quest.questCatalog(newPob);
+  const cOld = quest.questCatalog(oldPob);
+  assert.equal(cNew.has_config, false);
+  assert.deepEqual(cNew.quest_trees, ['1_0']);
+  assert.deepEqual(cNew.trees['1_0'].map((n) => n.id), [101, 102, 103, 104, 900]);
+  assert.deepEqual(cNew.trees['1_0'].find((n) => n.id === 900).options.map((o) => o.effect_id), [9001, 9002]);
+  assert.equal(cOld.has_config, true);
+  assert.deepEqual(cOld.quest_trees, []);
+  assert.equal(quest.questCatalog(FAKE_POB), null, 'a folder without tree data says nothing');
+  assert.equal(quest.questCatalog(newPob), cNew, 'read once while the files do not change');
+
+  const oldTree = questBuild({ treeVersion: '0_5', inputs: OLD_CHOICE });
+  const bare = questBuild({ treeVersion: '0_5' });
+  const newTree = questBuild({ treeVersion: '1_0', inputs: OLD_CHOICE });
+  const allocated = questBuild({ treeVersion: '1_0', nodes: '5,101' });
+  // Old model: the Configuration tab counts them, nothing to say.
+  for (const b of [oldTree, bare, newTree]) assert.equal(quest.assess(cOld, quest.buildFacts(b)), null);
+  // New model: every build without a quest node is missing what the old Configuration tab counted.
+  const a1 = quest.assess(cNew, quest.buildFacts(oldTree));
+  assert.deepEqual([a1.code, a1.evidence, a1.mode, a1.tree_version, a1.legacy_inputs, a1.rewards], ['QUEST_REWARDS_NOT_ALLOCATED', 'legacy_config', 'custom_mods', '0_5', 2, 11]);
+  const a2 = quest.assess(cNew, quest.buildFacts(bare));
+  assert.deepEqual([a2.evidence, a2.mode, a2.rewards], ['old_tree', 'custom_mods', 9]);
+  const a3 = quest.assess(cNew, quest.buildFacts(newTree));
+  assert.deepEqual([a3.evidence, a3.mode], ['legacy_config', 'nodes']);
+  assert.equal(quest.assess(cNew, quest.buildFacts(questBuild({ treeVersion: '1_0' }))).evidence, 'no_quest_nodes');
+  assert.equal(quest.assess(cNew, quest.buildFacts(allocated)), null, 'a build with a quest node allocated is of the new model');
+  assert.match(quest.warningLine(a1, '0.27.0'), /^QUEST_REWARDS_NOT_ALLOCATED: the build was saved before PoB2 0\.27\.0/);
+  assert.match(quest.warningLine(a2, '0.27.0'), /passive tree 0_5/);
+  assert.equal(quest.warningLine(null, '0.27.0'), null);
+});
+
+await test('quest rewards: the correction writes a modifier group (old tree) or the quest nodes with their choice (new tree), and nothing else', () => {
+  const cNew = quest.questCatalog(questPob('pob-quest-fix', { version: '0.27.0', model: 'nodes' }));
+  const cOld = quest.questCatalog(questPob('pob-quest-fix-old', { version: '0.26.0', model: 'config' }));
+
+  // Tree from before the quest nodes: the lines the old Configuration tab applied, minus the one the file unticked.
+  const oldTree = questBuild({ treeVersion: '0_5', inputs: OLD_CHOICE + UNTICKED });
+  const fixedOld = quest.correct(oldTree, cNew);
+  assert.equal(fixedOld.changed, true);
+  assert.equal(fixedOld.plan.mode, 'custom_mods');
+  assert.equal(fixedOld.plan.skipped.length, 1);
+  const blockText = /<CustomModifierBlock title="Quest rewards \(Lodestar\)" enabled="true">([\s\S]*?)<\/CustomModifierBlock>/.exec(fixedOld.xml)[1];
+  const lines = blockText.split('\n');
+  assert.equal(lines.length, 8 + 2 + 1, '8 fixed rewards (one unticked), a two-line choice and a one-line choice');
+  assert.ok(!lines.includes(QUEST_LINE(2)), 'the unticked reward is not written');
+  assert.ok(lines.includes('+1 to Invented Slot') && lines.includes('3% increased Invented Speed'));
+  assert.equal(fixedOld.xml.replace(/\t<CustomModifierBlock[\s\S]*?<\/CustomModifierBlock>\n\t\t/, ''), oldTree, 'the rest of the file is untouched');
+  assert.equal(quest.assess(cNew, quest.buildFacts(fixedOld.xml)), null, 'corrected: no longer flagged');
+  assert.equal(quest.correct(fixedOld.xml, cNew).changed, false, 'never written twice');
+  // The corrected revision opened in a PoB2 of the old model counts the rewards twice, and says so.
+  const twice = quest.assess(cOld, quest.buildFacts(fixedOld.xml));
+  assert.equal(twice.code, 'QUEST_REWARDS_COUNTED_TWICE');
+  assert.match(quest.warningLine(twice, '0.26.0'), /^QUEST_REWARDS_COUNTED_TWICE: /);
+
+  // Tree with quest nodes: each reward goes to the node with the same lines; the choice picks its option.
+  const newTree = questBuild({ treeVersion: '1_0', inputs: OLD_CHOICE });
+  const fixedNew = quest.correct(newTree, cNew);
+  assert.equal(fixedNew.plan.mode, 'nodes');
+  assert.deepEqual(fixedNew.plan.rows.map((r) => r.node.id), [101, 102, 103, 900]);
+  assert.deepEqual(fixedNew.plan.rows[3].node, { id: 900, name: 'Invented Choice', effect_id: 9002, option: 'Option B' });
+  assert.equal(fixedNew.plan.unmatched.length, 6 + 1, 'six fixed rewards and one choice have no node in this invented tree');
+  assert.deepEqual(fixedNew.plan.extra_nodes, [{ id: 104, name: 'Invented Boon', choice: false }], 'a reward the old model never had is left alone');
+  assert.match(fixedNew.xml, /nodes="5,101,102,103,900"/);
+  assert.match(fixedNew.xml, /<Overrides>\s*<VariantOverride nodeId="900" effectId="9002"\/>\s*<\/Overrides>/);
+  assert.ok(!fixedNew.xml.includes('CustomModifierBlock'));
+  assert.equal(quest.assess(cNew, quest.buildFacts(fixedNew.xml)), null);
+  // A file older than configuration sets, with an empty <Config/>: the group still has where to go.
+  const legacyFile = questBuild({ treeVersion: '0_5' }).replace(/<Config activeConfigSet="1">[\s\S]*<\/Config>/, '<Config/>');
+  const fixedLegacy = quest.correct(legacyFile, cNew);
+  assert.match(fixedLegacy.xml, /<Config>\s*<CustomModifierBlock title="Quest rewards \(Lodestar\)" enabled="true">[^<]+<\/CustomModifierBlock>\s*<\/Config>/);
+  assert.equal(quest.assess(cNew, quest.buildFacts(fixedLegacy.xml)), null);
+});
+
+await test('quest rewards in the engine: warning with code and fields on every answer, said in the version notice, corrected only as a new revision', async () => {
+  const newPob = questPob('pob-quest-eng', { version: '0.27.0', model: 'nodes' });
+  const oldPob = questPob('pob-quest-eng-old', { version: '0.26.0', model: 'config' });
+  const dir = fs.mkdtempSync(path.join(TMP, 'copilot-quest-'));
+  let folder = oldPob;
+  // The fake PoB2 answers 20 more life for a build file that carries the correction, as the real one would.
+  const worker = fakeWorker();
+  const request = worker.request.bind(worker);
+  worker.request = async (method, params) => {
+    const res = await request(method, params);
+    const file = params?.session?.build_path;
+    if (method === 'copilot_session' && res.ok && file && /Quest rewards \(Lodestar\)/.test(fs.readFileSync(file, 'utf8'))) res.data.metrics.Life += 20;
+    return res;
+  };
+  const c = createCopilot({ dataDir: dir, pobPath: () => folder, engineOptions: { worker, discover: false } });
+  const tcall = async (name, args = {}) => {
+    const res = await c.toolbox.call(name, args);
+    assert.ok(res.ok, `${name}: ${JSON.stringify(res)}`);
+    return res.data;
+  };
+  try {
+    const imp = await tcall('import_build', { input: questBuild({ treeVersion: '0_5', inputs: OLD_CHOICE }), name: 'Antiga' });
+    assert.ok(!imp.warnings.some((w) => w.startsWith('QUEST_REWARDS')), 'the old PoB2 counts them: nothing to say');
+    assert.equal((await tcall('calc_stats')).quest_rewards, undefined);
+    assert.equal((await tcall('get_engine_status')).pob_change, null);
+    const idle = await tcall('apply_quest_rewards');
+    assert.deepEqual([idle.applicable, idle.status, idle.saved_build_changed], [false, 'OK', false]);
+
+    // The PoB2 folder changes to a version of the new model (the managed copy updated, or the player's own did).
+    folder = newPob;
+    await c.engine.shutdown();
+    const st = await tcall('get_engine_status');
+    assert.deepEqual([st.pob_change.from, st.pob_change.to], ['0.26.0', '0.27.0']);
+    assert.deepEqual(st.pob_change.quest_rewards, { code: 'QUEST_REWARDS_NOT_ALLOCATED', builds: 1, names: ['Antiga'] });
+    for (const name of ['get_build_summary', 'calc_stats', 'get_defenses', 'validate_build', 'diagnose_build']) {
+      const data = await tcall(name);
+      assert.equal(data.warnings.filter((w) => w.startsWith('QUEST_REWARDS_NOT_ALLOCATED: ')).length, 1, name);
+      assert.deepEqual([data.quest_rewards.code, data.quest_rewards.evidence, data.quest_rewards.pob_version], ['QUEST_REWARDS_NOT_ALLOCATED', 'legacy_config', '0.27.0'], name);
+    }
+    assert.equal((await tcall('validate_build')).issues.find((i) => i.code === 'QUEST_REWARDS_NOT_ALLOCATED').severity, 'warning');
+    assert.equal((await tcall('diagnose_build')).problems.find((p) => p.code === 'QUEST_REWARDS_NOT_ALLOCATED').severity, 'high');
+
+    // Measuring: before and after from the engine, nothing saved.
+    const preview = await tcall('apply_quest_rewards');
+    assert.deepEqual([preview.applicable, preview.mode, preview.saved_build_changed, preview.revision], [true, 'custom_mods', false, null]);
+    assert.equal(preview.rewards.length, 11);
+    const life = preview.deltas.find((d) => d.field === 'Life');
+    assert.deepEqual([life.before, life.after], [2000, 2020]);
+    assert.deepEqual(preview.hypotheses.map((h) => h.code), ['DEFAULTS_AS_OLD_POB', 'TREE_WITHOUT_QUEST_NODES']);
+    assert.equal((await tcall('list_revisions')).revisions.length, 1);
+    assert.equal(await c.toolbox.confirmationFor('apply_quest_rewards', {}), null, 'measuring asks nothing');
+    assert.match(await c.toolbox.confirmationFor('apply_quest_rewards', { save: true }), /new revision/);
+
+    // Saving: a new revision with its own reason; the one before it is kept as it was.
+    const before = fs.readFileSync(c.engine.builds.xmlPath(imp.build.id, 'r1'), 'utf8');
+    const saved = await tcall('apply_quest_rewards', { save: true });
+    assert.deepEqual([saved.saved_build_changed, saved.revision, saved.previous_revision, saved.build.revision], [true, 'r2', 'r1', 'r2']);
+    assert.ok(!saved.warnings.some((w) => w.startsWith('QUEST_REWARDS')) && saved.quest_rewards === undefined);
+    const revs = (await tcall('list_revisions')).revisions;
+    assert.deepEqual(revs.map((r) => [r.id, r.reason, r.parent]), [['r2', 'quest_rewards', 'r1'], ['r1', 'import', null]]);
+    assert.equal(revs[0].extra.quest_rewards.mode, 'custom_mods');
+    assert.equal(fs.readFileSync(c.engine.builds.xmlPath(imp.build.id, 'r1'), 'utf8'), before, 'r1 was not rewritten');
+    const after = await tcall('calc_stats');
+    assert.ok(!after.warnings.some((w) => w.startsWith('QUEST_REWARDS')) && after.quest_rewards === undefined);
+    assert.equal(after.stats.defense.life, 2020);
+    assert.equal((await tcall('get_engine_status')).pob_change.quest_rewards, undefined, 'no build left to mention');
+    assert.equal((await tcall('apply_quest_rewards', { save: true })).applicable, false, 'nothing left to apply');
+    // The revision before the correction still says why its numbers are lower.
+    assert.equal((await tcall('calc_stats', { revision: 'r1' })).quest_rewards.code, 'QUEST_REWARDS_NOT_ALLOCATED');
+
+    // Back in a PoB2 of the old model, the corrected revision counts the rewards twice, and says so.
+    folder = oldPob;
+    await c.engine.shutdown();
+    const twice = await tcall('calc_stats');
+    assert.equal(twice.quest_rewards.code, 'QUEST_REWARDS_COUNTED_TWICE');
+    assert.equal(twice.warnings.filter((w) => w.startsWith('QUEST_REWARDS_COUNTED_TWICE: ')).length, 1);
+    assert.equal((await tcall('calc_stats', { revision: 'r1' })).quest_rewards, undefined);
+  } finally {
+    await c.shutdown();
   }
 });
 

@@ -463,20 +463,20 @@ try {
   let st = await invoke('status');
   assert.deepEqual(
     [st.pob.version, st.pob.tested, st.pob.tested_latest, st.pob.build_planner_export, st.pobChange],
-    ['0.26.0', 'yes', '0.26.0', true, null],
+    ['0.26.0', 'yes', '0.27.0', true, null],
     JSON.stringify(st.pob),
   );
   assert.ok(Array.isArray(st.tools) && ['get_engine_status', 'list_skills', 'validate_build', 'export_build_planner'].every((t) => st.tools.includes(t)));
   assert.ok((await call('list_skills')).data.groups[0].gems.every((g) => !('unrecognized' in g)), 'the field exists only on a gem PoB2 does not know');
   assert.deepEqual((await call('export_build_planner')).data.unrecognized_gems, []);
-  st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.27.0' });
-  assert.deepEqual([st.pob.version, st.pob.tested, st.pob.tested_latest], ['0.27.0', 'newer', '0.26.0']);
-  assert.deepEqual([st.pobChange.from, st.pobChange.to], ['0.26.0', '0.27.0']);
+  st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.28.0' });
+  assert.deepEqual([st.pob.version, st.pob.tested, st.pob.tested_latest], ['0.28.0', 'newer', '0.27.0']);
+  assert.deepEqual([st.pobChange.from, st.pobChange.to], ['0.26.0', '0.28.0']);
   assert.ok(!Number.isNaN(Date.parse(st.pobChange.at)));
   await call('import_build', { input: 'demo' }); // the mock restarts when the folder changes
   const skills = (await call('list_skills')).data;
   assert.deepEqual(skills.groups[0].gems.filter((g) => g.unrecognized).map((g) => [g.gem_index, g.name]), [[2, 'Lightning Penetration']]);
-  assert.match(skills.warnings[0], /^UNRECOGNIZED_GEMS: PoB2 0\.27\.0 /);
+  assert.match(skills.warnings[0], /^UNRECOGNIZED_GEMS: PoB2 0\.28\.0 /);
   assert.equal((await call('validate_build')).data.issues[0].code, 'UNRECOGNIZED_GEM');
   const exported = (await call('export_build_planner')).data;
   assert.deepEqual(exported.unrecognized_gems.map((g) => [g.group, g.gem_index, g.name]), [[1, 2, 'Lightning Penetration']]);
@@ -486,6 +486,26 @@ try {
   assert.deepEqual([gem.data.name, gem.data.group, gem.data.gem_index], ['Lightning Penetration', 1, 2]);
   const summaryData = (await call('get_build_summary')).data;
   assert.ok(summaryData, 'the build summary still answers with a gem PoB2 does not know');
+  // Campaign quest rewards (D36, mock): the build "from before 0.27.0" is flagged with code and fields, the version
+  // notice counts it, measuring changes nothing and saving the fix clears both.
+  assert.deepEqual([summaryData.quest_rewards.code, summaryData.quest_rewards.mode, summaryData.quest_rewards.pob_version], ['QUEST_REWARDS_NOT_ALLOCATED', 'custom_mods', '0.28.0']);
+  const questLine = summaryData.warnings.find((w) => w.startsWith('QUEST_REWARDS_NOT_ALLOCATED:'));
+  assert.match(warningText(pt.t, pt.locale, questLine), /recompensas de quest da campanha não estão contadas/);
+  assert.match(warningText(en.t, en.locale, questLine), /campaign quest rewards are not counted/);
+  assert.match(issueText(pt.t, pt.locale, validation.issues.find((i) => i.code === 'QUEST_REWARDS_NOT_ALLOCATED')), /de antes do PoB2 0\.27\.0/);
+  const questNotice = (await invoke('status')).pobChange.quest_rewards;
+  assert.deepEqual([questNotice.code, questNotice.builds, questNotice.names.length], ['QUEST_REWARDS_NOT_ALLOCATED', 1, 1]);
+  const questPreview = (await call('apply_quest_rewards')).data;
+  assert.deepEqual([questPreview.applicable, questPreview.saved_build_changed, questPreview.revision], [true, false, null]);
+  assert.deepEqual(questPreview.deltas.map((d) => d.field), ['Life', 'Spirit', 'FireResist']);
+  assert.ok(questPreview.hypotheses.some((h) => h.code === 'DEFAULTS_AS_OLD_POB'));
+  assert.ok((await call('get_build_summary')).data.quest_rewards, 'measuring changes nothing');
+  const questSaved = (await call('apply_quest_rewards', { save: true })).data;
+  assert.equal(questSaved.saved_build_changed, true);
+  assert.ok(questSaved.revision && questSaved.revision !== questSaved.previous_revision);
+  assert.equal((await call('get_build_summary')).data.quest_rewards, undefined);
+  assert.equal((await call('apply_quest_rewards')).data.applicable, false);
+  assert.equal((await invoke('status')).pobChange.quest_rewards, undefined, 'the notice stops counting a fixed build');
   // The sentence the build screen writes for that issue, with the PoB2 version in it.
   for (const [lang, ignored] of [
     [pt, /não conta nos números/],
@@ -493,7 +513,7 @@ try {
   ]) {
     const text = issueText(lang.t, lang.locale, gem, st.pob.version);
     assert.match(text, ignored);
-    assert.match(text, /0\.27\.0.*Lightning Penetration/);
+    assert.match(text, /0\.28\.0.*Lightning Penetration/);
   }
   const engineTool = (await call('get_engine_status')).data;
   assert.deepEqual([engineTool.pob.tested, engineTool.pob_change.from], ['newer', '0.26.0']);
@@ -503,7 +523,7 @@ try {
   assert.deepEqual([st.pobChange, st.pob.tested], [null, 'newer'], 'closing the notice keeps the version warning');
   assert.equal((await invoke('status')).pobChange, null);
   st = await invoke('save', { ...st.config, pobPath: 'C:\\Jogos\\PoB2-0.23.0' });
-  assert.deepEqual([st.pob.tested, st.pob.build_planner_export, st.pob.build_planner_export_since, st.pobChange.from], ['older', false, '0.24.0', '0.27.0']);
+  assert.deepEqual([st.pob.tested, st.pob.build_planner_export, st.pob.build_planner_export_since, st.pobChange.from], ['older', false, '0.24.0', '0.28.0']);
   await call('import_build', { input: 'demo' });
   assert.equal((await call('export_build_planner')).code, 'EXPORTER_UNAVAILABLE');
   console.log('OK IPC PoB2 version (mock): status, newer, older, version change and dismiss, unrecognized gem');
@@ -595,7 +615,7 @@ try {
   let pobState = await invoke('save', { ...before.config, pobPath: pobFolder('pob-new', '0.99.0') });
   assert.deepEqual(
     [pobState.pob.path, pobState.pob.version, pobState.pob.tested, pobState.pob.tested_latest, pobState.pob.build_planner_export],
-    [path.join(userDataDir, 'pob-new'), '0.99.0', 'newer', '0.26.0', true],
+    [path.join(userDataDir, 'pob-new'), '0.99.0', 'newer', '0.27.0', true],
     JSON.stringify(pobState.pob),
   );
   assert.deepEqual(Object.keys(pobState.pob).sort(), ['build_planner_export', 'build_planner_export_since', 'path', 'tested', 'tested_latest', 'version']);
