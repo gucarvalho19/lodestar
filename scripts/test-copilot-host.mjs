@@ -679,6 +679,54 @@ await test('knowledge base (D34): on by default, state in status(), the line for
   await host.shutdown();
 });
 
+await test('PoB2 managed by Lodestar, updated by itself (default on, D36): the switch waits for calculations and the version change notice comes', async () => {
+  const { createPobManager } = require('../main/src/pob/pob-managed.cjs');
+  const { createFakePobSite } = require('../main/src/pob/pob-managed-fake.cjs');
+  const dir = path.join(TMP, 'managed-auto');
+  const site = createFakePobSite({ version: '9.1.0' });
+  let busy = false;
+  const switches = [];
+  const manager = createPobManager({
+    stateFile: path.join(dir, 'pob-managed.json'),
+    defaultBaseDir: path.join(dir, 'pob2'),
+    fetchImpl: site.fetch,
+    userAgent: 'Lodestar-test/0',
+    freeBytes: () => 50 * 1024 * 1024 * 1024,
+    canSwitch: () => !busy,
+    onSwitch: (s) => void switches.push(s),
+  });
+  // As main.cjs wires it: the engine folder is the managed copy when that is the source.
+  const host = createCopilotHost({
+    userDataDir: dir,
+    safeStorage: fakeSafeStorage(),
+    log: () => {},
+    env: {},
+    copilotOptions: { pobPath: () => manager.activePath(), engineOptions: { worker: fakeWorker(), discover: false, env: {} } },
+    agentProviders: [],
+  });
+  assert.equal(manager.status().autoUpdate, true, 'nothing saved yet: the default');
+  manager.setSource('managed');
+  assert.equal((await manager.install()).ok, true);
+  let st = await host.status();
+  assert.deepEqual([st.engine.pob.version, st.engine.pob_change], ['9.1.0', null], 'the first version seen is not a change');
+  switches.length = 0;
+
+  site.publish('9.2.0');
+  busy = true;
+  const r = await manager.autoTick();
+  assert.deepEqual([r.ok, r.version, r.switched], [true, '9.2.0', false], 'downloaded, not switched while calculating');
+  st = await host.status();
+  assert.deepEqual([st.engine.pob.version, st.engine.pob_change], ['9.1.0', null], 'the engine keeps its folder');
+  busy = false;
+  assert.equal(await manager.trySwitch(), true);
+  st = await host.status();
+  assert.equal(st.engine.pob.version, '9.2.0');
+  assert.deepEqual([st.engine.pob_change?.from, st.engine.pob_change?.to], ['9.1.0', '9.2.0'], 'the D16 notice');
+  assert.deepEqual(switches.map((s) => [s.from, s.to]), [['9.1.0', '9.2.0']]);
+  await manager.dispose();
+  await host.shutdown();
+});
+
 await test('app-host has no require("electron")', () => {
   const src = fs.readFileSync(path.join(ROOT, 'main/src/copilot/app-host.cjs'), 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*(\*|\/\/)/.test(l)).join('\n');
