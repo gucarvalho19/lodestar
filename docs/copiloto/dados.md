@@ -300,6 +300,49 @@ O app não embute chave nenhuma.
   termos publicados para leitura automática do fórum (`docs/pesquisa/apis-oficiais-poe2.md`). Hoje a wiki cobre parte
   disso pela "Version history" de cada página. Desde a D34 as notas de patch vêm da wiki (fonte 9); o fórum continua
   sem leitura, à espera da decisão do dono.
+  - **Pesquisa de 2026-12-20** (9 pedidos no total, com pelo menos 10 s entre eles, User-Agent do app, sem enviar nem
+    guardar cookies; todos responderam 200, fora um 301 de `www.pathofexile2.com` para `pathofexile2.com`; nenhum
+    desafio do Cloudflare; nenhuma página de tópico e nenhum endereço de API foram pedidos):
+    - **Observado, `robots.txt`** (`https://www.pathofexile.com/robots.txt`, `Last-Modified` de 2026-12-17): para
+      `user-agent: *` barra `/search/`, `/ladder/export-csv/`, `/account/reset-password/`, `/account/verify/`,
+      `/account/view-stash/`, `/api/`, `/forum/post-reply/`, `/forum/new-thread/`, `/forum/view-post/`, `/my-account/`
+      e `/private-messages/`. Não barra `/forum/view-forum/` nem `/forum/view-thread/`. Sem `crawl-delay` para clientes
+      em geral; `crawl-delay: 10` só para o `bingbot`.
+    - **Observado, Termos de Uso** (`https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy`; a Política de
+      Privacidade da mesma página diz "Last Updated: November 2026"): valem para `www.pathofexile.com` e
+      `www.pathofexile2.com`, e a cláusula da política de postagem diz que o site inclui "any associated forums". A
+      cláusula "Restrictions" (a 7 na numeração de `docs/pesquisa/apis-oficiais-poe2.md`) diz: "Under no
+      circumstances, without the prior written approval of Grinding Gear Games, may you: [...] Utilise any automated
+      software or 'bots' in relation to your access or use of the Website, Materials or Services. [...] Use any data
+      gathering and extraction tools or software to extract information from the Website [...]".
+    - **Observado:** o site respondeu à página dos Termos com `Set-Cookie: POESESSID=...` numa visita anônima. Um
+      cliente que leia o site sem sessão precisa pedir sem cookies e não guardar o que vier.
+    - **Inferido:** ler o fórum por programa cai nas duas alíneas (software automático e extração de dados do site).
+      Não é só ausência de termos que autorizem: é proibição expressa sem aprovação escrita da GGG. O `robots.txt`
+      permitir o caminho não muda isso. Não é parecer jurídico.
+    - **Observado, fórum 2212 em `www.pathofexile.com`** (`/forum/view-forum/2212`, uma página): continua com o nome
+      "Early Access Patch Notes" e é HTML pronto (tabela `view_forum_table`, 30 tópicos por página, 50 páginas, ordem
+      por data de criação; cada linha traz o link `/forum/view-thread/<id>`, o título, quem abriu e a data). O tópico
+      mais novo é o da atualização 1.0.0, de 2026-12-07; não há 1.0.0b nem 1.0.0c, que a wiki já tem (o 1.0.0c é de
+      2026-12-16). Os títulos misturam notas ("0.5.5h Patch Notes", "0.5.5 Hotfix 10") com avisos de manutenção e de
+      reinício.
+    - **Observado, índice do fórum** (`www.pathofexile.com/forum`, uma página): a única seção de notas de patch do
+      PoE2 é a 2212. Todas as seções de PoE2 ("Early Access ...") têm o último post em 2026-12-13; as de PoE1 têm
+      posts de 2026-12-20.
+    - **Observado, `pathofexile2.com`:** o `robots.txt` é o mesmo arquivo (mesmo `etag`). `/forum` e
+      `/forum/view-forum/2212` respondem 200 com uma página de 7,5 KB que só tem a casca de uma aplicação JavaScript
+      (`<div id="app">`, "The Path of Exile website requires JavaScript") e um pré-carregamento de
+      `https://pathofexile2.com/internal-api/content.json`. Nenhum tópico vem no HTML.
+    - **Observado, feed:** `https://www.pathofexile.com/news/rss` existe (RSS 2.0, "Path of Exile News", 29 itens com
+      título, link do tópico e um resumo curto). O item mais novo é de 2026-11-18 e os itens são notícias, quase
+      todas do PoE1; não há notas de patch. As páginas lidas não anunciam feed de PoE2 (`<link rel="alternate">` só
+      de idioma).
+    - **Inferido:** o fórum de PoE2 mudou para `pathofexile2.com` por volta de 2026-12-13 e as notas novas (1.0.0b
+      em diante) só saem lá. Esse site só entrega o conteúdo pela API interna dele, que não está na documentação de
+      desenvolvedor; a GGG diz que descobrir e usar endpoints fora da documentação fere a cláusula 7(i)
+      (`docs/pesquisa/apis-oficiais-poe2.md` §5). É o mesmo caso das páginas internas do poe.ninja (D24).
+    - **Desconhecido:** se o fórum antigo ainda vai receber alguma nota; os endereços e o formato da API interna de
+      `pathofexile2.com` (não foram pedidos); se a GGG publica as notas de patch do PoE2 em algum feed.
 - **poe2db.tw lido direto pelo app** (sem o Firecrawl). Na avaliação da wiki eu não recomendei raspar o site sem
   termos claros. O dono pediu depois a leitura pelo Firecrawl, com a chave do jogador e desligada por padrão (fonte 6
   acima, D18); a ressalva sobre os termos continua valendo e está registrada lá.

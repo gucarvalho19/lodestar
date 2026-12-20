@@ -16,6 +16,12 @@ import { Block, ExternalLink, Note, Row, StateBadge } from './shared';
 type Chip = FreshnessState | 'old';
 
 /**
+ * The official Path of Exile 2 forum, where Grinding Gear Games posts the patch notes first (docs/decisoes.md D37).
+ * Only a link for the player's browser.
+ */
+const OFFICIAL_FORUM_URL = 'https://pathofexile2.com/forum';
+
+/**
  * The state of one source. No green or red here (ui/DESIGN.md: those mean better/worse according to the engine):
  * "newer version" is a warning, "not checked" is grey with a dashed border, like everything not verified.
  */
@@ -172,6 +178,12 @@ export function KnowledgeBlock({ status }: { status: Status }) {
           />
         </tbody>
       </table>
+
+      {/* Opens in the player's browser: the app asks that site nothing here, whatever the sources' switches say. */}
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[0.8125rem]">
+        <ExternalLink url={OFFICIAL_FORUM_URL}>{t('settings.kb.forum.link')}</ExternalLink>
+        <span className="text-xs text-subtle-foreground">{t('settings.kb.forum.hint')}</span>
+      </p>
 
       {after && f.pob.local && (
         <div className="flex flex-col gap-1.5 rounded-lg border px-3 py-2.5">
