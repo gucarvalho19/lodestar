@@ -482,12 +482,18 @@ await test('Full DPS de build importada: os grupos ficam como o jogador marcou; 
   const fx = await call('import_build', { input: xml, name: 'Full DPS importada', activate: false });
   const before = await call('list_skills', { build: fx.build.id });
   const stats = await call('calc_stats', { build: fx.build.id });
-  // The file has a group a passive grants that PoB2 does not put in the calculation: the rows are matched by group, not
-  // by number, and that one has no row (null).
-  assert.ok(before.groups.filter((g) => !g.granted_by).every((g) => g.full_dps), JSON.stringify(before.groups.map((g) => g.full_dps)));
+  // list_skills numbers the groups as PoB2 calculates them (D35 item e): every calculated group has its Full DPS row by
+  // the same number calc_stats uses; the file group a passive grants that PoB2 folded into another is loaded false.
+  const calculated = before.groups.filter((g) => g.loaded);
+  assert.ok(calculated.every((g) => g.full_dps), JSON.stringify(before.groups.map((g) => g.full_dps)));
+  assert.ok(before.groups.filter((g) => !g.loaded).every((g) => g.full_dps === null));
+  assert.deepEqual(calculated.map((g) => [g.index, g.full_dps.included]), stats.full_dps.groups.map((r) => [r.group, r.included]), 'os mesmos grupos pelo mesmo número');
   assert.ok(before.groups.every((g) => g.full_dps === null || ['imported', 'item'].includes(g.full_dps.reason)), 'nenhum grupo importado segue a regra do Lodestar');
+  // The marks are the player's: the file's includeInFullDPS, followed to the group PoB2 calculates from it.
   const marked = [...xml.matchAll(/<Skill\b[^>]*>/g)].map((m, i) => (/includeInFullDPS="true"/.test(m[0]) ? i + 1 : 0)).filter(Boolean);
-  assert.deepEqual(before.groups.filter((g) => g.full_dps?.included).map((g) => g.index), marked, 'as marcas são as do arquivo do jogador');
+  const pic = (await copilot.engine.snapshot(fx.build.id, {})).skill_groups;
+  const inFull = new Set(calculated.filter((g) => g.full_dps.included).map((g) => g.index));
+  assert.deepEqual(pic.groups.filter((g) => inFull.has(g.index)).map((g) => g.file_position), marked, 'as marcas são as do arquivo do jogador');
   assert.equal(stats.stats.offense.primary.sum_of, undefined);
   // Trocar a principal de uma build importada não mexe em marca nenhuma.
   const other = before.groups.find((g) => !g.main && g.enabled && g.full_dps?.reason === 'imported');
@@ -502,6 +508,124 @@ await test('Full DPS de build importada: os grupos ficam como o jogador marcou; 
   assert.equal(back.changes[0].reason, 'NOT_CREATED_BY_LODESTAR', 'não há regra automática para um grupo do jogador');
   await call('delete_build', { build: fx.build.id });
 });
+
+// ---- 5c. one skill group numbering (D35 item e) ------------------------------------------------------------------------
+// PoB2 renumbers the skill groups of an imported build when it calculates it: it folds a group a passive or an item
+// grants into the player's group with the same skill, adds the weapon's default attacks and drops granted groups. The
+// number list_skills shows is PoB2's, so it is the group every change and Full DPS use; a group of the file PoB2 does not
+// calculate is listed with loaded false and every change to it is refused. Observed the same in PoB2 0.26.0 and 0.27.0.
+const GROUP_FIXTURES = {
+  'ranger-deadeye': {
+    main: 'Lightning Spear',
+    // file position, reason, the group PoB2 folded it into
+    unloaded: [['file:1', 'MERGED', 3], ['file:15', 'MERGED', 1], ['file:16', 'MERGED', 3], ['file:17', 'MERGED', 4]],
+    granted: { 1: 'Tree:59913', 3: 'Default Attack', 4: 'Item:13:Sacred Flame, Shrine Sceptre', 14: 'Item:19:Dread Rosary, Absent Amulet', 15: 'Default Attack' },
+  },
+  'mercenary-witchhunter': {
+    main: 'Permafrost Bolts',
+    unloaded: [['file:12', 'MERGED', 2]],
+    granted: { 1: 'Default Attack', 2: 'Tree:38601', 12: 'Explode' },
+  },
+};
+const EXTRA_GEM = 'Elemental Focus';
+const gemNames = (g) => g.gems.map((x) => x.name);
+
+for (const [name, expected] of Object.entries(GROUP_FIXTURES)) {
+  await test(`numeração única dos grupos (${name}): o número de list_skills é o grupo que as mudanças e o Full DPS usam; grupo fora do cálculo é recusado`, async () => {
+    const fx = await call('import_build', { input: fixtureBuild(name, POB), name: `Grupos ${name}`, activate: false });
+    const id = fx.build.id;
+    const listed = await call('list_skills', { build: id });
+    const loaded = listed.groups.filter((g) => g.loaded);
+    const unloaded = listed.groups.filter((g) => !g.loaded);
+    assert.deepEqual(loaded.map((g) => g.index), loaded.map((_, i) => i + 1), 'os grupos que o PoB2 calcula, na ordem dele');
+    assert.deepEqual(listed.groups.slice(loaded.length), unloaded, 'os do arquivo fora do cálculo vêm depois');
+    assert.deepEqual(unloaded.map((g) => [g.index, g.not_loaded.reason, g.not_loaded.merged_into ?? null]), expected.unloaded);
+    assert.ok(unloaded.every((g) => g.file_position === Number(String(g.index).slice(5)) && g.full_dps === null && !g.main));
+    assert.deepEqual(Object.fromEntries(loaded.filter((g) => g.granted_by).map((g) => [g.index, g.granted_by])), expected.granted, 'a origem do grupo concedido continua marcada');
+    assert.deepEqual(listed.warnings.filter((w) => /^(SKILL_GROUPS_UNAVAILABLE|FILE_GROUPS_NOT_CHECKED)/.test(w)), []);
+
+    // The main skill and Full DPS by the same number in list_skills, calc_stats and the snapshot.
+    const stats = await call('calc_stats', { build: id });
+    const snap = await copilot.engine.snapshot(id, {});
+    const mainRow = loaded.find((g) => g.main);
+    assert.equal(mainRow.index, snap.info.main_socket_group, 'a principal de list_skills é a do PoB2');
+    assert.equal(mainRow.gems[0].name, expected.main);
+    assert.equal(listed.main_skill, expected.main);
+    assert.deepEqual(loaded.map((g) => [g.index, g.full_dps.included, g.full_dps.reason]), stats.full_dps.groups.map((r) => [r.group, r.included, r.reason]), 'Full DPS pelo mesmo número');
+    const summary = await call('get_build_summary', { build: id });
+    assert.deepEqual(summary.skill_groups.map((g) => [g.index, g.loaded, g.main]), listed.groups.map((g) => [g.index, g.loaded, g.main]), 'get_build_summary numera igual');
+
+    // Through the tool: the main skill on every group and Full DPS flipped on every group, in one change list. Each change
+    // names the group it found (its first gem), which must be the group list_skills showed under that number.
+    const flip = await call('apply_build_changes', {
+      build: id,
+      changes: [...loaded.map((g) => ({ type: 'set_main_skill', group: g.index })), ...loaded.map((g) => ({ type: 'set_full_dps', group: g.index, include_in_full_dps: !g.full_dps.included }))],
+    });
+    assert.equal(flip.applied, loaded.length * 2, JSON.stringify(flip.changes.filter((c) => c.status !== 'applied')));
+    loaded.forEach((g, i) => {
+      assert.equal(flip.changes[i].text, `main skill = group ${g.index} (${g.gems[0].name})`);
+      assert.ok(flip.changes[loaded.length + i].text.startsWith(`Full DPS, group ${g.index} (${g.gems[0].name}): `), flip.changes[loaded.length + i].text);
+    });
+    assert.equal(flip.full_dps.groups.find((r) => r.main).group, loaded.at(-1).index, 'a última troca de principal vale');
+    for (const g of loaded) {
+      const row = flip.full_dps.groups.find((r) => r.group === g.index);
+      assert.equal(row.included, !g.full_dps.included, `Full DPS invertido no grupo ${g.index} (${g.gems[0].name})`);
+    }
+
+    // One gem more in every group, through the tool.
+    const added = await call('apply_build_changes', { build: id, changes: loaded.map((g) => ({ type: 'set_gem', group: g.index, gem: EXTRA_GEM })) });
+    assert.equal(added.applied, loaded.length, JSON.stringify(added.changes.filter((c) => c.status !== 'applied')));
+    loaded.forEach((g, i) => assert.equal(added.changes[i].text, `+ ${EXTRA_GEM} (group ${g.index}, ${g.gems[0].name})`));
+
+    // The same changes in the engine, to read every gem of the group each one found (after the change).
+    const ops = [
+      ...loaded.map((g) => ({ op: 'set_main_skill', group: g.index })),
+      ...loaded.map((g) => ({ op: 'set_full_dps', group: g.index, mode: g.full_dps.included ? 'off' : 'on' })),
+      ...loaded.map((g) => ({ op: 'set_gem', group: g.index, gem: EXTRA_GEM })),
+    ];
+    const raw = (await copilot.engine.applyChanges({ build: id, ops })).result.ops;
+    loaded.forEach((g, i) => {
+      assert.deepEqual(raw[i].detail.gems, gemNames(g), `set_main_skill ${g.index}: as gemas do grupo de list_skills`);
+      assert.deepEqual(raw[loaded.length + i].detail.gems, gemNames(g), `set_full_dps ${g.index}`);
+      assert.deepEqual(raw[2 * loaded.length + i].detail.gems, [...gemNames(g), EXTRA_GEM], `set_gem ${g.index}`);
+    });
+
+    // A group PoB2 does not calculate: refused with its reason, never sent to another group.
+    const target = unloaded[0];
+    const alone = await fail('apply_build_changes', { build: id, changes: [{ type: 'set_main_skill', group: target.index }] });
+    assert.equal(alone.code, 'INVALID_ARGS');
+    assert.deepEqual(alone.details.unresolved.map((u) => [u.group, u.reason, u.not_loaded]), [[target.index, 'GROUP_NOT_LOADED', target.not_loaded]]);
+    assert.match(alone.error, new RegExp(`GROUP_NOT_LOADED: skill group ${target.index} .*group ${target.not_loaded.merged_into}`));
+    const mixed = await call('apply_build_changes', { build: id, changes: [{ type: 'set_gem', group: target.index, gem: EXTRA_GEM }, { type: 'set_main_skill', group: mainRow.index }] });
+    assert.equal(mixed.applied, 1);
+    assert.deepEqual(mixed.changes.map((c) => c.text), [`main skill = group ${mainRow.index} (${expected.main})`], 'só a mudança válida foi aplicada');
+    assert.ok(mixed.warnings.some((w) => w.startsWith(`CHANGE_UNRESOLVED: #1 set_gem group ${target.index} (GROUP_NOT_LOADED)`)), JSON.stringify(mixed.warnings));
+    const saving = await fail('apply_build_changes', { build: id, changes: [{ type: 'set_full_dps', group: target.index, include_in_full_dps: true }, { type: 'set_main_skill', group: mainRow.index }], save: true, branch: 'recusa' });
+    assert.equal(saving.code, 'INVALID_ARGS', 'com save nada é gravado');
+    assert.equal((await call('list_revisions', { build: id })).revisions.length, 1);
+    const mainFile = snap.skill_groups.groups.find((g) => g.index === mainRow.index).file_position;
+    const refer = await fail('apply_build_changes', { build: id, changes: [{ type: 'remove_skill_group', group: `file:${mainFile}` }] });
+    assert.equal(refer.details.unresolved[0].reason, 'GROUP_REF_LOADED', 'um file:N que o PoB2 calcula aponta o número a usar');
+    assert.equal(refer.details.unresolved[0].use, mainRow.index);
+    const swap = await fail('simulate_gem_swap', { build: id, group: target.index, new_gem: EXTRA_GEM });
+    assert.equal(swap.details.reason, 'GROUP_NOT_LOADED');
+    const sup = await fail('optimize_supports', { build: id, group: target.index });
+    assert.equal(sup.details.reason, 'GROUP_NOT_LOADED');
+    assert.equal((await fail('apply_build_changes', { build: id, changes: [{ type: 'set_main_skill', group: 'Lightning Spear' }] })).code, 'INVALID_ARGS');
+
+    // Saved: the revision PoB2 writes keeps the group under the same number, with the same gems.
+    const other = loaded.find((g) => !g.main && !g.granted_by && g.enabled);
+    const saved = await call('apply_build_changes', { build: id, changes: [{ type: 'set_main_skill', group: other.index }, { type: 'set_full_dps', group: other.index, include_in_full_dps: true }], save: true, branch: 'grupos' });
+    assert.equal(saved.saved, true);
+    const again = await call('list_skills', { build: id, revision: saved.revision.id });
+    const savedRow = again.groups.find((g) => g.main);
+    assert.equal(savedRow.index, other.index, 'a principal salva é o grupo escolhido, pelo mesmo número');
+    assert.deepEqual(gemNames(savedRow), gemNames(other));
+    assert.deepEqual([savedRow.full_dps.included, savedRow.full_dps.reason], [true, 'explicit'], 'a marca salva fica no mesmo grupo');
+    assert.deepEqual(again.groups.filter((g) => g.loaded).map((g) => [g.index, gemNames(g)]), loaded.map((g) => [g.index, gemNames(g)]), 'os outros grupos também');
+    await call('delete_build', { build: id });
+  });
+}
 
 // ---- 6. campaign quest rewards in milestones and in a build from scratch (both quest reward models) -------------------
 await test('marcos tiram as recompensas de quest dos atos seguintes, com o mesmo efeito nos dois modelos do PoB2', async () => {

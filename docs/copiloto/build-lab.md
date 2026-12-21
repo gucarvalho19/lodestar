@@ -49,6 +49,15 @@ Uma mudança é um objeto com `type`. O agente nunca escreve XML.
 
 - A lista é aplicada inteira, na ordem, numa sessão do PoB2; o resultado traz cada mudança com `applied`, `skipped` ou
   `failed` e o motivo.
+- `group` é o número que `list_skills` mostra: a posição do grupo na lista que o PoB2 calcula, a mesma de
+  `calc_stats.full_dps`, `simulate_gem_swap` e `optimize_supports` (D35). Numa build importada o arquivo pode numerar
+  diferente: o PoB2 junta o grupo dado por item ou passiva ao grupo do jogador com a mesma skill, cria os ataques
+  padrão da arma e tira o grupo cuja fonte saiu. O grupo do arquivo que o PoB2 não calcula aparece no fim de
+  `list_skills` com `loaded: false`, `index: 'file:N'` (posição no arquivo) e `not_loaded.reason` (`MERGED` com
+  `merged_into`, `SOURCE_GONE` ou `DROPPED`). Mudança para `file:N` é recusada (`GROUP_NOT_LOADED`; `GROUP_REF_LOADED`
+  com `use` quando aquela posição é calculada com outro número) e nunca vai para outro grupo: sem `save`, as outras
+  mudanças da lista seguem com o aviso `CHANGE_UNRESOLVED`; com `save`, nada é gravado. O texto de cada mudança diz
+  a skill que ela achou no grupo (`main skill = group 6 (Lightning Spear)`).
 - Sem `save`, nada é gravado (é um "e se"). Com `save: true`, a build como o próprio PoB2 a grava
   (`build:SaveDB`) vira uma **revisão nova** na branch pedida, e é carregada de novo do arquivo para conferir os números
   (aviso `VERIFY_DRIFT` se o arquivo salvo não der o mesmo resultado).
@@ -402,9 +411,9 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
-| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 15 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false` |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 19 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false`; Full DPS que o PoB2 não calcula, de build do zero e de build importada; numeração única dos grupos na Deadeye e na Witchhunter, grupo a grupo (`set_main_skill`, `set_full_dps` e `set_gem` acertam o grupo que `list_skills` mostra, nome e gemas; grupo fora do cálculo recusado; revisão salva no mesmo grupo) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 12 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0 |
-| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas (41 no total) |
+| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas e um da numeração dos grupos (43 no total) |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.
 
@@ -509,8 +518,8 @@ blocos de Custom Modifiers da build, com a origem (`build`, `hypothetical`, `sce
     jogador marcou (`reason: 'imported'`; grupo dado por item ou passiva: `item`).
   - Respostas: `full_dps.groups` (grupo, skill, `included`, `reason`: `main`, `not_main`, `explicit`, `imported`
     ou `item`), `full_dps.counted` e `full_dps.entries` (o que cada skill somou, do PoB2) em `calc_stats` e
-    `apply_build_changes`; `full_dps: { included, reason }` por grupo em `list_skills` e `get_build_summary` (casado
-    pelas gemas; `null` no grupo que o PoB2 não calcula). Quando o dano principal é o Full DPS de mais de uma skill,
+    `apply_build_changes`; `full_dps: { included, reason }` por grupo em `list_skills` e `get_build_summary` (pelo
+    mesmo número do grupo; `null` no grupo do arquivo que o PoB2 não calcula, §2). Quando o dano principal é o Full DPS de mais de uma skill,
     `primary_dps.sum_of` lista as skills e a Visão geral escreve "Soma de N skills" sob o número.
   - As marcas viajam na revisão (`extra.full_dps.marks`), porque o XML do PoB2 só guarda `includeInFullDPS`;
     revisões de antes desta regra não têm marcas e ficam como estavam.

@@ -19,6 +19,7 @@ const { createCopilot, resolveDataDir } = require('../main/src/copilot/index.cjs
 const { createMcpServer } = require('../main/src/copilot/mcp/server.cjs');
 const { configSignature, BRIDGE_ALLOW } = require('../main/src/copilot/engine/host-handlers.cjs');
 const { TESTED_POB_VERSIONS, BUILD_PLANNER_EXPORT_SINCE, parseVersion, compareVersions, classifyPobVersion, pobVersionInfo } = require('../main/src/pob/pob-versions.cjs');
+const { parseSkillSets } = require('../main/src/pob/pob-build-data.cjs');
 
 let passed = 0;
 let failed = 0;
@@ -62,6 +63,30 @@ function fakeWorker({ raw = BASE_RAW, fail, unrecognizedGems } = {}) {
     { slot: 'Boots', equipped: true, item_id: 4, name: 'Quickslip Shoes', base_name: 'Quickslip Shoes', rarity: 'NORMAL', type: 'Boots', raw: 'Rarity: NORMAL\nQuickslip Shoes' },
   ];
   let pendingBase = null;
+  // The skill groups as the bridge returns them (copilot_bridge.lua skill_groups): here every group of the file is
+  // loaded, in the file's order (the real engine, which renumbers some builds, is in test-copilot-scenarios-engine).
+  const skillGroupsOf = (file) => {
+    let xmlText = '';
+    try {
+      xmlText = fs.readFileSync(file, 'utf8');
+    } catch {}
+    const set = parseSkillSets(xmlText).find((x) => x.active) || { groups: [] };
+    const gone = new Set((unrecognizedGems || []).map((g) => `${g.group}:${g.gem_index}`));
+    return {
+      main: info.main_socket_group,
+      file_checked: true,
+      unloaded: [],
+      groups: set.groups.map((g, i) => ({
+        group: i + 1,
+        label: g.label,
+        enabled: g.enabled,
+        main: i + 1 === info.main_socket_group,
+        source: g.source || undefined,
+        file_position: i + 1,
+        gems: g.gems.map((x, j) => ({ gem_index: j + 1, name: x.name, support: x.support, level: x.level, quality: x.quality, enabled: x.enabled, ...(gone.has(`${i + 1}:${j + 1}`) ? { unrecognized: true } : {}) })),
+      })),
+    };
+  };
   return {
     calls,
     getStatus: () => ({ state: 'fake', running: true }),
@@ -73,7 +98,7 @@ function fakeWorker({ raw = BASE_RAW, fail, unrecognizedGems } = {}) {
       if (method === 'copilot_session') {
         const isPending = /pending-/.test(session.build_path || '');
         const eq = isPending && pendingBase ? equipment.map((e) => (e.slot === 'Ring 2' ? { slot: 'Ring 2', equipped: true, base_name: pendingBase, name: pendingBase } : e)) : equipment;
-        return { ok: true, data: { build: info, metrics: { ...raw }, equipment: eq, ...(unrecognizedGems ? { unrecognized_gems: unrecognizedGems } : {}), slots: eq.map((e) => e.slot), presets: { item_sets: {}, tree_sets: {}, loadouts: {} }, tree: params.with_tree ? { tree_version: '0_5', keystones: [{ name: 'Resolute Technique' }], notables: [{ name: 'Thrill of Battle' }], ascendancy_nodes: [], jewel_sockets: [], points_used: 100 } : undefined, host_ms: 1 } };
+        return { ok: true, data: { build: info, metrics: { ...raw }, equipment: eq, skill_groups: skillGroupsOf(session.build_path), ...(unrecognizedGems ? { unrecognized_gems: unrecognizedGems } : {}), slots: eq.map((e) => e.slot), presets: { item_sets: {}, tree_sets: {}, loadouts: {} }, tree: params.with_tree ? { tree_version: '0_5', keystones: [{ name: 'Resolute Technique' }], notables: [{ name: 'Thrill of Battle' }], ascendancy_nodes: [], jewel_sockets: [], points_used: 100 } : undefined, host_ms: 1 } };
       }
       if (method === 'copilot_bridge') {
         if (params.method === 'parse_item') {
@@ -1388,26 +1413,87 @@ await test('Full DPS (D35): marks travel with the revision, the picture says whi
   assert.deepEqual(pic.entries, [{ name: 'Spark', dps: 58.9, count: 1 }]);
   assert.equal(pic.groups[3].granted_by, 'Explode');
   assert.equal(pic.groups[4].reason, 'imported', 'an unknown reason is shown as the player marked it');
-  assert.equal(JSON.stringify(pic).includes('"gems"'), false, 'the gem keys used to match the file stay out of tool answers');
+  assert.equal(JSON.stringify(pic).includes('"gems"'), false, 'the Full DPS rows carry no gem list');
   const warns = fullDps.warnings(pic);
   assert.equal(warns.length, 1);
   assert.match(warns[0], /^FULL_DPS_NO_DAMAGE: skill group 2 \('Archmage'\) .*NO_DAMAGE_SKILL/);
-
-  // Lined up with the build file: PoB2 left out a group a passive grants, the next ones keep their match.
-  const gemsOf = (...names) => names.map((name) => ({ name }));
-  const file = [{ gems: gemsOf('Spark', 'Arcane Surge') }, { gems: gemsOf('Archmage') }, { gems: gemsOf('Sorcery Ward'), source: 'Tree:1' }, { gems: gemsOf('Arc') }, { label: 'On Kill Monster Explosion', gems: [], source: 'Explode' }];
-  assert.deepEqual(fullDps.alignTo(pic, file).map((r) => r && r.skill), ['Spark', 'Archmage', null, 'Arc', 'Explode']);
-  assert.deepEqual(fullDps.alignTo(null, file), [null, null, null, null, null]);
-  // Two groups start with the same gem and PoB2 keeps one: the one with the same gems gets the row, not the first.
-  const dup = fullDps.picture({ groups: [{ group: 1, skill: 'Called Shots', gems: ['Called Shots'] }, { group: 2, skill: 'Spear Throw', gems: ['Spear Throw', 'Deliberation'] }, { group: 3, skill: 'Purity of Fire', gems: ['Purity of Fire'] }] });
-  const dupFile = [{ gems: gemsOf('Spear Throw') }, { gems: gemsOf('Called Shots') }, { gems: gemsOf('Spear Throw', 'Deliberation') }, { gems: gemsOf('Purity of Fire') }];
-  assert.deepEqual(fullDps.alignTo(dup, dupFile).map((r) => r && r.group), [null, 1, 2, 3]);
 
   // sum_of: only when the primary number is the Full DPS of two or more skills.
   const raw = { FullDPS: 151.31, CombinedDPS: 58.86 };
   assert.deepEqual(metrics.primaryMetric({ full_dps_skills: ['Arc', 'Spark'] }, raw).sum_of, ['Arc', 'Spark']);
   assert.equal(metrics.primaryMetric({ full_dps_skills: ['Spark'] }, raw).sum_of, undefined);
   assert.equal(metrics.primaryMetric({ full_dps_skills: ['Arc', 'Spark'] }, { CombinedDPS: 58.86 }).sum_of, undefined, 'not the Full DPS: no sum');
+});
+
+await test('Skill groups (D35 item e): one numbering, PoB2\'s; the file groups PoB2 does not calculate are rows with loaded false and are refused', () => {
+  const skillGroups = require('../main/src/copilot/engine/skill-groups.cjs');
+  const fullDps = require('../main/src/copilot/engine/full-dps.cjs');
+  // References: a group number, or file:N for a group of the build file.
+  assert.deepEqual(skillGroups.parseRef(3), { index: 3 });
+  assert.deepEqual(skillGroups.parseRef('file:17'), { file_position: 17 });
+  for (const bad of [0, -1, 2.5, '3', 'file:0', 'file:x', 'group 3', null, undefined, {}]) assert.equal(skillGroups.parseRef(bad), null, `not a reference: ${JSON.stringify(bad)}`);
+
+  // The bridge failed: no list, and never a list numbered from the file instead.
+  assert.equal(skillGroups.picture(null), null);
+  assert.equal(skillGroups.picture({ error: 'COPILOT_LUA_ERROR' }), null);
+  assert.equal(skillGroups.rows(null, null), null);
+  assert.match(skillGroups.warnings(null)[0], /^SKILL_GROUPS_UNAVAILABLE: /);
+
+  // A Deadeye-like build: PoB2 folded the tree's Called Shots into the player's group 1, added a default attack and
+  // dropped an item's group whose item is gone.
+  const gem = (name, support = false) => ({ name, support, level: 20, quality: 0, enabled: true });
+  const raw = {
+    main: 2,
+    file_checked: true,
+    groups: [
+      { group: 1, label: '', enabled: true, source: 'Tree:59913', file_position: 2, gems: [gem('Called Shots'), gem("Sniper's Mark", true)] },
+      { group: 2, label: ' - Main - ', enabled: true, main: true, file_position: 3, gems: [gem('Lightning Spear'), gem('Lightning Infusion', true)] },
+      { group: 3, label: '', enabled: true, source: 'Default Attack', gems: [gem('Spear Stab')] },
+    ],
+    unloaded: [
+      { file_position: 4, reason: 'MERGED', merged_into: 1, label: '', enabled: true, source: 'Tree:59913', gems: [gem('Called Shots')] },
+      { file_position: 1, reason: 'SOURCE_GONE', label: '', enabled: true, source: 'Item:9:Pain Edge', gems: [gem('Spear Throw')] },
+      { file_position: 5, reason: 'weird', gems: [gem('Ghost Dance')] },
+      { file_position: 0, reason: 'DROPPED' },
+    ],
+  };
+  const pic = skillGroups.picture(raw);
+  assert.equal(pic.main, 2);
+  assert.deepEqual(pic.groups.map((g) => [g.index, g.label, g.source, g.file_position]), [[1, null, 'Tree:59913', 2], [2, 'Main', null, 3], [3, null, 'Default Attack', null]]);
+  assert.deepEqual(pic.unloaded.map((u) => [u.file_position, u.reason, u.merged_into]), [[4, 'MERGED', 1], [1, 'SOURCE_GONE', null], [5, 'DROPPED', null]], 'an unknown reason reads DROPPED; a position that is not one is left out');
+  assert.deepEqual(skillGroups.warnings(pic), [], 'the groups PoB2 does not calculate are fields, not warnings');
+  assert.match(skillGroups.warnings({ ...pic, file_checked: false })[0], /^FILE_GROUPS_NOT_CHECKED: /);
+
+  const fd = fullDps.picture({ groups: [{ group: 1, skill: 'Called Shots', enabled: true, included: false, reason: 'item', origin: 'item', source: 'Tree:59913' }, { group: 2, skill: 'Lightning Spear', main: true, enabled: true, included: true, reason: 'imported' }] });
+  const list = skillGroups.rows(pic, fd);
+  assert.deepEqual(list.map((r) => r.index), [1, 2, 3, 'file:4', 'file:1', 'file:5'], 'PoB2\'s groups in its order, then the file groups it does not calculate');
+  assert.deepEqual(list.map((r) => r.loaded), [true, true, true, false, false, false]);
+  assert.deepEqual(list.filter((r) => r.main).map((r) => r.index), [2], 'main is PoB2\'s main group, by the same number');
+  assert.deepEqual(list[1].full_dps, { included: true, reason: 'imported' }, 'Full DPS by the same number');
+  assert.equal(list[2].full_dps, null);
+  assert.equal(list[0].granted_by, 'Tree:59913', 'the origin of a granted group, as before');
+  assert.deepEqual(list[3].not_loaded, { reason: 'MERGED', merged_into: 1 });
+  assert.deepEqual(list[4].not_loaded, { reason: 'SOURCE_GONE' });
+  assert.equal(list[4].granted_by, 'Item:9:Pain Edge');
+  assert.equal(list[3].full_dps, null);
+  assert.equal(list[3].file_position, 4);
+  assert.deepEqual(list[1].gems.map((g) => [g.gem_index, g.name, g.support]), [[1, 'Lightning Spear', false], [2, 'Lightning Infusion', true]]);
+  const brief = skillGroups.rows(pic, fd, { brief: true });
+  assert.deepEqual([brief[1].skills, brief[1].supports], [['Lightning Spear'], ['Lightning Infusion']]);
+  assert.equal(brief[1].gems, undefined);
+
+  // Refusals: a group number goes through; file:N never reaches another group.
+  assert.equal(skillGroups.refusal(2, pic), null);
+  const merged = skillGroups.refusal('file:4', pic);
+  assert.equal(merged.reason, 'GROUP_NOT_LOADED');
+  assert.deepEqual(merged.not_loaded, { reason: 'MERGED', merged_into: 1 });
+  assert.match(merged.message, /^GROUP_NOT_LOADED: skill group file:4 \('Called Shots', granted by Tree:59913\) .*folded it into group 1/);
+  assert.match(skillGroups.refusal('file:1', pic).message, /SOURCE_GONE/);
+  assert.match(skillGroups.refusal('file:5', pic).message, /DROPPED/);
+  assert.deepEqual(skillGroups.refusal('file:3', pic), { reason: 'GROUP_REF_LOADED', group: 'file:3', use: 2, message: 'skill group file:3 is calculated by PoB2 as group 2: use 2.' });
+  assert.equal(skillGroups.refusal('file:99', pic).reason, 'INVALID_GROUP');
+  assert.equal(skillGroups.refusal('Lightning Spear', pic).reason, 'INVALID_GROUP');
+  assert.equal(skillGroups.refusal('file:4', null).reason, 'INVALID_GROUP', 'without the list a file reference is not guessed');
 });
 
 await copilot.shutdown();

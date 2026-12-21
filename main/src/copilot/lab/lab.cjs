@@ -20,6 +20,7 @@ const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { requirementWarnings, defenseChange, maxHitChange, objectiveScore, change, OBJECTIVES } = require('../optimize/common.cjs');
 const { rankCandidates } = require('./decision.cjs');
 const fullDps = require('../engine/full-dps.cjs');
+const skillGroups = require('../engine/skill-groups.cjs');
 
 const CHANGE_TYPES = [
   'allocate_passive',
@@ -87,6 +88,19 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     for (const c of changes) {
       if ((c.type === 'allocate_passive' || c.type === 'deallocate_passive') && typeof c.node === 'string' && !/^\d+$/.test(c.node.trim())) names.push(c.node.trim());
     }
+    // A change's group is a number from list_skills (PoB2's own numbering, engine/skill-groups.cjs). A `file:N`
+    // reference names a group of the build file PoB2 does not calculate: the change is unresolved (GROUP_NOT_LOADED)
+    // and never sent to another group. The skill groups of the base revision are read once, only when one shows up.
+    let groupPic;
+    const groupOf = async (c, at) => {
+      const ref = skillGroups.parseRef(c.group);
+      if (ref?.index) return ref.index;
+      if (!ref) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: ${c.type} needs group (a skill group number from list_skills).`);
+      if (groupPic === undefined) groupPic = (await engine.snapshot(build, { revision }).catch(() => null))?.skill_groups || null;
+      const why = skillGroups.refusal(c.group, groupPic);
+      unresolved.push({ index: at, type: c.type, group: why.group, reason: why.reason, ...(why.not_loaded ? { not_loaded: why.not_loaded } : {}), ...(why.use ? { use: why.use } : {}), detail: why.message });
+      return null;
+    };
     const byName = new Map();
     if (names.length) {
       const found = (await engine.lua('find_nodes', { queries: [...new Set(names)] }, where)).result.results || [];
@@ -115,14 +129,20 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
           ops.push({ op: wantAllocated ? 'deallocate' : 'allocate', node: id, ...(name ? { name } : {}), ...(attribute ? { attribute } : {}) });
           break;
         }
-        case 'set_gem':
-          if (!Number.isInteger(c.group) || !c.gem) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_gem needs group and gem.`);
-          ops.push({ op: 'set_gem', group: c.group, ...(Number.isInteger(c.gem_index) ? { gem_index: c.gem_index } : {}), gem: String(c.gem), ...(c.level ? { level: c.level } : {}), ...(c.quality !== undefined ? { quality: c.quality } : {}) });
+        case 'set_gem': {
+          if (!skillGroups.parseRef(c.group) || !c.gem) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_gem needs group and gem.`);
+          const group = await groupOf(c, at);
+          if (group === null) continue;
+          ops.push({ op: 'set_gem', group, ...(Number.isInteger(c.gem_index) ? { gem_index: c.gem_index } : {}), gem: String(c.gem), ...(c.level ? { level: c.level } : {}), ...(c.quality !== undefined ? { quality: c.quality } : {}) });
           break;
-        case 'remove_gem':
-          if (!Number.isInteger(c.group) || !Number.isInteger(c.gem_index)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: remove_gem needs group and gem_index.`);
-          ops.push({ op: 'remove_gem', group: c.group, gem_index: c.gem_index });
+        }
+        case 'remove_gem': {
+          if (!skillGroups.parseRef(c.group) || !Number.isInteger(c.gem_index)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: remove_gem needs group and gem_index.`);
+          const group = await groupOf(c, at);
+          if (group === null) continue;
+          ops.push({ op: 'remove_gem', group, gem_index: c.gem_index });
           break;
+        }
         case 'equip_item': {
           const text = String(c.item_text || '').replace(/\r\n/g, '\n').trim();
           if (!text) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: equip_item needs item_text.`);
@@ -162,9 +182,12 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         case 'set_level':
           ops.push({ op: 'set_level', level: Number(c.level) });
           break;
-        case 'set_main_skill':
-          ops.push({ op: 'set_main_skill', group: Number(c.group) });
+        case 'set_main_skill': {
+          const group = await groupOf(c, at);
+          if (group === null) continue;
+          ops.push({ op: 'set_main_skill', group });
           break;
+        }
         case 'add_skill_group': {
           const gems = (Array.isArray(c.gems) ? c.gems : [])
             .map((g) => (typeof g === 'string' ? { gem: g } : g || {}))
@@ -178,14 +201,21 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         case 'set_full_dps':
           // true / false: the group counts in Full DPS or not, as asked; null: back to the rule (a group Lodestar created
           // counts while it is the main skill).
-          if (!Number.isInteger(c.group)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_full_dps needs group.`);
+          if (!skillGroups.parseRef(c.group)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_full_dps needs group.`);
           if (c.include_in_full_dps !== null && typeof c.include_in_full_dps !== 'boolean') throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: set_full_dps needs include_in_full_dps (true, false or null).`);
-          ops.push({ op: 'set_full_dps', group: c.group, mode: c.include_in_full_dps === null ? 'auto' : c.include_in_full_dps ? 'on' : 'off' });
+          {
+            const group = await groupOf(c, at);
+            if (group === null) continue;
+            ops.push({ op: 'set_full_dps', group, mode: c.include_in_full_dps === null ? 'auto' : c.include_in_full_dps ? 'on' : 'off' });
+          }
           break;
-        case 'remove_skill_group':
-          if (!Number.isInteger(c.group)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: remove_skill_group needs group.`);
-          ops.push({ op: 'remove_group', group: c.group });
+        case 'remove_skill_group': {
+          if (!skillGroups.parseRef(c.group)) throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: remove_skill_group needs group.`);
+          const group = await groupOf(c, at);
+          if (group === null) continue;
+          ops.push({ op: 'remove_group', group });
           break;
+        }
         case 'set_ascendancy':
           ops.push({ op: 'set_ascendancy', name: clip(c.name ?? c.ascendancy ?? '', 60).trim() || 'None' });
           break;
@@ -203,6 +233,11 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     return { ops, unresolved };
   }
 
+  /** A change that could not be resolved, in one line: which, why and (a group not calculated by PoB2) what instead. */
+  function unresolvedText(u) {
+    return `#${u.index} ${u.type}${u.node ? ` '${u.node}'` : ''}${u.group !== undefined ? ` group ${u.group}` : ''} (${u.reason})${u.detail && u.group !== undefined ? `: ${u.detail}` : ''}`;
+  }
+
   /** One line per change, for lists and the version graph. */
   function describeOp(op, row) {
     const d = row?.detail || {};
@@ -212,9 +247,9 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       case 'deallocate':
         return `- ${d.name || op.name || `node ${op.node}`}`;
       case 'set_gem':
-        return d.replaced ? `${d.replaced.name} -> ${d.added?.name || op.gem} (group ${op.group})` : `+ ${d.added?.name || op.gem} (group ${op.group})`;
+        return d.replaced ? `${d.replaced.name} -> ${d.added?.name || op.gem} (group ${op.group}${d.skill ? `, ${d.skill}` : ''})` : `+ ${d.added?.name || op.gem} (group ${op.group}${d.skill ? `, ${d.skill}` : ''})`;
       case 'remove_gem':
-        return `- ${d.removed?.name || `gem ${op.gem_index}`} (group ${op.group})`;
+        return `- ${d.removed?.name || `gem ${op.gem_index}`} (group ${op.group}${d.skill ? `, ${d.skill}` : ''})`;
       case 'equip':
         return `${op.slot}: ${d.item || String(op.item_raw).split('\n').slice(1, 3).join(' ').trim() || 'item'}${d.replaced ? ` (was ${d.replaced})` : ''}`;
       case 'unequip':
@@ -224,11 +259,11 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       case 'set_level':
         return `level ${op.level}`;
       case 'set_main_skill':
-        return `main skill = group ${op.group}`;
+        return `main skill = group ${op.group}${d.skill ? ` (${d.skill})` : ''}`;
       case 'add_group':
         return `+ skill group${d.group ? ` ${d.group}` : ''}: ${(d.gems || op.gems || []).map((g) => g.name || g.gem).join(' + ')}${op.include === true ? ' (in Full DPS)' : op.include === false ? ' (not in Full DPS)' : ''}`;
       case 'set_full_dps':
-        return `Full DPS, group ${op.group}: ${op.mode === 'auto' ? 'automatic' : op.mode === 'on' ? 'counted' : 'not counted'}`;
+        return `Full DPS, group ${op.group}${d.skill ? ` (${d.skill})` : ''}: ${op.mode === 'auto' ? 'automatic' : op.mode === 'on' ? 'counted' : 'not counted'}`;
       case 'remove_group':
         return `- skill group ${op.group}${(d.gems || []).length ? ` (${d.gems.join(' + ')})` : ''}`;
       case 'set_ascendancy':
@@ -331,7 +366,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const resolveAt = revision || existing?.head || undefined;
     const { ops, unresolved } = await toOps(changes, { build: meta.id, revision: resolveAt });
     if (unresolved.length && (save || !ops.length)) {
-      throw new CopilotError(CODES.INVALID_ARGS, 'Some changes could not be resolved; nothing was applied.', { unresolved });
+      throw new CopilotError(CODES.INVALID_ARGS, `Some changes could not be resolved; nothing was applied. ${unresolved.map(unresolvedText).join(' ')}`, { unresolved });
     }
     if (save && targetBranch && !existing) {
       const made = await engine.createBranch(meta.id, targetBranch, { from: revision, note: clip(hypothesis?.title || label || '', 200) });
@@ -354,7 +389,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const modifiers = modifierRows(r.ops);
     const scenarioMods = out.scenario?.custom_mods || [];
     const hypothetical = out.hypothetical || [];
-    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: #${u.index} ${u.type} (${u.reason})`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...fullDps.warnings(out.full_dps), ...measured.problems];
+    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: ${unresolvedText(u)}`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...fullDps.warnings(out.full_dps), ...measured.problems];
     if (hypothetical.length || scenarioMods.some((l) => l.status === 'recognized')) {
       warnings.push('HYPOTHETICAL: these numbers include modifiers the player does not have. Present the result as a "what if" scenario.');
     }
@@ -591,7 +626,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       const { ops, unresolved } = await toOps(c.changes, where);
       if (unresolved.length) {
         c.status = 'invalid';
-        c.reasons = unresolved.map((u) => `#${u.index} ${u.type}${u.node ? ` '${u.node}'` : ''}: ${u.reason}`);
+        c.reasons = unresolved.map(unresolvedText);
         return;
       }
       const out = await engine.applyChanges({ ...where, ops, keepXml: true, simulation: exp.scenario?.override });

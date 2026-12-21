@@ -21,6 +21,7 @@ const { createSourceLink, migratedIds, contentHash } = require('./build-source.c
 const xmlUtil = require('./xml.cjs');
 const quest = require('./quest-rewards.cjs');
 const fullDps = require('./full-dps.cjs');
+const skillGroups = require('./skill-groups.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
 const { parseSkillSets, parseTreeSpecs, parseItems, parseNotes, isPobXml } = require('../../pob/pob-build-data.cjs');
@@ -588,6 +589,8 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
       quest_rewards: questRewards,
       // Which skill groups PoB2 counts in Full DPS and why (full-dps.cjs, D35).
       full_dps: fullDpsPicture,
+      // The skill groups as PoB2 calculates them, the one numbering of every tool, and the file's groups it does not.
+      skill_groups: skillGroups.picture(data.skill_groups),
       build_warnings: [...(questLine ? [questLine] : []), ...unrecognizedGemWarnings(unrecognizedGems, pob.version), ...fullDpsWarnings(data.build, data.metrics), ...fullDps.warnings(fullDpsPicture), ...hypotheticalWarnings(hypothetical)],
       slots: data.slots || [],
       presets: data.presets || {},

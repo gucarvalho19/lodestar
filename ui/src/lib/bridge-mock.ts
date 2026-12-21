@@ -43,6 +43,7 @@ const BUILDS: MockBuild[] = [
         { index: 2, label: 'Auras', main: false, enabled: true, granted_by: null, skills: ['Aura de Condutância'], supports: ['Eficiência'] },
         { index: 3, label: null, main: false, enabled: true, granted_by: 'Cajado', skills: ['Orbe Estático'], supports: [] },
         { index: 4, label: 'Movimento', main: false, enabled: false, granted_by: null, skills: ['Passo Fantasma'], supports: ['Rapidez'] },
+        { index: 'file:5', label: null, main: false, enabled: true, loaded: false, file_position: 5, not_loaded: { reason: 'MERGED', merged_into: 3 }, granted_by: 'Cajado', skills: ['Orbe Estático'], supports: [], full_dps: null },
       ],
       items: {
         'Weapon 1': { name: 'Agulha do Vendaval', base: 'Cajado de Quartzo', rarity: 'RARE', type: 'Staff' },

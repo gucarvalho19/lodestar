@@ -15,7 +15,7 @@ import type { BuildRow, BuildSummary, CalcStats } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
 import { ActivateButton, BuildMenu, ExperimentButton } from './BuildActions';
 import { useBuildCommands } from './commands';
-import { engineText, slotText, splitWarning } from './engine-text';
+import { engineText, notLoadedText, slotText, splitWarning } from './engine-text';
 import { useToolAvailable } from './hooks';
 import { ImportPanel } from './ImportPanel';
 import { NewBuildPanel } from './NewBuildPanel';
@@ -269,11 +269,16 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
           <Section title={t('ui.summary.groups')} aside={s.main_skill ?? undefined}>
             <ul className="divide-y overflow-hidden rounded-xl border bg-card">
               {s.skill_groups.map((g) => (
-                <li key={g.index} className={cn('flex flex-col gap-1.5 px-3 py-2.5', !g.enabled && 'opacity-55')}>
+                <li key={g.index} className={cn('flex flex-col gap-1.5 px-3 py-2.5', (!g.enabled || g.loaded === false) && 'opacity-55')}>
                   <span className="flex items-center gap-2">
                     {g.main && <StarIcon className="size-3.5 fill-primary text-primary" aria-label={t('ui.summary.mainSkill')} />}
                     <span className="font-medium">{g.skills.join(', ') || g.label || '—'}</span>
                     {g.granted_by && <span className="text-xs text-muted-foreground">· {g.granted_by}</span>}
+                    {g.not_loaded && (
+                      <Badge variant="outline" className="border-warn/40 text-[0.625rem] text-warn" title={notLoadedText(t, g.not_loaded)}>
+                        {t('build.skills.notLoaded')}
+                      </Badge>
+                    )}
                     {!g.enabled && (
                       <Badge variant="outline" className="text-[0.625rem]">
                         {t('ui.summary.disabled')}

@@ -286,14 +286,32 @@ const TOOLS: Record<string, MockTool> = {
   },
   list_skills(_args, ctx) {
     const s = structureOf(ctx);
-    const groups = s.groups.map((g, i) => ({
+    const groups: Record<string, unknown>[] = s.groups.map((g, i) => ({
       index: i + 1,
       label: g.label,
       main: g.main,
       enabled: g.enabled,
+      loaded: true,
       granted_by: g.granted_by,
       gems: g.gems.map(([name, support, level, quality, unrecognized], k) => ({ gem_index: k + 1, name, support, level, quality, enabled: true, ...(unrecognized ? { unrecognized: true } : {}) })),
     }));
+    // A group of the build file PoB2 folded into a granted group when it calculated the build (D35 item e).
+    const granted = s.groups.findIndex((g) => g.granted_by);
+    if (granted >= 0) {
+      const g = s.groups[granted]!;
+      const position = s.groups.length + 1;
+      groups.push({
+        index: `file:${position}`,
+        label: null,
+        main: false,
+        enabled: true,
+        loaded: false,
+        file_position: position,
+        not_loaded: { reason: 'MERGED', merged_into: granted + 1 },
+        granted_by: g.granted_by,
+        gems: g.gems.slice(0, 1).map(([name, support], k) => ({ gem_index: k + 1, name, support, level: 1, quality: 0, enabled: true })),
+      });
+    }
     return envelope(ctx, { skill_set: { id: 1, title: '' }, main_skill: s.groups.find((g) => g.main)?.gems[0]?.[0] ?? null, groups });
   },
   list_items(_args, ctx) {

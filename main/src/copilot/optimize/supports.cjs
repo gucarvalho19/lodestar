@@ -5,6 +5,8 @@
  * changed. The catalog (knowledge service) only adds names in Portuguese and gem tiers when it is there.
  */
 const C = require('./common.cjs');
+const { CopilotError, CODES } = require('../errors.cjs');
+const skillGroups = require('../engine/skill-groups.cjs');
 
 const DEFAULTS = { maxCandidates: 300, maxSupports: 5, top: 10, timeLimitS: 20 };
 
@@ -50,6 +52,9 @@ async function optimizeSupports(ctx, args = {}) {
   const knowledge = C.knowledgeOf(ctx);
   const objective = C.OBJECTIVES.includes(args.objective) ? args.objective : 'damage';
   const snap = await engine.snapshot(args.build, { revision: args.revision });
+  // The group is a number from list_skills; a file:N group (not calculated by PoB2) is refused, never searched elsewhere.
+  const refused = args.group === undefined ? null : skillGroups.refusal(args.group, snap.skill_groups);
+  if (refused) throw new CopilotError(CODES.INVALID_ARGS, refused.message, { reason: refused.reason, group: refused.group, ...(refused.not_loaded ? { not_loaded: refused.not_loaded } : {}), ...(refused.use ? { use: refused.use } : {}) });
   const primary = C.damageMetric(engine, snap);
   const limitMs = C.timeLimitMs(args.time_limit_s, { def: DEFAULTS.timeLimitS });
   const fields = [...new Set([primary.field, ...C.SIDE_FIELDS])];

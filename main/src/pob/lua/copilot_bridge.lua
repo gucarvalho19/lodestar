@@ -763,6 +763,162 @@ function M.unrecognized_gems()
 	return { gems = unrecognized_gems_in(build.skillsTab and build.skillsTab.socketGroupList) }
 end
 
+-- ---- Skill groups: one numbering (D35 item e, 2026-12-21) ------------------------------------------------------------
+-- The number of a skill group everywhere (tools, changes, Full DPS) is its position in the list PoB2 calculates:
+-- build.skillsTab.socketGroupList after the build is loaded. That list is not the file's list: when PoB2 calculates it
+-- folds a group an item or a passive grants into the player's group with the same skill (the player's group takes the
+-- source; with two such groups the fold can take two calculations, CalcSetup.lua), creates the groups of weapon
+-- default attacks and drops granted groups whose source is gone. So that a group
+-- of the file PoB2 does not calculate stays visible, the groups SkillsTab:LoadSkill reads are numbered as they come out
+-- of the file (per skill set) before any calculation: a group of the list either came from a file position or was made
+-- by PoB2 or by a lab change. Nothing of this is written to the build: the marks live in weak tables of this process.
+local GROUP_FILE = setmetatable({}, { __mode = "k" }) -- group table -> its file entry
+local FILE_GROUPS = setmetatable({}, { __mode = "k" }) -- skillsTab -> { [skill set id] = { file entries in order } }
+
+local function live_gem_name(gem)
+	if gem.gemData and gem.gemData.name then return gem.gemData.name end
+	if type(gem.nameSpec) == "string" and gem.nameSpec:match("%S") then return gem.nameSpec end
+	local effect = gem.grantedEffect or (gem.skillId and type(data) == "table" and data.skills and data.skills[gem.skillId])
+	return (effect and effect.name) or gem.skillId or "?"
+end
+
+local function gem_rows(group)
+	local rows = {}
+	for gem_index, gem in ipairs(group.gemList or {}) do
+		rows[#rows + 1] = {
+			gem_index = gem_index,
+			name = live_gem_name(gem),
+			support = is_support_instance(gem),
+			level = tonumber(gem.level),
+			quality = tonumber(gem.quality),
+			enabled = gem.enabled ~= false,
+			unrecognized = is_unrecognized_gem(gem) or nil,
+		}
+	end
+	return rows
+end
+
+local function first_skill_id(group)
+	local gem = group and group.gemList and group.gemList[1]
+	return gem and (gem.skillId or (gem.gemData and gem.gemData.grantedEffectId)) or nil
+end
+
+local function install_file_positions()
+	local classes = common and common.classes
+	if not classes then return false end
+	if not classes.SkillsTab and type(LoadModule) == "function" then pcall(LoadModule, "Classes/SkillsTab") end
+	local class = classes.SkillsTab
+	if not class or type(class.LoadSkill) ~= "function" or type(class.Load) ~= "function" then return false end
+	if rawget(class, "lodestarFilePositions") then return true end
+	local load, load_skill = class.Load, class.LoadSkill
+	class.Load = function(self, ...)
+		FILE_GROUPS[self] = {}
+		return load(self, ...)
+	end
+	class.LoadSkill = function(self, node, skillSetId, ...)
+		local result = load_skill(self, node, skillSetId, ...)
+		local sets = FILE_GROUPS[self]
+		local set = sets and self.skillSets and self.skillSets[skillSetId]
+		if not set or type(node) ~= "table" or node.elem ~= "Skill" then return result end
+		local entries = sets[skillSetId] or {}
+		sets[skillSetId] = entries
+		local attrib = node.attrib or {}
+		local group
+		if attrib.removed == "true" then
+			local key = (attrib.removedSource or "") .. "\0" .. (attrib.removedSlot or "") .. "\0" .. (attrib.removedSkillId or "")
+			group = set.removedSocketGroupList and set.removedSocketGroupList[key]
+		else
+			group = set.socketGroupList[#set.socketGroupList]
+		end
+		-- What the file says, copied now: PoB2 changes the group itself when it calculates (sources, merged supports).
+		local entry = {
+			position = #entries + 1,
+			set = skillSetId,
+			removed = attrib.removed == "true" or nil,
+			source = group and group.source or nil,
+			slot = group and group.slot or nil,
+			label = group and group.label or "",
+			enabled = group and group.enabled and true or false,
+			skill_id = first_skill_id(group),
+			gems = group and gem_rows(group) or {},
+		}
+		entries[#entries + 1] = entry
+		if group then GROUP_FILE[group] = entry end
+		return result
+	end
+	rawset(class, "lodestarFilePositions", true)
+	return true
+end
+local FILE_POSITIONS = install_file_positions()
+
+-- Why PoB2 does not calculate a group of the file, and the group of the list that now carries its skill.
+--   MERGED: folded into another group with the same source or the same granted skill (merged_into).
+--   SOURCE_GONE: granted by an item or a passive the build no longer has.
+--   DROPPED: PoB2 did not keep it, and no group of the list carries its skill.
+local function why_not_loaded(entry, list)
+	local by_source, by_skill
+	for index, group in ipairs(list) do
+		if entry.source and group.source == entry.source and (not entry.slot or group.slot == entry.slot) then
+			by_source = by_source or index
+		end
+		if entry.skill_id and group.source and first_skill_id(group) == entry.skill_id then by_skill = by_skill or index end
+	end
+	local target = by_source or by_skill
+	if target and not entry.removed then return "MERGED", target end
+	if entry.removed or entry.source then return "SOURCE_GONE", nil end
+	return "DROPPED", nil
+end
+
+-- The skill groups of the active skill set as PoB2 calculates them (`group` is the number every tool takes), and the
+-- groups of the build file PoB2 does not calculate (`unloaded`, by their position in the file).
+function M.skill_groups()
+	local tab = build.skillsTab
+	local list = tab.socketGroupList
+	local set_id = tab.activeSkillSetId
+	local main = build.mainSocketGroup
+	local seen = {}
+	local groups = {}
+	for index, group in ipairs(list) do
+		local entry = GROUP_FILE[group]
+		if entry and entry.set == set_id then seen[entry.position] = true else entry = nil end
+		groups[#groups + 1] = {
+			group = index,
+			label = group.label or "",
+			enabled = group.enabled ~= false,
+			main = index == main,
+			source = group.source and tostring(group.source) or nil,
+			slot = group.slot and tostring(group.slot) or nil,
+			file_position = entry and entry.position or nil,
+			gems = gem_rows(group),
+		}
+	end
+	local entries = FILE_GROUPS[tab] and FILE_GROUPS[tab][set_id]
+	local unloaded = {}
+	for _, entry in ipairs(entries or {}) do
+		if not seen[entry.position] then
+			local reason, merged_into = why_not_loaded(entry, list)
+			unloaded[#unloaded + 1] = {
+				file_position = entry.position,
+				reason = reason,
+				merged_into = merged_into,
+				label = entry.label,
+				enabled = entry.enabled,
+				source = entry.source and tostring(entry.source) or nil,
+				slot = entry.slot and tostring(entry.slot) or nil,
+				gems = entry.gems,
+			}
+		end
+	end
+	return { main = main, groups = groups, unloaded = unloaded, file_checked = entries ~= nil, hooked = FILE_POSITIONS }
+end
+
+-- What a lab change found in the group it was sent to: the first gem and every gem, after the change.
+local function group_brief(group)
+	local gems = {}
+	for _, gem in ipairs(group.gemList or {}) do gems[#gems + 1] = live_gem_name(gem) end
+	return gems[1] or (group.label ~= "" and group.label) or "", gems
+end
+
 local function new_gem_instance(gem_data)
 	local skillsTab = build.skillsTab
 	local gem = {
@@ -1839,16 +1995,6 @@ local function deals_damage(output)
 	return false
 end
 
--- The names of a group's gems, in order (its label when it has none): only to line the rows up with the build file.
-local function gem_names(group)
-	local names = {}
-	for _, gem in ipairs(group.gemList or {}) do
-		if gem.nameSpec and gem.nameSpec ~= "" then names[#names + 1] = tostring(gem.nameSpec) end
-	end
-	if #names == 0 and group.label and group.label ~= "" then names[1] = tostring(group.label) end
-	return names
-end
-
 -- One row per skill group: whether it is in Full DPS and why. Groups in Full DPS because they were asked for (and the
 -- ones `requested` in this change set) are measured as PoB2 measures each skill of the sum, with that group as the main
 -- skill (bridge get_skill_report, which puts the main skill back): `deals_damage` false means it adds nothing.
@@ -1870,7 +2016,6 @@ local function full_dps_rows(state, requested)
 			included = group.includeInFullDPS and true or false,
 			origin = group.source and "item" or ((s and s.lodestar) and "lodestar" or "imported"),
 			source = group.source and tostring(group.source) or nil,
-			gems = gem_names(group),
 			reason = full_dps_reason(group, s, index == main_index),
 			explicit = s and s.explicit,
 			requested = (requested and requested[group]) and true or nil,
@@ -1972,15 +2117,19 @@ local function lab_op(op, touched_config, fd)
 			if not old then return "failed", "INVALID_GEM_INDEX" end
 			table.remove(group.gemList, index)
 			build.skillsTab:ProcessSocketGroup(group)
-			return "applied", nil, { group = tonumber(op.group), removed = { name = old.nameSpec, level = old.level, quality = old.quality } }
+			local skill, gems = group_brief(group)
+			return "applied", nil, { group = tonumber(op.group), skill = skill, gems = gems, removed = { name = old.nameSpec, level = old.level, quality = old.quality } }
 		end
 		local gem_id, gem_data = find_gem(op.gem)
 		if not gem_id then return "failed", "GEM_NOT_FOUND", { gem = op.gem } end
 		local gem = lab_gem(gem_id, gem_data, tonumber(op.level) or (old and old.level) or default_gem_level(gem_data, build.characterLevel), tonumber(op.quality) or (old and old.quality) or 0)
 		if old then group.gemList[index] = gem else group.gemList[#group.gemList + 1] = gem end
 		build.skillsTab:ProcessSocketGroup(group)
+		local skill, gems = group_brief(group)
 		return "applied", nil, {
 			group = tonumber(op.group),
+			skill = skill,
+			gems = gems,
 			replaced = old and { name = old.nameSpec, level = old.level, quality = old.quality } or nil,
 			added = { name = gem_data.name, level = gem.level, quality = gem.quality },
 		}
@@ -2038,7 +2187,8 @@ local function lab_op(op, touched_config, fd)
 		if not index or not build.skillsTab.socketGroupList[index] then return "failed", "INVALID_GROUP" end
 		local before = build.mainSocketGroup
 		build.mainSocketGroup = index
-		return "applied", nil, { before = before, after = index }
+		local skill, gems = group_brief(build.skillsTab.socketGroupList[index])
+		return "applied", nil, { before = before, after = index, skill = skill, gems = gems }
 	elseif kind == "custom_mods" then
 		local mode = tostring(op.mode or "add")
 		if mode == "clear" then
@@ -2142,7 +2292,8 @@ local function lab_op(op, touched_config, fd)
 		end
 		apply_full_dps_rule(fd.state)
 		local after = group.includeInFullDPS and true or false
-		return "applied", nil, { group = index, mode = mode, before = before, after = after, reason = full_dps_reason(group, fd.state[group], index == build.mainSocketGroup) }
+		local skill, gems = group_brief(group)
+		return "applied", nil, { group = index, skill = skill, gems = gems, mode = mode, before = before, after = after, reason = full_dps_reason(group, fd.state[group], index == build.mainSocketGroup) }
 	elseif kind == "remove_group" then
 		local list = build.skillsTab.socketGroupList
 		local index = tonumber(op.group)

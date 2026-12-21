@@ -1,4 +1,5 @@
 import type { T } from '@/i18n/i18n';
+import type { NotLoaded } from '@/lib/tool-types';
 import type { Issue } from './types';
 
 // The engine's words, warnings and issues in the player's language. Ported from renderer/src/web/copilot/adapter.ts
@@ -20,6 +21,13 @@ export function engineText(t: T, key: string, fallback = key): string {
 export function slotText(t: T, slot: string): string {
   const own = t(`build.slot.${slot}`);
   return own === `build.slot.${slot}` ? engineText(t, slot) : own;
+}
+
+/** Why PoB2 does not calculate a skill group of the build file (list_skills `not_loaded`: the code and fields; the words are here). */
+export function notLoadedText(t: T, nl: NotLoaded): string {
+  if (nl.reason === 'MERGED' && nl.merged_into != null) return t('build.skills.notLoaded.MERGED', { n: nl.merged_into });
+  if (nl.reason === 'SOURCE_GONE') return t('build.skills.notLoaded.SOURCE_GONE');
+  return t('build.skills.notLoaded.DROPPED');
 }
 
 /** The PoB2 version as written after "PoB2" in the sentences (" 0.26.0"), or nothing when unknown. */

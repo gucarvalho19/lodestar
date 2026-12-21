@@ -80,13 +80,21 @@ function campaignLevel(config) {
   return config?.campaign_level != null && Number.isFinite(n) ? Math.trunc(n) : null;
 }
 
-function dispatchCopilotLua(host, method, params = {}) {
+/**
+ * Loads copilot_bridge.lua into the host's Lua state once. It has to happen before the host loads its first build:
+ * the file numbers the skill groups of the build file as PoB2 reads them (copilot_bridge.lua skill_groups, D35).
+ */
+function ensureCopilotLua(host) {
   if (!host._booted) host.boot();
   if (!host._copilotLoaded) {
     if (!fs.existsSync(COPILOT_LUA)) throw new PobError('COPILOT_LUA_MISSING', `copilot_bridge.lua not found at ${COPILOT_LUA}`);
     host._withProgramCwd(() => host._loadFileBuffer(COPILOT_LUA, 'copilot_bridge.lua'));
     host._copilotLoaded = true;
   }
+}
+
+function dispatchCopilotLua(host, method, params = {}) {
+  ensureCopilotLua(host);
   const payload = JSON.stringify({ method, params: params || {} });
   const raw = host._withProgramCwd(() => {
     host.api.lua_getfield(host.L, -10002, 'lodestar_copilot_dispatch');
@@ -165,6 +173,7 @@ function ensureSession(state, session = {}) {
   const hostBefore = state.host;
   const tBoot = Date.now();
   state.ensureHost(session.pob_path);
+  ensureCopilotLua(state.host);
   const bootMs = state.host !== hostBefore ? Date.now() - tBoot : 0;
 
   const res = state.loadBuild({ pob_path: session.pob_path, build_path: buildPath, context, item_set: '', tree_set: '', loadout: '' });
@@ -213,6 +222,12 @@ function createHostHandlers() {
         extra.full_dps = dispatchCopilotLua(state.host, 'full_dps_groups', { marks });
       } catch (err) {
         extra.full_dps = { error: String(err?.code || err?.message || err) };
+      }
+      // The skill groups as PoB2 calculates them (the numbering every tool uses) and the groups of the file it does not.
+      try {
+        extra.skill_groups = dispatchCopilotLua(state.host, 'skill_groups', {});
+      } catch (err) {
+        extra.skill_groups = { error: String(err?.code || err?.message || err) };
       }
       return {
         reloaded: s.reloaded,

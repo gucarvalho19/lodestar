@@ -1,7 +1,7 @@
 // Shapes of the tool results the build areas read. Source of truth: main/src/copilot/tools/*.cjs and
 // docs/copiloto/ferramentas-referencia.md. Only the fields these screens use. Kept here (not in src/lib/tool-types.ts)
 // so this folder stays self-contained while the areas are built in parallel.
-import type { BuildRef, Sourced } from '@/lib/tool-types';
+import type { BuildRef, FullDpsMark, NotLoaded, Sourced } from '@/lib/tool-types';
 
 export interface Assumptions {
   context?: string;
@@ -43,13 +43,21 @@ export interface SkillGem {
   enabled: boolean;
   unrecognized?: boolean;
 }
+/**
+ * `index` is PoB2's group number, the one every change takes (D35 item e). A group of the build file PoB2 does not
+ * calculate has `loaded: false`, index `file:<position>` and `not_loaded`; no change can target it.
+ */
 export interface SkillGroupFull {
-  index: number;
+  index: number | `file:${number}`;
   label: string | null;
   main: boolean;
   enabled: boolean;
+  loaded?: boolean;
+  file_position?: number;
+  not_loaded?: NotLoaded;
   granted_by: string | null;
   gems: SkillGem[];
+  full_dps?: FullDpsMark | null;
 }
 export interface ListSkills extends Sourced {
   build: BuildRef;
