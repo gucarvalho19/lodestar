@@ -1401,19 +1401,49 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     principal, 92,5. As cinco fixtures (`scripts/fixtures/copilot/builds`) dão os mesmos números antes e depois nas duas
     versões (dano principal, Full DPS, DPS combinado, skills listadas e o antes/depois de uma mudança do laboratório).
     Teste: `test:copilot-scenarios-engine`.
-  - **Observado também (já existia antes desta mudança):** numa build importada, o arquivo e o PoB2 podem numerar os
-    grupos diferente, porque o PoB2 tira e recria ao carregar os grupos dados por item ou passiva. Na Deadeye das
-    fixtures ele mantém só um dos dois grupos "Spear Throw"; na Witchhunter falta o grupo da passiva `Tree:38601`.
-    `list_skills` e `get_build_summary` casam o `full_dps` com o grupo pelas gemas, não pelo número; o grupo que o
-    PoB2 não calcula volta com `full_dps: null`. As mudanças do laboratório (`set_main_skill`, `set_full_dps`,
-    `set_gem`) usam a numeração do PoB2 (a de `calc_stats.full_dps`), e o `index` e o `main` de `list_skills` usam a
-    do arquivo. Nessas builds os dois podem divergir: fica como pendência, fora desta decisão.
-  - O Full DPS de build do zero sai da lista de pendentes: o dono decidiu em 2026-12-20.
+  - **Observado também (já existia antes desta mudança; resolvido em 2026-12-21, branch
+    `gucarvalho19/numeracao-grupos`):** numa build importada, o arquivo e o PoB2 podiam numerar os grupos diferente,
+    porque o PoB2 junta, cria e tira grupos ao calcular. `list_skills` e `get_build_summary` davam `index` e `main` na
+    numeração do arquivo, e as mudanças do laboratório (`set_main_skill`, `set_full_dps`, `set_gem`, `remove_gem`,
+    `remove_skill_group`), `simulate_gem_swap`, `optimize_supports` e `calc_stats.full_dps` usavam a do PoB2.
+    - **Observado na `main` (`8ed2a13`), igual no PoB2 0.26.0 e no 0.27.0:** na Deadeye das fixtures, o arquivo tem 18
+      grupos e o PoB2 calcula 15. `list_skills` marcava como principal o grupo 6 (Eternal Rage), enquanto a principal
+      era a Lightning Spear; `set_main_skill` com o número 1 de `list_skills` (Spear Throw) tornava principal o
+      Called Shots, e o 7 (Lightning Spear) o Herald of Thunder; 16 a 18 eram recusados. Na Witchhunter, 13 no arquivo
+      e 12 no PoB2. Também na Stormweaver (16 e 13), Titan (7 e 8) e Minions (11 e 9).
+    - **Como o PoB2 renumera (`Modules/CalcSetup.lua` das duas versões):** um grupo dado por item ou passiva vai para o
+      grupo do jogador com a mesma skill (o do jogador recebe a fonte e os suportes do outro, e o outro sai); os
+      ataques padrão da arma ganham grupo novo; grupo com fonte que não está mais na build sai. Com dois grupos do
+      jogador da mesma skill, a troca leva dois cálculos: na Deadeye o grupo 1 do arquivo pega o ataque padrão "Spear
+      Throw" no primeiro cálculo e, no segundo, o grupo 4 do arquivo o toma e recebe os suportes do 1.
+    - **Decisão (pela evidência):** o número de um grupo é a posição dele na lista que o PoB2 calcula, em toda
+      ferramenta e em toda mudança. Motivos: todas as mudanças, o Full DPS (linhas e marcas), os suportes, o plano e
+      o marco já usavam essa numeração; a revisão que o laboratório grava é escrita pelo próprio PoB2 (`SaveDB`), com
+      os grupos nessa ordem; os números guardados (mudanças gravadas que o merge reaplica, candidatos de experimento,
+      `extra.full_dps.marks`, grupos do plano) foram todos gravados nela. Um id estável por conteúdo foi descartado:
+      quebra quando a mudança altera o grupo e pediria conversão dos dados salvos.
+    - **Grupo do arquivo que o PoB2 não calcula:** a ponte numera os grupos que `SkillsTab:LoadSkill` lê, na ordem do
+      arquivo, antes de qualquer cálculo (`copilot_bridge.lua`, `skill_groups`; nada disso vai para a build). O grupo
+      que não chega à lista calculada aparece no fim de `list_skills` e `get_build_summary` com `loaded: false`,
+      `index: 'file:N'` (posição no arquivo), `file_position` e `not_loaded.reason` (`MERGED`, com `merged_into`;
+      `SOURCE_GONE`; `DROPPED`): campos, não texto (D21). Mudança dirigida a ele é recusada (`GROUP_NOT_LOADED`, com o
+      motivo; `GROUP_REF_LOADED` com `use` quando aquela posição do arquivo é calculada com outro número), nunca
+      aplicada em outro grupo; `simulate_gem_swap` e `optimize_supports` recusam igual. O grupo dado por item, passiva
+      ou ataque padrão continua com `granted_by`. A tela mostra "fora do cálculo" e o motivo.
+    - **Dados salvos:** nenhuma conversão. Uma build importada, uma revisão do laboratório com principal e Full DPS
+      pedido, uma build do zero com marcas e um experimento gravados pelo código da `main`, abertos pelo código novo
+      (PoB2 0.26.0 e 0.27.0): a revisão do laboratório, as marcas e os resultados do experimento leem igual; promover o
+      candidato põe a gema no mesmo grupo medido (Lightning Spear) e o merge `reapply` põe a principal no mesmo grupo
+      (Ghost Dance). Só `list_skills` da revisão importada muda, que era o defeito.
+    - **Números:** as cinco fixtures dão o mesmo dano principal, Full DPS, DPS combinado e antes/depois de uma
+      mudança do laboratório antes e depois, nas duas versões. Testes: `test:copilot-scenarios-engine` (Deadeye e
+      Witchhunter, grupo a grupo) e `test:copilot-core`.
+  - O Full DPS de build do zero sai da lista de pendentes: o dono decidiu em 2026-12-20. A numeração dos grupos (antigo
+    item (e)) também sai: resolvida acima.
 - **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por
   confirmação; (b) a regra prática dos pontos de ascendência, ou pedir sempre ao jogador; (c) o cenário parte das
   chaves `pob_config` já salvas na configuração de simulação global (hoje parte; a alternativa é ignorá-las);
-  (d) cenário com alguma linha não lida aparece como "não verificado" mesmo com os números das linhas lidas;
-  (e) a numeração dos grupos entre o arquivo e o PoB2 em builds importadas com grupos dados por item ou passiva (acima).
+  (d) cenário com alguma linha não lida aparece como "não verificado" mesmo com os números das linhas lidas.
 
 ## D36: PoB2 gerenciado pelo app: o motor de cálculo baixado do repositório oficial (feita na branch `gucarvalho19/pob-gerenciado`, 2026-12-20; merge na `main` depende do usuário)
 

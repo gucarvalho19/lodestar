@@ -461,7 +461,7 @@ function createScenarios({ engine, store, lab, now = () => new Date(), log = () 
           continue;
         }
         if (r.unresolved.length || !r.ops.length) {
-          Object.assign(cell, { status: 'invalid', reasons: r.unresolved.map((u) => `#${u.index} ${u.type}${u.node ? ` '${u.node}'` : ''}: ${u.reason}`) });
+          Object.assign(cell, { status: 'invalid', reasons: r.unresolved.map((u) => `#${u.index} ${u.type}${u.node ? ` '${u.node}'` : ''}${u.group !== undefined ? ` group ${u.group}` : ''}: ${u.reason}${u.detail && u.group !== undefined ? ` (${u.detail})` : ''}`) });
           continue;
         }
         try {

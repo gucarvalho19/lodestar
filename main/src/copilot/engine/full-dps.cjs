@@ -52,50 +52,7 @@ function picture(fd) {
     ...(r.damage_reason ? { damage_reason: r.damage_reason } : {}),
   }));
   const entries = (Array.isArray(fd.entries) ? fd.entries : []).map((e) => ({ name: e.name || '', dps: round1(e.dps), count: e.count ?? null }));
-  const out = { groups, counted: groups.filter((g) => g.included && g.enabled).map((g) => g.group), entries };
-  // The gem names of each group (its label when it has none), only to line the rows up with the build file (alignTo);
-  // left out of tool answers.
-  Object.defineProperty(out, 'gems', { value: fd.groups.map((r) => (Array.isArray(r.gems) ? r.gems.map(String) : [])), enumerable: false });
-  return out;
-}
-
-/**
- * The picture's rows lined up with the skill groups of the build file (list_skills, get_build_summary). PoB2 adds and
- * drops the groups an item or a passive grants when it loads and calculates, so the file can have a group the
- * calculation does not (or the other way round) and number the next ones differently. A row goes with the file group of
- * the same number when both have the same gems (by name; the label for a group without gems), else with the first unused
- * row that has, else with the first unused row that starts with the same gem; null when PoB2 has no such group in the
- * calculation.
- */
-function alignTo(pic, fileGroups) {
-  const rows = Array.isArray(pic?.groups) ? pic.groups : [];
-  const gems = Array.isArray(pic?.gems) ? pic.gems : null;
-  const files = Array.isArray(fileGroups) ? fileGroups : [];
-  if (!gems) return files.map((_, i) => rows.find((r) => r.group === i + 1) || null);
-  const namesOf = (g) => {
-    const names = (Array.isArray(g?.gems) ? g.gems : []).map((x) => String(x?.name || '')).filter(Boolean);
-    return names.length ? names : g?.label ? [String(g.label)] : [];
-  };
-  const fileKeys = files.map(namesOf);
-  const full = (names) => names.join('\n');
-  const used = new Set();
-  const out = files.map((_, i) => {
-    if (rows[i] && fileKeys[i].length && full(gems[i] || []) === full(fileKeys[i])) {
-      used.add(i);
-      return rows[i];
-    }
-    return undefined;
-  });
-  const take = (i, same) => {
-    if (out[i] !== undefined || !fileKeys[i].length) return;
-    const j = gems.findIndex((k, n) => !used.has(n) && same(k, fileKeys[i]));
-    if (j < 0) return;
-    used.add(j);
-    out[i] = rows[j];
-  };
-  files.forEach((_, i) => take(i, (k, f) => full(k) === full(f)));
-  files.forEach((_, i) => take(i, (k, f) => k.length > 0 && k[0] === f[0]));
-  return out.map((row) => row || null);
+  return { groups, counted: groups.filter((g) => g.included && g.enabled).map((g) => g.group), entries };
 }
 
 /** One warning per group counted on request that PoB2 measures no damage for: it adds nothing to the sum. */
@@ -110,4 +67,4 @@ function warnings(pic) {
     );
 }
 
-module.exports = { REASONS, marksOf, withMarks, picture, alignTo, warnings };
+module.exports = { REASONS, marksOf, withMarks, picture, warnings };

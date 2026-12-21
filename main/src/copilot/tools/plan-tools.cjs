@@ -37,7 +37,7 @@ function createTools() {
       inputSchema: obj({
         build: BUILD,
         revision: REVISION,
-        group: { type: 'integer', minimum: 1, maximum: 200, description: 'Socket group index (see list_skills). Default: the main skill group.' },
+        group: { type: ['integer', 'string'], minimum: 1, maximum: 200, pattern: '^file:[0-9]{1,4}$', description: 'Skill group index from list_skills (a file:N group is not calculated by PoB2 and is refused). Default: the main skill group.' },
         objective: { ...OBJECTIVE, description: 'What to rank by (default damage).' },
         max_candidates: { type: 'integer', minimum: 1, maximum: 600, description: 'Most single supports to simulate (default 300: usually all compatible ones).' },
         max_supports: { type: 'integer', minimum: 1, maximum: 10, description: 'Support sockets the skill gem has (default 5). With fewer supports than this, candidates are added; otherwise they replace the weakest.' },

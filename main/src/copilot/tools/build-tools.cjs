@@ -6,7 +6,7 @@
  */
 const { CopilotError, CODES } = require('../errors.cjs');
 const { parseItem } = require('../../pob/pob-build-data.cjs');
-const fullDps = require('../engine/full-dps.cjs');
+const skillGroups = require('../engine/skill-groups.cjs');
 
 const MAIN_SLOTS = ['Weapon 1', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt'];
 const VERDICT_ORDER = { MEANINGFUL_UPGRADE: 0, MINOR_UPGRADE: 1, SIDEGRADE: 2, UNCERTAIN: 3, MINOR_DOWNGRADE: 4, MEANINGFUL_DOWNGRADE: 5, NOT_VIABLE: 6, NOT_EVALUATED: 7 };
@@ -39,10 +39,14 @@ function mainSkillName(info = {}) {
 }
 
 /** Whether PoB2 counts each skill group of the file in Full DPS and why (engine/full-dps.cjs); null where unknown. */
-function fullDpsOfGroups(snap, fileGroups) {
-  return fullDps.alignTo(snap.full_dps, fileGroups).map((g) =>
-    g ? { included: g.included, reason: g.reason, ...(typeof g.deals_damage === 'boolean' ? { deals_damage: g.deals_damage } : {}), ...(g.damage_reason ? { damage_reason: g.damage_reason } : {}) } : null,
-  );
+/**
+ * A tool's `group` argument: a group number from list_skills. A `file:N` reference (a group of the build file PoB2 does
+ * not calculate) or anything else is refused with the reason, never sent to another group.
+ */
+function groupArg(snap, value) {
+  const why = skillGroups.refusal(value, snap.skill_groups);
+  if (why) throw new CopilotError(CODES.INVALID_ARGS, why.message, { reason: why.reason, group: why.group, ...(why.not_loaded ? { not_loaded: why.not_loaded } : {}), ...(why.use ? { use: why.use } : {}) });
+  return value;
 }
 
 function buildRef(snap) {
@@ -260,19 +264,8 @@ function createTools() {
         const engine = engineOf(ctx);
         const snap = await engine.snapshot(args.build, { revision: args.revision, withTree: true });
         const facts = engine.xmlFacts(snap.build.id, { revision: snap.revision.id });
-        const skillSet = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { groups: [] };
-        const mainIndex = snap.info.main_socket_group;
-        const inFullDps = fullDpsOfGroups(snap, skillSet.groups);
-        const groups = skillSet.groups.map((g, i) => ({
-          index: i + 1,
-          label: cleanLabel(g.label) || null,
-          main: i + 1 === mainIndex,
-          enabled: g.enabled,
-          granted_by: g.source || null,
-          skills: g.gems.filter((x) => !x.support).map((x) => x.name),
-          supports: g.gems.filter((x) => x.support).map((x) => x.name),
-          full_dps: inFullDps[i],
-        }));
+        // The groups as PoB2 calculates them (skill-groups.cjs): the numbers every other tool and change takes.
+        const groups = skillGroups.rows(snap.skill_groups, snap.full_dps, { brief: true });
         const items = {};
         for (const e of snap.equipment) if (e.equipped) items[e.slot] = itemBrief(e);
         const tree = snap.tree || {};
@@ -301,7 +294,7 @@ function createTools() {
             skill_sets: facts.skillSets.map((s) => ({ id: s.id, title: s.title, active: s.active, groups: s.groups.length })),
           },
           notes_excerpt: facts.notes ? facts.notes.slice(0, 600) : null,
-        });
+        }, skillGroups.warnings(snap.skill_groups));
       },
     },
     {
@@ -510,26 +503,18 @@ function createTools() {
     },
     {
       name: 'list_skills',
-      description: 'Skill groups of a build (active skill set): index, label, whether it is the main skill, enabled, what grants it (item/passive), active skills and supports with level and quality, and `full_dps` (whether PoB2 counts the group in Full DPS and why: main, not_main, explicit, imported, item). A gem with unrecognized: true is not in this PoB2 version (renamed, merged or removed in the game data) and counts for nothing. The index is the one simulate_gem_swap uses.',
+      description:
+        "Skill groups of a build (active skill set), numbered as PoB2 calculates them: `index` is the group number every change (set_gem, remove_gem, set_main_skill, set_full_dps, remove_skill_group), simulate_gem_swap, optimize_supports and calc_stats.full_dps use. Each group: label, whether it is the main skill, enabled, what grants it (granted_by: item, passive or default attack), active skills and supports with level and quality, and `full_dps` (whether PoB2 counts the group in Full DPS and why: main, not_main, explicit, imported, item). A gem with unrecognized: true is not in this PoB2 version (renamed, merged or removed in the game data) and counts for nothing. Groups of the build file that PoB2 does not calculate come last with loaded: false, index 'file:<position in the file>' and not_loaded.reason (MERGED: folded into group not_loaded.merged_into; SOURCE_GONE: the item or passive is not in the build; DROPPED): no change can target them.",
       inputSchema: obj({ build: BUILD, revision: REVISION }),
       timeoutMs: 240_000,
       async handler(args, ctx) {
         const engine = engineOf(ctx);
         const snap = await engine.snapshot(args.build, { revision: args.revision });
+        const groups = skillGroups.rows(snap.skill_groups, snap.full_dps);
+        if (!groups) throw new CopilotError(CODES.ENGINE_ERROR, 'PoB2 did not return the skill group list of this build.', { reason: 'skill-groups-unavailable' });
         const facts = engine.xmlFacts(snap.build.id, { revision: snap.revision.id });
-        const set = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { groups: [], id: null, title: '' };
-        const unknown = new Set((snap.unrecognized_gems || []).map((u) => `${u.group}:${u.gem_index}`));
-        const inFullDps = fullDpsOfGroups(snap, set.groups);
-        const groups = set.groups.map((g, i) => ({
-          index: i + 1,
-          label: cleanLabel(g.label) || null,
-          main: i + 1 === snap.info.main_socket_group,
-          enabled: g.enabled,
-          granted_by: g.source || null,
-          gems: g.gems.map((x, j) => ({ gem_index: j + 1, name: x.name, support: x.support, level: x.level, quality: x.quality, enabled: x.enabled, ...(unknown.has(`${i + 1}:${j + 1}`) ? { unrecognized: true } : {}) })),
-          full_dps: inFullDps[i],
-        }));
-        return envelope(snap, { skill_set: { id: set.id, title: set.title }, main_skill: mainSkillName(snap.info), groups });
+        const set = facts.skillSets.find((s) => s.active) || facts.skillSets[0] || { id: null, title: '' };
+        return envelope(snap, { skill_set: { id: set.id, title: set.title }, main_skill: mainSkillName(snap.info), groups }, skillGroups.warnings(snap.skill_groups));
       },
     },
     {
@@ -654,7 +639,7 @@ function createTools() {
       inputSchema: obj(
         {
           build: BUILD,
-          group: { type: 'integer', minimum: 1, maximum: 200, description: 'Skill group index from list_skills.' },
+          group: { type: ['integer', 'string'], minimum: 1, maximum: 200, pattern: '^file:[0-9]{1,4}$', description: 'Skill group index from list_skills (a file:N group is not calculated by PoB2 and is refused).' },
           gem_index: { type: 'integer', minimum: 1, maximum: 20, description: 'Gem to replace (from list_skills). Omit to add a gem.' },
           new_gem: { type: 'string', minLength: 2, maxLength: 80, description: 'Gem name, e.g. "Martial Tempo" or "Elemental Focus".' },
           level: { type: 'integer', minimum: 1, maximum: 40 },
@@ -666,6 +651,7 @@ function createTools() {
       async handler(args, ctx) {
         const engine = engineOf(ctx);
         const snap = await engine.snapshot(args.build, {});
+        groupArg(snap, args.group);
         const out = await engine.lua('gem_swap_eval', { group: args.group, gem_index: args.gem_index, new_gem: args.new_gem, level: args.level, quality: args.quality }, { build: snap.build.id });
         const r = out.result;
         const primary = primaryDelta(engine, snap.info, r.before, r.after);

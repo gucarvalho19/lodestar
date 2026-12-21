@@ -56,11 +56,24 @@ export interface BuildRef {
   revision: string;
 }
 
+/**
+ * Why a skill group of the build file is not calculated by PoB2 (D35 item e). MERGED: PoB2 folded it into group
+ * `merged_into`. SOURCE_GONE: the item or passive that grants it is not in the build. DROPPED: PoB2 did not keep it.
+ */
+export interface NotLoaded {
+  reason: 'MERGED' | 'SOURCE_GONE' | 'DROPPED' | (string & {});
+  merged_into?: number;
+}
+
+/** `index` is PoB2's group number; a group of the file PoB2 does not calculate has `loaded: false` and index `file:<position>`. */
 export interface SkillGroup {
-  index: number;
+  index: number | `file:${number}`;
   label: string | null;
   main: boolean;
   enabled: boolean;
+  loaded?: boolean;
+  file_position?: number;
+  not_loaded?: NotLoaded;
   granted_by: string | null;
   skills: string[];
   supports: string[];

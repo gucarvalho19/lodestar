@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n/i18n';
 import { useTool } from '@/lib/query';
 import type { BuildSummary } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
-import { slotText, versionLabel } from './engine-text';
+import { notLoadedText, slotText, versionLabel } from './engine-text';
 import { usePobVersion } from './hooks';
 import { EmptyBox, SourceLine, ToolErrorState, WarningList } from './shared';
 import type { ListItems, ListSkills, SkillGem } from './types';
@@ -38,20 +38,28 @@ export function SkillsTab({ buildId }: { buildId: string }) {
             const actives = g.gems.filter((x) => !x.support);
             const supports = g.gems.filter((x) => x.support);
             return (
-              <li key={g.index} className={cn('flex flex-col gap-2 rounded-xl border bg-card p-3', g.main && 'border-primary/40', !g.enabled && 'opacity-60')}>
+              <li key={g.index} className={cn('flex flex-col gap-2 rounded-xl border bg-card p-3', g.main && 'border-primary/40', (!g.enabled || g.loaded === false) && 'opacity-60')}>
                 <div className="flex items-center gap-2">
                   {g.main && <StarIcon className="size-3.5 fill-primary text-primary" aria-label={t('ui.summary.mainSkill')} />}
                   <span className="min-w-0 flex-1 truncate font-medium">{actives.map((x) => x.name).join(' + ') || g.label || '—'}</span>
+                  {g.loaded === false && (
+                    <Badge variant="outline" className="border-warn/40 text-[0.625rem] text-warn">
+                      {t('build.skills.notLoaded')}
+                    </Badge>
+                  )}
                   {!g.enabled && (
                     <Badge variant="outline" className="text-[0.625rem]">
                       {t('ui.summary.disabled')}
                     </Badge>
                   )}
-                  <span className="font-mono text-[0.6875rem] text-subtle-foreground">#{g.index}</span>
+                  <span className="font-mono text-[0.6875rem] text-subtle-foreground">
+                    {g.loaded === false && g.file_position != null ? t('build.skills.filePosition', { n: g.file_position }) : `#${g.index}`}
+                  </span>
                 </div>
                 {(g.label || g.granted_by) && (
                   <p className="text-xs text-muted-foreground">{[g.label, g.granted_by && t('build.skills.grantedBy', { source: g.granted_by })].filter(Boolean).join(' · ')}</p>
                 )}
+                {g.not_loaded && <p className="text-xs text-warn">{notLoadedText(t, g.not_loaded)}</p>}
                 <table className="w-full text-[0.8125rem]">
                   <thead className="sr-only">
                     <tr>
