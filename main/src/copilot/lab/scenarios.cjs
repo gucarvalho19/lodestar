@@ -407,8 +407,9 @@ function createScenarios({ engine, store, lab, now = () => new Date(), log = () 
       created_at: iso(),
     };
     // Resolve each variant's changes once, on the base revision. An experiment's candidate names the skill groups of the
-    // experiment's base: measured on another base, each change goes to the same group there (lab.resolveRecordedOps, the
-    // rule of the diff and the merge) or the candidate's cells are invalid, never measured on another group.
+    // experiment's base, and the gems by their position there: measured on another base, each change goes to the same
+    // group and the same gem there (lab.resolveRecordedOps, the rule of the diff and the merge) or the candidate's cells
+    // are invalid, never measured on another group or another gem.
     for (const r of rows) {
       try {
         const from = r.experiment && exp.base.revision !== baseRev ? exp.base.revision : null;
@@ -420,6 +421,7 @@ function createScenarios({ engine, store, lab, now = () => new Date(), log = () 
           r.ops = sent.ops;
           r.unresolved = [...out.unresolved, ...sent.unresolved.map((u) => ({ ...u, index: out.positions[u.index - 1] }))].sort((x, y) => x.index - y.index);
           if (sent.moved.length) r.converted_groups = sent.moved.map((x) => ({ ...x, index: out.positions[x.index - 1] }));
+          if (sent.moved_gems.length) r.converted_gems = sent.moved_gems.map((x) => ({ ...x, index: out.positions[x.index - 1] }));
         }
       } catch (err) {
         if (!isCopilotError(err) || err.code !== CODES.INVALID_ARGS) throw err;
@@ -518,6 +520,8 @@ function createScenarios({ engine, store, lab, now = () => new Date(), log = () 
       if (r.hypothetical) v.hypothetical = r.hypothetical;
       // A candidate measured on another base than its experiment's: the changes whose group has another number here.
       if (r.converted_groups) v.converted_groups = r.converted_groups;
+      // ... and the changes whose gem sits at another position of its group here.
+      if (r.converted_gems) v.converted_gems = r.converted_gems;
     }
     run.reference = run.scenarios[0]?.name || null;
     if (stopped) run.warnings.push('TIME_LIMIT: the time limit stopped the matrix; the cells marked skipped were not measured.');

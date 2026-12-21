@@ -1589,9 +1589,117 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
       com grupos inventados). Falham no código da `main` (8 de 23 e 1 de 44) e passam no novo, nas duas versões.
     - **Visto e não corrigido aqui (fora do escopo):** o `gem_index` de `set_gem` e `remove_gem` gravados também é a
       posição da gema dentro do grupo; se o grupo do destino tiver outras gemas antes, a mudança reaplicada pode cair
-      em outra gema (**inferido** do código, não reproduzido). Uma mudança gravada que aponta para um grupo que o PoB2
-      só cria no recálculo (o de uma arma equipada pela mudança anterior da mesma lista) é recusada, não enviada a
-      outro grupo.
+      em outra gema (**inferido** do código, não reproduzido; reproduzido e resolvido no item seguinte). Uma mudança
+      gravada que aponta para um grupo que o PoB2 só cria no recálculo (o de uma arma equipada pela mudança anterior da
+      mesma lista) é recusada, não enviada a outro grupo.
+  - **`gem_index` gravado por posição, visto no PR #32 (2026-12-21, branch `gucarvalho19/gem-index`; verificação
+    pedida pelo dono).** Reproduzido no motor real, PoB2 0.26.0 (`F:\IA\Trabalhos\pob2-portable\v0.25.0`) e 0.27.0
+    (instalado pelo caminho gerenciado numa pasta de teste), com a Deadeye carregada por `fixtureBuild`; a saída da
+    `main` (`5591503`) foi igual nas duas versões (conferida com `diff`). Confirmou-se como defeito.
+    - **Observado na `main`:** o Herald of Ash da Deadeye (grupo 9) tem, em `r1`, `Herald of Ash, Swift Affliction
+      II, Magnified Area II, Fire Mastery, Acrimony`. Em todos os casos o grupo certo foi achado e a gema atingida foi
+      outra, sem erro nem aviso:
+      - a branch tira a gema da posição 3 (Magnified Area II) e o destino perdeu a da posição 2 (Swift Affliction II):
+        o merge `reapply` gravou `- Fire Mastery (group 9, Herald of Ash)`;
+      - a branch troca a gema da posição 3 por Elemental Focus, mesmo destino: `Fire Mastery -> Elemental Focus`;
+      - o destino tem uma gema a mais antes (a branch saiu de uma revisão sem a Swift Affliction II e tirou a Magnified
+        Area II, então na posição 2): saiu a Swift Affliction II;
+      - o destino trocou o suporte da posição 3 por Elemental Focus: saiu o Elemental Focus, que a branch nunca viu;
+      - promoção de candidato numa branch que andou: saiu a Fire Mastery; a matriz de cenários, com o mesmo candidato
+        em outra base, mediu `- Fire Mastery`.
+      Só quando a posição gravada passa do fim do grupo do destino o PoB2 recusava (`INVALID_GEM_INDEX`).
+    - **Regra da mesma gema** (`matchGems` em `main/src/copilot/engine/group-match.cjs`, usada por
+      `lab.resolveRecordedOps`, a função única de todos os caminhos que reaplicam): achado o mesmo grupo, a gema é
+      achada pelo que ela é, com as quatro regras do grupo um nível abaixo. (1) Identidade: o nome da gema; nomes
+      diferentes nunca são a mesma gema. (2) Com o mesmo nome mais de uma vez no grupo, vence o pareamento com mais
+      campos iguais (suporte ou não, nível, qualidade, ligada). (3) Empate com o mesmo número de gemas daquele nome dos
+      dois lados segue a ordem do grupo. (4) Fora isso a gema é ambígua, não é pareada, e a mudança é recusada.
+    - **De onde vem a identidade:** a mudança gravada só tem a posição. O nome da gema que estava nela é lido da
+      revisão em que a mudança foi gravada (o pai da revisão; a base do experimento, para um candidato), que nunca é
+      sobrescrita. As listas de gemas da origem e do destino são seguidas mudança a mudança, como as de grupos:
+      `set_gem` troca no lugar ou acrescenta no fim e `remove_gem` tira e desloca as seguintes (`lab_op` em
+      `copilot_bridge.lua`), então a posição de uma mudança vale para o grupo como as anteriores da mesma lista o
+      deixaram. A gema que uma mudança anterior pôs no grupo (na mesma lista, ou na revisão anterior de um `reapply`
+      encadeado) é a que ela pôs, mesmo que o destino já tenha outra com o mesmo nome.
+    - **Por que é confiável** (observado no código do PoB2; as linhas que mexem em `gemList` em
+      `Classes/SkillsTab.lua` e `Modules/CalcSetup.lua` são idênticas na 0.26.0 e na 0.27.0, conferido com `diff`):
+      - uma gema de um grupo não tem identificador próprio. `LoadSkill` lê e `Save` grava as gemas na ordem da
+        lista, com `nameSpec`, `gemId` e `skillId`; o próprio PoB2 decide "o grupo já tem esta gema" por esses
+        campos (`socketGroupHasGem` em `CalcSetup.lua`);
+      - o PoB2 não reordena as gemas de um grupo: acrescenta no fim, troca no lugar e remove com `t_remove`, que
+        desloca as seguintes; a única ordenação de gemas (`t_sort` em `Classes/GemSelectControl.lua`) é a da lista de
+        escolha, não a do grupo. Por isso a posição não identifica a gema entre duas revisões, e a ordem serve para
+        desempatar gemas de mesmo nome;
+      - o nome é o que a lista de grupos do PoB2 já devolve e o que o `set_gem` recebe. Em `Data/Gems.lua`, 13 nomes
+        aparecem em mais de uma das 1.247 gemas (0.26.0; 13 em 1.248 na 0.27.0): ataques padrão por tipo de arma
+        (Mace Strike, Parry), Unleash skill e suporte, a Spark de um item único. Num mesmo grupo caem na regra 2 (o
+        campo suporte separa a skill do suporte) ou na 4, nunca num palpite.
+    - **Duas gemas iguais no mesmo grupo:** com as duas dos dois lados, a primeira é a primeira e a segunda é a
+      segunda (regra 3). Como são iguais em todos os campos que o PoB2 devolve, a mudança cai numa gema indistinguível
+      da original e o grupo fica com as mesmas gemas qualquer que seja o par. Com as duas de um lado e uma só do outro
+      não há como saber qual das duas sobrou: `GEM_AMBIGUOUS`, recusado.
+    - **Contrato (D21: códigos e campos; a tela escreve):** a recusa é a do PR #31 (`CONFLICT`, `details.reason:
+      'changes-not-applied'`, nada gravado, nem branch). A mudança entra em `failed` com `status: 'unresolved'` e
+      `reason` `GEM_NOT_IN_TARGET` (o grupo do destino não tem mais aquela gema: removida ou trocada),
+      `GEM_AMBIGUOUS` (tem mais de uma que pode ser ela; com `candidates`, as posições no grupo do destino) ou
+      `INVALID_GEM_INDEX` (o grupo da origem não tinha gema naquela posição), mais `revision`, `group` (o número
+      gravado), `skill`, `granted_by`, `gem` (o nome da gema em que a mudança foi gravada), `gem_index` (a posição
+      gravada) e `target_group` (o número do mesmo grupo no destino). Quando a posição muda, a resposta do merge e da
+      promoção traz `converted_gems` (`index`, `revision`, `op`, `group` no destino, `gem`,
+      `gem_index_recorded`, `gem_index`), ao lado de `converted_groups`; na matriz, a linha do candidato traz
+      `converted_gems` e, sem a gema, a célula fica `invalid`. A tela não mudou: `err.changes-not-applied` já cobre
+      a recusa. O prompt ganhou uma frase.
+    - **Com o código novo** (igual nas duas versões): os três primeiros casos gravam `- Magnified Area II`,
+      `Magnified Area II -> Elemental Focus` e `- Magnified Area II`, com `converted_gems` 3 -> 2, 3 -> 2 e
+      2 -> 3; o destino que trocou o suporte é recusado com `GEM_NOT_IN_TARGET` (`gem: 'Magnified Area II'`,
+      `gem_index: 3`, `group: 9`, `target_group: 9`, `skill: 'Herald of Ash'`) e fica como estava; a promoção tira
+      a Magnified Area II e a matriz mede `- Magnified Area II`.
+    - **Dados salvos:** nenhuma conversão e nenhuma revisão reescrita. A posição gravada é convertida na leitura, a
+      partir da revisão de origem; a revisão que o merge grava registra a posição já convertida. Observado nas duas
+      versões: uma pasta de dados gravada pelo código da `main` (branch com `remove_gem` na posição 3, destino sem a
+      gema da posição 2, e um experimento com o mesmo candidato) foi lida pelo código novo: o merge e a promoção
+      tiraram a Magnified Area II (com a `main`, a mesma pasta tira a Fire Mastery), e a mudança gravada na revisão de
+      origem continuou `{ op: 'remove_gem', group: 9, gem_index: 3 }`.
+    - **Expectativa que mudou num teste do PR #31:** o caso "promoção e merge que aplicam de novo também são tudo ou
+      nada" aplica de novo um `remove_gem` da última gema numa branch que já a tirou. A recusa continua, com
+      `would_apply` igual; o motivo passou de `failed` / `INVALID_GEM_INDEX` (do PoB2: não há gema naquela posição)
+      para `unresolved` / `GEM_NOT_IN_TARGET` (a gema da mudança não está mais no grupo), decidido antes de chamar o
+      PoB2. Os oito casos do PR #32 passam sem mudança de expectativa.
+    - **Outros índices posicionais gravados e reusados em outra revisão:**
+      - `set_gem` sem `gem_index` (acrescentar): não nomeia posição; vai para o fim do mesmo grupo. Sem defeito.
+      - `add_skill_group` (`gems`): a lista inteira de um grupo novo, sem referência a posição existente. Sem defeito.
+      - número de grupo (`set_gem`, `remove_gem`, `set_main_skill`, `set_full_dps`, `remove_skill_group`):
+        resolvido no PR #32.
+      - passivas (`allocate_passive`, `deallocate_passive`): gravadas pelo id do nó na árvore do PoB2, não por
+        posição. Sem defeito.
+      - itens (`equip_item`, `unequip_item`): pelo nome do slot (`Weapon 1`, `Ring 2`) e pelo texto inteiro do
+        item; nenhum índice de item é gravado (o id que o PoB2 dá ao item fica só no arquivo da própria revisão). Sem
+        defeito.
+      - configuração (`set_config`) pela chave; modificadores hipotéticos (`custom_modifiers`) pelo texto das
+        linhas e pelo modo; `set_level` e `set_ascendancy` por valor e nome. Sem defeito.
+      - marcas de Full DPS (`extra.full_dps.marks`, `ordinal` entre os grupos do jogador): só voltam ao arquivo da
+        mesma revisão e são conferidas pela skill (PR #32). Sem defeito.
+      - plano de progressão (`gems.groups[].group`) e gemas não reconhecidas (`group`, `gem_index` em
+        `unrecognized_gems`): exibição da revisão em que foram calculados, nada reaplicado. Sem defeito.
+      - `optimize_supports` e `simulate_gem_swap` (`gem_index`): argumento e resposta da mesma chamada, na revisão
+        pedida; nada fica gravado. Sem defeito.
+      - notas do jogador e cenários salvos: não guardam grupo nem gema. Sem defeito.
+    - **Números e dados salvos:** nas cinco fixtures, o dano principal, o Full DPS, os grupos listados, o "e se" do
+      laboratório (nível 95), a revisão gravada (um suporte a menos e nível 90), o diff dela contra `r1` e um merge
+      `reapply` sobre uma `main` com outra mudança deram o mesmo resultado, byte a byte, com o código da `main` e o
+      novo, nas duas versões.
+    - **Testes:** `test:copilot-lab-engine` (cinco casos novos na Deadeye: destino que perdeu e que ganhou uma gema
+      antes de N, com `remove_gem` e `set_gem`; gema trocada no destino recusada sem gravar, também com outra mudança
+      que se aplicaria; duas gemas iguais, com a ordem e com o ambíguo; duas revisões encadeadas em que a gema posta
+      na primeira é trocada na segunda; promoção numa branch que andou e matriz em outra base) e `-core` (a regra e
+      `resolveRecordedOps` com grupos inventados). No código da `main` falham 6 de 28 no `-lab-engine` (os cinco
+      novos e o do PR #31 com o motivo novo) e 1 de 45 no `-core`; no novo passam, nas duas versões.
+    - **Desconhecido / não coberto:** a origem é lida com o PoB2 de agora; uma revisão gravada com uma versão do PoB2
+      que montava aquele grupo de outro jeito pode ter outra gema naquela posição hoje (vale também para o número do
+      grupo, desde o PR #32). Se a ordem das gemas iguais dentro de um grupo muda algum número do PoB2 não foi medido.
+    - **Visto e não corrigido aqui (fora do escopo):** a lista de mudanças de uma revisão no grafo de versões
+      (`change_list` de `list_build_branches`) descreve um `remove_gem` gravado como `- gem N` e uma troca como
+      `+ gema`, sem o nome da gema que saiu: a mudança gravada não guarda esse nome (só a resposta da gravação o tem).
   - O Full DPS de build do zero sai da lista de pendentes: o dono decidiu em 2026-12-20. A numeração dos grupos (antigo
     item (e)) também sai: resolvida acima.
 - **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por

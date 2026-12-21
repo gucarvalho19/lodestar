@@ -246,7 +246,39 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
 
   // ---- recorded changes applied on another revision ----------------------------------------------------------------------
   const GROUP_OPS = new Set(['set_gem', 'remove_gem', 'set_main_skill', 'set_full_dps', 'remove_group']);
+  const GEM_OPS = new Set(['set_gem', 'remove_gem']);
   const normName = (s) => String(s ?? '').trim().toLowerCase();
+  const finite = (v) => (Number.isFinite(v) ? v : null);
+  /** A gem of a skill group picture, as the gem lists below follow it. */
+  const gemOf = (g) => ({ name: String(g?.name ?? ''), support: !!g?.support, level: finite(g?.level), quality: finite(g?.quality), enabled: g?.enabled !== false });
+  /** A gem a recorded change puts in a group: one object for the source's list and the target's, so it is the same gem in both. */
+  const madeGem = (name, level, quality) => ({ name: String(name ?? ''), level: finite(level), quality: finite(quality), enabled: true, made: true });
+
+  /**
+   * The gems of a group of a step's parent, when that parent is the step before it as PoB2 saved it: the same gems in
+   * the same places as the list followed through that step. A gem one of its changes put there keeps its identity (the
+   * object the target's list holds too), now with the fields PoB2 gave it. A list PoB2 changed when it calculated the
+   * revision is read anew, and its gems are found by name.
+   */
+  function carryGems(followed, gems) {
+    const fresh = (gems || []).map(gemOf);
+    if (!followed || followed.length !== fresh.length || !followed.every((x, k) => x.made || normName(x.name) === normName(fresh[k].name))) return fresh;
+    return followed.map((x, k) => (x.made ? Object.assign(x, fresh[k]) : fresh[k]));
+  }
+
+  /**
+   * The gem at position `k` (1-based) of the source's list `from`, in the target's list `to` of the same group
+   * (engine/group-match.cjs matchGems): { at } (0-based position in `to`) or { reason }, with the gem when it exists.
+   */
+  function sameGem(from, to, k) {
+    const gem = from[k - 1];
+    if (!gem) return { reason: 'INVALID_GEM_INDEX' };
+    const m = groupMatch.matchGems(from, to);
+    const pair = m.pairs.find(([i]) => i === k - 1);
+    if (pair) return { at: pair[1], gem };
+    const doubt = m.ambiguous.find((x) => x.a.includes(k - 1));
+    return doubt ? { reason: 'GEM_AMBIGUOUS', gem, candidates: doubt.b.map((j) => j + 1) } : { reason: 'GEM_NOT_IN_TARGET', gem };
+  }
 
   /**
    * Changes recorded on one revision (the revisions of a branch, an experiment candidate) name skill groups by that
@@ -255,20 +287,30 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
    * group), GROUP_AMBIGUOUS (it has more than one group that could be it: `candidates`), SKILL_GROUPS_UNAVAILABLE (PoB2
    * did not list the groups of one side). Saved revisions are never rewritten: the numbers are converted here, on read.
    *
+   * A set_gem or remove_gem also names its gem by the position it had in the group on that revision (`gem_index`). In
+   * the group found on the target it goes to the same gem (matchGems: its name; with the name more than once, the
+   * fields and then the order), wherever that gem sits there, or is not applied: GEM_NOT_IN_TARGET (the group has no
+   * such gem there), GEM_AMBIGUOUS (it has more than one that could be it: `candidates`, gem positions in the target's
+   * group), INVALID_GEM_INDEX (the source's group had no gem at that position). The gem a recorded position names is
+   * read from the revision the change was recorded on; the gem lists of both sides are followed change by change like
+   * the group lists (set_gem replaces in place or appends, remove_gem takes one out), and a gem an earlier change of the
+   * list put in the group is the one it put there.
+   *
    * `steps`: [{ revision, parent, ops }] in the order they are applied; `parent` is the revision the ops were first
    * applied on. The ops of one call run in order with no calculation in between (copilot_bridge.lua apply_changes):
    * add_group appends a group and remove_group takes one out, nothing else moves the list, so both lists are followed
    * op by op. A step whose parent is the step before it is followed through the source branch: its parent's groups are
    * matched with the previous step's parent's, and a group made by the previous step's add_group is the one it made.
-   * Returns { ops, positions, revisions, unresolved, moved }: the ops to send (group numbers of the target), the number
-   * of each in the whole recorded list, the revision each was recorded in, the ones that cannot go anywhere (by their
-   * number in the list), and the ones whose group number changed.
+   * Returns { ops, positions, revisions, unresolved, moved, moved_gems }: the ops to send (group numbers and gem
+   * positions of the target), the number of each in the whole recorded list, the revision each was recorded in, the
+   * ones that cannot go anywhere (by their number in the list), the ones whose group number changed and the ones whose
+   * gem position changed.
    */
   async function resolveRecordedOps({ build, steps, target }) {
     const flat = steps.flatMap((s) => s.ops.map((op) => ({ op, step: s })));
     const named = flat.some((x) => GROUP_OPS.has(x.op.op));
     if (!named || (steps.length === 1 && steps[0].parent === target)) {
-      return { ops: flat.map((x) => x.op), positions: flat.map((_, i) => i + 1), revisions: flat.map((x) => x.step.revision || null), unresolved: [], moved: [] };
+      return { ops: flat.map((x) => x.op), positions: flat.map((_, i) => i + 1), revisions: flat.map((x) => x.step.revision || null), unresolved: [], moved: [], moved_gems: [] };
     }
     const pictures = new Map();
     const pictureOf = async (rev) => {
@@ -276,25 +318,31 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       return pictures.get(rev);
     };
     const dstPic = await pictureOf(target);
-    // The target's list as the ops change it: one token per group; add_group pushes, remove_group splices.
-    const dst = (dstPic?.groups || []).map((g) => ({ group: g }));
+    // The target's list as the ops change it: one token per group; add_group pushes, remove_group splices. Each token
+    // holds the group's gems the same way: set_gem replaces or pushes, remove_gem splices.
+    const dst = (dstPic?.groups || []).map((g) => ({ group: g, gems: (g.gems || []).map(gemOf) }));
     const dstToken = new Map(dst.map((t) => [t.group.index, t]));
     const ops = [];
     const positions = [];
     const revisions = [];
     const unresolved = [];
     const moved = [];
+    const movedGems = [];
     let prev = null;
     let at = 0;
     for (const step of steps) {
       const pic = await pictureOf(step.parent);
       const token = new Map(); // group number in the step's parent -> token of the target's list
       const ambiguous = new Map(); // group number in the step's parent -> tokens it could be
+      const carried = new Map(); // group number in the step's parent -> its gems, followed through the step before
       if (pic && dstPic && prev && prev.revision === step.parent && prev.pic) {
         const m = groupMatch.matchGroups(prev.pic.groups, pic.groups);
+        const gemsAt = (j) => pic.groups.find((x) => x.index === j)?.gems;
         for (const p of m.pairs) {
           if (prev.token.has(p.a)) token.set(p.b, prev.token.get(p.a));
           else if (prev.ambiguous.has(p.a)) ambiguous.set(p.b, prev.ambiguous.get(p.a));
+          const before = prev.origin.find((x) => x.index === p.a);
+          if (before) carried.set(p.b, carryGems(before.gems, gemsAt(p.b)));
         }
         for (const am of m.ambiguous) for (const j of am.b) ambiguous.set(j, am.a.flatMap((i) => (prev.token.has(i) ? [prev.token.get(i)] : [])));
         // A group the previous step's parent did not have: one its add_group made, found by its skill. add_group makes
@@ -308,6 +356,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
           if (same.length === 1) {
             token.set(j, same[0]);
             free.splice(free.indexOf(same[0]), 1);
+            const before = prev.origin.find((x) => x.token === same[0]);
+            if (before) carried.set(j, carryGems(before.gems, g.gems));
           }
         }
       } else if (pic && dstPic) {
@@ -315,7 +365,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         for (const p of m.pairs) token.set(p.a, dstToken.get(p.b));
         for (const am of m.ambiguous) for (const i of am.a) ambiguous.set(i, am.b.map((j) => dstToken.get(j)));
       }
-      const origin = (pic?.groups || []).map((g) => ({ index: g.index, group: g }));
+      const origin = (pic?.groups || []).map((g) => ({ index: g.index, group: g, gems: carried.get(g.index) || (g.gems || []).map(gemOf) }));
       const created = [];
       for (const op of step.ops) {
         at += 1;
@@ -325,8 +375,9 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
           revisions.push(step.revision || null);
         };
         if (op.op === 'add_group') {
-          const t = { created: op.gems?.[0]?.gem ?? op.gems?.[0]?.name ?? '' };
-          origin.push({ index: null, token: t });
+          const gems = (op.gems || []).map((g) => madeGem(g?.gem ?? g?.name, g?.level, g?.quality));
+          const t = { created: op.gems?.[0]?.gem ?? op.gems?.[0]?.name ?? '', gems: [...gems] };
+          origin.push({ index: null, token: t, gems: [...gems] });
           dst.push(t);
           created.push(t);
           keep(op);
@@ -340,6 +391,17 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         const o = origin[n - 1];
         const t = o ? o.token || token.get(o.index) : null;
         const pos = t ? dst.indexOf(t) : -1;
+        // set_gem without gem_index adds a gem at the end of the group: no position to find.
+        const k = GEM_OPS.has(op.op) && Number.isInteger(op.gem_index) ? op.gem_index : null;
+        const put = op.op === 'set_gem' ? madeGem(op.gem, op.level, op.quality) : null;
+        // The source's own gem list changes whether or not the change finds its place on the target.
+        const followSource = () => {
+          if (!o || !GEM_OPS.has(op.op)) return;
+          if (k === null) put && o.gems.push(put);
+          else if (!o.gems[k - 1]) return;
+          else if (put) o.gems[k - 1] = put;
+          else o.gems.splice(k - 1, 1);
+        };
         if (pos < 0) {
           const g = o?.group || null;
           const doubt = o && !o.token && ambiguous.has(o.index);
@@ -356,18 +418,48 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
                   : `${what} does not exist in the revision the change was recorded on.`;
           unresolved.push({ index: at, type: op.op, group: n, revision: step.revision || null, reason, ...(g ? { skill: groupMatch.skillOf(g) || null, granted_by: g.source || null } : {}), ...(doubt ? { candidates } : {}), detail });
           if (op.op === 'remove_group' && o) origin.splice(n - 1, 1);
+          followSource();
           continue;
         }
+        let gemAt = null;
+        if (k !== null) {
+          // The same gem in the same group: by what it is, never by the position alone.
+          const found = sameGem(o.gems, t.gems, k);
+          if (found.at === undefined) {
+            const g = o.group || null;
+            const skill = g ? groupMatch.skillOf(g) || null : t.created || null;
+            const what = `gem ${k}${found.gem ? ` ('${found.gem.name}')` : ''} of group ${n}${step.revision ? ` of ${step.revision}` : ''}${skill ? ` ('${skill}')` : ''}`;
+            const detail =
+              found.reason === 'GEM_AMBIGUOUS'
+                ? `${what} could be gem ${found.candidates.join(' or ')} of group ${pos + 1} of the target, which cannot be told apart: it was not sent to any of them.`
+                : found.reason === 'GEM_NOT_IN_TARGET'
+                  ? `${what} is not in that group of the target revision (group ${pos + 1}): it was not sent to another gem.`
+                  : `${what} does not exist in the revision the change was recorded on.`;
+            unresolved.push({ index: at, type: op.op, group: n, revision: step.revision || null, reason: found.reason, skill, granted_by: g?.source || null, gem: found.gem?.name ?? null, gem_index: k, target_group: pos + 1, ...(found.candidates ? { candidates: found.candidates } : {}), detail });
+            followSource();
+            continue;
+          }
+          gemAt = found.at;
+          if (gemAt + 1 !== k) movedGems.push({ index: at, revision: step.revision || null, op: op.op, group: pos + 1, gem: found.gem.name, gem_index_recorded: k, gem_index: gemAt + 1 });
+          // PoB2 gives the new gem the level and quality of the one it replaces when the change names none.
+          if (put) Object.assign(put, { level: put.level ?? t.gems[gemAt].level, quality: put.quality ?? t.gems[gemAt].quality });
+        }
+        followSource();
+        if (GEM_OPS.has(op.op)) {
+          if (gemAt === null) put && t.gems.push(put);
+          else if (put) t.gems[gemAt] = put;
+          else t.gems.splice(gemAt, 1);
+        }
         if (pos + 1 !== n) moved.push({ index: at, revision: step.revision || null, op: op.op, group_recorded: n, group: pos + 1 });
-        keep({ ...op, group: pos + 1 });
+        keep({ ...op, group: pos + 1, ...(gemAt === null ? {} : { gem_index: gemAt + 1 }) });
         if (op.op === 'remove_group') {
           origin.splice(n - 1, 1);
           dst.splice(pos, 1);
         }
       }
-      prev = { revision: step.revision, pic, token, ambiguous, created };
+      prev = { revision: step.revision, pic, token, ambiguous, created, origin };
     }
-    return { ops, positions, revisions, unresolved, moved };
+    return { ops, positions, revisions, unresolved, moved, moved_gems: movedGems };
   }
 
   /** One line per change, for lists and the version graph. */
@@ -507,6 +599,10 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       ...(u.skill !== undefined ? { skill: u.skill } : {}),
       ...(u.granted_by ? { granted_by: u.granted_by } : {}),
       ...(u.candidates ? { candidates: u.candidates } : {}),
+      // ... and, for a change that names a gem by its position, the gem it was recorded on and the same group there.
+      ...(u.gem !== undefined ? { gem: u.gem } : {}),
+      ...(u.gem_index !== undefined ? { gem_index: u.gem_index } : {}),
+      ...(u.target_group !== undefined ? { target_group: u.target_group } : {}),
     }));
     const wouldApply = [];
     const asAsked = [];
@@ -1052,7 +1148,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         revision = out.revision;
         verified = out.snapshot ? headline(out.snapshot.info, out.snapshot.raw) : null;
       } else {
-        // The candidate's changes name the skill groups of the experiment's base; the head may number them otherwise.
+        // The candidate's changes name the skill groups of the experiment's base, and the gems by their position there;
+        // the head may number the groups otherwise and hold the gems at other positions.
         sent = await resolveRecordedOps({ build: exp.build.id, steps: [{ revision: null, parent: exp.base.revision, ops: c.ops }], target: target.head });
         if (sent.unresolved.length) {
           const dry = sent.ops.length ? await engine.applyChanges({ build: exp.build.id, revision: target.head, ops: sent.ops }) : null;
@@ -1085,8 +1182,10 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       revision: { id: revision.id, parent: revision.parent, label: revision.label },
       verified,
       expected: c.metrics,
-      // Changes whose skill group has another number on the branch's head than on the experiment's base.
+      // Changes whose skill group has another number on the branch's head than on the experiment's base, and the ones
+      // whose gem sits at another position of its group there.
       ...(sent?.moved?.length ? { converted_groups: sent.moved } : {}),
+      ...(sent?.moved_gems?.length ? { converted_gems: sent.moved_gems } : {}),
       warnings,
       note: `The build's current branch did not change. switch_build_branch('${target.name}') makes this the working version; merge_build_branch brings it into another branch.`,
       source: exp.source,
@@ -1234,7 +1333,9 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
    * branch's build as it is. Either way the result is a new revision on the target with both parents. A reapply is
    * saved all or none: a change the target does not take refuses the merge, each failed change with its revision. A
    * change that names a skill group goes to the same group on the target, whatever number it has there
-   * (resolveRecordedOps); one whose group the target does not have, or cannot tell apart, refuses the merge too.
+   * (resolveRecordedOps); one whose group the target does not have, or cannot tell apart, refuses the merge too. The
+   * same holds one level down for the gem a set_gem or remove_gem was recorded on: the same gem of that group, wherever
+   * it sits on the target, or the merge is refused.
    */
   async function mergeBranch({ build, from, into, mode = 'reapply', revisions, label } = {}) {
     const meta = engine.getBuild(build);
@@ -1300,8 +1401,10 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       merged: { from: src.name, into: dst.name, mode },
       revision: { id: revision.id, branch: dst.name, parents: revision.parents || [revision.parent], label: revision.label },
       applied,
-      // Changes whose skill group has another number on the target than on the revision they were recorded on.
+      // Changes whose skill group has another number on the target than on the revision they were recorded on, and the
+      // ones whose gem sits at another position of its group there.
       ...(sent?.moved?.length ? { converted_groups: sent.moved } : {}),
+      ...(sent?.moved_gems?.length ? { converted_gems: sent.moved_gems } : {}),
       before: headline(before.info, before.raw),
       after: headline(after.info, after.raw),
       primary: change(primary.field, before.raw, after.raw, 1),

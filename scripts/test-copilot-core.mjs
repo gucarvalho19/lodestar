@@ -1569,6 +1569,107 @@ await test('The same skill group in two revisions (D35, PR #31): by identity, ge
   assert.deepEqual(groupMatch.matchGroups([], swap).added, [1]);
 });
 
+await test('The same gem in the same group (D35, gem_index): by name, fields and order, never by position; a recorded change finds its gem on the target or is refused', async () => {
+  const groupMatch = require('../main/src/copilot/engine/group-match.cjs');
+  const { createLab } = require('../main/src/copilot/lab/lab.cjs');
+  const gem = (name, support = true, extra = {}) => ({ name, support, level: 20, quality: 0, enabled: true, ...extra });
+  const list = (...names) => names.map((n, i) => gem(n, i > 0));
+
+  // ---- the rule (matchGems), positions 0-based ----
+  const a = list('Herald of Ash', 'Swift Affliction II', 'Magnified Area II', 'Fire Mastery', 'Acrimony');
+  // A gem out before the others: they are the same gems, one position down.
+  assert.deepEqual(groupMatch.matchGems(a, list('Herald of Ash', 'Magnified Area II', 'Fire Mastery', 'Acrimony')), { pairs: [[0, 0], [2, 1], [3, 2], [4, 3]], removed: [1], added: [], ambiguous: [] });
+  // A support swapped: the old one is gone, the new one is another gem, even at the same position.
+  assert.deepEqual(groupMatch.matchGems(a, list('Herald of Ash', 'Swift Affliction II', 'Elemental Focus', 'Fire Mastery', 'Acrimony')), { pairs: [[0, 0], [1, 1], [3, 3], [4, 4]], removed: [2], added: [2], ambiguous: [] });
+  assert.deepEqual(groupMatch.matchGems(a, a.map((x) => ({ ...x, name: x.name.toUpperCase() }))).pairs.length, 5, 'names compare without case');
+  // The same name twice: as many on both sides pair in order; one of two gone cannot be told apart.
+  const twins = list('Herald of Ash', 'Fire Mastery', 'Acrimony', 'Fire Mastery');
+  assert.deepEqual(groupMatch.matchGems(twins, list('Herald of Ash', 'Acrimony', 'Fire Mastery', 'Fire Mastery')).pairs, [[0, 0], [1, 2], [2, 1], [3, 3]]);
+  assert.deepEqual(groupMatch.matchGems(twins, list('Herald of Ash', 'Acrimony', 'Fire Mastery')), { pairs: [[0, 0], [2, 1]], removed: [], added: [], ambiguous: [{ name: 'Fire Mastery', a: [1, 3], b: [2] }] });
+  // A field apart is enough to tell them apart: the level, or a skill and a support of one name.
+  const leveled = [gem('Herald of Ash', false), gem('Fire Mastery', true, { level: 5 }), gem('Fire Mastery')];
+  assert.deepEqual(groupMatch.matchGems(leveled, [gem('Herald of Ash', false), gem('Fire Mastery')]), { pairs: [[0, 0], [2, 1]], removed: [1], added: [], ambiguous: [] });
+  const unleash = [gem('Unleash', false), gem('Unleash', true)];
+  assert.deepEqual(groupMatch.matchGems(unleash, [gem('Unleash', true)]), { pairs: [[1, 0]], removed: [0], added: [], ambiguous: [] });
+  // The same object in both lists is the same gem, whatever else has its name.
+  const made = { name: 'Fire Mastery', level: null, quality: null, enabled: true, made: true };
+  assert.deepEqual(groupMatch.matchGems([gem('Herald of Ash', false), made], [gem('Herald of Ash', false), gem('Fire Mastery'), made]), { pairs: [[0, 0], [1, 2]], removed: [], added: [1], ambiguous: [] });
+  assert.deepEqual(groupMatch.matchGems([], a).added, [0, 1, 2, 3, 4]);
+
+  // ---- recorded changes applied on another revision (lab.resolveRecordedOps), over invented skill group pictures ----
+  const grp = (index, ...names) => ({ index, label: '', enabled: true, source: null, slot: null, gems: list(...names).map((x, i) => ({ ...x, gem_index: i + 1 })) });
+  const pics = {
+    // The branch's base and its two revisions; r1 has the gems of the base, the others what the branch made of them.
+    r1: [grp(1, 'Lightning Spear', 'Fork'), grp(2, 'Herald of Ash', 'Swift Affliction II', 'Magnified Area II', 'Fire Mastery', 'Acrimony')],
+    r2: [grp(1, 'Lightning Spear', 'Fork'), grp(2, 'Herald of Ash', 'Swift Affliction II', 'Magnified Area II', 'Fire Mastery', 'Acrimony', 'Elemental Focus')],
+    // Targets: a gem out before position 3, the support at 3 swapped, the group one number down, a twin of Fire Mastery.
+    lost: [grp(1, 'Lightning Spear', 'Fork'), grp(2, 'Herald of Ash', 'Magnified Area II', 'Fire Mastery', 'Acrimony')],
+    swapped: [grp(1, 'Lightning Spear', 'Fork'), grp(2, 'Herald of Ash', 'Swift Affliction II', 'Elemental Focus', 'Fire Mastery', 'Acrimony')],
+    moved: [grp(1, 'Herald of Ash', 'Acrimony', 'Magnified Area II')],
+    twin: [grp(1, 'Lightning Spear', 'Fork'), grp(2, 'Herald of Ash', 'Fire Mastery', 'Swift Affliction II', 'Magnified Area II', 'Fire Mastery', 'Acrimony')],
+  };
+  const asked = [];
+  const lab = createLab({
+    engine: { helpers: { metrics: {} }, snapshot: async (_build, { revision }) => (asked.push(revision), { skill_groups: pics[revision] ? { groups: pics[revision] } : null }) },
+    store: {},
+  });
+  const resolve = (steps, target) => lab.resolveRecordedOps({ build: 'b', steps, target });
+  const step = (ops, parent = 'r1', revision = 'rx') => [{ revision, parent, ops }];
+
+  // The target is the revision the changes were recorded on: sent as they are, nothing read.
+  const same = await resolve(step([{ op: 'remove_gem', group: 2, gem_index: 3 }]), 'r1');
+  assert.deepEqual([same.ops, same.unresolved, same.moved_gems, asked], [[{ op: 'remove_gem', group: 2, gem_index: 3 }], [], [], []]);
+
+  // Removed and swapped at position 3 ('Magnified Area II'), on a target where that gem sits at 2.
+  const rm = await resolve(step([{ op: 'remove_gem', group: 2, gem_index: 3 }]), 'lost');
+  assert.deepEqual(rm.ops, [{ op: 'remove_gem', group: 2, gem_index: 2 }]);
+  assert.deepEqual(rm.moved_gems, [{ index: 1, revision: 'rx', op: 'remove_gem', group: 2, gem: 'Magnified Area II', gem_index_recorded: 3, gem_index: 2 }]);
+  assert.deepEqual([rm.unresolved, rm.moved], [[], []]);
+  const set = await resolve(step([{ op: 'set_gem', group: 2, gem_index: 3, gem: 'Elemental Focus' }]), 'lost');
+  assert.deepEqual(set.ops, [{ op: 'set_gem', group: 2, gem_index: 2, gem: 'Elemental Focus' }]);
+  // A gem added (no gem_index) has no position to find; a change that names no group is not touched.
+  const add = await resolve(step([{ op: 'set_gem', group: 2, gem: 'Elemental Focus' }, { op: 'set_level', level: 90 }]), 'lost');
+  assert.deepEqual([add.ops, add.moved_gems], [[{ op: 'set_gem', group: 2, gem: 'Elemental Focus' }, { op: 'set_level', level: 90 }], []]);
+
+  // The group under another number and the gem at another position: both are converted.
+  const both = await resolve(step([{ op: 'remove_gem', group: 2, gem_index: 5 }]), 'moved');
+  assert.deepEqual(both.ops, [{ op: 'remove_gem', group: 1, gem_index: 2 }]);
+  assert.deepEqual(both.moved, [{ index: 1, revision: 'rx', op: 'remove_gem', group_recorded: 2, group: 1 }]);
+  assert.deepEqual(both.moved_gems.map((c) => [c.group, c.gem, c.gem_index_recorded, c.gem_index]), [[1, 'Acrimony', 5, 2]]);
+
+  // Positions follow the earlier changes of the same list, on both sides: after the first removal the next change's
+  // position 3 is 'Fire Mastery', which sits at 2 on the target by then.
+  const two = await resolve(step([{ op: 'remove_gem', group: 2, gem_index: 3 }, { op: 'remove_gem', group: 2, gem_index: 3 }]), 'lost');
+  assert.deepEqual(two.ops, [{ op: 'remove_gem', group: 2, gem_index: 2 }, { op: 'remove_gem', group: 2, gem_index: 2 }]);
+  assert.deepEqual(two.moved_gems.map((c) => [c.index, c.gem]), [[1, 'Magnified Area II'], [2, 'Fire Mastery']]);
+  // A gem put by a change and changed by a later one of the same list is the one it put, even with a twin of its name
+  // already on the target.
+  const put = await resolve(step([{ op: 'set_gem', group: 2, gem: 'Fire Mastery' }, { op: 'set_gem', group: 2, gem_index: 6, gem: 'Deliberation' }]), 'lost');
+  assert.deepEqual(put.ops, [{ op: 'set_gem', group: 2, gem: 'Fire Mastery' }, { op: 'set_gem', group: 2, gem_index: 5, gem: 'Deliberation' }]);
+  assert.deepEqual(put.unresolved, []);
+  // ... and across two revisions of the branch, where the second one's parent is the first as PoB2 saved it.
+  const chain = await resolve([{ revision: 'r2', parent: 'r1', ops: [{ op: 'set_gem', group: 2, gem: 'Elemental Focus' }] }, { revision: 'r3', parent: 'r2', ops: [{ op: 'set_gem', group: 2, gem_index: 6, gem: 'Deliberation' }] }], 'swapped');
+  assert.deepEqual(chain.ops, [{ op: 'set_gem', group: 2, gem: 'Elemental Focus' }, { op: 'set_gem', group: 2, gem_index: 6, gem: 'Deliberation' }], "the target's own Elemental Focus (position 3) is not the one the branch added");
+  assert.deepEqual([chain.unresolved, chain.revisions], [[], ['r2', 'r3']]);
+  // A group made by a change, and one of its gems changed later in the same list.
+  const group = await resolve(step([{ op: 'add_group', gems: [{ gem: 'Spark' }, { gem: 'Fork' }, { gem: 'Acrimony' }] }, { op: 'remove_gem', group: 3, gem_index: 2 }, { op: 'set_gem', group: 3, gem_index: 2, gem: 'Fork' }]), 'moved');
+  assert.deepEqual(group.ops.slice(1), [{ op: 'remove_gem', group: 2, gem_index: 2 }, { op: 'set_gem', group: 2, gem_index: 2, gem: 'Fork' }]);
+  assert.deepEqual(group.unresolved, []);
+
+  // The gem is not in the target's group (swapped there): refused, with the fields; the others still resolve.
+  const gone = await resolve(step([{ op: 'set_level', level: 90 }, { op: 'remove_gem', group: 2, gem_index: 3 }, { op: 'remove_gem', group: 2, gem_index: 3 }]), 'swapped');
+  assert.deepEqual(gone.unresolved.map(({ detail, ...u }) => u), [{ index: 2, type: 'remove_gem', group: 2, revision: 'rx', reason: 'GEM_NOT_IN_TARGET', skill: 'Herald of Ash', granted_by: null, gem: 'Magnified Area II', gem_index: 3, target_group: 2 }]);
+  assert.match(gone.unresolved[0].detail, /^gem 3 \('Magnified Area II'\) of group 2 of rx \('Herald of Ash'\) is not in that group of the target revision \(group 2\)/);
+  assert.deepEqual([gone.ops, gone.positions], [[{ op: 'set_level', level: 90 }, { op: 'remove_gem', group: 2, gem_index: 4 }], [1, 3]], 'the source list is followed past the refused change: the third change names Fire Mastery');
+  // Two of one name on the target for one here: not told apart, with the positions it could be.
+  const amb = await resolve(step([{ op: 'remove_gem', group: 2, gem_index: 4 }]), 'twin');
+  assert.deepEqual(amb.unresolved.map((u) => [u.reason, u.gem, u.gem_index, u.candidates, u.target_group]), [['GEM_AMBIGUOUS', 'Fire Mastery', 4, [2, 5], 2]]);
+  assert.deepEqual(amb.ops, []);
+  // A position the source's group never had.
+  const bad = await resolve(step([{ op: 'remove_gem', group: 2, gem_index: 9 }]), 'lost');
+  assert.deepEqual(bad.unresolved.map((u) => [u.reason, u.gem, u.gem_index]), [['INVALID_GEM_INDEX', null, 9]]);
+});
+
 await copilot.shutdown();
 fs.rmSync(TMP, { recursive: true, force: true });
 
