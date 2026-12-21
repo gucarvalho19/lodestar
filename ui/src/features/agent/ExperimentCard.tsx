@@ -1,4 +1,4 @@
-import { FlaskConicalIcon, SquareArrowOutUpRightIcon } from 'lucide-react';
+import { FlaskConicalIcon, SquareArrowOutUpRightIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useI18n } from '@/i18n/i18n';

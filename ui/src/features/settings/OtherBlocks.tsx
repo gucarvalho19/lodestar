@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { DownloadIcon, Loader2Icon, MonitorIcon, MoonIcon, RotateCwIcon, SunIcon } from 'lucide-react';
+import { DownloadIcon, Loader2Icon, MonitorIcon, MoonIcon, RotateCwIcon, SunIcon } from '@/components/icons';
 import type { JevRoute, Status } from '@ipc/copilot';
 import type { AppConfig, UpdateStatus } from '@ipc/types';
 import { Button } from '@/components/ui/button';

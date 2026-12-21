@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, Loader2Icon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, Loader2Icon } from '@/components/icons';
 import type { Provider, Status } from '@ipc/copilot';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

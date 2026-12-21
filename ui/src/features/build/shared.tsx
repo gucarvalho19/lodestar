@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircleIcon, DownloadIcon, InfoIcon, RotateCwIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
+import { AlertCircleIcon, DownloadIcon, InfoIcon, RotateCwIcon, TriangleAlertIcon, XIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Page } from '@/components/page';

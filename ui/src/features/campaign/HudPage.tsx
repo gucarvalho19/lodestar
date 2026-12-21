@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronLeftIcon, ChevronRightIcon, EyeOffIcon, PauseIcon, PlayIcon } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon, EyeOffIcon, PauseIcon, PlayIcon } from '@/components/icons';
 import type { HudCommand, HudSnapshot } from '@ipc/campaign';
 import { translate } from '@/i18n/i18n';
 import { bridge } from '@/lib/bridge';

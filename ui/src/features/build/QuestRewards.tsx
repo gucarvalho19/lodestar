@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CheckIcon, LoaderCircleIcon, ScaleIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
+import { CheckIcon, LoaderCircleIcon, ScaleIcon, TriangleAlertIcon, XIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useI18n, type T } from '@/i18n/i18n';
 import { callTool } from '@/lib/bridge';

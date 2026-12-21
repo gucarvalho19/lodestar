@@ -6,12 +6,12 @@ import {
   GitBranchIcon,
   LayoutGridIcon,
   RouteIcon,
-  type LucideIcon,
+  type IconComponent,
   NotebookPenIcon,
   ScanSearchIcon,
   Settings2Icon,
   TrendingUpIcon,
-} from 'lucide-react';
+} from '@/components/icons';
 
 /**
  * Every destination of the app. The hashes are the ones the main process opens (#/copilot,
@@ -24,7 +24,7 @@ export interface Area {
   /** One short word for the rail. */
   short: string;
   sub: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   owner: string;
   calls: string[];
 }

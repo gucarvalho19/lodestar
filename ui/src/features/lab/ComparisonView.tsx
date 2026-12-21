@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ArrowUpRightIcon, GitCompareArrowsIcon, MinusIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
+import { ArrowRightIcon, ArrowUpRightIcon, GitCompareArrowsIcon, MinusIcon, PlusIcon, TriangleAlertIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Metric } from '@/components/metric';

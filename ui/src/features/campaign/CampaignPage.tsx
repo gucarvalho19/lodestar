@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeftIcon, ChevronRightIcon, FileSearchIcon, FlagIcon, MapPinIcon, PauseIcon, PlayIcon, RotateCcwIcon } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon, FileSearchIcon, FlagIcon, MapPinIcon, PauseIcon, PlayIcon, RotateCcwIcon } from '@/components/icons';
 import type { CampaignStatus } from '@ipc/campaign';
 import { useRegisterCommands, type Command } from '@/app/commands';
 import { Page } from '@/components/page';

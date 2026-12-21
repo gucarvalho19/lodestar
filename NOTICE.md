@@ -285,7 +285,8 @@ embutidos no build (`ui/dist`). Cada pacote leva o próprio texto de licença na
 | [react-resizable-panels](https://github.com/bvaughn/react-resizable-panels) | 4.27.5 | MIT | Painéis redimensionáveis |
 | [Recharts](https://github.com/recharts/recharts) | 3.8.0 | MIT | Gráficos |
 | [Motion](https://github.com/motiondivision/motion) | 15.0.3 | MIT | Animações pontuais |
-| [Lucide](https://github.com/lucide-icons/lucide) (`lucide-react`) | 1.94.0 | ISC | Ícones |
+| [Hugeicons](https://github.com/hugeicons/hugeicons) (`@hugeicons/react`) | 1.1.11 | MIT (Copyright (c) 2025 Hugeicons) | Componente que desenha os ícones |
+| [Hugeicons](https://github.com/hugeicons/hugeicons) (`@hugeicons/core-free-icons`) | 4.5.1 | MIT (Copyright (c) 2025 Hugeicons) | Ícones, só o conjunto gratuito (D38); o Hugeicons Pro (`@hugeicons-pro/*`) não é usado |
 | [TanStack Query](https://github.com/TanStack/query) | 5.108.8 | MIT | Cache das chamadas à ponte |
 | [React Router](https://github.com/remix-run/react-router) | 8.5.5 | MIT | Rotas |
 | [class-variance-authority](https://github.com/joe-bell/cva) | 0.7.1 | Apache-2.0 | Variantes dos componentes |

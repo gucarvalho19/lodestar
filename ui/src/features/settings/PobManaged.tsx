@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2Icon, CircleDashedIcon, DownloadIcon, FolderOpenIcon, Loader2Icon, RefreshCwIcon, Undo2Icon } from 'lucide-react';
+import { CheckCircle2Icon, CircleDashedIcon, DownloadIcon, FolderOpenIcon, Loader2Icon, RefreshCwIcon, Undo2Icon } from '@/components/icons';
 import type { PobManagedReply, PobManagedSource, PobManagedStatus } from '@ipc/pob-managed';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';

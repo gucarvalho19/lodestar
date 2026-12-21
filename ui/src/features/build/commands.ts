@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { CircleDotIcon, DownloadIcon, FilePlus2Icon } from 'lucide-react';
+import { CircleDotIcon, DownloadIcon, FilePlus2Icon } from '@/components/icons';
 import { useRegisterCommands, type Command } from '@/app/commands';
 import { useI18n } from '@/i18n/i18n';
 import { useSelectedBuild } from '@/lib/selection';

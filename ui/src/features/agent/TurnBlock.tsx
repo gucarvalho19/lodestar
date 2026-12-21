@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Link } from 'react-router';
-import { CircleAlertIcon, NotebookPenIcon } from 'lucide-react';
+import { CircleAlertIcon, NotebookPenIcon } from '@/components/icons';
 import type { Turn } from '@ipc/copilot';
 import { LabView, type LabViewRef } from '@/features/lab/LabView';
 import { useI18n } from '@/i18n/i18n';

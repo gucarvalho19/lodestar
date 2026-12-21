@@ -1,7 +1,7 @@
 // Small components every lab screen uses: status badges, errors, Jev's chips, percentages and the source line.
 // Hooks and helpers are in ./hooks.ts.
 import { useMemo, type ReactNode } from 'react';
-import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleSlashIcon, CircleXIcon, ClockIcon, FileQuestionIcon, ScaleIcon, TriangleAlertIcon, WandSparklesIcon } from 'lucide-react';
+import { CircleCheckIcon, CircleDashedIcon, CircleDotIcon, CircleSlashIcon, CircleXIcon, ClockIcon, FileQuestionIcon, ScaleIcon, TriangleAlertIcon, WandSparklesIcon } from '@/components/icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ErrorState } from '@/components/page';
 import { ToolError } from '@/lib/bridge';

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { ArrowLeftRightIcon, FlaskConicalIcon, GitBranchPlusIcon, GitCompareArrowsIcon } from 'lucide-react';
+import { ArrowLeftRightIcon, FlaskConicalIcon, GitBranchPlusIcon, GitCompareArrowsIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

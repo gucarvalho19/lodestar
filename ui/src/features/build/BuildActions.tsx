@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CircleDotIcon, FlaskConicalIcon, MoreHorizontalIcon, PencilIcon, Settings2Icon, Trash2Icon } from 'lucide-react';
+import { CircleDotIcon, FlaskConicalIcon, MoreHorizontalIcon, PencilIcon, Settings2Icon, Trash2Icon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';

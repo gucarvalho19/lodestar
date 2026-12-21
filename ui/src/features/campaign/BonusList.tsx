@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CheckIcon, CircleDashedIcon, CrosshairIcon } from 'lucide-react';
+import { CheckIcon, CircleDashedIcon, CrosshairIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';

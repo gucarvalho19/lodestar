@@ -1,5 +1,5 @@
 import NumberFlow, { type Format } from '@number-flow/react';
-import { ArrowDownRightIcon, ArrowUpRightIcon } from 'lucide-react';
+import { ArrowDownRightIcon, ArrowUpRightIcon } from '@/components/icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useI18n } from '@/i18n/i18n';
 import { cn } from '@/lib/utils';

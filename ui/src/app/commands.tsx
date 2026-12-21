@@ -1,5 +1,5 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { IconComponent } from '@/components/icons';
 
 /** One entry of the command palette (Ctrl+K). */
 export interface Command {
@@ -7,7 +7,7 @@ export interface Command {
   label: string;
   /** Extra words cmdk matches on (ids, English names). */
   keywords?: string[];
-  icon?: LucideIcon;
+  icon?: IconComponent;
   shortcut?: string;
   run(): void;
 }

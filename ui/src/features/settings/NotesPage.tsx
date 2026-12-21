@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronRightIcon, Loader2Icon, NotebookPenIcon, PencilIcon, SparklesIcon, Trash2Icon, TriangleAlertIcon, UserIcon } from 'lucide-react';
+import { ChevronRightIcon, Loader2Icon, NotebookPenIcon, PencilIcon, SparklesIcon, Trash2Icon, TriangleAlertIcon, UserIcon } from '@/components/icons';
 import type { Note, NotesChange, NotesOverview, NotesResult, NoteTarget } from '@ipc/copilot';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

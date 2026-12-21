@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2Icon, CircleDashedIcon, Loader2Icon } from 'lucide-react';
+import { CheckCircle2Icon, CircleDashedIcon, Loader2Icon } from '@/components/icons';
 import type { Config, Provider, Status } from '@ipc/copilot';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

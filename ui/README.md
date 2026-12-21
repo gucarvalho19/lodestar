@@ -29,7 +29,8 @@ O app empacotado carrega `ui/dist/index.html` do disco (`RENDERER_DIR` em `main/
 ```
 src/
   app/          casca: rotas (hash), tema, paleta de comandos, áreas, trilho, barra, layout de três zonas
-  components/   ui/ (shadcn, gerado pelo CLI) e os compartilhados do Lodestar (Page, Metric, ErrorState…)
+  components/   ui/ (shadcn, gerado pelo CLI), icons.tsx (todos os ícones, Hugeicons gratuito) e os compartilhados
+                do Lodestar (Page, Metric, ErrorState…)
   features/     uma pasta por área e por worker: agent, build, campaign, lab, settings (README em cada uma)
   i18n/         pt-BR e en; legacy/ são os dicionários que vieram do renderer Angular (mesmas chaves)
   lib/          bridge.ts (window.exilado tipado por ../ipc), bridge-mock.ts, query.ts, tool-types.ts, format.ts
@@ -37,3 +38,7 @@ src/
 
 Os tipos da ponte vêm de `../ipc/` (alias `@ipc/*`); não os copie. Cada pasta de `features/` tem seu `routes.tsx` (o
 `src/app/router.tsx` só os junta): troque ali o `AreaPlaceholder` pela página; `package.json` de `ui/` já tem as dependências previstas.
+
+Ícones só pelo `@/components/icons` (D38): o módulo importa do Hugeicons gratuito um ícone por vez e aplica o padrão
+(traço 2, `currentColor`, `aria-hidden` sem rótulo). Ícone que falta entra no módulo, com o nome que a tela usa; o que
+o `npx shadcn add` gerar também passa a importar dele (regras em [DESIGN.md](DESIGN.md) §8).

@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FolderOpenIcon, LocateFixedIcon, ShieldCheckIcon } from 'lucide-react';
+import { FolderOpenIcon, LocateFixedIcon, ShieldCheckIcon } from '@/components/icons';
 import type { CampaignSettingsPatch, CampaignStatus } from '@ipc/campaign';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

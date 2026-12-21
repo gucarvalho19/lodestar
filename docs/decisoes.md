@@ -2155,3 +2155,86 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Pendente (decisões do dono):** rever a ressalva do padrão ligado; pedir ou não a
   aprovação por escrito da GGG; `docs/POLITICAS_GGG.md` continua descrevendo o Guia inteiro (D27) e não cita esta
   exceção.
+
+## D38: Ícones do Hugeicons gratuito no lugar do lucide, por ordem do dono (feita na branch `gucarvalho19/hugeicons`, 2026-12-21; merge na `main` depende do usuário)
+
+- **Contexto:** a `ui/DESIGN.md` mandava usar só ícones do lucide (`lucide-react`, padrão do shadcn). Em 2026-12-21 o
+  dono pediu: "quero utilizar hugeicons no app". A regra muda por ordem dele.
+- **Decisão:**
+  - Todos os ícones da interface passam a vir do **conjunto gratuito do Hugeicons**: `@hugeicons/core-free-icons`
+    (4.5.1), desenhado pelo componente `@hugeicons/react` (1.1.11). O `lucide-react` saiu do `ui/package.json` e do
+    lockfile, e nenhum arquivo de `ui/` importa dele.
+  - **Nada do Hugeicons Pro:** nenhum pacote `@hugeicons-pro/*`, token de registro, `.npmrc` com credencial ou ícone
+    copiado do site ou do Figma. Os dois pacotes vêm do registro público do npm (`registry.npmjs.org`, com
+    `integrity` no lockfile). Nenhum ícone foi desenhado à mão e nenhuma outra biblioteca entrou.
+  - **Um ponto só:** `ui/src/components/icons.tsx`. As telas e os componentes do shadcn importam de
+    `@/components/icons`, com os mesmos nomes de antes (`ChevronDownIcon`, `Loader2Icon`…). O módulo:
+    - importa um ícone por vez pelo subcaminho do pacote (`@hugeicons/core-free-icons/<Nome>Icon`), nunca a raiz;
+    - aplica o padrão: caixa de 24 px (a classe `size-*` continua definindo o tamanho), `currentColor`, traço 2;
+    - põe `aria-hidden` quando o ícone não tem rótulo (`aria-*`, `role` ou `title`), como o lucide fazia.
+    O tipo `LucideIcon` virou `IconComponent`, exportado pelo módulo.
+- **Licença (observado, 2026-12-21):**
+  - `@hugeicons/react` 1.1.11: `"license": "MIT"` no `package.json`. O `LICENSE.md` é MIT, "Copyright (c) 2025
+    Hugeicons". O README, seção "License", diz que o código do pacote é MIT e que os ícones gratuitos
+    (`@hugeicons/core-free-icons`) também são MIT. O `PRO-LICENSE.md` que vem no pacote vale só para os pacotes
+    `@hugeicons-pro/*`.
+  - `@hugeicons/core-free-icons` 4.5.1: `"license": "MIT"`. O `LICENSE.md` é MIT, "Copyright (c) 2025 Hugeicons".
+    O README diz que os ícones e o código-fonte do pacote são MIT e pede para manter o aviso MIT em quem redistribui
+    os arquivos.
+  - Repositório oficial `https://github.com/hugeicons/hugeicons` (commit
+    `cfb6a87635f19eb8c008a95f67806183fba52552`): `LICENSE.md` MIT. O README diz que os ícones gratuitos e todo o
+    código são MIT e que o Pro pede licença própria.
+  - Compatível com o projeto (MIT). O aviso está em `NOTICE.md`, na tabela de dependências da interface.
+- **Traço (observado, medição de tinta por par de ícones, os 108 usados):**
+  - O Hugeicons vem com traço 1.5. Nesse traço ele desenha cerca de 28% menos tinta que o lucide no traço 2 (razão
+    mediana 0.72), e a interface ficaria mais fina.
+  - No traço 2 a razão mediana é 0.964 (16 px) e 0.967 (32 px). O trilho, que passa 1.75 nos dois, dá 0.959 (18 px) e
+    0.985 (36 px).
+  - Ficou **traço 2 no módulo** e **1.75 no trilho e no `AreaPlaceholder`**, que já passavam esse valor.
+  - O modelo do próprio shadcn para o Hugeicons também usa `strokeWidth={2}`: `<HugeiconsIcon icon={ICON}
+    strokeWidth={2} />` em `@shadcn/registry` 0.3.1 (`dist/chunk-HLMZ34OQ.js`, dependência do `shadcn` 4.24.1).
+- **Equivalência:** 108 nomes usados pelas telas, 103 glifos do Hugeicons. A tabela completa está no PR, e cada
+  `export` do módulo diz o glifo que desenha.
+  - **Glifo de mesmo nome trocado** porque o desenho não correspondia:
+    - LayoutGrid → GridView;
+    - Link → Link04;
+    - MapPin → Location01;
+    - Moon → Moon02;
+    - Pencil → Pen01;
+    - FileOutput → FileExport;
+    - SquareArrowOutUpRight → LinkSquare02.
+  - **Aproximados**, para o dono rever:
+    - ArrowRightLeft → ArrowLeftRight: setas na ordem inversa, mesmo sentido de troca.
+    - Blocks → Blocks: o desenho é outro, três blocos arredondados. É o "Build" do trilho e a seção do PoB2 nos
+      Ajustes.
+    - FileOutput → FileExport.
+    - RotateCcw → Undo e RotateCw → Redo: mesmo desenho de antes. O glifo de mesmo nome é um círculo tracejado que
+      parece carregamento.
+    - Settings2 → FilterHorizontal: o Hugeicons chama de filtro, mas o desenho é o do Settings2 do lucide. O
+      SlidersHorizontal já é da aba de build.
+    - Table2 → Table: cabeçalho e grade 3×3 em vez de duas colunas.
+- **shadcn:** o `ui/components.json` passou a `"iconLibrary": "hugeicons"`. É um dos valores que o CLI conhece
+  (`lucide`, `hugeicons`, `tabler`, `phosphor`, `remixicon`, mesmo arquivo do `@shadcn/registry`), e os presets
+  "Maia" e "Mira" do CLI usam esse valor.
+  - **Inferido:** com esse valor, um componente novo do `npx shadcn add` vem com `HugeiconsIcon` e importa da raiz
+    de `@hugeicons/core-free-icons`. A regra da `DESIGN.md` §8 é trocar essas importações pelo módulo.
+- **Tamanho de `ui/dist` (observado, `npm run build` antes e depois):**
+  - Total: de 2.043.999 para 2.096.346 bytes (+52.347, +2,6%).
+  - Chunk principal: de 1.643.553 para 1.699.206 bytes. Em gzip, pelo relatório do Vite, de 496,88 kB para
+    510,89 kB (+14,0 kB).
+  - As páginas carregadas sob demanda ficaram um pouco menores (BuildPage de 29.327 para 26.991 bytes), porque os
+    ícones agora moram no chunk principal, junto com o módulo.
+  - O aumento vem dos caminhos SVG do Hugeicons, mais longos que os do lucide: os 103 arquivos de glifo somam 95.900
+    bytes sem compressão.
+  - No bundle estão os 103 glifos usados e nenhum outro do catálogo, e a palavra "lucide" não aparece.
+- **Testes (observado, 2026-12-21):** passaram `npm run ui:lint` (sem aviso), `npm run build`, `check:ipc`,
+  `check:i18n`, `test:copilot-ui`, `test:security` (18/18), `test:campaign-log` (12/12), `-route` (21/21) e `-timer`
+  (12/12).
+  - Capturas antes (na `main`) e depois, claro e escuro, ficaram fora do repositório: Início, Build, Lab, grafo de
+    versões, Item, Plano, Mercado, Notas, Atos, Ajustes, Ajuda, HUD, chat do agente, paleta de comandos e trilho
+    (normal, hover e foco). Mesma disposição, mesmo peso, sem ícone cortado ou desalinhado.
+  - O console ficou sem aviso nem erro nas duas rodadas.
+  - O spinner gira em torno do próprio centro.
+- **Não verificado:** a interface dentro do Electron (as capturas usaram `npm run ui:dev` no Chrome, com a ponte
+  simulada) e o app empacotado.
+- **Pendente (decisão do dono):** rever os aproximados acima, principalmente o "Build" do trilho (Blocks).

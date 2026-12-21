@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { ActivityIcon, BoxesIcon, NetworkIcon, SlidersHorizontalIcon, SparklesIcon, StethoscopeIcon } from 'lucide-react';
+import { ActivityIcon, BoxesIcon, NetworkIcon, SlidersHorizontalIcon, SparklesIcon, StethoscopeIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';

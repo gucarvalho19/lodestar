@@ -1,7 +1,7 @@
 import { useState, type Ref } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowUpIcon, BrainIcon, SquareIcon } from 'lucide-react';
+import { ArrowUpIcon, BrainIcon, SquareIcon } from '@/components/icons';
 import type { Effort, Status } from '@ipc/copilot';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';

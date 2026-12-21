@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CheckIcon, ShieldQuestionIcon, XIcon } from 'lucide-react';
+import { CheckIcon, ShieldQuestionIcon, XIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n/i18n';
 import { copilot } from '@/lib/bridge';

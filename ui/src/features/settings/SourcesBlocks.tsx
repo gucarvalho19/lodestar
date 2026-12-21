@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { KeyRoundIcon, Loader2Icon } from 'lucide-react';
+import { KeyRoundIcon, Loader2Icon } from '@/components/icons';
 import type { Config, Poe2dbTest, Status } from '@ipc/copilot';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';

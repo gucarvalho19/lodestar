@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckIcon, CrosshairIcon, RotateCcwIcon } from 'lucide-react';
+import { CheckIcon, CrosshairIcon, RotateCcwIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useI18n } from '@/i18n/i18n';

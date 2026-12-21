@@ -12,7 +12,7 @@ import {
   ScaleIcon,
   SquareIcon,
   TriangleAlertIcon,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';

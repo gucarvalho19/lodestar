@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ArrowRightIcon, CircleDotIcon, DownloadIcon, FilePlus2Icon, GitBranchIcon, StarIcon } from 'lucide-react';
+import { ArrowRightIcon, CircleDotIcon, DownloadIcon, FilePlus2Icon, GitBranchIcon, StarIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
