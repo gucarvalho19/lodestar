@@ -87,14 +87,35 @@ Uma mudança é um objeto com `type`. O agente nunca escreve XML.
   Apagar uma branch apaga só o nome; as revisões continuam no histórico.
 - **Diff** (`diff_build_revisions`): as duas revisões são lidas na forma em que o PoB2 as grava (carregadas e salvas de
   novo, sem mudança), para que um import cru contra uma revisão salva não mostre grupos reordenados ou bases renomeadas
-  como diferença. Sai: passivas adicionadas e removidas, gemas por grupo, itens por slot, configuração, nível e os
+  como diferença. Sai: passivas adicionadas e removidas, grupos de skill, itens por slot, configuração, nível e os
   números dos dois lados sob a mesma configuração de simulação.
+- **O mesmo grupo nas duas revisões** (`engine/group-match.cjs`, D35). O número de um grupo é a posição dele na lista
+  que o PoB2 calcula e muda quando um grupo antes dele sai ou entra; por isso o diff acha cada grupo dos dois lados pelo
+  que ele é: (1) identidade: grupo concedido por item, passiva ou ataque padrão da arma pela fonte, slot e skill (como o
+  próprio PoB2 o acha de novo), grupo do jogador pela skill (a primeira gema que não é suporte); identidades diferentes
+  nunca são o mesmo grupo; (2) com mais de um grupo da mesma identidade, vence o pareamento com mais gemas em comum e
+  menos gemas só de um lado; (3) empate com o mesmo número de grupos dos dois lados segue a ordem da lista (o PoB2 não
+  reordena grupos; empatados têm as mesmas gemas); (4) fora isso o grupo é ambíguo e não é pareado. `gems` lista só os
+  grupos que mudaram: `change` `changed` (gemas que entraram e saíram, `gems_changed` com nível, qualidade e
+  ligada/desligada, e o grupo ligado, principal ou no Full DPS), `removed` ou `added` (com `ambiguous: true` quando o
+  pareamento não foi possível), cada um com o número do PoB2 em cada revisão (`group_a`, `group_b`; D35: o número é o
+  de cada revisão). `renumbered` lista os grupos que só mudaram de número. Sem a lista de grupos do PoB2 de um lado, o
+  diff lê os do arquivo (aviso `SKILL_GROUPS_FROM_FILE`).
 - **Merge** (`merge_build_branch`): nunca soma deltas. `reapply` aplica de novo, na ponta da branch de destino, as
   mudanças gravadas nas revisões da branch de origem (todas ou as escolhidas em `revisions`), e o PoB2 recalcula a build
   combinada; `adopt` leva a build da branch como está. O resultado é uma revisão nova com os dois pais. Sempre pede
   confirmação. O `reapply` grava tudo ou nada, como o `save` (§2): cada mudança que falha volta em `failed` com a
   revisão de onde veio (`revision`). A promoção de um candidato que aplica as mudanças de novo (a branch andou depois
   do experimento) segue a mesma regra.
+- **Mudança gravada que aponta para um grupo** (`set_gem`, `remove_gem`, `set_main_skill`, `set_full_dps`,
+  `remove_skill_group`) vai, no `reapply`, na promoção que aplica de novo e no candidato de experimento que a matriz de
+  cenários mede em outra base, para o **mesmo grupo** no destino, pela regra do diff (`lab.resolveRecordedOps`). O
+  número gravado é convertido na leitura; a revisão gravada não muda. A conversão segue a lista do destino mudança a
+  mudança (um grupo que uma mudança anterior tira ou cria conta) e, num `reapply` de várias revisões encadeadas, a
+  numeração de cada uma. Grupo que o destino não tem mais dá `GROUP_NOT_IN_TARGET`; grupo que ele tem mais de uma vez
+  sem como distinguir, `GROUP_AMBIGUOUS` (com `candidates`): os dois entram em `failed` com `status: 'unresolved'`,
+  `revision`, `group`, `skill` e `granted_by`, e nada é gravado (na matriz, a célula fica `invalid`). A resposta traz `converted_groups` (`index`,
+  `revision`, `op`, `group_recorded`, `group`) quando algum número mudou.
 - **`equip_item`** grava pela mesma via do laboratório: o PoB2 equipa o item e escreve a build (`SaveDB`), como o
   `simulate_item` e o `apply_build_changes` medem. Quando a arma antiga dava uma skill, o PoB2 guarda à parte ou tira o
   grupo dela, e a revisão numera os grupos como o PoB2 calcula (D35).
@@ -428,10 +449,10 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
 | `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
-| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 15 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravar é tudo ou nada (mudança que o PoB2 não aplica e mudança que não resolve: nada gravado, nem branch, com `failed` e `would_apply` pelo número na lista; sem `save`, `not_applied`), gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch, promoção e merge que aplicam de novo também tudo ou nada e mudança já feita que não impede |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 23 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravar é tudo ou nada (mudança que o PoB2 não aplica e mudança que não resolve: nada gravado, nem branch, com `failed` e `would_apply` pelo número na lista; sem `save`, `not_applied`), gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch, promoção e merge que aplicam de novo também tudo ou nada e mudança já feita que não impede; o mesmo grupo nas duas revisões na Deadeye (grupo que sai ou entra no meio é uma linha, gema trocada, a Trinity do jogador e a do amuleto, dois Herald of Ash, dois grupos iguais ambíguos) e no `reapply` (destino com um grupo a menos ou a mais antes do grupo mudado, grupo removido no destino recusado sem gravar, duas revisões encadeadas), na promoção numa branch que andou e no candidato medido pela matriz em outra base |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 20 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false`; linha hipotética não lida impede a gravação; Full DPS que o PoB2 não calcula, de build do zero e de build importada; numeração única dos grupos na Deadeye e na Witchhunter, grupo a grupo (`set_main_skill`, `set_full_dps` e `set_gem` acertam o grupo que `list_skills` mostra, nome e gemas; grupo fora do cálculo recusado; revisão salva no mesmo grupo) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 15 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0. Também: grupo guardado à parte (`removed="true"`) na Deadeye sem a lança (listado como `SOURCE_GONE` com a skill, fora do resumo e do diff, de volta com a lança); `equip_item` com a numeração, os números e as marcas do laboratório e o dano do `simulate_item` (anel nas cinco fixtures; arma que tira as skills da antiga na Stormweaver e na Minions); `apply_quest_rewards` mantém a numeração dos grupos (só no modelo novo) |
-| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas e um da numeração dos grupos (43 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
+| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas um da numeração dos grupos e um do pareamento de grupos entre revisões (44 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.
 
