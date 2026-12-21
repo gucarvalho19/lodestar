@@ -1438,6 +1438,85 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     - **Números:** as cinco fixtures dão o mesmo dano principal, Full DPS, DPS combinado e antes/depois de uma
       mudança do laboratório antes e depois, nas duas versões. Testes: `test:copilot-scenarios-engine` (Deadeye e
       Witchhunter, grupo a grupo) e `test:copilot-core`.
+  - **Três defeitos vistos no PR #30 (2026-12-21, branch `gucarvalho19/tres-defeitos`).** Reproduzidos no motor real,
+    PoB2 0.26.0 (`F:\IA\Trabalhos\pob2-portable\v0.25.0`) e 0.27.0 (instalado pelo caminho gerenciado numa pasta de
+    teste), com as fixtures carregadas por `fixtureBuild`. Os três se confirmaram; o terceiro só no `equip_item`.
+    1. **Gravar uma lista de mudanças é tudo ou nada.**
+       - **Observado na `main` (`266ed4b`), igual nas duas versões:** na Deadeye, `apply_build_changes` com `save`,
+         branch nova e `[set_level 95, set_gem no grupo 6 de uma gema que não existe]` gravava `r2` com o nível 95 e só
+         o aviso `CHANGE_FAILED: #2 + Gema Que Nao Existe (group 6) (GEM_NOT_FOUND)`. `engine.applyChanges` só recusava
+         quando nenhuma mudança se aplicava (`r.applied` 0). A promoção que aplica de novo e o merge `reapply` também
+         gravavam com parte das mudanças falhando (só avisos `CHANGE_FAILED`).
+       - **Decisão:** com `save`, a lista é gravada inteira ou nada é gravado (`main/src/copilot/engine/change-rows.cjs`).
+         Impede a gravação a mudança que não resolve, a que o PoB2 recusa (`failed`), a que ele pula por motivo que não
+         seja "a build já está assim" (`UNKNOWN_NODE`, `UNREACHABLE`) e a de modificadores hipotéticos com linha que ele
+         não leu (o bloco grava só as lidas: a revisão teria parte do pedido). Pulada porque a build já está como
+         pedido (`ALREADY_ALLOCATED`, `NOT_ALLOCATED`, `SLOT_EMPTY`, `ALREADY_SELECTED`, `NO_HYPOTHETICAL_MODIFIERS`,
+         `ALREADY_AUTOMATIC`, `NOT_CREATED_BY_LODESTAR`) não impede. A recusa tem `details.reason:
+         'changes-not-applied'` e, pelo número da mudança na lista pedida, `failed` (`status`, `reason` e, quando o
+         PoB2 diz, `missing`, `available`, `lines`), `would_apply` e `already_as_asked` (D21); a branch criada para a
+         gravação é apagada (só o nome; não havia revisão nela). Mudança que não resolve sai como `INVALID_ARGS` (o
+         PoB2 mede as outras só para dizer quais seriam aplicadas); a que o PoB2 não aplica, como `CONFLICT`. Sem
+         `save` o "e se" continua como era, com `not_applied` e o aviso `CHANGES_NOT_IN_NUMBERS` dizendo o que não
+         está nos números. A tela tem `err.changes-not-applied` (promoção e merge); o prompt, uma regra.
+       - **Caminhos que gravam a partir de uma lista, conferidos:** `apply_build_changes` (corrigido); promoção de
+         candidato (o caminho que aplica de novo na ponta da branch foi corrigido; o que grava o XML do candidato só
+         aceita candidato `simulated`, que já é todo aplicado); merge `reapply` (corrigido; cada falha com a revisão de
+         onde veio); candidatos de experimento (já viravam `invalid` ou `unsupported` e não gravam revisão);
+         `apply_quest_rewards` (já era tudo ou nada: se o PoB2 não confirma a correção no arquivo, nada é gravado; a
+         escolha antiga sem nó equivalente fica de fora por desenho, hipótese `UNMATCHED_LEFT_OUT` da D36);
+         `create_build` (não recebe lista de mudanças); `simulate_progression` e `create_progression_plan` (não gravam
+         revisão); `run_scenario_matrix` (não grava).
+       - **Junto:** o número da mudança em `CHANGE_FAILED`, `CHANGE_SKIPPED` e `changes[].index` era a posição entre as
+         que resolveram; agora é o número na lista pedida, o mesmo de `CHANGE_UNRESOLVED`.
+    2. **Grupo `removed="true"` no arquivo.**
+       - **No PoB2 (0.26.0 e 0.27.0; `LoadSkill` e `Save` idênticos):** `Classes/SkillsTab.lua` `LoadSkill` põe o
+         grupo com `removed="true"` em `removedSocketGroupList[fonte\0slot\0skill]`, fora de `socketGroupList`, e
+         `Save` o grava depois dos outros com `removedSource`, `removedSlot` e `removedSkillId`. `Modules/CalcSetup.lua`
+         guarda ali o grupo de uma skill concedida quando a fonte sai (só se o jogador mexeu nele: suportes, rótulo,
+         Full DPS…), sem a fonte e sem a gema da skill, e o devolve no fim da lista, com a gema da skill primeiro, quando
+         a fonte volta. Enquanto isso o grupo não é calculado.
+       - **Observado na `main`:** Deadeye sem a lança da segunda arma (`unequip_item` em `Weapon 1 Swap`, gravado): o
+         arquivo de `r2` tem um grupo `removed="true"` (`removedSkillId="SpearThrowPlayer"`, com Deliberation, Elemental
+         Focus, Pinpoint Critical e Perpetual Charge). `get_build_summary` contava 14 grupos no conjunto, para 13
+         calculados; o diff `r1 -> r2` mostrava um grupo 14 "ganhando" os quatro suportes; `list_skills` dava
+         `file:14 SOURCE_GONE` com o nome do primeiro suporte e sem `granted_by`.
+       - **Correção:** `parseSkillSets` (`main/src/pob/pob-build-data.cjs`) pula `removed="true"`: vale para o resumo,
+         o diff, a leitura de build para seguir (`follow/pob-follow.cjs`) e o worker simulado dos testes. A ponte mostra
+         o grupo `file:N` `SOURCE_GONE` com a fonte e o slot que o arquivo diz e a skill concedida primeiro, como o
+         PoB2 o devolve. Nenhum grupo que o PoB2 carrega some: com a lança de volta, o grupo volta calculado, com os
+         mesmos suportes, e nada fica à parte.
+    3. **`equip_item` e `apply_quest_rewards` gravavam o XML editado no Node, na ordem crua do arquivo.**
+       - **`equip_item`, observado na `main`, igual nas duas versões:** com item que não dá skill (um anel, nas cinco
+         fixtures) a numeração e o dano eram os do laboratório e os do `simulate_item`; só os grupos `file:N` do arquivo
+         importado continuavam listados. Com uma arma que tira as skills da antiga, a partir da build importada, a
+         revisão gravada não era a que a simulação mostrou: Stormweaver, cajado trocado pela besta das fixtures
+         (`scripts/fixtures/copilot/items/besta-fisica.txt`): `simulate_item` e o laboratório dão 115.936,9 -> 37.350,3;
+         o `equip_item` gravava 85.928,4, com Pinnacle of Power, Power Siphon e Purity of Lightning (skills do cajado)
+         como grupos do jogador e a principal passando do grupo 5 para o 8. Minions: a simulação dá 233,8 e o
+         `equip_item` gravava 253,6. **Inferido:**
+         no arquivo cru, o grupo do jogador que o PoB2 junta à skill da arma só vira "skill da arma" no cálculo;
+         editado no texto e carregado de novo com outra arma, volta como gemas que o jogador tem.
+       - **Correção:** `engine.equipItem` grava pela via do laboratório (`apply_changes` com a mudança `equip`, depois
+         `SaveDB`), com a mesma conferência de antes (o PoB2 carrega o arquivo pendente com o item no slot) e as marcas
+         de Full DPS relidas do PoB2. Com item que não dá skill nenhum número muda; com arma que tira skill de uma build
+         importada, a revisão passa a ter o número que o `simulate_item` já mostrava (37.350,3 e 233,8).
+       - **`apply_quest_rewards` não muda a numeração.** Prova (0.27.0, modelo novo; na 0.26.0 nada é gravado): nas
+         cinco fixtures cruas, `list_skills` da revisão corrigida é igual à de `r1`, inclusive os `file:N`, e os grupos
+         calculados e o dano são iguais aos da mesma build gravada pelo PoB2. A edição continua byte a byte (D36 item 9).
+    - **Números e dados salvos:** as cinco fixtures dão o mesmo dano principal, Full DPS, DPS combinado, "e se" do
+      laboratório (nível 95), `simulate_item`, revisão de `equip_item` (anel) e revisão do laboratório com o código da
+      `main` e o novo, nas duas versões; as revisões gravadas pelo código da `main` (import, `equip_item`, laboratório)
+      abrem com os mesmos números e a mesma numeração. A única mudança de leitura é a linha `file:N` de um grupo
+      `removed="true"` em `list_skills`, que era o defeito.
+    - **Testes:** `test:copilot-lab-engine` (tudo ou nada em `apply_build_changes`, promoção e merge), `-scenarios-engine`
+      (linha hipotética não lida), `-engine` (grupo `removed="true"`, `equip_item` contra o laboratório e o
+      `simulate_item`, numeração do `apply_quest_rewards`), `-core` (o `equip_item` pede a mudança ao PoB2),
+      `test:pob-data` (`parseSkillSets`). Os de cada defeito falham no código da `main` e passam no novo; o do
+      `apply_quest_rewards` passa nos dois, porque é a prova de que ali não há defeito.
+    - **Visto e não corrigido aqui (fora do escopo):** o diff compara os grupos pela posição, então um grupo que sai
+      desloca os seguintes; o merge `reapply` aplica os números de grupo gravados sem convertê-los quando a numeração do
+      destino é outra.
   - O Full DPS de build do zero sai da lista de pendentes: o dono decidiu em 2026-12-20. A numeração dos grupos (antigo
     item (e)) também sai: resolvida acima.
 - **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por
@@ -1520,7 +1599,8 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
        - `custom_mods` (árvore anterior aos nós de quest): as mesmas linhas entram como um grupo de modificadores
          personalizados da Config, `<CustomModifierBlock title="Quest rewards (Lodestar)">`. A build continua na
          árvore dela: converter a árvore mudaria as passivas, e isso não é do escopo da correção.
-       A edição do XML preserva o resto do arquivo byte a byte.
+       A edição do XML preserva o resto do arquivo byte a byte, e a numeração dos grupos não muda (conferido em
+       2026-12-21 nas cinco fixtures: D35, "Três defeitos vistos no PR #30").
      - **O que entra:** o que a Config antiga contava. As nove recompensas fixas que ela marcava por padrão (tabela
        `LEGACY_DEFAULTS`: nome da entrada da Config do PoB2 0.26.0 e a linha de modificador; a build só guarda uma
        entrada dessas quando o jogador a desmarcou, e aí ela fica de fora) e as escolhas que a build guarda (o texto da

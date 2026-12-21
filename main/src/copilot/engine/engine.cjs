@@ -22,6 +22,7 @@ const xmlUtil = require('./xml.cjs');
 const quest = require('./quest-rewards.cjs');
 const fullDps = require('./full-dps.cjs');
 const skillGroups = require('./skill-groups.cjs');
+const changeRows = require('./change-rows.cjs');
 const metrics = require('./metrics.cjs');
 const { judgeSlot } = require('../../pob/pob-verdict.cjs');
 const { parseSkillSets, parseTreeSpecs, parseItems, parseNotes, isPobXml } = require('../../pob/pob-build-data.cjs');
@@ -1108,7 +1109,13 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         return { result: out.result, meta, rev, scenario: out.scenario || null, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), source: sourceLabel(pob), as_of: iso(now()) };
       }),
 
-    /** Writes an item into a slot as a new revision (verified by the engine before it is kept). */
+    /**
+     * Writes an item into a slot as a new revision (verified by the engine before it is kept). PoB2 itself equips it and
+     * writes the build (the lab's `equip` change and SaveDB), the way simulate_item and apply_build_changes measure it:
+     * when the old item granted a skill, PoB2 sets that skill's group aside or drops it, and the revision numbers its
+     * groups as PoB2 calculates them (D35). An edit of the file's text would keep the groups of an imported build in
+     * the file's raw order, and a group PoB2 folded into the old item's skill would come back as gems the player has.
+     */
     equipItem: ({ itemText, slot, build, label } = {}) =>
       exclusive(async () => {
         const text = String(itemText || '').replace(/\r\n/g, '\n').trim();
@@ -1123,11 +1130,19 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         }
         if (/^Jewel /.test(target)) throw new CopilotError(CODES.UNAVAILABLE, 'equip_item does not write jewel sockets yet.');
         const norm = (await hostCall('copilot_lua', { session, method: 'normalize_item', params: { item_raw: text } }, undefined, CODES.ITEM_PARSE_FAILED)).result;
-        const xml = xmlOf(meta, rev);
-        const edited = xmlUtil.setSlotItem(xml, target, norm.raw);
+        const restore = restoreFor(session, meta, rev);
+        const out = await hostCall('copilot_lua', { session, method: 'apply_changes', params: { ops: [{ op: 'equip', slot: target, item_raw: norm.raw }], with_xml: true, restore, full_dps_marks: fullDps.marksOf(rev) } });
+        const r = out.result || {};
+        const row = (r.ops || [])[0];
+        if (row?.status !== 'applied' || !r.xml) {
+          throw new CopilotError(CODES.ENGINE_ERROR, `PoB2 did not equip the item in ${target} (${row?.reason || 'no result'}); revision not saved.`, { reason: row?.reason || null, slot: target });
+        }
+        const xml = xmlFromText(r.xml);
+        const hypothetical = Array.isArray(r.hypothetical) ? r.hypothetical.map(String) : [];
+        refuseHypotheticalOnMain(meta, null, hypothetical);
         // Verify on a pending file first: a revision is only kept when PoB2 loads it with the item in place.
         const pendingRel = `builds/${meta.id}/pending-${process.pid}.xml`;
-        store.writeText(pendingRel, edited.xml);
+        store.writeText(pendingRel, xml);
         let check;
         try {
           const { session: s2 } = sessionFor(meta, rev, undefined, store.resolve(pendingRel));
@@ -1139,8 +1154,10 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         if (!placed || !placed.equipped || placed.base_name !== norm.base_name) {
           throw new CopilotError(CODES.ENGINE_ERROR, `PoB2 did not keep the item in ${target}; revision not saved.`, { placed: placed || null, expected: norm.base_name });
         }
-        const out = builds.addRevision(meta.id, edited.xml, { label: label || `equip ${norm.name || norm.base_name} in ${target}`, reason: 'equip_item', extra: fullDps.withMarks(undefined, fullDps.marksOf(rev)) });
-        return { build: briefMeta(out.meta), revision: out.revision, previous_revision: rev.id, slot: target, item: norm, source: sourceLabel(pob), as_of: iso(now()) };
+        let extra = fullDps.withMarks(undefined, Array.isArray(r.full_dps?.marks) ? r.full_dps.marks : []);
+        if (hypothetical.length) extra = { ...(extra || {}), hypothetical: { lines: hypothetical } };
+        const added = builds.addRevision(meta.id, xml, { label: label || `equip ${norm.name || norm.base_name} in ${target}`, reason: 'equip_item', extra, info: infoFromXml(xml) });
+        return { build: briefMeta(added.meta), revision: added.revision, previous_revision: rev.id, slot: target, item: norm, source: sourceLabel(pob), as_of: iso(now()) };
       }),
 
     /**
@@ -1232,6 +1249,8 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
      * Applies a list of structured changes (copilot_bridge.lua apply_changes) to a revision and measures before and
      * after under the same simulation config. Nothing is saved unless `save` is true: then the build as PoB2 writes it
      * becomes a new revision on `branch` (default: the current one), loaded again from the file to confirm the numbers.
+     * A list is saved whole or not at all: one change PoB2 did not apply as asked refuses the save (CONFLICT,
+     * details.reason 'changes-not-applied', details.ops = PoB2's row per change).
      * `keepXml` returns the changed build's XML without saving (experiment candidates keep it for a later promotion).
      */
     applyChanges: ({ build, revision, branch, ops, save = false, keepXml = false, label, extra, simulation, mergeParents } = {}) =>
@@ -1256,6 +1275,12 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         const questLine = quest.warningLine(questRewards, pob.version);
         const base = { meta, rev, result: r, pob, simulation: sim, assumptions: assumptionsFor(sim, meta, rev), scenario: out.scenario || null, hypothetical, full_dps: fullDps.picture(r.full_dps), full_dps_marks: fullDpsMarks, source: sourceLabel(pob), as_of: iso(now()), eval_ms: Date.now() - t0, quest_rewards: questRewards, build_warnings: questLine ? [questLine] : [] };
         if (!save) return base;
+        // All or nothing: a revision never holds part of what was asked (engine/change-rows.cjs). One change PoB2 did not
+        // apply as asked keeps the whole list from being saved; the rows say which and why.
+        const notApplied = changeRows.notApplied(r.ops);
+        if (notApplied.length) {
+          throw new CopilotError(CODES.CONFLICT, `${notApplied.length} of ${ops.length} change(s) could not be applied as asked (${notApplied.map((row) => `#${row.index} ${row.op}: ${row.reason || 'MODIFIER_NOT_VERIFIED'}`).join(', ')}); nothing was saved.`, { reason: 'changes-not-applied', ops: r.ops || [] });
+        }
         if (!r.applied || !r.xml) throw new CopilotError(CODES.CONFLICT, 'None of the changes could be applied; nothing was saved.', { ops: r.ops || [] });
         refuseHypotheticalOnMain(meta, target, hypothetical);
         if (hypothetical.length) extra = { ...(extra || {}), hypothetical: { lines: hypothetical } };

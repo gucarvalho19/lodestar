@@ -167,7 +167,7 @@ function createTools() {
     {
       name: 'apply_build_changes',
       description:
-        "Apply a list of changes (passives, gems and skill groups, items, config, level, ascendancy, hypothetical modifiers) to a build and measure before/after in PoB2, all changes together. Without save nothing is written (a what-if). With save: true the result becomes a NEW revision on `branch` (created from the base revision when it does not exist); the original is never overwritten. Saving on 'main' or on the build's current branch asks the player first; saving on another branch does not. Prefer a branch for anything experimental. For \"what if I had this effect\": a custom_modifiers change with the modifier lines; the result lists each line as recognized or unsupported (PoB2 did not read it: not verified, never counted), `hypothetical.active` marks the numbers as a scenario the player does not have, and such a result is never saved on 'main' (only on another branch, where it stays marked). `scenario` measures before and after under a scenario (a boss, a condition) instead of the current simulation config.",
+        "Apply a list of changes (passives, gems and skill groups, items, config, level, ascendancy, hypothetical modifiers) to a build and measure before/after in PoB2, all changes together. Without save nothing is written (a what-if). With save: true the result becomes a NEW revision on `branch` (created from the base revision when it does not exist); the original is never overwritten. Saving on 'main' or on the build's current branch asks the player first; saving on another branch does not. Prefer a branch for anything experimental. A save is all or nothing: when a change cannot be applied as asked, nothing is written (no revision, no new branch) and the error has details.reason 'changes-not-applied' with `failed` (by the change's number in the list, and why), `would_apply` and `already_as_asked`. Without save, `not_applied` lists the changes that are not in the numbers. For \"what if I had this effect\": a custom_modifiers change with the modifier lines; the result lists each line as recognized or unsupported (PoB2 did not read it: not verified, never counted), `hypothetical.active` marks the numbers as a scenario the player does not have, and such a result is never saved on 'main' (only on another branch, where it stays marked). `scenario` measures before and after under a scenario (a boss, a condition) instead of the current simulation config.",
       inputSchema: obj(
         {
           build: BUILD,
@@ -245,7 +245,7 @@ function createTools() {
     {
       name: 'merge_build_branch',
       description:
-        "Bring a branch into another (default target: the current branch). A merge is never a sum of deltas: mode 'reapply' applies the branch's recorded changes again on the target's head (optionally only some of its revisions) and PoB2 recalculates the combined build; mode 'adopt' takes the branch's build as it is. The result is a new revision on the target with both parents, with before/after numbers. Asks the player first.",
+        "Bring a branch into another (default target: the current branch). A merge is never a sum of deltas: mode 'reapply' applies the branch's recorded changes again on the target's head (optionally only some of its revisions) and PoB2 recalculates the combined build; mode 'adopt' takes the branch's build as it is. The result is a new revision on the target with both parents, with before/after numbers. A reapply is saved all or nothing: a change the target does not take refuses the merge (details.reason 'changes-not-applied', each failed change with its revision). Asks the player first.",
       inputSchema: obj(
         {
           build: BUILD,
@@ -355,7 +355,7 @@ function createTools() {
     {
       name: 'promote_experiment_candidate',
       description:
-        "Keep a simulated candidate of an experiment: it becomes a revision on a branch (default: a new branch named after the experiment), loaded again in PoB2 to confirm the numbers. The build's current branch and the original stay as they are; switch_build_branch or merge_build_branch decide what happens next.",
+        "Keep a simulated candidate of an experiment: it becomes a revision on a branch (default: a new branch named after the experiment), loaded again in PoB2 to confirm the numbers. When the branch moved on since the experiment, the candidate's changes are applied again on its head, all or nothing (details.reason 'changes-not-applied' when one no longer applies). The build's current branch and the original stay as they are; switch_build_branch or merge_build_branch decide what happens next.",
       inputSchema: obj({ experiment: EXPERIMENT, candidate: { type: 'string', pattern: '^c[1-9][0-9]?$' }, branch: BRANCH, label: { type: 'string', maxLength: 120 } }, ['experiment', 'candidate']),
       timeoutMs: 240_000,
       async handler(args, ctx) {

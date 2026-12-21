@@ -48,7 +48,8 @@ Uma mudança é um objeto com `type`. O agente nunca escreve XML.
 | `custom_modifiers` | `lines` (modificadores **hipotéticos**, em inglês, como o jogo escreve), `mode` (`add`, `replace`, `clear`); ver §9.1 |
 
 - A lista é aplicada inteira, na ordem, numa sessão do PoB2; o resultado traz cada mudança com `applied`, `skipped` ou
-  `failed` e o motivo.
+  `failed` e o motivo, pelo número dela na lista pedida (`index`; uma mudança que não resolve não ocupa posição no
+  PoB2, mas mantém o seu número).
 - `group` é o número que `list_skills` mostra: a posição do grupo na lista que o PoB2 calcula, a mesma de
   `calc_stats.full_dps`, `simulate_gem_swap` e `optimize_supports` (D35). Numa build importada o arquivo pode numerar
   diferente: o PoB2 junta o grupo dado por item ou passiva ao grupo do jogador com a mesma skill, cria os ataques
@@ -57,10 +58,22 @@ Uma mudança é um objeto com `type`. O agente nunca escreve XML.
   `merged_into`, `SOURCE_GONE` ou `DROPPED`). Mudança para `file:N` é recusada (`GROUP_NOT_LOADED`; `GROUP_REF_LOADED`
   com `use` quando aquela posição é calculada com outro número) e nunca vai para outro grupo: sem `save`, as outras
   mudanças da lista seguem com o aviso `CHANGE_UNRESOLVED`; com `save`, nada é gravado. O texto de cada mudança diz
-  a skill que ela achou no grupo (`main skill = group 6 (Lightning Spear)`).
+  a skill que ela achou no grupo (`main skill = group 6 (Lightning Spear)`). Um grupo que o PoB2 guarda à parte
+  porque o item que dava a skill saiu (`removed="true"` no arquivo) aparece como `SOURCE_GONE`, com `granted_by` e a
+  skill concedida primeiro, como o PoB2 o devolve quando o item volta; ele não é grupo do conjunto no resumo nem no
+  diff.
 - Sem `save`, nada é gravado (é um "e se"). Com `save: true`, a build como o próprio PoB2 a grava
   (`build:SaveDB`) vira uma **revisão nova** na branch pedida, e é carregada de novo do arquivo para conferir os números
   (aviso `VERIFY_DRIFT` se o arquivo salvo não der o mesmo resultado).
+- **Gravar é tudo ou nada** (`engine/change-rows.cjs`, D35). Com `save`, uma mudança que não resolve, que o PoB2
+  recusa (`failed`), que ele pula por outro motivo que não "a build já está assim" (`UNKNOWN_NODE`, `UNREACHABLE`) ou
+  com linha hipotética que ele não leu impede a gravação inteira: nenhuma revisão, nenhuma branch nova. O erro tem
+  `details.reason: 'changes-not-applied'` e, pelo número de cada mudança na lista, `failed` (com `status`, `reason` e,
+  quando o PoB2 diz, `missing`, `available` ou as `lines` não lidas), `would_apply` e `already_as_asked`. Mudança que
+  não resolve sai como `INVALID_ARGS`; a que o PoB2 não aplica, como `CONFLICT`. Pulada porque a build já está como
+  pedido (`ALREADY_ALLOCATED`, `NOT_ALLOCATED`, `SLOT_EMPTY`, `ALREADY_SELECTED`, `NO_HYPOTHETICAL_MODIFIERS`,
+  `ALREADY_AUTOMATIC`, `NOT_CREATED_BY_LODESTAR`) não impede: gravar sem ela dá a build pedida. Sem `save`, o "e se"
+  continua medindo o que deu e `not_applied` lista o que não está nos números, com o aviso `CHANGES_NOT_IN_NUMBERS`.
 - A configuração de simulação da sessão (inimigo de mapa ou chefe) não fica gravada na build: antes de salvar, o motor
   devolve a Configuração ao que a revisão de origem tinha, menos as chaves que a própria mudança alterou.
 - Gravar na `main` ou na branch atual pede confirmação do jogador no chat; gravar em outra branch não pede, porque nada
@@ -79,7 +92,12 @@ Uma mudança é um objeto com `type`. O agente nunca escreve XML.
 - **Merge** (`merge_build_branch`): nunca soma deltas. `reapply` aplica de novo, na ponta da branch de destino, as
   mudanças gravadas nas revisões da branch de origem (todas ou as escolhidas em `revisions`), e o PoB2 recalcula a build
   combinada; `adopt` leva a build da branch como está. O resultado é uma revisão nova com os dois pais. Sempre pede
-  confirmação.
+  confirmação. O `reapply` grava tudo ou nada, como o `save` (§2): cada mudança que falha volta em `failed` com a
+  revisão de onde veio (`revision`). A promoção de um candidato que aplica as mudanças de novo (a branch andou depois
+  do experimento) segue a mesma regra.
+- **`equip_item`** grava pela mesma via do laboratório: o PoB2 equipa o item e escreve a build (`SaveDB`), como o
+  `simulate_item` e o `apply_build_changes` medem. Quando a arma antiga dava uma skill, o PoB2 guarda à parte ou tira o
+  grupo dela, e a revisão numera os grupos como o PoB2 calcula (D35).
 
 ## 4. Experimentos
 
@@ -410,10 +428,10 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `npm run test:copilot-repoe` | 7 casos do catálogo RePoE com tabelas inventadas e rede simulada: desligado, busca, mods, mods por base, runas, cache e versão nova, ferramentas |
 | `npm run test:copilot-patches` | 16 casos da base de conhecimento (D34) com rede simulada e páginas inventadas: versões e datas, notas em seções, busca por termo, só o novo é baixado, cache sem rede, anúncios da Steam, PoB2 publicado, frescor e patches depois do PoB2, relógio das conferências, aviso, ferramentas. `npm run test:copilot-patches-live` confere as três fontes com rede real (6 pedidos) |
 | `npm run test:copilot-jev` | 6 casos do Jev com rede simulada: desligado não pede nada, o que vai no pedido, julgamento e fator, falhas, novas tentativas, teste de chave |
-| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 13 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch |
-| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 19 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false`; Full DPS que o PoB2 não calcula, de build do zero e de build importada; numeração única dos grupos na Deadeye e na Witchhunter, grupo a grupo (`set_main_skill`, `set_full_dps` e `set_gem` acertam o grupo que `list_skills` mostra, nome e gemas; grupo fora do cálculo recusado; revisão salva no mesmo grupo) |
-| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 12 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0 |
-| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas e um da numeração dos grupos (43 no total) |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 15 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravar é tudo ou nada (mudança que o PoB2 não aplica e mudança que não resolve: nada gravado, nem branch, com `failed` e `would_apply` pelo número na lista; sem `save`, `not_applied`), gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch, promoção e merge que aplicam de novo também tudo ou nada e mudança já feita que não impede |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 20 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false`; linha hipotética não lida impede a gravação; Full DPS que o PoB2 não calcula, de build do zero e de build importada; numeração única dos grupos na Deadeye e na Witchhunter, grupo a grupo (`set_main_skill`, `set_full_dps` e `set_gem` acertam o grupo que `list_skills` mostra, nome e gemas; grupo fora do cálculo recusado; revisão salva no mesmo grupo) |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 15 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0. Também: grupo guardado à parte (`removed="true"`) na Deadeye sem a lança (listado como `SOURCE_GONE` com a skill, fora do resumo e do diff, de volta com a lança); `equip_item` com a numeração, os números e as marcas do laboratório e o dano do `simulate_item` (anel nas cinco fixtures; arma que tira as skills da antiga na Stormweaver e na Minions); `apply_quest_rewards` mantém a numeração dos grupos (só no modelo novo) |
+| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas e um da numeração dos grupos (43 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.
 

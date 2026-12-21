@@ -803,6 +803,9 @@ local function first_skill_id(group)
 	return gem and (gem.skillId or (gem.gemData and gem.gemData.grantedEffectId)) or nil
 end
 
+-- A string attribute of the file, or nil when it is missing or empty.
+local function said(v) return type(v) == "string" and v ~= "" and v or nil end
+
 local function install_file_positions()
 	local classes = common and common.classes
 	if not classes then return false end
@@ -823,25 +826,35 @@ local function install_file_positions()
 		local entries = sets[skillSetId] or {}
 		sets[skillSetId] = entries
 		local attrib = node.attrib or {}
+		local removed = attrib.removed == "true"
 		local group
-		if attrib.removed == "true" then
+		if removed then
 			local key = (attrib.removedSource or "") .. "\0" .. (attrib.removedSlot or "") .. "\0" .. (attrib.removedSkillId or "")
 			group = set.removedSocketGroupList and set.removedSocketGroupList[key]
 		else
 			group = set.socketGroupList[#set.socketGroupList]
 		end
 		-- What the file says, copied now: PoB2 changes the group itself when it calculates (sources, merged supports).
+		-- A removed group is the player's setup (supports, label) of a skill an item or a passive granted, kept after the
+		-- source left: PoB2 holds it without source and without the skill gem, and puts it back with the skill gem first
+		-- when the source returns (CalcSetup.lua). The file names the source, the slot and the skill: the entry shows the
+		-- group as PoB2 would then, the granted skill first.
 		local entry = {
 			position = #entries + 1,
 			set = skillSetId,
-			removed = attrib.removed == "true" or nil,
-			source = group and group.source or nil,
-			slot = group and group.slot or nil,
+			removed = removed or nil,
+			source = removed and said(attrib.removedSource) or (group and group.source) or nil,
+			slot = removed and said(attrib.removedSlot) or (group and group.slot) or nil,
 			label = group and group.label or "",
 			enabled = group and group.enabled and true or false,
-			skill_id = first_skill_id(group),
+			skill_id = removed and said(attrib.removedSkillId) or first_skill_id(group),
 			gems = group and gem_rows(group) or {},
 		}
+		if removed and entry.skill_id then
+			local effect = type(data) == "table" and data.skills and data.skills[entry.skill_id]
+			table.insert(entry.gems, 1, { name = (effect and effect.name) or entry.skill_id, support = false, enabled = true })
+			for gem_index, row in ipairs(entry.gems) do row.gem_index = gem_index end
+		end
 		entries[#entries + 1] = entry
 		if group then GROUP_FILE[group] = entry end
 		return result

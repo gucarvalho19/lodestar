@@ -36,6 +36,14 @@ same([sets[1].groups[1].enabled, sets[1].groups[1].source, sets[1].groups[1].gem
 const legacy = '<PathOfBuilding2><Skills><Skill enabled="true"><Gem nameSpec="Fireball" skillId="FireballPlayer" level="5"/></Skill></Skills></PathOfBuilding2>';
 same(bd.parseSkillSets(legacy).map((s) => [s.id, s.active, s.groups[0].gems[0].name]), [[1, true, 'Fireball']], 'build antiga sem SkillSet');
 same(bd.parseSkillSets('<PathOfBuilding2></PathOfBuilding2>'), [], 'build sem gemas');
+// A group PoB2 keeps aside after its granting item left (removed="true", SkillsTab:LoadSkill) is not a group of the set.
+const removed =
+  '<PathOfBuilding2><Skills activeSkillSet="1"><SkillSet id="1">' +
+  '<Skill enabled="true" slot="Weapon 1"><Gem nameSpec="Fireball" skillId="FireballPlayer" level="5"/></Skill>' +
+  '<Skill enabled="true" source="Item:3:Staff" slot="Weapon 1"><Gem skillId="FireboltPlayer" level="10"/></Skill>' +
+  '<Skill enabled="true" removed="true" removedSource="Item:9:Spear" removedSlot="Weapon 1 Swap" removedSkillId="SpearThrowPlayer"><Gem nameSpec="Deliberation" skillId="SupportDeliberationPlayer" gemId="Metadata/Items/Gems/SupportGemDeliberation" level="1"/></Skill>' +
+  '</SkillSet></Skills></PathOfBuilding2>';
+same(bd.parseSkillSets(removed)[0].groups.map((g) => [g.source, g.gems.map((x) => x.name || x.gemId)]), [['', ['Fireball']], ['Item:3:Staff', ['']]], 'grupo removed="true" fica de fora; os outros ficam, inclusive o concedido');
 
 const specs = bd.parseTreeSpecs(xml);
 same(specs, [
