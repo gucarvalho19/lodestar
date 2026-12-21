@@ -253,6 +253,34 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
   const gemOf = (g) => ({ name: String(g?.name ?? ''), support: !!g?.support, level: finite(g?.level), quality: finite(g?.quality), enabled: g?.enabled !== false });
   /** A gem a recorded change puts in a group: one object for the source's list and the target's, so it is the same gem in both. */
   const madeGem = (name, level, quality) => ({ name: String(name ?? ''), level: finite(level), quality: finite(quality), enabled: true, made: true });
+  /** A group a recorded add_group makes: its skill (the first gem asked) and its gems, the same objects on both sides. */
+  const madeGroup = (op) => ({ created: op.gems?.[0]?.gem ?? op.gems?.[0]?.name ?? '', gems: (op.gems || []).map((g) => madeGem(g?.gem ?? g?.name, g?.level, g?.quality)) });
+  /** The position a recorded set_gem or remove_gem names its gem by; null for a set_gem that appends and any other change. */
+  const gemIndexOf = (op) => (GEM_OPS.has(op.op) && Number.isInteger(op.gem_index) ? op.gem_index : null);
+
+  /**
+   * The source side of a recorded list: the groups of the revision it was recorded on, each with its gems, as the list's
+   * changes go on to change them (followSource). `carried`: gem lists followed through an earlier step, by group number.
+   */
+  const sourceList = (pic, carried) => (pic?.groups || []).map((g) => ({ index: g.index, group: g, gems: carried?.get(g.index) || (g.gems || []).map(gemOf) }));
+
+  /**
+   * One recorded change on its source list, once it was read there, as copilot_bridge.lua lab_op makes it (the changes
+   * of one list run in order with no calculation in between): add_group appends the group `made`, remove_group takes
+   * group `o` out, set_gem puts `put` in place of the gem at its position or appends it, remove_gem takes the gem out and
+   * the next ones move up. A change whose group or gem the list does not have leaves it as it is.
+   */
+  function followSource(origin, op, o, { put = null, made = null } = {}) {
+    if (op.op === 'add_group') return void origin.push({ index: null, token: made, gems: [...made.gems] });
+    if (!o) return;
+    if (op.op === 'remove_group') return void origin.splice(origin.indexOf(o), 1);
+    if (!GEM_OPS.has(op.op)) return;
+    const k = gemIndexOf(op);
+    if (k === null) put && o.gems.push(put);
+    else if (!o.gems[k - 1]) return;
+    else if (put) o.gems[k - 1] = put;
+    else o.gems.splice(k - 1, 1);
+  }
 
   /**
    * The gems of a group of a step's parent, when that parent is the step before it as PoB2 saved it: the same gems in
@@ -365,7 +393,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         for (const p of m.pairs) token.set(p.a, dstToken.get(p.b));
         for (const am of m.ambiguous) for (const i of am.a) ambiguous.set(i, am.b.map((j) => dstToken.get(j)));
       }
-      const origin = (pic?.groups || []).map((g) => ({ index: g.index, group: g, gems: carried.get(g.index) || (g.gems || []).map(gemOf) }));
+      const origin = sourceList(pic, carried);
       const created = [];
       for (const op of step.ops) {
         at += 1;
@@ -375,9 +403,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
           revisions.push(step.revision || null);
         };
         if (op.op === 'add_group') {
-          const gems = (op.gems || []).map((g) => madeGem(g?.gem ?? g?.name, g?.level, g?.quality));
-          const t = { created: op.gems?.[0]?.gem ?? op.gems?.[0]?.name ?? '', gems: [...gems] };
-          origin.push({ index: null, token: t, gems: [...gems] });
+          const t = madeGroup(op);
+          followSource(origin, op, null, { made: t });
           dst.push(t);
           created.push(t);
           keep(op);
@@ -392,16 +419,10 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         const t = o ? o.token || token.get(o.index) : null;
         const pos = t ? dst.indexOf(t) : -1;
         // set_gem without gem_index adds a gem at the end of the group: no position to find.
-        const k = GEM_OPS.has(op.op) && Number.isInteger(op.gem_index) ? op.gem_index : null;
+        const k = gemIndexOf(op);
         const put = op.op === 'set_gem' ? madeGem(op.gem, op.level, op.quality) : null;
-        // The source's own gem list changes whether or not the change finds its place on the target.
-        const followSource = () => {
-          if (!o || !GEM_OPS.has(op.op)) return;
-          if (k === null) put && o.gems.push(put);
-          else if (!o.gems[k - 1]) return;
-          else if (put) o.gems[k - 1] = put;
-          else o.gems.splice(k - 1, 1);
-        };
+        // The source's own list changes whether or not the change finds its place on the target.
+        const followOwn = () => followSource(origin, op, o, { put });
         if (pos < 0) {
           const g = o?.group || null;
           const doubt = o && !o.token && ambiguous.has(o.index);
@@ -417,8 +438,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
                   ? 'PoB2 did not list the skill groups of the source or the target revision, so the group cannot be found there.'
                   : `${what} does not exist in the revision the change was recorded on.`;
           unresolved.push({ index: at, type: op.op, group: n, revision: step.revision || null, reason, ...(g ? { skill: groupMatch.skillOf(g) || null, granted_by: g.source || null } : {}), ...(doubt ? { candidates } : {}), detail });
-          if (op.op === 'remove_group' && o) origin.splice(n - 1, 1);
-          followSource();
+          followOwn();
           continue;
         }
         let gemAt = null;
@@ -436,7 +456,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
                   ? `${what} is not in that group of the target revision (group ${pos + 1}): it was not sent to another gem.`
                   : `${what} does not exist in the revision the change was recorded on.`;
             unresolved.push({ index: at, type: op.op, group: n, revision: step.revision || null, reason: found.reason, skill, granted_by: g?.source || null, gem: found.gem?.name ?? null, gem_index: k, target_group: pos + 1, ...(found.candidates ? { candidates: found.candidates } : {}), detail });
-            followSource();
+            followOwn();
             continue;
           }
           gemAt = found.at;
@@ -444,7 +464,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
           // PoB2 gives the new gem the level and quality of the one it replaces when the change names none.
           if (put) Object.assign(put, { level: put.level ?? t.gems[gemAt].level, quality: put.quality ?? t.gems[gemAt].quality });
         }
-        followSource();
+        followOwn();
         if (GEM_OPS.has(op.op)) {
           if (gemAt === null) put && t.gems.push(put);
           else if (put) t.gems[gemAt] = put;
@@ -452,14 +472,88 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         }
         if (pos + 1 !== n) moved.push({ index: at, revision: step.revision || null, op: op.op, group_recorded: n, group: pos + 1 });
         keep({ ...op, group: pos + 1, ...(gemAt === null ? {} : { gem_index: gemAt + 1 }) });
-        if (op.op === 'remove_group') {
-          origin.splice(n - 1, 1);
-          dst.splice(pos, 1);
-        }
+        if (op.op === 'remove_group') dst.splice(pos, 1);
       }
       prev = { revision: step.revision, pic, token, ambiguous, created, origin };
     }
     return { ops, positions, revisions, unresolved, moved, moved_gems: movedGems };
+  }
+
+  // ---- recorded changes, named for the version graph --------------------------------------------------------------------
+  const GRAPH_LINES = 12;
+  const fileSources = new Map(); // `${build}|${revision}|${sha256}` -> skill group picture read from the revision's file
+
+  /**
+   * The skill groups of `rev` as PoB2 calculates them, to read the names its children's recorded changes do not keep.
+   * A revision with recorded changes was written by PoB2 itself right after them (copilot_bridge.lua apply_changes:
+   * recalculated, then SaveDB), so its file lists the groups and their gems in PoB2's order and is read without the
+   * engine; a gem the file names only by its skill id (a skill an item grants) sends it to PoB2 too. Any other revision
+   * (an import, a restore, a quest reward correction, an adopted merge) can number its groups otherwise in the file,
+   * so PoB2 calculates it (engine.snapshot, the picture resolveRecordedOps reads). null when neither can be read.
+   */
+  async function sourceGroups(build, rev) {
+    if (!rev) return null;
+    if (Array.isArray(rev.changes) && rev.changes.length) {
+      const key = `${build}|${rev.id}|${rev.sha256}`;
+      if (!fileSources.has(key)) {
+        if (fileSources.size >= 400) fileSources.clear();
+        let pic = null;
+        try {
+          const sets = engine.xmlFacts(build, { revision: rev.id }).skillSets;
+          const groups = ((sets.find((s) => s.active) || sets[0])?.groups || []).map((g, i) => ({ index: i + 1, label: g.label || null, source: g.source || null, slot: g.slot || null, gems: g.gems.map(gemOf) }));
+          if (groups.every((g) => g.gems.every((x) => x.name))) pic = { groups };
+        } catch (err) {
+          log('copilot lab: revision file not read for the version graph', { build, revision: rev.id, error: String(err?.message || err) });
+        }
+        fileSources.set(key, pic);
+      }
+      if (fileSources.get(key)) return fileSources.get(key);
+    }
+    try {
+      return (await engine.snapshot(build, { revision: rev.id })).skill_groups || null;
+    } catch (err) {
+      log('copilot lab: skill groups not read for the version graph', { build, revision: rev.id, error: String(err?.message || err) });
+      return null;
+    }
+  }
+
+  /**
+   * The lines of a recorded list (describeOp), with the names the recorded changes do not keep: the skill of each group,
+   * the gem a set_gem or remove_gem names by its position, the gems of a group taken out and the number of a group made.
+   * They are read from `pic`, the groups of the revision the list was recorded on (never rewritten), followed change by
+   * change as resolveRecordedOps follows them (followSource). The group and skill are that revision's. A gem that cannot
+   * be read is never guessed: its line keeps the position, and `unread` has the change's number, its position and why:
+   * INVALID_GROUP (that revision has no such group), INVALID_GEM_INDEX (its group has no gem there),
+   * SKILL_GROUPS_UNAVAILABLE (its groups could not be read).
+   */
+  function namedChangeList(ops, pic) {
+    const origin = pic ? sourceList(pic) : null;
+    const lines = [];
+    const unread = [];
+    ops.forEach((op, i) => {
+      const k = gemIndexOf(op);
+      const miss = (reason) => unread.push({ index: i + 1, op: op.op, group: op.group, gem_index: k, reason });
+      if (!origin) {
+        if (k !== null) miss('SKILL_GROUPS_UNAVAILABLE');
+        return lines.push(describeOp(op));
+      }
+      if (op.op === 'add_group') {
+        followSource(origin, op, null, { made: madeGroup(op) });
+        return lines.push(describeOp(op, { detail: { group: origin.length } }));
+      }
+      if (!GROUP_OPS.has(op.op)) return lines.push(describeOp(op));
+      const o = origin[Number(op.group) - 1] || null;
+      const detail = {};
+      if (o) detail.skill = (o.group ? groupMatch.skillOf(o.group) : o.token?.created) || undefined;
+      if (op.op === 'remove_group' && o) detail.gems = o.gems.map((x) => x.name);
+      const gem = k !== null ? o?.gems[k - 1] : null;
+      if (k !== null && !gem) miss(o ? 'INVALID_GEM_INDEX' : 'INVALID_GROUP');
+      if (gem && op.op === 'remove_gem') detail.removed = { name: gem.name };
+      if (gem && op.op === 'set_gem') detail.replaced = { name: gem.name };
+      lines.push(describeOp(op, { detail }));
+      followSource(origin, op, o, { put: op.op === 'set_gem' ? madeGem(op.gem, op.level, op.quality) : null });
+    });
+    return { lines, unread };
   }
 
   /** One line per change, for lists and the version graph. */
@@ -470,8 +564,13 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         return `+ ${d.name || op.name || `node ${op.node}`}${d.cost ? ` (${d.cost} pt)` : ''}`;
       case 'deallocate':
         return `- ${d.name || op.name || `node ${op.node}`}`;
-      case 'set_gem':
-        return d.replaced ? `${d.replaced.name} -> ${d.added?.name || op.gem} (group ${op.group}${d.skill ? `, ${d.skill}` : ''})` : `+ ${d.added?.name || op.gem} (group ${op.group}${d.skill ? `, ${d.skill}` : ''})`;
+      case 'set_gem': {
+        // A swap names the gem it replaced; by its position when that gem's name is not known, never as an added gem.
+        const where = `(group ${op.group}${d.skill ? `, ${d.skill}` : ''})`;
+        const added = d.added?.name || op.gem;
+        if (d.replaced) return `${d.replaced.name} -> ${added} ${where}`;
+        return Number.isInteger(op.gem_index) ? `gem ${op.gem_index} -> ${added} ${where}` : `+ ${added} ${where}`;
+      }
       case 'remove_gem':
         return `- ${d.removed?.name || `gem ${op.gem_index}`} (group ${op.group}${d.skill ? `, ${d.skill}` : ''})`;
       case 'equip':
@@ -1194,14 +1293,20 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
   }
 
   // ---- branches: graph, diff, merge ---------------------------------------------------------------------------------------
-  function versionGraph(build) {
+  /**
+   * The branches and revisions of a build. Each revision's recorded changes are written one line each (describeOp), with
+   * the group, skill and gem names read from the revision they were recorded on (its parent: namedChangeList); a gem
+   * whose name could not be read keeps its position in the line and is listed in `gem_names_unread`.
+   */
+  async function versionGraph(build) {
     const out = engine.listBranches(build);
-    return {
-      build: { id: out.build.id, name: out.build.name },
-      current_branch: out.current,
-      current_revision: out.build.current_revision,
-      branches: out.branches,
-      revisions: out.revisions.map((r) => ({
+    const byId = new Map(out.revisions.map((r) => [r.id, r]));
+    const revisions = [];
+    for (const r of out.revisions) {
+      const ops = Array.isArray(r.changes) ? r.changes.slice(0, GRAPH_LINES) : [];
+      // Only a list that names a skill group needs the groups of the revision it was recorded on.
+      const named = ops.some((op) => GROUP_OPS.has(op.op)) ? namedChangeList(ops, await sourceGroups(out.build.id, byId.get(r.parent))) : { lines: ops.map((op) => describeOp(op)), unread: [] };
+      revisions.push({
         id: r.id,
         branch: r.branch || 'main',
         parents: r.parents || (r.parent ? [r.parent] : []),
@@ -1209,12 +1314,20 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         reason: r.reason,
         created_at: r.created_at,
         changes: Array.isArray(r.changes) ? r.changes.length : 0,
-        change_list: Array.isArray(r.changes) ? r.changes.slice(0, 12).map((op) => describeOp(op)) : [],
+        change_list: named.lines,
+        ...(named.unread.length ? { gem_names_unread: named.unread } : {}),
         experiment: r.extra?.experiment || null,
         hypothesis: r.extra?.hypothesis?.title || null,
         // Hypothetical modifier lines saved in the revision: its numbers include effects the player does not have.
         hypothetical: Array.isArray(r.extra?.hypothetical?.lines) ? r.extra.hypothetical.lines : [],
-      })),
+      });
+    }
+    return {
+      build: { id: out.build.id, name: out.build.name },
+      current_branch: out.current,
+      current_revision: out.build.current_revision,
+      branches: out.branches,
+      revisions,
       as_of: iso(),
       source: 'copilot build store',
     };

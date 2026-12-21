@@ -1700,6 +1700,96 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     - **Visto e não corrigido aqui (fora do escopo):** a lista de mudanças de uma revisão no grafo de versões
       (`change_list` de `list_build_branches`) descreve um `remove_gem` gravado como `- gem N` e uma troca como
       `+ gema`, sem o nome da gema que saiu: a mudança gravada não guarda esse nome (só a resposta da gravação o tem).
+      Resolvido no item seguinte.
+  - **Nome da gema na lista de mudanças do grafo de versões, visto no PR #33 (2026-12-21, branch
+    `gucarvalho19/change-list-gema`; pedido do dono).** Reproduzido no motor real, PoB2 0.26.0
+    (`F:\IA\Trabalhos\pob2-portable\v0.25.0`) e 0.27.0 (instalado pelo caminho gerenciado numa pasta de teste), com a
+    Deadeye carregada por `fixtureBuild`; a saída da `main` (`a3aff73`) foi igual nas duas versões.
+    - **Observado na `main`:** o Herald of Ash da Deadeye é o grupo 9 (`Herald of Ash, Swift Affliction II, Magnified
+      Area II, Fire Mastery, Acrimony`). A `change_list` de cada revisão gravada dizia:
+      - `remove_gem` na posição 3: `- gem 3 (group 9)`;
+      - `set_gem` na posição 3 com Elemental Focus: `+ Elemental Focus (group 9)`, como se fosse uma gema acrescentada;
+      - numa revisão de laboratório, tirar a posição 2 e trocar a nova posição 2: `- gem 2 (group 9)`,
+        `+ Deliberation (group 9)`;
+      - grupo novo e troca nele: `+ skill group: Spark + Elemental Focus`, `+ Deliberation (group 16)`;
+      - grupo tirado antes e gema do grupo seguinte: `- skill group 8`, `- gem 3 (group 8)`.
+      A resposta da gravação tinha o nome (`- Magnified Area II (group 9, Herald of Ash)`); a mudança gravada só tem a
+      posição.
+    - **Com o código novo, lendo a mesma pasta gravada pela `main`** (nada reescrito): `- Magnified Area II (group 9,
+      Herald of Ash)`; `Magnified Area II -> Elemental Focus (group 9, Herald of Ash)`; `- Swift Affliction II (group 9,
+      Herald of Ash)` e `Elemental Focus -> Deliberation (group 9, Herald of Ash)`; `+ skill group 16: Spark + Elemental
+      Focus` e `Elemental Focus -> Deliberation (group 16, Spark)`; `- skill group 8 (Herald of Ice + Magnified Area II +
+      Embitter + Armour Explosion + Uruk's Smelting + Elemental Armament II)` e `- Magnified Area II (group 8, Herald of
+      Ash)`. Igual nas duas versões.
+    - **De onde vem o nome:** da revisão em que a mudança foi gravada (o pai), que nunca é sobrescrita; é a mesma
+      revisão de que `resolveRecordedOps` lê a identidade da gema (item anterior). As listas de grupos e gemas do pai
+      são seguidas mudança a mudança pela mesma função (`followSource`, tirada de `resolveRecordedOps`, que passou a
+      usá-la), então a posição de uma mudança vale para o grupo como as anteriores da mesma lista o deixaram. O grupo e a
+      skill da linha são os do pai: o número gravado e a skill do grupo antes da mudança.
+    - **Como o pai é lido (o custo):** a lista é lida toda vez que o grafo abre. Uma revisão gravada pelo laboratório
+      (tem mudanças gravadas) é escrita pelo próprio PoB2 logo depois do recálculo (`apply_changes` em
+      `copilot_bridge.lua`: recalcula e `SaveDB`), então o arquivo dela tem os grupos e as gemas na ordem em que o PoB2
+      calcula: é lido sem o PoB2 (`engine.xmlFacts`, 1 a 2 ms) e guardado em memória pela revisão e pelo `sha256`. Uma
+      gema que o arquivo só nomeia pelo id da skill (nome vazio) manda aquele pai ao PoB2. As outras revisões
+      (importação, restauração, `apply_quest_rewards`, `adopt`) podem ter os grupos em outra ordem no arquivo (a Deadeye
+      importada tem 18 grupos no arquivo e 15 no PoB2) e vão ao PoB2 (`engine.snapshot`, a mesma imagem que
+      `resolveRecordedOps` lê, que fica no cache do motor). É uma leitura por pai diferente, não por revisão, e só para
+      listas que apontam para um grupo.
+    - **Arquivo × PoB2, conferido:** nas cinco fixtures e nas duas versões, 20 revisões gravadas pelo laboratório
+      (`equip_item`, `unequip_item`, `set_main_skill` com `add_skill_group`, `remove_skill_group` com `equip_item`)
+      tinham no arquivo e no PoB2 o mesmo número de grupos, na mesma ordem, com as mesmas gemas. Só o nome difere em
+      dois casos: (a) uma gema que o arquivo nomeia pelo id (On Kill Monster Explosion da Witchhunter, Thorns da
+      Stormweaver): nome vazio no arquivo, então o pai vai ao PoB2; (b) a Spectre da Minions: o arquivo guarda
+      `Spectre: Vaal Guard` (o `nameSpec`, o mesmo nome que a resposta da gravação dá à gema tirada ou trocada) e o PoB2
+      lista `Summon Spectre` (o nome da gema nos dados do PoB2). É a mesma gema; a linha usa o nome do arquivo quando o
+      pai é do laboratório e o do PoB2 quando não é (**observado**). Um caso novo do `-lab-engine` compara arquivo e PoB2
+      nos pais da suíte.
+    - **Tempo** (`list_build_branches`, build com 34 revisões, 33 com mudanças, pasta gravada pela `main`; três
+      chamadas seguidas): `main`, 1 a 3 ms. Novo: a primeira chamada com o PoB2 ainda parado, 4,8 s (0.26.0) e 4,1 s
+      (0.27.0), que são a subida do PoB2 para calcular `r1`, o pai importado de três branches; com o PoB2 já de pé,
+      696 ms e 715 ms (o cálculo de `r1`); as seguintes, 4 a 5 ms. As revisões cujo pai é do laboratório saem do
+      arquivo. Medido antes de escolher: cada revisão de laboratório pelo PoB2 custaria 0,5 a 0,9 s.
+    - **Quando o nome não é lido:** a linha fica com a posição (`- gem 6 (group 1)`; numa troca, `gem 3 -> Deliberation
+      (group 2)`, nunca `+ Deliberation`) e a revisão traz `gem_names_unread` (`index` da linha, `op`, `group`,
+      `gem_index`, `reason`): `INVALID_GEM_INDEX` (o grupo do pai não tem gema naquela posição), `INVALID_GROUP` (o pai
+      não tem aquele grupo) ou `SKILL_GROUPS_UNAVAILABLE` (o PoB2 não leu os grupos do pai). A tela escreve o motivo ao
+      lado da linha, quando a revisão está aberta (`gemUnread.*`). Nunca um nome inventado.
+    - **D21:** a `change_list` já era texto pronto (em inglês, de `describeOp`) para todas as mudanças da lista
+      (passivas, itens, configuração, gemas). Ficou texto, para não misturar as duas formas na mesma lista; o que é novo
+      e não cabe no texto, o motivo de não ter lido o nome, vai em campo com código e a tela escreve. Trocar a lista
+      inteira por códigos e campos é outra decisão.
+    - **Formato gravado:** não muda, e o nome não passa a ser gravado nas mudanças novas: a fonte é a mesma do merge (o
+      pai), os dados antigos precisariam da leitura de qualquer jeito e duas fontes poderiam discordar. (A `allocate`
+      grava `name` desde antes, para o grafo não precisar do motor; para gemas, o arquivo do pai já resolve sem o motor
+      nas revisões do laboratório.)
+    - **Outras linhas da mesma lista que mudaram (mesma causa: a mudança gravada sem o que a linha mostra):**
+      `set_main_skill`, `set_full_dps` e `remove_skill_group` ganharam a skill do grupo; `remove_skill_group`, as
+      gemas do grupo; `add_skill_group`, numa lista que também aponta para um grupo, o número do grupo novo. Uma troca
+      sem o nome da gema que saiu diz `gem N -> X` em vez de `+ X`, também nos textos de falha
+      (`opWarnings`/`changeOutcomes`; nenhum teste conferia esse texto).
+    - **Outros lugares que mostram a mesma mudança gravada:**
+      - merge `reapply` (`applied[].text`) e promoção: o texto vem da linha do PoB2 ao aplicar, com o nome; a recusa traz
+        `gem` (item anterior). Sem defeito. A revisão que eles gravam aparece no grafo: corrigida aqui.
+      - quadro de experimento: a `change_list` do candidato é montada das linhas do PoB2 ao medir, com o nome. Sem
+        defeito. O Jev lê essa mesma lista.
+      - matriz de cenários: as mudanças da linha vêm das linhas do PoB2, com o nome. Sem defeito.
+      - diff: compara os grupos e as gemas que o PoB2 calcula nas duas revisões, pelo nome. Sem defeito.
+      - `list_revisions`: devolve as mudanças gravadas como estão (campos, para o agente); não é lista de exibição. Sem
+        defeito.
+    - **Números e dados salvos:** nas cinco fixtures, nas duas versões, `calc_stats`, `list_skills`, o "e se" (nível
+      95), a revisão gravada (a última gema do grupo principal a menos e nível 90), o diff dela contra `r1`, um merge
+      `reapply` sobre a `main` com outra mudança e o grafo deram a mesma saída com o código da `main` e o novo, menos
+      as linhas `- gem N (group G)` do grafo, que passaram a `- <gema> (group G, <skill>)`, iguais ao texto da resposta
+      da gravação e do merge.
+    - **Testes:** `-core` (um caso novo com motor falso: nomes, listas encadeadas, pai pelo arquivo e pelo PoB2, gema
+      sem nome no arquivo, os três motivos, nada reescrito) e `-lab-engine` (dois casos novos na Deadeye: a lista do
+      grafo com remoção, troca e grupo tirado antes, igual ao texto da gravação e sem posição sem nome; arquivo × PoB2
+      nos pais gravados pelo laboratório). No código da `main` falham 1 de 46 no `-core` e 1 de 30 no `-lab-engine`,
+      nas duas versões; no novo passam. Nenhuma expectativa dos PRs #30 a #33 mudou.
+    - **Desconhecido:** o grafo lê o pai gravado pelo laboratório no arquivo, escrito pelo PoB2 da época, e o merge o lê
+      pelo PoB2 de agora; se uma versão do PoB2 montar os grupos de outro jeito, os dois podem discordar (nas 0.26.0 e
+      0.27.0 deram o mesmo). A tela mostra o motivo só com a revisão aberta; a linha resumida de uma revisão com uma
+      mudança mostra só o texto.
   - O Full DPS de build do zero sai da lista de pendentes: o dono decidiu em 2026-12-20. A numeração dos grupos (antigo
     item (e)) também sai: resolvida acima.
 - **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por

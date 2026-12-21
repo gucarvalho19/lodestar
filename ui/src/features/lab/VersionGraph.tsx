@@ -283,11 +283,16 @@ function History({ graph, onCompare, onRestore }: { graph: VersionGraph; onCompa
                 <p className="text-[0.6875rem] font-medium text-muted-foreground">{L('changesOf', { rev: r.id })}</p>
                 {r.change_list.length ? (
                   <ul className="flex flex-col gap-0.5 font-mono">
-                    {r.change_list.map((x, i) => (
-                      <li key={i} className="rounded-sm bg-muted/60 px-1.5 py-0.5">
-                        {x}
-                      </li>
-                    ))}
+                    {r.change_list.map((x, i) => {
+                      // A gem named only by its position: the engine could not read its name, and says why.
+                      const unread = r.gem_names_unread?.find((u) => u.index === i + 1);
+                      return (
+                        <li key={i} className="rounded-sm bg-muted/60 px-1.5 py-0.5">
+                          {x}
+                          {unread && <span className="font-sans text-muted-foreground"> · {lab.has(`gemUnread.${unread.reason}`) ? L(`gemUnread.${unread.reason}`, { rev: r.parents[0] ?? '' }) : unread.reason}</span>}
+                        </li>
+                      );
+                    })}
                     {r.changes > r.change_list.length && <li className="text-subtle-foreground">… {L('nChanges', { n: r.changes })}</li>}
                   </ul>
                 ) : (

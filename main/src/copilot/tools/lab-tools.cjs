@@ -220,7 +220,7 @@ function createTools() {
       description: 'The version graph of a build: its branches (head, base, which is current) and every revision with its parents, label, reason and the changes that produced it.',
       inputSchema: obj({ build: BUILD }),
       async handler(args, ctx) {
-        const g = labOf(ctx).versionGraph(args.build);
+        const g = await labOf(ctx).versionGraph(args.build);
         return { ...g, view: { type: 'version_graph', build: g.build.id } };
       },
     },
