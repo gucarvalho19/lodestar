@@ -48,6 +48,8 @@ function picture(raw) {
     main: !!r.main,
     enabled: r.enabled !== false,
     source: r.source ? String(r.source) : null,
+    // The slot of the item that grants the group: with the source and the skill, how PoB2 tells a granted group apart.
+    slot: r.slot ? String(r.slot) : null,
     file_position: Number.isInteger(r.file_position) ? r.file_position : null,
     gems: (Array.isArray(r.gems) ? r.gems : []).map(gemRow),
   }));

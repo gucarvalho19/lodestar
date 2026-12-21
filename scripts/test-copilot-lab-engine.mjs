@@ -351,6 +351,170 @@ await test('Jev ligado: julga só os simulados, não muda nenhum número e o res
   assert.equal(jevCalls[0].body.state.measured.damage_change_pct, 3.46, 'o Jev recebe o número do PoB2, não o contrário');
 });
 
+// ---- The same skill group across revisions (D35, defects seen in PR #31): diff, merge reapply, promotion, matrix ----
+// A fresh Deadeye: its groups 8 (Herald of Ice) and 9 (Herald of Ash) are player groups, 2 (Trinity) has a twin skill in
+// the amulet's group. Every case reads the group by its skill and gems, never by the number alone.
+let gb; // build id
+let g1; // the loaded groups of r1
+let ramoA; // revision of 'ramo-a': Herald of Ash with Elemental Focus in place of its last gem
+const groupsAt = async (revision) => (await call('list_skills', { build: gb, revision })).groups.filter((g) => g.loaded);
+const gemsOf = (g) => g.gems.map((x) => x.name);
+const bySkill = (groups, skill, { granted = false } = {}) => groups.filter((g) => g.gems[0]?.name === skill && !!g.granted_by === granted);
+const one = (groups, skill, opts) => {
+  const found = bySkill(groups, skill, opts);
+  assert.equal(found.length, 1, `exactly one '${skill}' group: ${JSON.stringify(found.map((g) => g.index))}`);
+  return found[0];
+};
+const revCount = async () => (await call('list_build_branches', { build: gb })).revisions.length;
+
+await test('diff_build_revisions: um grupo que sai do meio é só uma remoção e os seguintes só mudam de número; ao contrário, uma adição (a, b)', async () => {
+  gb = (await call('import_build', { input: fixtureBuild('ranger-deadeye', POB), name: 'Grupos Deadeye' })).build.id;
+  g1 = await groupsAt('r1');
+  const ice = one(g1, 'Herald of Ice');
+  const rm = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_skill_group', group: ice.index }], save: true, branch: 'sem-gelo' });
+  const d = await call('diff_build_revisions', { build: gb, a: 'r1', b: rm.revision.id });
+  assert.deepEqual(d.gems.map((r) => [r.change, r.group, r.group_a, r.group_b, r.skill]), [['removed', ice.index, ice.index, null, 'Herald of Ice']], JSON.stringify(d.gems));
+  assert.deepEqual(d.gems[0].removed, gemsOf(ice));
+  const later = g1.filter((g) => g.index > ice.index);
+  assert.ok(later.length >= 3);
+  assert.deepEqual(d.renumbered.map((x) => [x.group_a, x.group_b, x.skill]), later.map((g) => [g.index, g.index - 1, g.gems[0].name]), 'a number that changed is a field, not a change');
+  const back = await call('diff_build_revisions', { build: gb, a: rm.revision.id, b: 'r1' });
+  assert.deepEqual(back.gems.map((r) => [r.change, r.group, r.group_a, r.group_b, r.skill]), [['added', ice.index, null, ice.index, 'Herald of Ice']]);
+  assert.deepEqual(back.gems[0].added, gemsOf(ice));
+  assert.deepEqual(back.renumbered.map((x) => [x.group_a, x.group_b]), later.map((g) => [g.index - 1, g.index]));
+});
+
+await test('diff_build_revisions: uma gema trocada continua uma linha do grupo, com a que entrou e a que saiu', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  const r = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'set_gem', group: ash.index, gem_index: ash.gems.length, gem: 'Elemental Focus' }], save: true, branch: 'ramo-a' });
+  ramoA = r.revision.id;
+  const d = await call('diff_build_revisions', { build: gb, a: 'r1', b: ramoA });
+  assert.deepEqual(d.gems.map((x) => [x.change, x.group, x.group_a, x.group_b, x.added, x.removed]), [['changed', ash.index, ash.index, ash.index, ['Elemental Focus'], [ash.gems.at(-1).name]]], JSON.stringify(d.gems));
+  assert.deepEqual(d.renumbered, []);
+});
+
+await test('diff_build_revisions: dois grupos da mesma skill: a Trinity do jogador e a do amuleto; dois Herald of Ash do jogador; dois iguais não se distinguem (c)', async () => {
+  // The player's Trinity goes; the amulet's stays, under the next number down.
+  const trinity = one(g1, 'Trinity');
+  const amulet = one(g1, 'Trinity', { granted: true });
+  const r = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_skill_group', group: trinity.index }], save: true, branch: 'sem-trinity' });
+  const d = await call('diff_build_revisions', { build: gb, a: 'r1', b: r.revision.id });
+  assert.deepEqual(d.gems.map((x) => [x.change, x.group_a, x.skill, x.granted_by]), [['removed', trinity.index, 'Trinity', null]], JSON.stringify(d.gems));
+  assert.ok(d.renumbered.some((x) => x.group_a === amulet.index && x.group_b === amulet.index - 1 && x.skill === 'Trinity'));
+  // A second Herald of Ash with other supports, then the first one out: the one that left is the first.
+  const ash = one(g1, 'Herald of Ash');
+  const two = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'add_skill_group', gems: ['Herald of Ash', 'Magnified Area II'] }], save: true, branch: 'dois-ash' });
+  const second = bySkill(await groupsAt(two.revision.id), 'Herald of Ash').find((g) => g.index !== ash.index);
+  const added = await call('diff_build_revisions', { build: gb, a: 'r1', b: two.revision.id });
+  assert.deepEqual(added.gems.map((x) => [x.change, x.group_b, x.skill, x.added]), [['added', second.index, 'Herald of Ash', ['Herald of Ash', 'Magnified Area II']]], JSON.stringify(added.gems));
+  const left = await call('apply_build_changes', { build: gb, branch: 'dois-ash', changes: [{ type: 'remove_skill_group', group: ash.index }], save: true });
+  const d2 = await call('diff_build_revisions', { build: gb, a: two.revision.id, b: left.revision.id });
+  assert.deepEqual(d2.gems.map((x) => [x.change, x.group_a, x.skill, x.removed]), [['removed', ash.index, 'Herald of Ash', gemsOf(ash)]], JSON.stringify(d2.gems));
+  assert.ok(d2.renumbered.some((x) => x.group_a === second.index && x.group_b === second.index - 1 && x.skill === 'Herald of Ash'), 'o segundo Herald of Ash só mudou de número');
+  // Two Herald of Ash with the same gems, levels and quality: against r1 (one of them) no pairing is guessed.
+  const twin = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'add_skill_group', gems: ash.gems.map((x) => ({ gem: x.name, level: x.level, quality: x.quality })) }], save: true, branch: 'gemeos' });
+  const ashes = bySkill(await groupsAt(twin.revision.id), 'Herald of Ash');
+  assert.equal(ashes.length, 2);
+  assert.deepEqual(ashes[1].gems.map((x) => [x.name, x.level, x.quality, x.enabled]), ashes[0].gems.map((x) => [x.name, x.level, x.quality, x.enabled]));
+  const amb = await call('diff_build_revisions', { build: gb, a: 'r1', b: twin.revision.id });
+  assert.deepEqual(amb.gems.map((x) => [x.change, x.group, x.skill, x.ambiguous]), [['removed', ash.index, 'Herald of Ash', true], ['added', ash.index, 'Herald of Ash', true], ['added', ashes[1].index, 'Herald of Ash', true]], JSON.stringify(amb.gems));
+});
+
+await test('merge reapply: a gema trocada no grupo X vai para X quando o destino perdeu um grupo antes dele, e quando ganhou (d)', async () => {
+  const ice = one(g1, 'Herald of Ice');
+  const ash = one(g1, 'Herald of Ash');
+  // main loses Herald of Ice (before Herald of Ash); ramo-a changed Herald of Ash at its number in r1.
+  const lost = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_skill_group', group: ice.index }], save: true, branch: 'main' });
+  const m = await call('merge_build_branch', { build: gb, from: 'ramo-a', into: 'main' });
+  const after = await groupsAt(m.revision.id);
+  const x = one(after, 'Herald of Ash');
+  assert.equal(x.index, ash.index - 1);
+  assert.deepEqual(gemsOf(x), [...gemsOf(ash).slice(0, -1), 'Elemental Focus'], 'a troca está no Herald of Ash');
+  const before = await groupsAt(lost.revision.id);
+  const rest = (list) => list.filter((g) => g.index !== x.index).map((g) => [g.index, gemsOf(g)]);
+  assert.deepEqual(rest(after), rest(before), 'nenhum outro grupo mudou');
+  assert.deepEqual(m.converted_groups, [{ index: 1, revision: ramoA, op: 'set_gem', group_recorded: ash.index, group: ash.index - 1 }]);
+  assert.deepEqual(m.applied.map((a) => [a.index, a.revision, a.status]), [[1, ramoA, 'applied']]);
+  // Gained: sem-gelo (no Herald of Ice) changes Herald of Ash one number down; merged into a branch that has both.
+  const onSem = await call('apply_build_changes', { build: gb, branch: 'sem-gelo', changes: [{ type: 'set_gem', group: ash.index - 1, gem_index: ash.gems.length, gem: 'Elemental Focus' }], save: true });
+  await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'set_level', level: 95 }], save: true, branch: 'com-gelo' });
+  const g = await call('merge_build_branch', { build: gb, from: 'sem-gelo', into: 'com-gelo', revisions: [onSem.revision.id] });
+  const got = await groupsAt(g.revision.id);
+  assert.deepEqual(gemsOf(one(got, 'Herald of Ash')), [...gemsOf(ash).slice(0, -1), 'Elemental Focus']);
+  assert.equal(one(got, 'Herald of Ash').index, ash.index);
+  assert.deepEqual(gemsOf(one(got, 'Herald of Ice')), gemsOf(ice), 'o Herald of Ice do destino ficou como estava');
+  assert.deepEqual(g.converted_groups.map((c) => [c.group_recorded, c.group]), [[ash.index - 1, ash.index]]);
+});
+
+await test('merge reapply: X removido no destino é recusado, com o código e os campos, e nada é gravado (e)', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  const semX = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_skill_group', group: ash.index }], save: true, branch: 'sem-x' });
+  const n = await revCount();
+  const res = await fail('merge_build_branch', { build: gb, from: 'ramo-a', into: 'sem-x' });
+  assert.equal(res.code, 'CONFLICT');
+  assert.equal(res.details.reason, 'changes-not-applied');
+  assert.deepEqual(res.details.failed.map((f) => [f.index, f.revision, f.status, f.reason, f.group, f.skill]), [[1, ramoA, 'unresolved', 'GROUP_NOT_IN_TARGET', ash.index, 'Herald of Ash']]);
+  assert.deepEqual(res.details.would_apply, []);
+  assert.equal(await revCount(), n, 'nada foi gravado');
+  assert.equal((await call('list_build_branches', { build: gb })).branches.find((b) => b.name === 'sem-x').head, semX.revision.id);
+  // Two Herald of Ash the same on the target: which one cannot be told, so the change goes to neither.
+  const ashes = bySkill(await groupsAt((await call('list_build_branches', { build: gb })).branches.find((b) => b.name === 'gemeos').head), 'Herald of Ash');
+  const amb = await fail('merge_build_branch', { build: gb, from: 'ramo-a', into: 'gemeos' });
+  assert.deepEqual(amb.details.failed.map((f) => [f.reason, f.group, f.candidates]), [['GROUP_AMBIGUOUS', ash.index, ashes.map((g) => g.index)]]);
+  assert.equal(await revCount(), n);
+});
+
+await test('merge reapply de duas revisões: um grupo criado na primeira e mudado na segunda, num destino com um grupo a menos', async () => {
+  const ice = one(g1, 'Herald of Ice');
+  const ash = one(g1, 'Herald of Ash');
+  const a1 = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'add_skill_group', gems: ['Spark'] }], save: true, branch: 'cadeia' });
+  const spark = one(await groupsAt(a1.revision.id), 'Spark');
+  const a2 = await call('apply_build_changes', { build: gb, branch: 'cadeia', changes: [{ type: 'set_gem', group: spark.index, gem: 'Elemental Focus' }, { type: 'set_gem', group: ash.index, gem_index: ash.gems.length, gem: 'Elemental Focus' }], save: true });
+  assert.ok(a2.saved);
+  await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_skill_group', group: ice.index }], save: true, branch: 'destino-cadeia' });
+  const m = await call('merge_build_branch', { build: gb, from: 'cadeia', into: 'destino-cadeia' });
+  const after = await groupsAt(m.revision.id);
+  assert.deepEqual(gemsOf(one(after, 'Spark')), ['Spark', 'Elemental Focus']);
+  assert.equal(one(after, 'Spark').index, spark.index - 1);
+  assert.deepEqual(gemsOf(one(after, 'Herald of Ash')), [...gemsOf(ash).slice(0, -1), 'Elemental Focus']);
+  assert.equal(bySkill(after, 'Herald of Ice').length, 0);
+  assert.deepEqual(m.converted_groups.map((c) => [c.index, c.revision, c.group_recorded, c.group]), [[2, a2.revision.id, spark.index, spark.index - 1], [3, a2.revision.id, ash.index, ash.index - 1]]);
+});
+
+let expX; // experiment with one candidate: Elemental Focus in Herald of Ash, on r1
+let promoBase; // 'promo' before the promotion: r1 without Herald of Ice
+await test('promoção numa branch que andou: a mudança do candidato vai para o mesmo grupo; sem ele, é recusada e nada é gravado', async () => {
+  const ice = one(g1, 'Herald of Ice');
+  const ash = one(g1, 'Herald of Ash');
+  expX = await call('run_experiment', { build: gb, revision: 'r1', title: 'Grupo X', goal: 'Elemental Focus no Herald of Ash', candidates: [{ title: 'Foco no Ash', changes: [{ type: 'set_gem', group: ash.index, gem_index: ash.gems.length, gem: 'Elemental Focus' }] }], wait_s: 100 });
+  assert.equal(expX.candidates[0].status, 'simulated', JSON.stringify(expX.candidates[0]));
+  promoBase = (await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_skill_group', group: ice.index }], save: true, branch: 'promo' })).revision.id;
+  const p = await call('promote_experiment_candidate', { experiment: expX.experiment, candidate: 'c1', branch: 'promo' });
+  const x = one(await groupsAt(p.revision.id), 'Herald of Ash');
+  assert.equal(x.index, ash.index - 1);
+  assert.deepEqual(gemsOf(x), [...gemsOf(ash).slice(0, -1), 'Elemental Focus']);
+  assert.deepEqual(p.converted_groups.map((c) => [c.index, c.group_recorded, c.group]), [[1, ash.index, ash.index - 1]]);
+  await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_skill_group', group: ash.index }], save: true, branch: 'promo-sem-x' });
+  const n = await revCount();
+  const res = await fail('promote_experiment_candidate', { experiment: expX.experiment, candidate: 'c1', branch: 'promo-sem-x' });
+  assert.equal(res.code, 'CONFLICT');
+  assert.deepEqual(res.details.failed.map((f) => [f.index, f.status, f.reason, f.skill]), [[1, 'unresolved', 'GROUP_NOT_IN_TARGET', 'Herald of Ash']]);
+  assert.equal(await revCount(), n, 'nada foi gravado');
+});
+
+await test('matriz de cenários: o candidato medido em outra base vai para o mesmo grupo; numa base sem ele, a célula é inválida', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  const mx = await call('run_scenario_matrix', { build: gb, revision: promoBase, scenarios: ['map'], experiment: expX.experiment, candidates: ['c1'] });
+  const row = mx.rows.find((r) => r.kind === 'candidate');
+  assert.equal(row.cells[0].status, 'simulated', JSON.stringify(row));
+  assert.ok(row.changes.some((t) => t.includes(`group ${ash.index - 1}, Herald of Ash`)), JSON.stringify(row.changes));
+  assert.deepEqual(row.converted_groups.map((c) => [c.index, c.group_recorded, c.group]), [[1, ash.index, ash.index - 1]]);
+  const none = await call('run_scenario_matrix', { build: gb, branch: 'promo-sem-x', scenarios: ['map'], experiment: expX.experiment, candidates: ['c1'] });
+  const bad = none.rows.find((r) => r.kind === 'candidate').cells[0];
+  assert.equal(bad.status, 'invalid');
+  assert.ok(bad.reasons.some((t) => t.includes('GROUP_NOT_IN_TARGET')), JSON.stringify(bad));
+});
+
 await copilot.shutdown();
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${passed} ok, ${failed} falharam`);

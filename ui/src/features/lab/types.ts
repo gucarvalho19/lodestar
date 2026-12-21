@@ -230,12 +230,40 @@ export interface RevisionDiff extends Sourced {
   defense: Change;
   deltas: Delta[];
   passives: { added: { id: number; name: string | null }[]; removed: { id: number; name: string | null }[] };
-  gems: { group: number; label: string; added: string[]; removed: string[] }[];
+  /** One row per skill group that really changed (D35, PR #31): the same group is found on both sides by its skill and,
+   * for granted groups, its source; `group` is PoB2's number in b (in a for a removed group). */
+  gems: GroupDiffRow[];
+  /** Groups that are the same on both sides but have another number in b (a field, not a change). */
+  renumbered?: { group_a: number; group_b: number; skill: string | null }[];
   items: { slot: string; before: ItemSide | null; after: ItemSide | null }[];
   config: { key: string; before: string | number | boolean | null; after: string | number | boolean | null }[];
   level: { before: number | null; after: number | null } | null;
   evidence?: string;
+  warnings?: string[];
   assumptions?: { context?: string };
+}
+
+export interface BeforeAfter<T> {
+  before: T;
+  after: T;
+}
+/** A row of `diff_build_revisions.gems` (engine/group-match.cjs `diffGroups`). */
+export interface GroupDiffRow {
+  change: 'changed' | 'removed' | 'added';
+  group: number;
+  group_a: number | null;
+  group_b: number | null;
+  label: string;
+  skill: string | null;
+  granted_by: string | null;
+  added: string[];
+  removed: string[];
+  gems_changed: { name: string; level?: BeforeAfter<number | null>; quality?: BeforeAfter<number | null>; enabled?: BeforeAfter<boolean> }[];
+  enabled?: BeforeAfter<boolean>;
+  main?: BeforeAfter<boolean>;
+  full_dps?: BeforeAfter<boolean>;
+  /** Two or more groups of the same skill that nothing tells apart: shown as removed and added, not guessed. */
+  ambiguous?: boolean;
 }
 
 /** `compare_builds` (tools/build-tools.cjs). */

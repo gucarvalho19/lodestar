@@ -1513,6 +1513,62 @@ await test('Skill groups (D35 item e): one numbering, PoB2\'s; the file groups P
   assert.equal(skillGroups.refusal('file:4', null).reason, 'INVALID_GROUP', 'without the list a file reference is not guessed');
 });
 
+await test('The same skill group in two revisions (D35, PR #31): by identity, gems and order, never by position; ambiguous groups are not paired', () => {
+  const groupMatch = require('../main/src/copilot/engine/group-match.cjs');
+  const gem = (name, support = true, extra = {}) => ({ name, support, level: 20, quality: 0, enabled: true, ...extra });
+  const grp = (index, skill, supports = [], extra = {}) => ({ index, label: '', enabled: true, source: null, slot: null, ...extra, gems: [gem(skill, false), ...supports.map((s) => gem(s))] });
+  const a =[grp(1, 'Lightning Spear', ['Fork']), grp(2, 'Herald of Ice', ['Embitter']), grp(3, 'Herald of Ash', ['Acrimony']), grp(4, 'Trinity', [], { source: 'Item:19:Dread Rosary', slot: 'Amulet' })];
+
+  // A group out of the middle: one removal, the next groups only renumbered.
+  const b = [a[0], { ...a[2], index: 2 }, { ...a[3], index: 3 }];
+  assert.deepEqual(groupMatch.matchGroups(a, b), { pairs: [{ a: 1, b: 1 }, { a: 3, b: 2 }, { a: 4, b: 3 }], removed: [2], added: [], ambiguous: [] });
+  const out = groupMatch.diffGroups({ groups: a, main: 1 }, { groups: b, main: 1 });
+  assert.deepEqual(out.gems.map((r) => [r.change, r.group, r.group_a, r.group_b, r.skill]), [['removed', 2, 2, null, 'Herald of Ice']]);
+  assert.deepEqual(out.gems[0].removed, ['Herald of Ice', 'Embitter']);
+  assert.deepEqual(out.renumbered, [{ group_a: 3, group_b: 2, skill: 'Herald of Ash' }, { group_a: 4, group_b: 3, skill: 'Trinity' }], 'a new number is a field, not a change');
+  // The same pair the other way: one group added.
+  const back = groupMatch.diffGroups({ groups: b, main: 1 }, { groups: a, main: 1 });
+  assert.deepEqual(back.gems.map((r) => [r.change, r.group, r.group_a, r.group_b]), [['added', 2, null, 2]]);
+
+  // A changed group: gems added and removed, level, quality and on/off of a gem, the group off, main and Full DPS.
+  const c = [grp(1, 'Lightning Spear', ['Fork']), grp(2, 'Herald of Ice', ['Embitter']), { ...grp(3, 'Herald of Ash', ['Fire Mastery']), enabled: false, gems: [gem('Herald of Ash', false, { level: 21, quality: 20 }), gem('Fire Mastery')] }, grp(4, 'Trinity', [], { source: 'Item:19:Dread Rosary', slot: 'Amulet' })];
+  const fd = (included) => ({ groups: included.map((x, i) => ({ group: i + 1, included: x })) });
+  const changed = groupMatch.diffGroups({ groups: a, main: 1, full_dps: fd([true, false, false, false]) }, { groups: c, main: 3, full_dps: fd([true, false, true, false]) });
+  assert.deepEqual(changed.gems.map((r) => [r.change, r.group]), [['changed', 1], ['changed', 3]]);
+  assert.deepEqual(changed.gems[0].main, { before: true, after: false });
+  const ash = changed.gems[1];
+  assert.deepEqual([ash.added, ash.removed], [['Fire Mastery'], ['Acrimony']]);
+  assert.deepEqual(ash.gems_changed, [{ name: 'Herald of Ash', level: { before: 20, after: 21 }, quality: { before: 0, after: 20 } }]);
+  assert.deepEqual([ash.enabled, ash.main, ash.full_dps], [{ before: true, after: false }, { before: false, after: true }, { before: false, after: true }]);
+  assert.deepEqual(changed.renumbered, []);
+  assert.deepEqual(groupMatch.diffGroups({ groups: a, main: 1 }, { groups: a.map((g) => ({ ...g })), main: 1 }).gems, [], 'the same groups: nothing');
+
+  // Two groups of one skill: the gems in common decide, then the order; a granted group is never the player's.
+  const two = [grp(1, 'Herald of Ash', ['Swift Affliction II', 'Magnified Area II', 'Fire Mastery', 'Acrimony']), grp(2, 'Trinity', ['Lightning Mastery']), grp(3, 'Herald of Ash', ['Magnified Area II']), grp(4, 'Trinity', [], { source: 'Item:19:Dread Rosary', slot: 'Amulet' })];
+  const lostFirst = [{ ...two[1], index: 1 }, { ...two[2], index: 2 }, { ...two[3], index: 3 }];
+  assert.deepEqual(groupMatch.matchGroups(two, lostFirst), { pairs: [{ a: 2, b: 1 }, { a: 3, b: 2 }, { a: 4, b: 3 }], removed: [1], added: [], ambiguous: [] }, 'the Herald that left is the one whose gems are gone');
+  const lostTrinity = [two[0], { ...two[2], index: 2 }, { ...two[3], index: 3 }];
+  assert.deepEqual(groupMatch.matchGroups(two, lostTrinity).removed, [2], "the player's Trinity left, the amulet's stays");
+  assert.deepEqual(groupMatch.matchGroups(two, two).pairs.map((p) => [p.a, p.b]), [[1, 1], [2, 2], [3, 3], [4, 4]]);
+
+  // Identical twins: as many on both sides pair in order; one of two gone cannot be told apart, so none is paired.
+  const twins = [grp(1, 'Herald of Ash', ['Acrimony']), grp(2, 'Herald of Ash', ['Acrimony'])];
+  assert.deepEqual(groupMatch.matchGroups(twins, twins.map((g) => ({ ...g }))).pairs, [{ a: 1, b: 1 }, { a: 2, b: 2 }]);
+  const one = groupMatch.matchGroups(twins, [twins[0]]);
+  assert.deepEqual(one, { pairs: [], removed: [], added: [], ambiguous: [{ skill: 'Herald of Ash', granted_by: null, a: [1, 2], b: [1] }] });
+  const shown = groupMatch.diffGroups({ groups: twins }, { groups: [twins[0]] });
+  assert.deepEqual(shown.gems.map((r) => [r.change, r.group, r.ambiguous]), [['removed', 1, true], ['added', 1, true], ['removed', 2, true]], 'ambiguous: removed and added, never a guess');
+  // A level apart is enough to tell them apart.
+  const leveled = [twins[0], { ...twins[1], gems: [gem('Herald of Ash', false, { level: 19 }), gem('Acrimony')] }];
+  assert.deepEqual(groupMatch.matchGroups(leveled, [{ ...leveled[1], index: 1 }]), { pairs: [{ a: 2, b: 1 }], removed: [1], added: [], ambiguous: [] });
+
+  // A granted group is identified by source, slot and skill, as PoB2 identifies it.
+  const swap = [grp(1, 'Spear Throw', ['Deliberation'], { source: 'Item:9:Pain Edge', slot: 'Weapon 1 Swap' })];
+  assert.deepEqual(groupMatch.matchGroups(swap, [{ ...swap[0], source: 'Item:22:Other Spear' }]), { pairs: [], removed: [1], added: [1], ambiguous: [] });
+  assert.deepEqual(groupMatch.matchGroups(swap, [{ ...swap[0], slot: 'Weapon 1' }]).pairs, []);
+  assert.deepEqual(groupMatch.matchGroups([], swap).added, [1]);
+});
+
 await copilot.shutdown();
 fs.rmSync(TMP, { recursive: true, force: true });
 

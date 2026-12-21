@@ -245,7 +245,7 @@ function createTools() {
     {
       name: 'merge_build_branch',
       description:
-        "Bring a branch into another (default target: the current branch). A merge is never a sum of deltas: mode 'reapply' applies the branch's recorded changes again on the target's head (optionally only some of its revisions) and PoB2 recalculates the combined build; mode 'adopt' takes the branch's build as it is. The result is a new revision on the target with both parents, with before/after numbers. A reapply is saved all or nothing: a change the target does not take refuses the merge (details.reason 'changes-not-applied', each failed change with its revision). Asks the player first.",
+        "Bring a branch into another (default target: the current branch). A merge is never a sum of deltas: mode 'reapply' applies the branch's recorded changes again on the target's head (optionally only some of its revisions) and PoB2 recalculates the combined build; mode 'adopt' takes the branch's build as it is. The result is a new revision on the target with both parents, with before/after numbers. A reapply is saved all or nothing: a change the target does not take refuses the merge (details.reason 'changes-not-applied', each failed change with its revision). A recorded change that points at a skill group goes to the same group in the target, found by its skill (and, for a group an item or passive grants, its source) and its gems, even when the target numbers it differently (converted_groups lists those); when the target no longer has that group (GROUP_NOT_IN_TARGET) or has more than one it cannot tell apart (GROUP_AMBIGUOUS, with candidates), the merge is refused. Asks the player first.",
       inputSchema: obj(
         {
           build: BUILD,
@@ -268,7 +268,8 @@ function createTools() {
     },
     {
       name: 'diff_build_revisions',
-      description: 'What changed between two revisions of a build (any branches): passives added and removed, gems, items per slot, config and level, plus the PoB2 numbers of both under the same simulation config.',
+      description:
+        "What changed between two revisions of a build (any branches): passives added and removed, skill groups, items per slot, config and level, plus the PoB2 numbers of both under the same simulation config. Each skill group is found on both sides by its skill (and, for a granted group, its source) and its gems, not by its place: gems lists only the groups that changed ('changed' with gems in and out, gem level, quality and on/off, group on/off, main skill, Full DPS; 'removed'; 'added'), each with PoB2's number on each side (group_a, group_b); renumbered lists the groups whose number alone changed. Two identical groups of one skill that nothing tells apart come as removed and added with ambiguous: true.",
       inputSchema: obj({ build: BUILD, a: { ...REVISION, description: 'The "before" revision.' }, b: { ...REVISION, description: 'The "after" revision.' } }, ['a', 'b']),
       timeoutMs: 240_000,
       async handler(args, ctx) {
@@ -355,7 +356,7 @@ function createTools() {
     {
       name: 'promote_experiment_candidate',
       description:
-        "Keep a simulated candidate of an experiment: it becomes a revision on a branch (default: a new branch named after the experiment), loaded again in PoB2 to confirm the numbers. When the branch moved on since the experiment, the candidate's changes are applied again on its head, all or nothing (details.reason 'changes-not-applied' when one no longer applies). The build's current branch and the original stay as they are; switch_build_branch or merge_build_branch decide what happens next.",
+        "Keep a simulated candidate of an experiment: it becomes a revision on a branch (default: a new branch named after the experiment), loaded again in PoB2 to confirm the numbers. When the branch moved on since the experiment, the candidate's changes are applied again on its head, all or nothing (details.reason 'changes-not-applied' when one no longer applies); a change to a skill group goes to the same group on the head, as in a merge reapply (converted_groups, GROUP_NOT_IN_TARGET, GROUP_AMBIGUOUS). The build's current branch and the original stay as they are; switch_build_branch or merge_build_branch decide what happens next.",
       inputSchema: obj({ experiment: EXPERIMENT, candidate: { type: 'string', pattern: '^c[1-9][0-9]?$' }, branch: BRANCH, label: { type: 'string', maxLength: 120 } }, ['experiment', 'candidate']),
       timeoutMs: 240_000,
       async handler(args, ctx) {

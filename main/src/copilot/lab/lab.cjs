@@ -22,6 +22,7 @@ const { rankCandidates } = require('./decision.cjs');
 const fullDps = require('../engine/full-dps.cjs');
 const skillGroups = require('../engine/skill-groups.cjs');
 const changeRows = require('../engine/change-rows.cjs');
+const groupMatch = require('../engine/group-match.cjs');
 
 const CHANGE_TYPES = [
   'allocate_passive',
@@ -243,6 +244,132 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     return `#${u.index} ${u.type}${u.node ? ` '${u.node}'` : ''}${u.group !== undefined ? ` group ${u.group}` : ''} (${u.reason})${u.detail && u.group !== undefined ? `: ${u.detail}` : ''}`;
   }
 
+  // ---- recorded changes applied on another revision ----------------------------------------------------------------------
+  const GROUP_OPS = new Set(['set_gem', 'remove_gem', 'set_main_skill', 'set_full_dps', 'remove_group']);
+  const normName = (s) => String(s ?? '').trim().toLowerCase();
+
+  /**
+   * Changes recorded on one revision (the revisions of a branch, an experiment candidate) name skill groups by that
+   * revision's numbers. Applied again on `target`, every change that names a group goes to the same group there
+   * (engine/group-match.cjs, the rule of the diff too), or is not applied: GROUP_NOT_IN_TARGET (the target has no such
+   * group), GROUP_AMBIGUOUS (it has more than one group that could be it: `candidates`), SKILL_GROUPS_UNAVAILABLE (PoB2
+   * did not list the groups of one side). Saved revisions are never rewritten: the numbers are converted here, on read.
+   *
+   * `steps`: [{ revision, parent, ops }] in the order they are applied; `parent` is the revision the ops were first
+   * applied on. The ops of one call run in order with no calculation in between (copilot_bridge.lua apply_changes):
+   * add_group appends a group and remove_group takes one out, nothing else moves the list, so both lists are followed
+   * op by op. A step whose parent is the step before it is followed through the source branch: its parent's groups are
+   * matched with the previous step's parent's, and a group made by the previous step's add_group is the one it made.
+   * Returns { ops, positions, revisions, unresolved, moved }: the ops to send (group numbers of the target), the number
+   * of each in the whole recorded list, the revision each was recorded in, the ones that cannot go anywhere (by their
+   * number in the list), and the ones whose group number changed.
+   */
+  async function resolveRecordedOps({ build, steps, target }) {
+    const flat = steps.flatMap((s) => s.ops.map((op) => ({ op, step: s })));
+    const named = flat.some((x) => GROUP_OPS.has(x.op.op));
+    if (!named || (steps.length === 1 && steps[0].parent === target)) {
+      return { ops: flat.map((x) => x.op), positions: flat.map((_, i) => i + 1), revisions: flat.map((x) => x.step.revision || null), unresolved: [], moved: [] };
+    }
+    const pictures = new Map();
+    const pictureOf = async (rev) => {
+      if (!pictures.has(rev)) pictures.set(rev, (await engine.snapshot(build, { revision: rev })).skill_groups || null);
+      return pictures.get(rev);
+    };
+    const dstPic = await pictureOf(target);
+    // The target's list as the ops change it: one token per group; add_group pushes, remove_group splices.
+    const dst = (dstPic?.groups || []).map((g) => ({ group: g }));
+    const dstToken = new Map(dst.map((t) => [t.group.index, t]));
+    const ops = [];
+    const positions = [];
+    const revisions = [];
+    const unresolved = [];
+    const moved = [];
+    let prev = null;
+    let at = 0;
+    for (const step of steps) {
+      const pic = await pictureOf(step.parent);
+      const token = new Map(); // group number in the step's parent -> token of the target's list
+      const ambiguous = new Map(); // group number in the step's parent -> tokens it could be
+      if (pic && dstPic && prev && prev.revision === step.parent && prev.pic) {
+        const m = groupMatch.matchGroups(prev.pic.groups, pic.groups);
+        for (const p of m.pairs) {
+          if (prev.token.has(p.a)) token.set(p.b, prev.token.get(p.a));
+          else if (prev.ambiguous.has(p.a)) ambiguous.set(p.b, prev.ambiguous.get(p.a));
+        }
+        for (const am of m.ambiguous) for (const j of am.b) ambiguous.set(j, am.a.flatMap((i) => (prev.token.has(i) ? [prev.token.get(i)] : [])));
+        // A group the previous step's parent did not have: one its add_group made, found by its skill. add_group makes
+        // a player's group; a granted one (an item equipped there) has no token and is refused, never guessed.
+        const free = [...prev.created];
+        for (const j of m.added) {
+          const g = pic.groups.find((x) => x.index === j);
+          if (!g || g.source) continue;
+          const skill = normName(groupMatch.skillOf(g));
+          const same = free.filter((t) => normName(t.created) === skill);
+          if (same.length === 1) {
+            token.set(j, same[0]);
+            free.splice(free.indexOf(same[0]), 1);
+          }
+        }
+      } else if (pic && dstPic) {
+        const m = groupMatch.matchGroups(pic.groups, dstPic.groups);
+        for (const p of m.pairs) token.set(p.a, dstToken.get(p.b));
+        for (const am of m.ambiguous) for (const i of am.a) ambiguous.set(i, am.b.map((j) => dstToken.get(j)));
+      }
+      const origin = (pic?.groups || []).map((g) => ({ index: g.index, group: g }));
+      const created = [];
+      for (const op of step.ops) {
+        at += 1;
+        const keep = (sent) => {
+          ops.push(sent);
+          positions.push(at);
+          revisions.push(step.revision || null);
+        };
+        if (op.op === 'add_group') {
+          const t = { created: op.gems?.[0]?.gem ?? op.gems?.[0]?.name ?? '' };
+          origin.push({ index: null, token: t });
+          dst.push(t);
+          created.push(t);
+          keep(op);
+          continue;
+        }
+        if (!GROUP_OPS.has(op.op)) {
+          keep(op);
+          continue;
+        }
+        const n = Number(op.group);
+        const o = origin[n - 1];
+        const t = o ? o.token || token.get(o.index) : null;
+        const pos = t ? dst.indexOf(t) : -1;
+        if (pos < 0) {
+          const g = o?.group || null;
+          const doubt = o && !o.token && ambiguous.has(o.index);
+          const candidates = doubt ? ambiguous.get(o.index).map((x) => dst.indexOf(x) + 1).filter((x) => x > 0) : [];
+          const reason = !pic || !dstPic ? 'SKILL_GROUPS_UNAVAILABLE' : doubt ? 'GROUP_AMBIGUOUS' : o ? 'GROUP_NOT_IN_TARGET' : 'INVALID_GROUP';
+          const what = `group ${n}${step.revision ? ` of ${step.revision}` : ''}${g ? ` ('${groupMatch.skillOf(g) || '?'}'${g.source ? `, granted by ${g.source}` : ''})` : ''}`;
+          const detail =
+            reason === 'GROUP_AMBIGUOUS'
+              ? `${what} could be group ${candidates.join(' or ')} of the target, which cannot be told apart: it was not sent to any of them.`
+              : reason === 'GROUP_NOT_IN_TARGET'
+                ? `${what} is not in the target revision.`
+                : reason === 'SKILL_GROUPS_UNAVAILABLE'
+                  ? 'PoB2 did not list the skill groups of the source or the target revision, so the group cannot be found there.'
+                  : `${what} does not exist in the revision the change was recorded on.`;
+          unresolved.push({ index: at, type: op.op, group: n, revision: step.revision || null, reason, ...(g ? { skill: groupMatch.skillOf(g) || null, granted_by: g.source || null } : {}), ...(doubt ? { candidates } : {}), detail });
+          if (op.op === 'remove_group' && o) origin.splice(n - 1, 1);
+          continue;
+        }
+        if (pos + 1 !== n) moved.push({ index: at, revision: step.revision || null, op: op.op, group_recorded: n, group: pos + 1 });
+        keep({ ...op, group: pos + 1 });
+        if (op.op === 'remove_group') {
+          origin.splice(n - 1, 1);
+          dst.splice(pos, 1);
+        }
+      }
+      prev = { revision: step.revision, pic, token, ambiguous, created };
+    }
+    return { ops, positions, revisions, unresolved, moved };
+  }
+
   /** One line per change, for lists and the version graph. */
   function describeOp(op, row) {
     const d = row?.detail || {};
@@ -375,6 +502,11 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       ...(u.slot ? { slot: u.slot } : {}),
       ...(u.not_loaded ? { not_loaded: u.not_loaded } : {}),
       ...(u.use ? { use: u.use } : {}),
+      // A recorded change applied on another revision (resolveRecordedOps): where it came from and what its group was.
+      ...(u.revision ? { revision: u.revision } : {}),
+      ...(u.skill !== undefined ? { skill: u.skill } : {}),
+      ...(u.granted_by ? { granted_by: u.granted_by } : {}),
+      ...(u.candidates ? { candidates: u.candidates } : {}),
     }));
     const wouldApply = [];
     const asAsked = [];
@@ -911,6 +1043,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const text = label || c.title;
     let revision;
     let verified;
+    let sent = null;
     try {
       if (target.head === exp.base.revision && c.has_build) {
         const xml = store.readText(candRel(exp.id, c.id), null);
@@ -919,15 +1052,22 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         revision = out.revision;
         verified = out.snapshot ? headline(out.snapshot.info, out.snapshot.raw) : null;
       } else {
-        const out = await engine.applyChanges({ build: exp.build.id, branch: target.name, ops: c.ops, save: true, label: text, extra });
+        // The candidate's changes name the skill groups of the experiment's base; the head may number them otherwise.
+        sent = await resolveRecordedOps({ build: exp.build.id, steps: [{ revision: null, parent: exp.base.revision, ops: c.ops }], target: target.head });
+        if (sent.unresolved.length) {
+          const dry = sent.ops.length ? await engine.applyChanges({ build: exp.build.id, revision: target.head, ops: sent.ops }) : null;
+          throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops: sent.ops, positions: sent.positions, rows: dry?.result.ops, unresolved: sent.unresolved }), c.ops.length, { branch: target.name, head: target.head });
+        }
+        const out = await engine.applyChanges({ build: exp.build.id, branch: target.name, ops: sent.ops, save: true, label: text, extra });
         revision = out.saved.revision;
         verified = headline(out.saved.snapshot.info, out.saved.snapshot.raw);
       }
     } catch (err) {
       // Nothing was saved, so a branch made for this promotion goes too (one with a revision saved stays).
       if (created) await dropUnusedBranch(exp.build.id, target.name, target.head);
-      if (err?.details?.reason === 'changes-not-applied') {
-        throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops: c.ops, rows: err.details.ops }), c.ops.length, { branch: target.name, head: target.head });
+      // PoB2's refusal (details.ops: its row per change), told by the change's number in the candidate's list.
+      if (err?.details?.reason === 'changes-not-applied' && Array.isArray(err.details.ops)) {
+        throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops: sent?.ops || c.ops, positions: sent?.positions, rows: err.details.ops }), c.ops.length, { branch: target.name, head: target.head });
       }
       throw err;
     }
@@ -945,6 +1085,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       revision: { id: revision.id, parent: revision.parent, label: revision.label },
       verified,
       expected: c.metrics,
+      // Changes whose skill group has another number on the branch's head than on the experiment's base.
+      ...(sent?.moved?.length ? { converted_groups: sent.moved } : {}),
       warnings,
       note: `The build's current branch did not change. switch_build_branch('${target.name}') makes this the working version; merge_build_branch brings it into another branch.`,
       source: exp.source,
@@ -980,11 +1122,11 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
   }
 
   const canonical = new Map();
-  function gemKey(g) {
-    return String(g.name || g.gemId || '?');
-  }
 
-  /** What changed between two revisions, read from their files (tree nodes, gems, items, config), plus PoB2's numbers. */
+  /**
+   * What changed between two revisions: tree nodes, items and config read from their files as PoB2 writes them, skill
+   * groups as PoB2 calculates them (the same group matched on both sides), plus PoB2's numbers.
+   */
   async function diffRevisions({ build, a, b } = {}) {
     const meta = engine.getBuild(build);
     const cmp = await engine.compare({ a: { build: meta.id, revision: a }, b: { build: meta.id, revision: b } });
@@ -1019,17 +1161,16 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       const n = names.get(Number(id));
       return { id: Number(id), name: n?.name || null, type: n?.type || null };
     };
+    // Skill groups: the same group on both sides (engine/group-match.cjs), never the same position. Each keeps the number
+    // PoB2 gives it in its own revision (D35); a group whose number changed is a field (`renumbered`), not a change.
     const activeSkills = (f) => (f.skillSets.find((s) => s.active) || f.skillSets[0] || { groups: [] }).groups;
-    const ga = activeSkills(fa);
-    const gb = activeSkills(fb);
-    const gems = [];
-    for (let i = 0; i < Math.max(ga.length, gb.length); i++) {
-      const la = (ga[i]?.gems || []).map(gemKey);
-      const lb = (gb[i]?.gems || []).map(gemKey);
-      const added = lb.filter((g) => !la.includes(g));
-      const removed = la.filter((g) => !lb.includes(g));
-      if (added.length || removed.length) gems.push({ group: i + 1, label: gb[i]?.label || ga[i]?.label || lb[0] || la[0] || '', added, removed });
-    }
+    const groupsOf = (snap, f) =>
+      snap.skill_groups
+        ? { groups: snap.skill_groups.groups, main: snap.skill_groups.main, full_dps: snap.full_dps }
+        : // The file PoB2 wrote lists the groups in the order it calculates them (SaveDB), without main or Full DPS.
+          { groups: activeSkills(f).map((g, i) => ({ ...g, index: i + 1 })), main: null, full_dps: null };
+    const groupDiff = groupMatch.diffGroups(groupsOf(cmp.a, fa), groupsOf(cmp.b, fb));
+    const warnings = cmp.a.skill_groups && cmp.b.skill_groups ? [] : ['SKILL_GROUPS_FROM_FILE: PoB2 did not list the skill groups of one side; they were read from the build files PoB2 wrote, without the main skill and Full DPS.'];
     const slotsOf = (f) => {
       const set = f.items.sets.find((s) => s.active) || f.items.sets[0] || { slots: {} };
       const out = {};
@@ -1061,11 +1202,13 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       defense: defenseChange(cmp.a.raw, cmp.b.raw),
       deltas: m.deltas(cmp.a.raw, cmp.b.raw, { primaryField: primary.field }),
       passives: { added: addedIds.map(nodeRow), removed: removedIds.map(nodeRow) },
-      gems,
+      gems: groupDiff.gems,
+      renumbered: groupDiff.renumbered,
       items,
       config,
       level: m.num(cmp.a.raw, 'CharacterLevel') !== m.num(cmp.b.raw, 'CharacterLevel') ? { before: m.num(cmp.a.raw, 'CharacterLevel'), after: m.num(cmp.b.raw, 'CharacterLevel') } : null,
       evidence: 'simulated',
+      warnings,
       assumptions: cmp.a.assumptions,
       source: cmp.a.source,
       as_of: cmp.b.as_of,
@@ -1089,7 +1232,9 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
    * Brings a branch into another. A merge never adds up deltas: 'reapply' applies the branch's recorded changes again
    * on the target's head (optionally only some revisions) and PoB2 recalculates the combined build; 'adopt' takes the
    * branch's build as it is. Either way the result is a new revision on the target with both parents. A reapply is
-   * saved all or none: a change the target does not take refuses the merge, each failed change with its revision.
+   * saved all or none: a change the target does not take refuses the merge, each failed change with its revision. A
+   * change that names a skill group goes to the same group on the target, whatever number it has there
+   * (resolveRecordedOps); one whose group the target does not have, or cannot tell apart, refuses the merge too.
    */
   async function mergeBranch({ build, from, into, mode = 'reapply', revisions, label } = {}) {
     const meta = engine.getBuild(build);
@@ -1106,6 +1251,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     let revision;
     let after;
     let applied = null;
+    let sent = null;
     const warnings = [];
     if (mode === 'adopt') {
       const xml = engine.exportBuild(meta.id, { revision: src.head }).xml;
@@ -1126,19 +1272,26 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
           revisions: own.map((r) => ({ id: r.id, reason: r.reason, changes: (r.changes || []).length })),
         });
       }
-      const ops = picked.flatMap((r) => r.changes);
-      const origin = picked.flatMap((r) => r.changes.map(() => r.id)); // the revision each change was recorded in
+      const total = picked.reduce((n, r) => n + r.changes.length, 0);
+      // Each change names the skill groups of the revision it was recorded on; on the target it goes to the same group,
+      // or the merge is refused before anything is written (resolveRecordedOps).
+      sent = await resolveRecordedOps({ build: meta.id, steps: picked.map((r) => ({ revision: r.id, parent: r.parent, ops: r.changes })), target: dst.head });
+      const { ops, positions, revisions: origin } = sent;
+      if (sent.unresolved.length) {
+        const dry = ops.length ? await engine.applyChanges({ build: meta.id, revision: dst.head, ops }) : null;
+        throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops, positions, rows: dry?.result.ops, unresolved: sent.unresolved, revisions: origin }), total, { from: src.name, into: dst.name });
+      }
       let out;
       try {
         out = await engine.applyChanges({ build: meta.id, branch: dst.name, ops, save: true, label: text, mergeParents: [src.head], extra: { merge: { from: src.name, mode: 'reapply', revisions: picked.map((r) => r.id) } } });
       } catch (err) {
-        if (err?.details?.reason === 'changes-not-applied') throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops, rows: err.details.ops, revisions: origin }), ops.length, { from: src.name, into: dst.name });
+        if (err?.details?.reason === 'changes-not-applied') throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops, positions, rows: err.details.ops, revisions: origin }), total, { from: src.name, into: dst.name });
         throw err;
       }
       revision = out.saved.revision;
       after = out.saved.snapshot;
-      applied = ops.map((op, i) => ({ text: describeOp(op, (out.result.ops || [])[i]), status: (out.result.ops || [])[i]?.status || 'unknown', reason: (out.result.ops || [])[i]?.reason || null }));
-      warnings.push(...opWarnings(out.result.ops, ops));
+      applied = ops.map((op, i) => ({ index: positions[i], revision: origin[i], text: describeOp(op, (out.result.ops || [])[i]), status: (out.result.ops || [])[i]?.status || 'unknown', reason: (out.result.ops || [])[i]?.reason || null }));
+      warnings.push(...opWarnings(out.result.ops, ops, positions));
     }
     const primary = m.primaryMetric(before.info, before.raw);
     warnings.push(...newProblems(before.raw, after.raw));
@@ -1147,6 +1300,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       merged: { from: src.name, into: dst.name, mode },
       revision: { id: revision.id, branch: dst.name, parents: revision.parents || [revision.parent], label: revision.label },
       applied,
+      // Changes whose skill group has another number on the target than on the revision they were recorded on.
+      ...(sent?.moved?.length ? { converted_groups: sent.moved } : {}),
       before: headline(before.info, before.raw),
       after: headline(after.info, after.raw),
       primary: change(primary.field, before.raw, after.raw, 1),
@@ -1170,6 +1325,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     MAX_CANDIDATES,
     applyChanges,
     toOps,
+    resolveRecordedOps,
     describeOp,
     headline,
     measure,

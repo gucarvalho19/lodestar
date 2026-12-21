@@ -406,12 +406,21 @@ function createScenarios({ engine, store, lab, now = () => new Date(), log = () 
       warnings: [],
       created_at: iso(),
     };
-    // Resolve each variant's changes once, on the base revision.
+    // Resolve each variant's changes once, on the base revision. An experiment's candidate names the skill groups of the
+    // experiment's base: measured on another base, each change goes to the same group there (lab.resolveRecordedOps, the
+    // rule of the diff and the merge) or the candidate's cells are invalid, never measured on another group.
     for (const r of rows) {
       try {
-        const out = await lab.toOps(r.changes, where);
+        const from = r.experiment && exp.base.revision !== baseRev ? exp.base.revision : null;
+        const out = await lab.toOps(r.changes, from ? { build: meta.id, revision: from } : where);
         r.ops = out.ops;
         r.unresolved = out.unresolved;
+        if (from && out.ops.length) {
+          const sent = await lab.resolveRecordedOps({ build: meta.id, steps: [{ revision: null, parent: from, ops: out.ops }], target: baseRev });
+          r.ops = sent.ops;
+          r.unresolved = [...out.unresolved, ...sent.unresolved.map((u) => ({ ...u, index: out.positions[u.index - 1] }))].sort((x, y) => x.index - y.index);
+          if (sent.moved.length) r.converted_groups = sent.moved.map((x) => ({ ...x, index: out.positions[x.index - 1] }));
+        }
       } catch (err) {
         if (!isCopilotError(err) || err.code !== CODES.INVALID_ARGS) throw err;
         throw new CopilotError(CODES.INVALID_ARGS, `Variant '${r.title}': ${err.message}`, err.details);
@@ -507,6 +516,8 @@ function createScenarios({ engine, store, lab, now = () => new Date(), log = () 
       if (r.change_list) v.change_list = r.change_list;
       if (r.modifiers) v.modifiers = r.modifiers;
       if (r.hypothetical) v.hypothetical = r.hypothetical;
+      // A candidate measured on another base than its experiment's: the changes whose group has another number here.
+      if (r.converted_groups) v.converted_groups = r.converted_groups;
     }
     run.reference = run.scenarios[0]?.name || null;
     if (stopped) run.warnings.push('TIME_LIMIT: the time limit stopped the matrix; the cells marked skipped were not measured.');

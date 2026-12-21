@@ -599,7 +599,9 @@ function diffOf(id: string, g: Graph, a: string, b: string) {
     .map((l) => {
       const group = Number(/group (\d+)/.exec(l)?.[1] ?? 1);
       const [from, to] = l.replace(/ \(group \d+\)$/, '').split(' -> ');
-      return to ? { group, label: group === 1 ? 'Faísca Encadeada' : '', added: [to], removed: [from!] } : { group, label: '', added: [from!.replace(/^\+ /, '')], removed: [] };
+      const label = group === 1 ? 'Faísca Encadeada' : '';
+      const row = { group, group_a: group, group_b: group, label, skill: label || null, granted_by: null, gems_changed: [] };
+      return to ? { ...row, change: 'changed' as const, added: [to], removed: [from!] } : { ...row, change: 'changed' as const, added: [from!.replace(/^\+ /, '')], removed: [] };
     });
   const items = lines
     .filter((l) => /^(Ring|Boots|Weapon|Helmet|Gloves|Amulet|Belt)/.test(l))
@@ -620,9 +622,11 @@ function diffOf(id: string, g: Graph, a: string, b: string) {
     deltas: deltasOf(na, nb),
     passives: { added, removed },
     gems,
+    renumbered: [],
     items,
     config,
     level: na.level !== nb.level ? { before: na.level, after: nb.level } : null,
+    warnings: [],
     evidence: 'simulated',
     view: { type: 'comparison', build: id, a, b },
     assumptions: ASSUMPTIONS,

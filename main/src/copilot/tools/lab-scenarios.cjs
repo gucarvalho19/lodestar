@@ -115,6 +115,7 @@ function matrixForModel(run) {
       title: v.title,
       kind: v.kind,
       ...(v.change_list ? { changes: v.change_list.map((c) => (c.status === 'applied' ? c.text : `${c.text} [${c.status}${c.reason ? `: ${c.reason}` : ''}]`)) } : {}),
+      ...(v.converted_groups ? { converted_groups: v.converted_groups } : {}),
       ...(v.hypothetical ? { hypothetical: v.hypothetical } : {}),
       ...(v.modifiers ? { modifiers: v.modifiers.map((l) => ({ line: l.line, status: l.status, ...(l.reason ? { reason: l.reason } : {}) })) } : {}),
       cells: cellsOf(v.id),

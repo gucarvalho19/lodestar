@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { DeltaTable } from './ExperimentBoard';
 import { useLab, useOpenView } from './hooks';
 import { HypotheticalBadge, LabError, Pct, SourceLine, StatusBadge } from './shared';
-import type { BuildCompare, Change, ItemSide, RevisionDiff } from './types';
+import type { BuildCompare, Change, GroupDiffRow, ItemSide, RevisionDiff } from './types';
 import type { LabViewProps } from './LabView';
 
 /** Comparison of two revisions of one build (`diff_build_revisions`): what changed, and the numbers of both sides. */
@@ -88,6 +88,7 @@ export function ComparisonView({ build, a, b, compact, onOpen }: { build?: strin
     <div className="@container flex flex-col gap-5">
       {header}
       {tiles}
+      <WarningList warnings={d.warnings} />
       <div className="grid grid-cols-1 gap-5 @[820px]:grid-cols-2">
         <Section title={L('structure')}>
           {structural ? (
@@ -117,8 +118,11 @@ export function ComparisonView({ build, a, b, compact, onOpen }: { build?: strin
                 <Group title={L('gems')}>
                   <ul className="flex flex-col gap-1.5">
                     {d.gems.map((g, gi) => (
-                      <li key={`${g.group}-${gi}`}>
-                        <p className="text-[0.6875rem] text-muted-foreground">{g.label || L('group', { n: g.group })}</p>
+                      <li key={`${g.change}-${g.group}-${gi}`}>
+                        <p className="flex flex-wrap items-baseline gap-x-1.5 text-[0.6875rem] text-muted-foreground">
+                          <span>{g.label || g.skill || L('group', { n: g.group })}</span>
+                          <span className="tabular-nums text-subtle-foreground">{groupTag(L, g)}</span>
+                        </p>
                         <ul className="flex flex-col gap-0.5">
                           {g.added.map((x, xi) => (
                             <Line key={`+${xi}-${x}`} kind="add">
@@ -130,10 +134,26 @@ export function ComparisonView({ build, a, b, compact, onOpen }: { build?: strin
                               {x}
                             </Line>
                           ))}
+                          {g.gems_changed.map((x, xi) => (
+                            <Line key={`~${xi}-${x.name}`} kind="change">
+                              {x.name}: {gemChange(lab, x)}
+                            </Line>
+                          ))}
+                          {groupChanges(L, g).map((x) => (
+                            <Line key={x} kind="change">
+                              {x}
+                            </Line>
+                          ))}
                         </ul>
+                        {g.ambiguous && <p className="mt-0.5 text-[0.6875rem] text-warn">{L('grp.ambiguous')}</p>}
                       </li>
                     ))}
                   </ul>
+                  {!!d.renumbered?.length && (
+                    <p className="mt-2 text-[0.6875rem] text-subtle-foreground">
+                      {L('grp.renumbered', { list: d.renumbered.map((r) => `${r.skill ?? ''} ${r.group_a} → ${r.group_b}`.trim()).join(' · ') })}
+                    </p>
+                  )}
                 </Group>
               )}
               {counts.i > 0 && (
@@ -181,6 +201,31 @@ function itemName(L: (k: string) => string, it: ItemSide | null) {
   return it ? [it.name, it.base].filter(Boolean).join(', ') : L('empty');
 }
 
+type Lt = (k: string, p?: Record<string, string | number>) => string;
+
+/** The group's number in each revision: PoB2's own (D35); a number that changed is shown, never read as a change. */
+function groupTag(L: Lt, g: GroupDiffRow) {
+  if (g.change === 'removed') return L('grp.removed', { n: g.group_a ?? g.group });
+  if (g.change === 'added') return L('grp.added', { n: g.group_b ?? g.group });
+  return g.group_a != null && g.group_b != null && g.group_a !== g.group_b ? L('grp.moved', { a: g.group_a, b: g.group_b }) : L('grp.changed', { n: g.group });
+}
+
+function gemChange(lab: { L: Lt; num: (v: number | null | undefined) => string }, x: GroupDiffRow['gems_changed'][number]) {
+  const parts: string[] = [];
+  if (x.level) parts.push(lab.L('grp.level', { a: lab.num(x.level.before), b: lab.num(x.level.after) }));
+  if (x.quality) parts.push(lab.L('grp.quality', { a: lab.num(x.quality.before), b: lab.num(x.quality.after) }));
+  if (x.enabled) parts.push(lab.L(x.enabled.after ? 'grp.gemOn' : 'grp.gemOff'));
+  return parts.join(', ');
+}
+
+function groupChanges(L: Lt, g: GroupDiffRow) {
+  const out: string[] = [];
+  if (g.enabled) out.push(L(g.enabled.after ? 'grp.on' : 'grp.off'));
+  if (g.main) out.push(L(g.main.after ? 'grp.mainIn' : 'grp.mainOut'));
+  if (g.full_dps) out.push(L(g.full_dps.after ? 'grp.fullDpsIn' : 'grp.fullDpsOut'));
+  return out;
+}
+
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5 px-3 py-2.5">
@@ -190,12 +235,19 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-/** A structural line: added in the signal color, removed struck through. Neither is "better": the numbers say that. */
-function Line({ kind, children }: { kind: 'add' | 'remove'; children: React.ReactNode }) {
+/** A structural line: added in the signal color, removed struck through, a changed field plain. Neither is "better":
+ * the numbers say that. */
+function Line({ kind, children }: { kind: 'add' | 'remove' | 'change'; children: React.ReactNode }) {
   const { L } = useLab();
   return (
     <li className={cn('flex items-center gap-1.5', kind === 'remove' && 'text-muted-foreground')}>
-      {kind === 'add' ? <PlusIcon className="size-3 shrink-0 text-primary" aria-label={L('added')} /> : <MinusIcon className="size-3 shrink-0" aria-label={L('removed')} />}
+      {kind === 'add' ? (
+        <PlusIcon className="size-3 shrink-0 text-primary" aria-label={L('added')} />
+      ) : kind === 'remove' ? (
+        <MinusIcon className="size-3 shrink-0" aria-label={L('removed')} />
+      ) : (
+        <ArrowRightIcon className="size-3 shrink-0 text-subtle-foreground" aria-hidden />
+      )}
       <span className={cn(kind === 'remove' && 'line-through decoration-border-strong')}>{children}</span>
     </li>
   );
@@ -211,6 +263,26 @@ function SideTile({ label, change, compact }: { label: string; change: Change; c
         {num(change.before)} → {num(change.after)}
       </span>
     </div>
+  );
+}
+
+/** The comparison's warnings by code (`cmp.<CODE>`); a code with no text shows the engine's line. */
+function WarningList({ warnings }: { warnings?: string[] }) {
+  const lab = useLab();
+  if (!warnings?.length) return null;
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {warnings.map((w) => {
+        const code = splitWarning(w).code;
+        return (
+          <li key={w} className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-[0.8125rem]">
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden />
+            <span className="flex-1">{lab.has(`cmp.${code}`) ? lab.L(`cmp.${code}`) : w}</span>
+            <code className="font-mono text-[0.625rem] text-subtle-foreground">{code}</code>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -251,20 +323,7 @@ export function BuildCompareView({ a, b }: { a: { build: string; revision?: stri
           </div>
         ))}
       </div>
-      {!!d.warnings?.length && (
-        <ul className="flex flex-col gap-1.5">
-          {d.warnings.map((w) => {
-            const code = splitWarning(w).code;
-            return (
-              <li key={w} className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-[0.8125rem]">
-                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden />
-                <span className="flex-1">{lab.has(`cmp.${code}`) ? L(`cmp.${code}`) : w}</span>
-                <code className="font-mono text-[0.625rem] text-subtle-foreground">{code}</code>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <WarningList warnings={d.warnings} />
       <DeltaTable deltas={d.deltas} />
       <SourceLine source={d.source} context={d.assumptions?.context} asOf={d.as_of} />
     </div>

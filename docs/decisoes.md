@@ -1516,7 +1516,82 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
       `apply_quest_rewards` passa nos dois, porque é a prova de que ali não há defeito.
     - **Visto e não corrigido aqui (fora do escopo):** o diff compara os grupos pela posição, então um grupo que sai
       desloca os seguintes; o merge `reapply` aplica os números de grupo gravados sem convertê-los quando a numeração do
-      destino é outra.
+      destino é outra. Resolvidos no item seguinte.
+  - **Dois defeitos vistos no PR #31 (2026-12-21, branch `gucarvalho19/diff-merge-grupos`).** Reproduzidos no motor
+    real, PoB2 0.26.0 (`F:\IA\Trabalhos\pob2-portable\v0.25.0`) e 0.27.0 (instalado pelo caminho gerenciado numa pasta
+    de teste), com a Deadeye carregada por `fixtureBuild`; a saída da `main` (`348ac46`) foi igual nas duas versões
+    (conferida com `diff`). Os dois se confirmaram.
+    1. **O diff casava os grupos de skill pela posição.**
+       - **Observado na `main`:** a Deadeye tem 15 grupos calculados em `r1` (8 Herald of Ice, 9 Herald of Ash,
+         10 Mana Remnants…). Com o grupo 8 removido numa branch, o diff `r1 -> r2` listava 8 grupos "mudados" (do 8 ao
+         15, cada um ganhando as gemas do seguinte e perdendo as suas); ao contrário, a mesma cascata.
+       - **Regra do mesmo grupo** (`main/src/copilot/engine/group-match.cjs`, uma função para o diff e para o merge):
+         (1) identidade: grupo concedido (item, passiva, ataque padrão da arma) pela fonte, slot e skill; grupo do
+         jogador pela skill (a primeira gema que não é suporte); identidades diferentes nunca são o mesmo grupo;
+         (2) com mais de um grupo da mesma identidade de um lado, vence o pareamento com mais gemas em comum e menos
+         gemas só de um lado (rótulo, ligado e campos iguais só desempatam); (3) empate com o mesmo número de grupos
+         dos dois lados segue a ordem da lista; (4) fora isso os grupos são ambíguos e não se pareiam: o diff mostra
+         saída e entrada (`ambiguous: true`) e uma mudança que aponta para um deles é recusada.
+       - **Por que é confiável:** (observado no código do PoB2, igual na 0.26.0 e na 0.27.0) o próprio PoB2 identifica
+         um grupo concedido por fonte, slot e skill (`Classes/SkillsTab.lua` guarda `removedSocketGroupList` pela chave
+         `fonte\0slot\0skillId`; `Modules/CalcSetup.lua` acha de novo o grupo de uma skill concedida pela fonte); um grupo
+         do jogador não tem identificador no arquivo (`LoadSkill` lê rótulo, fonte, slot, ligado, Full DPS e gemas, nenhum
+         id), então o que o distingue é a skill e as gemas. O PoB2 não reordena a lista: grupo novo entra no fim e o que
+         sai é tirado sem mexer na ordem dos outros (a ponte faz o mesmo em `add_group` e `remove_group`), por isso a
+         ordem desempata com segurança; grupos empatados até ali têm as mesmas gemas, e o pareamento não muda o que o
+         diff mostra nem a gema que uma mudança acha. **Dois grupos da mesma skill na Deadeye:** a Trinity do jogador
+         (grupo 2, com Lightning Mastery e Uhtred's Omen) e a do amuleto (grupo 14, `Item:19:Dread Rosary, Absent
+         Amulet`): identidades diferentes, nunca trocadas. O teste cobre também dois Herald of Ash do jogador (pareados
+         pelas gemas) e dois grupos iguais (ambíguos).
+       - **Contrato (D21):** cada linha de `gems` tem `change` (`changed`, `removed`, `added`), `group` (o número do
+         PoB2 em `b`; em `a` para o removido), `group_a`, `group_b`, `label`, `skill`, `granted_by`, `added`, `removed`,
+         `gems_changed` (nível, qualidade, ligada) e, quando mudam, `enabled`, `main`, `full_dps`; `renumbered` lista
+         os grupos que só mudaram de número (campo, não diferença); sem a lista do PoB2 de um lado, o diff lê o arquivo
+         e avisa `SKILL_GROUPS_FROM_FILE`. A tela de comparação escreve os textos (`grp.*` em
+         `ui/src/features/lab/text.ts`).
+       - **Com o código novo:** (a) uma linha `removed` (grupo 8, Herald of Ice) e `renumbered` 9 -> 8 … 15 -> 14;
+         (b) ao contrário, uma linha `added`.
+    2. **O merge `reapply` (e a promoção que aplica de novo) usava os números de grupo gravados sem conversão.**
+       - **Observado na `main`:** a branch `ramo-a` trocou Acrimony por Elemental Focus no Herald of Ash (grupo 9); a
+         `main` perdeu o grupo 8; o merge gravou `Remnant Potency -> Elemental Focus (group 9, Mana Remnants)`: a
+         mudança caiu no Mana Remnants. Com o Herald of Ash removido no destino, o merge também gravou (6 -> 7 revisões),
+         de novo no Mana Remnants.
+       - **Correção:** `lab.resolveRecordedOps` leva cada mudança que aponta para um grupo (`set_gem`, `remove_gem`,
+         `set_main_skill`, `set_full_dps`, `remove_skill_group`) ao mesmo grupo do destino pela regra do item 1. Segue a
+         lista do destino mudança a mudança (grupo criado ou tirado por uma mudança anterior conta) e, num `reapply` de
+         revisões encadeadas, a numeração de cada uma; grupo criado numa revisão e mudado na seguinte é achado pela
+         mudança que o criou. Grupo que o destino não tem dá `GROUP_NOT_IN_TARGET`; mais de um sem como distinguir,
+         `GROUP_AMBIGUOUS` (com `candidates`); sem a lista de grupos do PoB2, `SKILL_GROUPS_UNAVAILABLE`. Qualquer um
+         deles recusa tudo (regra do PR #31: `changes-not-applied`, `failed` com `revision`, `group`, `skill`,
+         `granted_by`) e nada é gravado. Os dados salvos continuam válidos: o número gravado é convertido na leitura,
+         nenhuma revisão é reescrita; a revisão do merge registra as mudanças já convertidas e a resposta traz
+         `converted_groups`.
+       - **Com o código novo:** (d) `Acrimony -> Elemental Focus (group 8, Herald of Ash)`, `converted_groups`
+         `[{index: 1, revision: 'r3', op: 'set_gem', group_recorded: 9, group: 8}]`; (e) recusado com
+         `GROUP_NOT_IN_TARGET` (`group: 9`, `revision: 'r3'`, `skill: 'Herald of Ash'`), 6 -> 6 revisões.
+       - **Outros lugares que guardam número de grupo e o usam em outra revisão:** marcas de Full DPS
+         (`extra.full_dps.marks`): só voltam ao arquivo da mesma revisão e são conferidas pela skill, sem defeito.
+         Candidatos de experimento: medidos na base do experimento, onde foram escritos, sem defeito; a promoção numa
+         branch que andou tinha o defeito (corrigida, mesma função). Matriz de cenários: o candidato medido com
+         `revision` ou `branch` diferente da base do experimento tinha o defeito (corrigido; numa base sem o grupo a
+         célula fica `invalid`); as variantes diretas são escritas para a base da matriz, sem defeito. Grupos do plano
+         de progressão: só exibição, e o plano é refeito na mesma revisão, sem defeito. Marcos de `simulate_progression`:
+         calculados na hora, nada guardado, sem defeito. Merge `adopt`: leva o arquivo e as marcas da branch, sem
+         defeito.
+    - **Números e dados salvos:** nas cinco fixtures, o dano principal, o Full DPS, o "e se" do laboratório (nível 95),
+      a revisão gravada (um suporte a menos e nível 90), o diff dela contra `r1` e um merge `reapply` sobre uma `main`
+      com outra mudança deram o mesmo resultado com o código da `main` e o novo, nas duas versões. A única diferença é
+      uma linha a mais no diff da Witch Minions: o Raise Shield do ataque padrão passa do nível 14 para o 20 (o diff
+      antigo não tinha nível de gema; **inferido:** o PoB2 dá a esse ataque o nível do personagem, que foi para 90).
+    - **Testes:** `test:copilot-lab-engine` (oito casos novos: (a) e (b), gema trocada, (c) com as duas Trinity, dois
+      Herald of Ash e dois grupos iguais, (d) com o destino perdendo e ganhando um grupo antes de X, (e), `reapply` de
+      duas revisões encadeadas, promoção numa branch que andou e matriz com candidato em outra base) e `-core` (a regra
+      com grupos inventados). Falham no código da `main` (8 de 23 e 1 de 44) e passam no novo, nas duas versões.
+    - **Visto e não corrigido aqui (fora do escopo):** o `gem_index` de `set_gem` e `remove_gem` gravados também é a
+      posição da gema dentro do grupo; se o grupo do destino tiver outras gemas antes, a mudança reaplicada pode cair
+      em outra gema (**inferido** do código, não reproduzido). Uma mudança gravada que aponta para um grupo que o PoB2
+      só cria no recálculo (o de uma arma equipada pela mudança anterior da mesma lista) é recusada, não enviada a
+      outro grupo.
   - O Full DPS de build do zero sai da lista de pendentes: o dono decidiu em 2026-12-20. A numeração dos grupos (antigo
     item (e)) também sai: resolvida acima.
 - **Pendente (decisões do dono):** (a) manter a regra "hipotético nunca na `main`" como recusa, ou trocar por
