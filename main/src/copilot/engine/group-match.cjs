@@ -19,7 +19,20 @@
  *   4. Otherwise the groups are ambiguous: none of them is paired (the diff shows them removed and added, a change
  *      aimed at one of them is refused). The pairing is never guessed.
  *
- * Pure Node.js: every number here is a group number or a gem field PoB2 returned.
+ * The same gem inside the same group (matchGems, 2026-12-21). A recorded set_gem or remove_gem names its gem by the
+ * position it had in the group, and that position moves when a gem before it leaves the group. So, once the group is
+ * found, the gem is found by what it is, with the same four rules one level down:
+ *   1. Identity. A gem is identified by its name, the one PoB2 gives it and the build file stores (PoB2 keeps no id for
+ *      a gem of a group: Classes/SkillsTab.lua LoadSkill and Save read and write the gems in list order, by name, gem id
+ *      and skill id; Modules/CalcSetup.lua socketGroupHasGem tells "the group already has this gem" by those). Gems
+ *      with different names are never the same gem.
+ *   2. Fields. When a group has the same name more than once, the pairing that keeps the most fields equal (support or
+ *      not, level, quality, on or off) wins.
+ *   3. Order. When that still ties and both sides have as many gems of that name, they pair in the order of the group:
+ *      PoB2 never reorders the gems of a group (it appends, replaces in place and removes; nothing sorts the list).
+ *   4. Otherwise the gems are ambiguous: none of them is paired and a change aimed at one of them is refused.
+ *
+ * Pure Node.js: every number here is a group number, a gem position or a gem field PoB2 returned.
  */
 
 const MAX_BUCKET = 6; // groups of one identity on one side tried pairing by pairing (6! = 720 pairings at most)
@@ -121,19 +134,22 @@ function pairings(na, nb) {
 
 const inOrder = (p) => p.every(([i, j], k) => k === 0 || (i > p[k - 1][0] && j > p[k - 1][1]));
 
-/** Rules 2-4 inside one identity: { pairs: [[i, j]], ambiguousA: [i], ambiguousB: [j] } over the bucket's own lists. */
-function pairBucket(A, B) {
+/**
+ * Rules 2-4 inside one identity: { pairs: [[i, j]], ambiguousA: [i], ambiguousB: [j] } over the bucket's own lists.
+ * `score` says how alike two entries of the bucket are (groups: likeness; gems: gemLikeness).
+ */
+function pairBucket(A, B, score = likeness) {
   if (!A.length || !B.length) return { pairs: [], ambiguousA: [], ambiguousB: [] };
   if (A.length === 1 && B.length === 1) return { pairs: [[0, 0]], ambiguousA: [], ambiguousB: [] };
   if (A.length > MAX_BUCKET || B.length > MAX_BUCKET) return { pairs: [], ambiguousA: A.map((_, i) => i), ambiguousB: B.map((_, j) => j) };
   let best = -Infinity;
   let tied = [];
   for (const p of pairings(A.length, B.length)) {
-    const score = p.reduce((s, [i, j]) => s + likeness(A[i], B[j]), 0);
-    if (score > best) {
-      best = score;
+    const total = p.reduce((s, [i, j]) => s + score(A[i], B[j]), 0);
+    if (total > best) {
+      best = total;
       tied = [p];
-    } else if (score === best) tied.push(p);
+    } else if (total === best) tied.push(p);
   }
   if (tied.length === 1) return { pairs: tied[0], ambiguousA: [], ambiguousB: [] };
   if (A.length === B.length) {
@@ -186,6 +202,61 @@ function matchGroups(a, b) {
   }
   const byNum = (x, y) => x - y;
   pairs.sort((x, y) => x.a - y.a);
+  return { pairs, removed: removed.sort(byNum), added: added.sort(byNum), ambiguous };
+}
+
+/** How alike two gems of the same name are (rule 2 for gems): the fields that are equal. */
+function gemLikeness(x, y) {
+  return (!!x?.support === !!y?.support ? 1 : 0) + (levelOf(x) === levelOf(y) ? 1 : 0) + (qualityOf(x) === qualityOf(y) ? 1 : 0) + (enabledOf(x) === enabledOf(y) ? 1 : 0);
+}
+
+/**
+ * The same gems in the gem lists of one group on two sides. `a` and `b` are the gems in the group's order
+ * ({ name, support, level, quality, enabled }). An entry that is the same object in both lists is the same gem (a gem
+ * a change put in both: lab.resolveRecordedOps); the others are matched by the rules above.
+ * Returns, by position in each list (0-based):
+ *   pairs: [[i, j]]                       the same gem on both sides (it may sit at another position on each)
+ *   removed: [i]                          only in a
+ *   added: [j]                            only in b
+ *   ambiguous: [{ name, a: [i], b: [j] }] gems of one name that could not be told apart
+ */
+function matchGems(a, b) {
+  const la = a || [];
+  const lb = b || [];
+  const pairs = [];
+  const takenA = new Set();
+  const takenB = new Set();
+  la.forEach((x, i) => {
+    const j = x && typeof x === 'object' ? lb.indexOf(x) : -1;
+    if (j >= 0 && !takenB.has(j)) {
+      pairs.push([i, j]);
+      takenA.add(i);
+      takenB.add(j);
+    }
+  });
+  const buckets = new Map();
+  const bucket = (k) => {
+    if (!buckets.has(k)) buckets.set(k, { A: [], B: [] });
+    return buckets.get(k);
+  };
+  la.forEach((x, i) => !takenA.has(i) && bucket(norm(x?.name)).A.push(i));
+  lb.forEach((x, j) => !takenB.has(j) && bucket(norm(x?.name)).B.push(j));
+  const removed = [];
+  const added = [];
+  const ambiguous = [];
+  for (const { A, B } of buckets.values()) {
+    const r = pairBucket(A.map((i) => la[i]), B.map((j) => lb[j]), gemLikeness);
+    for (const [i, j] of r.pairs) pairs.push([A[i], B[j]]);
+    const pa = new Set(r.pairs.map(([i]) => i));
+    const pb = new Set(r.pairs.map(([, j]) => j));
+    const amA = new Set(r.ambiguousA);
+    const amB = new Set(r.ambiguousB);
+    A.forEach((i, k) => !pa.has(k) && !amA.has(k) && removed.push(i));
+    B.forEach((j, k) => !pb.has(k) && !amB.has(k) && added.push(j));
+    if (amA.size || amB.size) ambiguous.push({ name: String((la[A[r.ambiguousA[0]]] || lb[B[r.ambiguousB[0]]])?.name ?? ''), a: r.ambiguousA.map((k) => A[k]), b: r.ambiguousB.map((k) => B[k]) });
+  }
+  const byNum = (x, y) => x - y;
+  pairs.sort((x, y) => x[0] - y[0]);
   return { pairs, removed: removed.sort(byNum), added: added.sort(byNum), ambiguous };
 }
 
@@ -276,4 +347,4 @@ function diffGroups(a, b) {
   return { gems: rows, renumbered, ambiguous: m.ambiguous };
 }
 
-module.exports = { skillOf, groupKey, likeness, matchGroups, diffGroups };
+module.exports = { skillOf, groupKey, likeness, matchGroups, gemLikeness, matchGems, diffGroups };

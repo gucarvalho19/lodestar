@@ -297,11 +297,11 @@ await test('promoção e merge que aplicam de novo também são tudo ou nada; mu
   assert.equal(mx.saved && my.saved, true);
   const count = async () => (await call('list_build_branches', {})).revisions.length;
   const n = await count();
-  // tudo-b already lost that gem: applied again there, the cut has no gem to remove.
+  // tudo-b already lost that gem: applied again there, the cut has no gem to remove (the gem it was recorded on is gone).
   const merge = await fail('merge_build_branch', { from: 'tudo-a', into: 'tudo-b' });
   assert.equal(merge.code, 'CONFLICT');
   assert.equal(merge.details.reason, 'changes-not-applied');
-  assert.deepEqual(merge.details.failed.map((f) => [f.index, f.revision, f.status, f.reason]), [[2, mx.revision.id, 'failed', 'INVALID_GEM_INDEX']]);
+  assert.deepEqual(merge.details.failed.map((f) => [f.index, f.revision, f.status, f.reason, f.gem]), [[2, mx.revision.id, 'unresolved', 'GEM_NOT_IN_TARGET', g.gems.at(-1).name]]);
   assert.deepEqual(merge.details.would_apply.map((w) => [w.index, w.revision]), [[1, mx.revision.id]]);
   assert.equal(await count(), n, 'o merge não gravou nada');
   // A candidate with the same changes, promoted onto tudo-b (moved on since the experiment): refused the same way.
@@ -310,7 +310,7 @@ await test('promoção e merge que aplicam de novo também são tudo ou nada; mu
   const promote = await fail('promote_experiment_candidate', { experiment: exp.experiment, candidate: 'c1', branch: 'tudo-b' });
   assert.equal(promote.code, 'CONFLICT');
   assert.equal(promote.details.reason, 'changes-not-applied');
-  assert.deepEqual(promote.details.failed.map((f) => [f.index, f.reason]), [[2, 'INVALID_GEM_INDEX']]);
+  assert.deepEqual(promote.details.failed.map((f) => [f.index, f.reason]), [[2, 'GEM_NOT_IN_TARGET']]);
   assert.deepEqual(promote.details.would_apply.map((w) => w.index), [1]);
   assert.equal(await count(), n, 'a promoção não gravou nada');
   assert.equal(copilot.services.lab.getExperiment(exp.experiment).candidates[0].promoted, undefined);
@@ -513,6 +513,149 @@ await test('matriz de cenários: o candidato medido em outra base vai para o mes
   const bad = none.rows.find((r) => r.kind === 'candidate').cells[0];
   assert.equal(bad.status, 'invalid');
   assert.ok(bad.reasons.some((t) => t.includes('GROUP_NOT_IN_TARGET')), JSON.stringify(bad));
+});
+
+// ---- The same gem inside the same group (D35, gem_index): merge reapply, promotion, matrix ----
+// A recorded set_gem / remove_gem names its gem by the position it had in the group. Herald of Ash of the Deadeye has
+// the skill and four supports; position 3 is the gem the branches aim at, position 2 a gem before it. Every case reads
+// the gem hit by its name.
+const N = 3;
+const BEFORE_N = 2;
+const ashOf = async (revision) => one(await groupsAt(revision), 'Herald of Ash');
+const headOf = async (branch) => (await call('list_build_branches', { build: gb })).branches.find((b) => b.name === branch).head;
+const saveOn = async (branch, changes, revision) => (await call('apply_build_changes', { build: gb, ...(revision ? { revision } : {}), changes, save: true, branch })).revision.id;
+let ashNames; // the gems of Herald of Ash in r1
+let gemaRm; // revision of 'gema-rm': Herald of Ash without the gem at N
+const without = (list, ...positions) => list.filter((_, i) => !positions.includes(i + 1));
+
+await test('merge reapply: a gema removida ou trocada na posição N é a mesma gema quando o destino perdeu uma gema antes de N, e quando ganhou', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  ashNames = gemsOf(ash);
+  assert.ok(ashNames.length >= 5 && new Set(ashNames).size === ashNames.length, JSON.stringify(ashNames));
+  const target = ashNames[N - 1];
+  // The branch removes the gem at N; the target lost the gem before it, so that gem sits at N - 1 there.
+  gemaRm = await saveOn('gema-rm', [{ type: 'remove_gem', group: ash.index, gem_index: N }], 'r1');
+  assert.deepEqual(gemsOf(await ashOf(gemaRm)), without(ashNames, N));
+  const lost = await saveOn('gema-perdeu', [{ type: 'remove_gem', group: ash.index, gem_index: BEFORE_N }], 'r1');
+  const before = await groupsAt(lost);
+  const m = await call('merge_build_branch', { build: gb, from: 'gema-rm', into: 'gema-perdeu' });
+  const after = await groupsAt(m.revision.id);
+  assert.deepEqual(gemsOf(one(after, 'Herald of Ash')), without(ashNames, BEFORE_N, N), `a gema que saiu é '${target}'`);
+  const rest = (list) => list.filter((g) => g.gems[0]?.name !== 'Herald of Ash').map((g) => [g.index, gemsOf(g)]);
+  assert.deepEqual(rest(after), rest(before), 'nenhum outro grupo mudou');
+  assert.deepEqual(m.converted_gems, [{ index: 1, revision: gemaRm, op: 'remove_gem', group: ash.index, gem: target, gem_index_recorded: N, gem_index: N - 1 }]);
+  assert.ok(m.applied[0].text.startsWith(`- ${target} (group ${ash.index}, Herald of Ash)`), m.applied[0].text);
+  assert.equal(m.converted_groups, undefined, 'o grupo tem o mesmo número: só a posição da gema mudou');
+  // The branch swaps the gem at N for another: the swap lands on the same gem.
+  const set = await saveOn('gema-set', [{ type: 'set_gem', group: ash.index, gem_index: N, gem: 'Elemental Focus' }], 'r1');
+  await saveOn('gema-perdeu-2', [{ type: 'remove_gem', group: ash.index, gem_index: BEFORE_N }], 'r1');
+  const s = await call('merge_build_branch', { build: gb, from: 'gema-set', into: 'gema-perdeu-2' });
+  assert.deepEqual(gemsOf(await ashOf(s.revision.id)), without(ashNames, BEFORE_N).map((n) => (n === target ? 'Elemental Focus' : n)));
+  assert.deepEqual(s.converted_gems.map((c) => [c.index, c.revision, c.op, c.gem, c.gem_index_recorded, c.gem_index]), [[1, set, 'set_gem', target, N, N - 1]]);
+  // Gained: the branch started from a revision without the gem before N, so its change names position N - 1; the
+  // target has that gem, and the same gem sits at N there.
+  await saveOn('gema-curto', [{ type: 'remove_gem', group: ash.index, gem_index: BEFORE_N }], 'r1');
+  const cut = await saveOn('gema-curto', [{ type: 'remove_gem', group: ash.index, gem_index: N - 1 }]);
+  assert.deepEqual(gemsOf(await ashOf(cut)), without(ashNames, BEFORE_N, N));
+  await saveOn('gema-ganhou', [{ type: 'set_level', level: 95 }], 'r1');
+  const g = await call('merge_build_branch', { build: gb, from: 'gema-curto', into: 'gema-ganhou', revisions: [cut] });
+  assert.deepEqual(gemsOf(await ashOf(g.revision.id)), without(ashNames, N), `o destino continua com '${ashNames[BEFORE_N - 1]}' e perde '${target}'`);
+  assert.deepEqual(g.converted_gems.map((c) => [c.gem, c.gem_index_recorded, c.gem_index]), [[target, N - 1, N]]);
+});
+
+await test('merge reapply: a gema que o destino trocou ou não tem mais é recusada, com o código e os campos, e nada é gravado', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  const target = ashNames[N - 1];
+  // The target swapped the support at N: the branch's "remove the gem at N" has no gem to remove there.
+  const swapped = await saveOn('gema-trocou', [{ type: 'set_gem', group: ash.index, gem_index: N, gem: 'Elemental Focus' }], 'r1');
+  const n = await revCount();
+  const res = await fail('merge_build_branch', { build: gb, from: 'gema-rm', into: 'gema-trocou' });
+  assert.equal(res.code, 'CONFLICT');
+  assert.equal(res.details.reason, 'changes-not-applied');
+  assert.deepEqual(res.details.failed.map((f) => [f.index, f.type, f.revision, f.status, f.reason, f.group, f.skill, f.gem, f.gem_index, f.target_group]), [[1, 'remove_gem', gemaRm, 'unresolved', 'GEM_NOT_IN_TARGET', ash.index, 'Herald of Ash', target, N, ash.index]]);
+  assert.deepEqual(res.details.would_apply, []);
+  assert.equal(await revCount(), n, 'nada foi gravado');
+  assert.equal(await headOf('gema-trocou'), swapped);
+  assert.deepEqual(gemsOf(await ashOf(swapped)), ashNames.map((x) => (x === target ? 'Elemental Focus' : x)), 'o destino ficou como estava');
+  // With another change that would apply: still nothing is saved, and the answer says which would.
+  await saveOn('gema-rm-nivel', [{ type: 'set_level', level: 96 }, { type: 'remove_gem', group: ash.index, gem_index: N }], 'r1');
+  const mixed = await fail('merge_build_branch', { build: gb, from: 'gema-rm-nivel', into: 'gema-trocou' });
+  assert.deepEqual(mixed.details.failed.map((f) => [f.index, f.reason, f.gem]), [[2, 'GEM_NOT_IN_TARGET', target]]);
+  assert.deepEqual(mixed.details.would_apply.map((w) => w.index), [1]);
+  assert.equal(await revCount(), n + 1, 'só a revisão da branch de origem');
+  assert.equal(await headOf('gema-trocou'), swapped);
+});
+
+await test('merge reapply: duas gemas iguais no mesmo grupo: com as duas dos dois lados vale a ordem; com uma só de um lado é ambíguo e recusado', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  const twin = ash.gems[N]; // the support after N, a second time in the group, with the same level and quality
+  const both = await saveOn('gema-dupla', [{ type: 'set_gem', group: ash.index, gem: twin.name, level: twin.level, quality: twin.quality ?? 0 }], 'r1');
+  const dupla = await ashOf(both);
+  assert.deepEqual(gemsOf(dupla), [...ashNames, twin.name]);
+  const copies = dupla.gems.filter((x) => x.name === twin.name);
+  assert.deepEqual(copies.map((x) => [x.level, x.quality, x.enabled, x.support]), [[twin.level, twin.quality, twin.enabled, twin.support], [twin.level, twin.quality, twin.enabled, twin.support]], 'as duas são iguais em tudo');
+  // The branch removes the second one (the last gem of the group).
+  const second = dupla.gems.length;
+  const cut = await saveOn('gema-dupla-ramo', [{ type: 'remove_gem', group: ash.index, gem_index: second }], both);
+  // Target with both, one position down: the second there is the second here.
+  await saveOn('gema-dupla-destino', [{ type: 'remove_gem', group: ash.index, gem_index: BEFORE_N }], both);
+  const m = await call('merge_build_branch', { build: gb, from: 'gema-dupla-ramo', into: 'gema-dupla-destino' });
+  assert.deepEqual(gemsOf(await ashOf(m.revision.id)), without(ashNames, BEFORE_N));
+  assert.deepEqual(m.converted_gems.map((c) => [c.revision, c.gem, c.gem_index_recorded, c.gem_index]), [[cut, twin.name, second, second - 1]]);
+  // Target with only one of the two: which of the source's two it is cannot be told, so the change goes to neither.
+  const single = await saveOn('gema-dupla-uma', [{ type: 'remove_gem', group: ash.index, gem_index: N + 1 }], both);
+  assert.deepEqual(gemsOf(await ashOf(single)), [...without(ashNames, N + 1), twin.name]);
+  const n = await revCount();
+  const amb = await fail('merge_build_branch', { build: gb, from: 'gema-dupla-ramo', into: 'gema-dupla-uma' });
+  assert.equal(amb.details.reason, 'changes-not-applied');
+  assert.deepEqual(amb.details.failed.map((f) => [f.index, f.status, f.reason, f.gem, f.gem_index, f.candidates]), [[1, 'unresolved', 'GEM_AMBIGUOUS', twin.name, second, [second - 1]]]);
+  assert.equal(await revCount(), n, 'nada foi gravado');
+  assert.equal(await headOf('gema-dupla-uma'), single);
+});
+
+await test('merge reapply de duas revisões: a gema posta na primeira e trocada na segunda é a que a primeira pôs, num destino com uma gema a menos', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  const c1 = await saveOn('gema-cadeia', [{ type: 'set_gem', group: ash.index, gem: 'Elemental Focus' }], 'r1');
+  const added = (await ashOf(c1)).gems.length;
+  assert.deepEqual(gemsOf(await ashOf(c1)), [...ashNames, 'Elemental Focus']);
+  // Second revision: two changes in one list. The first takes a gem out, so the second names Elemental Focus one
+  // position down (positions follow the earlier changes of the same list).
+  const c2 = await saveOn('gema-cadeia', [{ type: 'remove_gem', group: ash.index, gem_index: N + 1 }, { type: 'set_gem', group: ash.index, gem_index: added - 1, gem: 'Deliberation' }]);
+  assert.deepEqual(gemsOf(await ashOf(c2)), [...without(ashNames, N + 1), 'Deliberation']);
+  await saveOn('gema-cadeia-destino', [{ type: 'remove_gem', group: ash.index, gem_index: BEFORE_N }], 'r1');
+  const m = await call('merge_build_branch', { build: gb, from: 'gema-cadeia', into: 'gema-cadeia-destino' });
+  assert.deepEqual(gemsOf(await ashOf(m.revision.id)), [...without(ashNames, BEFORE_N, N + 1), 'Deliberation']);
+  assert.deepEqual(m.applied.map((a) => [a.index, a.revision, a.status]), [[1, c1, 'applied'], [2, c2, 'applied'], [3, c2, 'applied']]);
+  assert.deepEqual(m.converted_gems.map((c) => [c.index, c.revision, c.op, c.gem, c.gem_index_recorded, c.gem_index]), [[2, c2, 'remove_gem', ashNames[N], N + 1, N], [3, c2, 'set_gem', 'Elemental Focus', added - 1, added - 2]]);
+});
+
+await test('promoção numa branch que andou e matriz em outra base: a mudança do candidato vai para a mesma gema; sem ela, recusada ou inválida', async () => {
+  const ash = one(g1, 'Herald of Ash');
+  const target = ashNames[N - 1];
+  const exp = await call('run_experiment', { build: gb, revision: 'r1', title: 'Gema N', goal: `Herald of Ash sem ${target}`, candidates: [{ title: 'Corta a gema N', changes: [{ type: 'remove_gem', group: ash.index, gem_index: N }] }], wait_s: 100 });
+  assert.equal(exp.candidates[0].status, 'simulated', JSON.stringify(exp.candidates[0]));
+  const base = await saveOn('gema-promo', [{ type: 'remove_gem', group: ash.index, gem_index: BEFORE_N }], 'r1');
+  // The matrix measures the candidate on that base: the change it measures is the cut of the same gem.
+  const mx = await call('run_scenario_matrix', { build: gb, revision: base, scenarios: ['map'], experiment: exp.experiment, candidates: ['c1'] });
+  const row = mx.rows.find((r) => r.kind === 'candidate');
+  assert.equal(row.cells[0].status, 'simulated', JSON.stringify(row));
+  assert.deepEqual(row.changes, [`- ${target} (group ${ash.index}, Herald of Ash)`]);
+  assert.deepEqual(row.converted_gems.map((c) => [c.index, c.gem, c.gem_index_recorded, c.gem_index]), [[1, target, N, N - 1]]);
+  const p = await call('promote_experiment_candidate', { experiment: exp.experiment, candidate: 'c1', branch: 'gema-promo' });
+  assert.deepEqual(gemsOf(await ashOf(p.revision.id)), without(ashNames, BEFORE_N, N));
+  assert.deepEqual(p.converted_gems.map((c) => [c.index, c.op, c.gem, c.gem_index_recorded, c.gem_index]), [[1, 'remove_gem', target, N, N - 1]]);
+  // A branch whose group no longer has that gem (swapped): the promotion is refused and the matrix cell is invalid.
+  const swapped = await headOf('gema-trocou');
+  const n = await revCount();
+  const res = await fail('promote_experiment_candidate', { experiment: exp.experiment, candidate: 'c1', branch: 'gema-trocou' });
+  assert.equal(res.code, 'CONFLICT');
+  assert.deepEqual(res.details.failed.map((f) => [f.index, f.status, f.reason, f.skill, f.gem, f.gem_index]), [[1, 'unresolved', 'GEM_NOT_IN_TARGET', 'Herald of Ash', target, N]]);
+  assert.equal(await revCount(), n, 'nada foi gravado');
+  assert.equal(await headOf('gema-trocou'), swapped);
+  const none = await call('run_scenario_matrix', { build: gb, branch: 'gema-trocou', scenarios: ['map'], experiment: exp.experiment, candidates: ['c1'] });
+  const bad = none.rows.find((r) => r.kind === 'candidate').cells[0];
+  assert.equal(bad.status, 'invalid');
+  assert.ok(bad.reasons.some((t) => t.includes('GEM_NOT_IN_TARGET') && t.includes(target)), JSON.stringify(bad));
 });
 
 await copilot.shutdown();
