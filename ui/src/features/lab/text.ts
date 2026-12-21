@@ -237,6 +237,7 @@ export const PT: Record<string, string> = {
   'hypo.revision': 'Esta revisão guarda modificadores hipotéticos. Ela pode ficar numa branch, mas não vai para a main.',
   'hypo.scenario': 'Medido no cenário: {name}',
   'err.hypothetical-on-main': 'Esta versão tem modificadores hipotéticos (efeitos que você não tem) e por isso não pode ir para a main. Ela continua na branch.',
+  'err.changes-not-applied': 'Nem todas as mudanças couberam nesta versão, então nada foi gravado: uma revisão nunca guarda só parte do que foi pedido. A branch continua como estava; o agente pode dizer quais mudanças falharam e por quê.',
 };
 
 export const EN: Record<string, string> = {
@@ -467,4 +468,5 @@ export const EN: Record<string, string> = {
   'hypo.revision': 'This revision keeps hypothetical modifiers. It can stay on a branch, but it does not go to main.',
   'hypo.scenario': 'Measured under the scenario: {name}',
   'err.hypothetical-on-main': 'This version has hypothetical modifiers (effects you do not have), so it cannot go to main. It stays on its branch.',
+  'err.changes-not-applied': 'Not every change fit this version, so nothing was saved: a revision never keeps only part of what was asked. The branch is as it was; the agent can tell which changes failed and why.',
 };

@@ -120,6 +120,16 @@ function fakeWorker({ raw = BASE_RAW, fail, unrecognizedGems } = {}) {
           pendingBase = 'Sapphire Ring';
           return { ok: true, data: { result: { raw: 'Rarity: RARE\nStorm Coil\nSapphire Ring\n+89 to maximum Life', name: 'Storm Coil', base_name: 'Sapphire Ring', rarity: 'RARE' } } };
         }
+        if (params.method === 'apply_changes') {
+          // The lab's changes as PoB2 applies them; here only equip (what equip_item sends), written into the build file
+          // the session loaded. Ring 1 stands for a slot PoB2 refuses.
+          const ops = params.params.ops || [];
+          const rows = ops.map((op, i) => (op.op === 'equip' && op.slot !== 'Ring 1' ? { index: i + 1, op: op.op, status: 'applied', detail: { item: op.item_raw.split('\n')[1] } } : { index: i + 1, op: op.op, status: 'failed', reason: op.op === 'equip' ? 'SLOT_INCOMPATIBLE' : 'UNKNOWN_OP' }));
+          const applied = rows.filter((r) => r.status === 'applied').length;
+          let out = fs.readFileSync(session.build_path, 'utf8');
+          for (const op of ops) if (op.op === 'equip' && op.slot !== 'Ring 1') out = xml.setSlotItem(out, op.slot, op.item_raw).xml;
+          return { ok: true, data: { result: { before: { ...raw }, after: { ...raw }, ops: rows, applied, build: info, hypothetical: [], full_dps: { groups: [], entries: [], marks: [] }, ...(params.params.with_xml && applied ? { xml: out } : {}) } } };
+        }
         if (params.method === 'find_nodes') {
           return { ok: true, data: { result: { results: params.params.queries.map((q) => (q === 'Nope' ? { query: q, matches: [] } : { query: q, matches: [{ id: 101, name: String(q), allocated: q === 'Thrill of Battle' }] })) } } };
         }
@@ -544,15 +554,22 @@ await test('engine: revisions (checkpoint, external, restore) and export', async
 });
 
 await test('engine: equip_item writes a verified revision; failure keeps the build untouched', async () => {
-  const { engine } = newEngine();
+  const { engine, worker } = newEngine();
   const { build } = await engine.importBuild({ input: TITAN });
   const out = await engine.equipItem({ itemText: RING, slot: 'Ring 2' });
   assert.equal(out.revision.id, 'r2');
   assert.equal(out.revision.reason, 'equip_item');
   assert.match(engine.exportBuild(build.id).xml, /Storm Coil\nSapphire Ring/);
+  // PoB2 equips the item and writes the build (the lab's equip change), not an edit of the file's text.
+  const sent = worker.calls.filter((c) => c.method === 'copilot_lua' && c.params.method === 'apply_changes');
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].params.params.ops, [{ op: 'equip', slot: 'Ring 2', item_raw: 'Rarity: RARE\nStorm Coil\nSapphire Ring\n+89 to maximum Life' }]);
+  assert.equal(sent[0].params.params.with_xml, true);
   assert.ok(!fs.readdirSync(engine.store.resolve(`builds/${build.id}`)).some((f) => f.startsWith('pending-')), 'pending file removed');
   await assert.rejects(() => engine.equipItem({ itemText: RING, slot: 'Helmet' }), (e) => e.code === CODES.INVALID_ARGS);
+  await assert.rejects(() => engine.equipItem({ itemText: RING, slot: 'Ring 1' }), (e) => e.code === CODES.ENGINE_ERROR && e.details.reason === 'SLOT_INCOMPATIBLE', 'PoB2 did not equip it: nothing saved');
   assert.equal(engine.getBuild(build.id).current_revision, 'r2');
+  assert.equal(engine.getBuild(build.id).revisions.length, 2);
 });
 
 await test('engine: engine errors map to copilot codes', async () => {

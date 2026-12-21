@@ -109,6 +109,44 @@ await test('mudança que não resolve é recusada ao salvar e vira aviso no what
   assert.equal(graph.revisions.length, 1);
 });
 
+await test('com save é tudo ou nada: uma mudança que o PoB2 não aplica impede a gravação e a resposta diz qual e por quê', async () => {
+  const before = await call('list_build_branches', {});
+  const group = (await call('list_skills', {})).groups.find((g) => g.main).index;
+  const changes = [{ type: 'set_level', level: 95 }, { type: 'set_gem', group, gem: 'Gema Que Nao Existe' }];
+  const res = await fail('apply_build_changes', { changes, save: true, branch: 'parcial' });
+  assert.equal(res.code, 'CONFLICT');
+  assert.equal(res.details.reason, 'changes-not-applied');
+  assert.deepEqual(res.details.failed.map((f) => [f.index, f.type, f.status, f.reason]), [[2, 'set_gem', 'failed', 'GEM_NOT_FOUND']]);
+  assert.deepEqual(res.details.would_apply.map((w) => [w.index, w.type, w.text]), [[1, 'set_level', 'level 95']]);
+  assert.deepEqual(res.details.already_as_asked, []);
+  assert.match(res.error, /#2 .*\(GEM_NOT_FOUND\)/);
+  const after = await call('list_build_branches', {});
+  assert.equal(after.revisions.length, before.revisions.length, 'nenhuma revisão gravada');
+  assert.deepEqual(after.branches.map((b) => b.name), before.branches.map((b) => b.name), 'nem a branch nova');
+  // On an existing branch (main, the current one) too.
+  const onMain = await fail('apply_build_changes', { changes, save: true, branch: 'main' });
+  assert.equal(onMain.details.reason, 'changes-not-applied');
+  assert.equal((await call('list_build_branches', {})).revisions.length, before.revisions.length);
+  // A change that does not resolve counts the same way, by its number in the list; PoB2 still says which others would apply.
+  const mixed = [{ type: 'allocate_passive', node: 'Passiva Que Não Existe' }, ...changes];
+  const unres = await fail('apply_build_changes', { changes: mixed, save: true, branch: 'parcial' });
+  assert.equal(unres.code, 'INVALID_ARGS');
+  assert.equal(unres.details.reason, 'changes-not-applied');
+  assert.deepEqual(unres.details.failed.map((f) => [f.index, f.status, f.reason]), [[1, 'unresolved', 'NODE_NOT_FOUND'], [3, 'failed', 'GEM_NOT_FOUND']]);
+  assert.deepEqual(unres.details.would_apply.map((w) => w.index), [2]);
+  // Without save: measured, and the response says what is not in the numbers, by the change's number in the list.
+  const what = await call('apply_build_changes', { changes: mixed });
+  assert.equal(what.saved, false);
+  assert.equal(what.applied, 1);
+  assert.deepEqual(what.changes.map((c) => [c.index, c.status]), [[2, 'applied'], [3, 'failed']]);
+  assert.deepEqual(what.not_applied.map((f) => [f.index, f.reason]), [[1, 'NODE_NOT_FOUND'], [3, 'GEM_NOT_FOUND']]);
+  assert.ok(what.warnings.some((w) => w.startsWith('CHANGE_FAILED: #3 ')), JSON.stringify(what.warnings));
+  assert.ok(what.warnings.some((w) => w.startsWith('CHANGES_NOT_IN_NUMBERS: #1, #3 of 3 ')), JSON.stringify(what.warnings));
+  const done = await call('apply_build_changes', { changes: [changes[0]] });
+  assert.deepEqual(done.not_applied, [], 'tudo aplicado: nada fora dos números');
+  assert.equal((await call('list_build_branches', {})).revisions.length, before.revisions.length);
+});
+
 await test('apply_build_changes com save em branch nova: revisão nova, original intacta, números conferidos do arquivo', async () => {
   const out = await call('apply_build_changes', {
     changes: [{ type: 'allocate_passive', node: passiveA.id }],
@@ -248,6 +286,41 @@ await test('switch, delete e o grafo final', async () => {
   const graph = await call('list_build_branches', {});
   assert.deepEqual(graph.branches.map((b) => b.name).sort(), ['finalista', 'main']);
   assert.ok(graph.revisions.some((r) => r.branch === 'ideia-passiva'), 'as revisões da branch apagada ficam no histórico');
+});
+
+await test('promoção e merge que aplicam de novo também são tudo ou nada; mudança que já está feita não impede', async () => {
+  const g = (await call('list_skills', { revision: 'r1' })).groups.find((x) => x.loaded && !x.granted_by && x.gems.length >= 2);
+  const cut = { type: 'remove_gem', group: g.index, gem_index: g.gems.length };
+  const level = { type: 'set_level', level: 96 };
+  const mx = await call('apply_build_changes', { revision: 'r1', changes: [level, cut], save: true, branch: 'tudo-a' });
+  const my = await call('apply_build_changes', { revision: 'r1', changes: [cut], save: true, branch: 'tudo-b' });
+  assert.equal(mx.saved && my.saved, true);
+  const count = async () => (await call('list_build_branches', {})).revisions.length;
+  const n = await count();
+  // tudo-b already lost that gem: applied again there, the cut has no gem to remove.
+  const merge = await fail('merge_build_branch', { from: 'tudo-a', into: 'tudo-b' });
+  assert.equal(merge.code, 'CONFLICT');
+  assert.equal(merge.details.reason, 'changes-not-applied');
+  assert.deepEqual(merge.details.failed.map((f) => [f.index, f.revision, f.status, f.reason]), [[2, mx.revision.id, 'failed', 'INVALID_GEM_INDEX']]);
+  assert.deepEqual(merge.details.would_apply.map((w) => [w.index, w.revision]), [[1, mx.revision.id]]);
+  assert.equal(await count(), n, 'o merge não gravou nada');
+  // A candidate with the same changes, promoted onto tudo-b (moved on since the experiment): refused the same way.
+  const exp = await call('run_experiment', { revision: 'r1', title: 'Tudo ou nada', goal: 'promoção parcial', candidates: [{ title: 'Nível e corte', changes: [level, cut] }], wait_s: 100 });
+  assert.equal(exp.candidates[0].status, 'simulated', JSON.stringify(exp.candidates[0]));
+  const promote = await fail('promote_experiment_candidate', { experiment: exp.experiment, candidate: 'c1', branch: 'tudo-b' });
+  assert.equal(promote.code, 'CONFLICT');
+  assert.equal(promote.details.reason, 'changes-not-applied');
+  assert.deepEqual(promote.details.failed.map((f) => [f.index, f.reason]), [[2, 'INVALID_GEM_INDEX']]);
+  assert.deepEqual(promote.details.would_apply.map((w) => w.index), [1]);
+  assert.equal(await count(), n, 'a promoção não gravou nada');
+  assert.equal(copilot.services.lab.getExperiment(exp.experiment).candidates[0].promoted, undefined);
+  // A change the build already is as asked for (a passive that is not allocated, to deallocate) does not block a save.
+  const kept = await call('apply_build_changes', { changes: [level, { type: 'deallocate_passive', node: passiveA.id }], save: true, branch: 'tudo-b' });
+  assert.equal(kept.saved, true);
+  assert.deepEqual(kept.not_applied, []);
+  assert.deepEqual(kept.changes.map((c) => [c.index, c.status, c.reason]), [[1, 'applied', null], [2, 'skipped', 'NOT_ALLOCATED']]);
+  assert.ok(kept.warnings.some((w) => w.startsWith('CHANGE_SKIPPED: #2 ')));
+  for (const name of ['tudo-a', 'tudo-b']) await call('delete_build_branch', { branch: name });
 });
 
 await test('Jev ligado: julga só os simulados, não muda nenhum número e o resultado diz que é opinião', async () => {

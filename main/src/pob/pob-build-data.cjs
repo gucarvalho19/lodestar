@@ -94,7 +94,13 @@ function parseSkillSets(xml) {
     id: s.id,
     title: s.title,
     active: s.id === activeId,
-    groups: blocks(s.body, 'Skill').map(parseGroup),
+    // removed="true": a skill an item or a passive granted, whose source left the build, with the player's setup of it
+    // (supports, label). PoB2 loads it aside, never into the skill set's groups, and calculates it only after the source
+    // comes back (Classes/SkillsTab.lua LoadSkill: removedSocketGroupList; Modules/CalcSetup.lua puts it back). Read as
+    // a group of the set, it would be a group PoB2 does not have.
+    groups: blocks(s.body, 'Skill')
+      .filter((g) => g.attrs.removed !== 'true')
+      .map(parseGroup),
   }));
 }
 

@@ -21,6 +21,7 @@ const { requirementWarnings, defenseChange, maxHitChange, objectiveScore, change
 const { rankCandidates } = require('./decision.cjs');
 const fullDps = require('../engine/full-dps.cjs');
 const skillGroups = require('../engine/skill-groups.cjs');
+const changeRows = require('../engine/change-rows.cjs');
 
 const CHANGE_TYPES = [
   'allocate_passive',
@@ -76,13 +77,15 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
   /**
    * Tool-level changes to the ops copilot_bridge.lua applies. Passive names are resolved to node ids on the base
    * revision; an item without a slot goes to the first slot PoB2 accepts for it. What cannot be resolved is returned
-   * in `unresolved` (the change set is then not the one asked for, so callers treat it as invalid).
+   * in `unresolved` (the change set is then not the one asked for, so callers treat it as invalid). `positions[k]` is
+   * the number of ops[k] in the list asked for (1-based): an unresolved change has no op, so the two can differ.
    */
   async function toOps(changes, { build, revision } = {}) {
     if (!Array.isArray(changes) || !changes.length) throw new CopilotError(CODES.INVALID_ARGS, 'No changes given.');
     if (changes.length > MAX_CHANGES) throw new CopilotError(CODES.INVALID_ARGS, `At most ${MAX_CHANGES} changes in one set.`);
     const ops = [];
     const unresolved = [];
+    const positions = [];
     const where = { build, revision };
     const names = [];
     for (const c of changes) {
@@ -109,6 +112,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     for (let i = 0; i < changes.length; i++) {
       const c = changes[i] || {};
       const at = i + 1;
+      const opsBefore = ops.length;
       switch (c.type) {
         case 'allocate_passive':
         case 'deallocate_passive': {
@@ -229,8 +233,9 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         default:
           throw new CopilotError(CODES.INVALID_ARGS, `Change ${at}: unknown type '${c.type}'. Use one of ${CHANGE_TYPES.join(', ')}.`);
       }
+      if (ops.length > opsBefore) positions.push(at);
     }
-    return { ops, unresolved };
+    return { ops, unresolved, positions };
   }
 
   /** A change that could not be resolved, in one line: which, why and (a group not calculated by PoB2) what instead. */
@@ -339,22 +344,84 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
 
   const onlyUnreadModifiers = (bad) => bad.length > 0 && bad.every((row) => row.op === 'custom_mods' && row.reason === 'NO_MODIFIER_RECOGNIZED');
 
-  function opWarnings(rows, ops) {
+  /** `positions`: the number of each op in the list asked for (toOps); without it, an op's own position. */
+  function opWarnings(rows, ops, positions) {
     const out = [];
     for (const r of rows || []) {
       if (r.status === 'applied') continue;
       const d = r.detail || {};
       // What PoB2 said was wrong, when it names it: the gems it does not know, the ascendancies the class has.
       const hint = Array.isArray(d.missing) && d.missing.length ? `: PoB2 has no gem named ${d.missing.map((g) => `'${g}'`).join(', ')}` : Array.isArray(d.available) && d.available.length ? `: ${d.class || 'this class'} has ${d.available.join(', ')}` : '';
-      out.push(`CHANGE_${r.status === 'skipped' ? 'SKIPPED' : 'FAILED'}: #${r.index} ${describeOp(ops[r.index - 1] || { op: r.op }, r)} (${r.reason || 'unknown'}${hint})`);
+      out.push(`CHANGE_${r.status === 'skipped' ? 'SKIPPED' : 'FAILED'}: #${positions?.[r.index - 1] ?? r.index} ${describeOp(ops[r.index - 1] || { op: r.op }, r)} (${r.reason || 'unknown'}${hint})`);
     }
     return out;
   }
 
+  /**
+   * What became of each change of a list, by its number in the list asked for (D21: codes and fields; the text is the
+   * reader's). `failed`: unresolved, failed in PoB2, skipped for a reason other than "the build already is like that",
+   * or hypothetical lines PoB2 did not read (engine/change-rows.cjs). `would_apply`: applied. `already_as_asked`:
+   * skipped because the build already is as the change asks. `revisions[k]`: the revision ops[k] was recorded in (merge).
+   */
+  function changeOutcomes({ changes, ops, positions, rows, unresolved = [], revisions } = {}) {
+    const failed = unresolved.map((u) => ({
+      index: u.index,
+      type: u.type,
+      text: unresolvedText(u),
+      status: 'unresolved',
+      reason: u.reason,
+      ...(u.node !== undefined ? { node: u.node } : {}),
+      ...(u.group !== undefined ? { group: u.group } : {}),
+      ...(u.slot ? { slot: u.slot } : {}),
+      ...(u.not_loaded ? { not_loaded: u.not_loaded } : {}),
+      ...(u.use ? { use: u.use } : {}),
+    }));
+    const wouldApply = [];
+    const asAsked = [];
+    (ops || []).forEach((op, i) => {
+      const row = (rows || [])[i];
+      const index = positions?.[i] ?? i + 1;
+      const type = changes?.[index - 1]?.type;
+      const one = { index, ...(type ? { type } : { op: op.op }), text: describeOp(op, row), ...(revisions?.[i] ? { revision: revisions[i] } : {}) };
+      const kind = changeRows.outcome(row);
+      if (kind === 'applied') return wouldApply.push(one);
+      if (kind === 'as_asked') return asAsked.push({ ...one, reason: row.reason });
+      const d = row?.detail || {};
+      const unread = changeRows.unreadLines(row);
+      failed.push({
+        ...one,
+        // 'partial': PoB2 applied the change but left part of it out (hypothetical lines it did not read).
+        status: !row ? 'unknown' : unread.length ? 'partial' : row.status,
+        reason: unread.length ? 'MODIFIER_NOT_VERIFIED' : row?.reason || 'unknown',
+        ...(Array.isArray(d.missing) && d.missing.length ? { missing: d.missing } : {}),
+        ...(Array.isArray(d.available) && d.available.length ? { available: d.available, ...(d.class ? { class: d.class } : {}) } : {}),
+        ...(unread.length ? { lines: unread.map((l) => ({ line: l.line, reason: l.reason || 'NOT_RECOGNIZED', ...(l.unparsed ? { unparsed: l.unparsed } : {}) })) } : {}),
+      });
+    });
+    failed.sort((a, b) => a.index - b.index);
+    return { failed, would_apply: wouldApply, already_as_asked: asAsked };
+  }
+
+  /** Removes a branch made for a save that wrote nothing: only while its head is still the revision it was made at. */
+  async function dropUnusedBranch(build, name, head) {
+    const b = engine.listBranches(build).branches.find((x) => x.name === name);
+    if (b && b.head === head) await engine.deleteBranch(build, name).catch(() => {});
+  }
+
+  /** The refusal of a save that could not take every change: nothing was written, and the fields say why. */
+  function notSavedError(code, outcome, total, more = {}) {
+    const list = outcome.failed.map((f) => `#${f.index}${f.revision ? ` of ${f.revision}` : ''} ${f.text} (${f.reason})`).join('; ');
+    const rest = outcome.would_apply.length ? ` ${outcome.would_apply.length} other change(s) would apply (${outcome.would_apply.map((w) => `#${w.index}`).join(', ')}): fix or drop the failed ones and save again.` : '';
+    return new CopilotError(code, `${outcome.failed.length} of ${total} change(s) could not be applied as asked, so nothing was saved: ${list}.${rest}`, { reason: 'changes-not-applied', ...outcome, ...more });
+  }
+
   // ---- one change set ----------------------------------------------------------------------------------------------------
   /**
-   * Applies a change set to a build revision. Without `save` nothing is written. With `save` the result becomes a new
-   * revision on `branch` (created from the base revision when it does not exist yet) and is loaded again from the file.
+   * Applies a change set to a build revision. Without `save` nothing is written; `not_applied` lists the changes that
+   * are not in the numbers. With `save` the result becomes a new revision on `branch` (created from the base revision
+   * when it does not exist yet) and is loaded again from the file, and the list is saved whole or not at all: one
+   * change that cannot be applied as asked refuses the save (details.reason 'changes-not-applied', with `failed`,
+   * `would_apply` and `already_as_asked` by the change's number in the list) and leaves no revision and no branch.
    */
   async function applyChanges({ build, revision, branch, changes, save = false, label, hypothesis, simulation, scenario } = {}) {
     const meta = engine.getBuild(build);
@@ -364,9 +431,14 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const existing = targetBranch ? engine.listBranches(meta.id).branches.find((b) => b.name === String(targetBranch).toLowerCase()) : null;
     // Resolved on the revision the changes will sit on, before anything is created: a bad change set leaves no trace.
     const resolveAt = revision || existing?.head || undefined;
-    const { ops, unresolved } = await toOps(changes, { build: meta.id, revision: resolveAt });
-    if (unresolved.length && (save || !ops.length)) {
-      throw new CopilotError(CODES.INVALID_ARGS, `Some changes could not be resolved; nothing was applied. ${unresolved.map(unresolvedText).join(' ')}`, { unresolved });
+    const { ops, unresolved, positions } = await toOps(changes, { build: meta.id, revision: resolveAt });
+    if (unresolved.length && !ops.length) {
+      throw new CopilotError(CODES.INVALID_ARGS, `Some changes could not be resolved; nothing was applied. ${unresolved.map(unresolvedText).join(' ')}`, { unresolved, ...(save ? { reason: 'changes-not-applied' } : {}), ...changeOutcomes({ changes, unresolved }) });
+    }
+    if (save && unresolved.length) {
+      // Refused before anything is created or written. PoB2 runs the other changes only to say which would apply.
+      const dry = await engine.applyChanges({ build: meta.id, revision: resolveAt, ops, simulation });
+      throw notSavedError(CODES.INVALID_ARGS, changeOutcomes({ changes, ops, positions, rows: dry.result.ops, unresolved }), changes.length, { unresolved });
     }
     if (save && targetBranch && !existing) {
       const made = await engine.createBranch(meta.id, targetBranch, { from: revision, note: clip(hypothesis?.title || label || '', 200) });
@@ -374,22 +446,35 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
       createdBranch = targetBranch;
       baseRevision = made.branch.head;
     }
-    const out = await engine.applyChanges({
-      build: meta.id,
-      revision: baseRevision,
-      branch: targetBranch || undefined,
-      ops,
-      save,
-      label: label || clip(hypothesis?.title || '', 120) || undefined,
-      extra: hypothesis ? { hypothesis: slimHypothesis(hypothesis) } : undefined,
-      simulation,
-    });
+    let out;
+    try {
+      out = await engine.applyChanges({
+        build: meta.id,
+        revision: baseRevision,
+        branch: targetBranch || undefined,
+        ops,
+        save,
+        label: label || clip(hypothesis?.title || '', 120) || undefined,
+        extra: hypothesis ? { hypothesis: slimHypothesis(hypothesis) } : undefined,
+        simulation,
+      });
+    } catch (err) {
+      // Nothing was saved, so the branch made for this save goes too (a revision saved that PoB2 could not load back
+      // keeps its branch).
+      if (createdBranch) await dropUnusedBranch(meta.id, createdBranch, baseRevision);
+      if (err?.details?.reason === 'changes-not-applied') throw notSavedError(CODES.CONFLICT, changeOutcomes({ changes, ops, positions, rows: err.details.ops }), changes.length);
+      throw err;
+    }
     const r = out.result;
+    const outcome = changeOutcomes({ changes, ops, positions, rows: r.ops, unresolved });
     const measured = measure(r.build, r.before, r.after);
     const modifiers = modifierRows(r.ops);
     const scenarioMods = out.scenario?.custom_mods || [];
     const hypothetical = out.hypothetical || [];
-    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: ${unresolvedText(u)}`), ...opWarnings(r.ops, ops), ...modifierWarnings([...modifiers, ...scenarioMods]), ...fullDps.warnings(out.full_dps), ...measured.problems];
+    const warnings = [...(out.build_warnings || []), ...unresolved.map((u) => `CHANGE_UNRESOLVED: ${unresolvedText(u)}`), ...opWarnings(r.ops, ops, positions), ...modifierWarnings([...modifiers, ...scenarioMods]), ...fullDps.warnings(out.full_dps), ...measured.problems];
+    if (outcome.failed.length) {
+      warnings.push(`CHANGES_NOT_IN_NUMBERS: ${outcome.failed.map((f) => `#${f.index}`).join(', ')} of ${changes.length} change(s) are not (or not fully) in these numbers (not_applied says why). Saving this list as it is would be refused: nothing is saved unless every change applies.`);
+    }
     if (hypothetical.length || scenarioMods.some((l) => l.status === 'recognized')) {
       warnings.push('HYPOTHETICAL: these numbers include modifiers the player does not have. Present the result as a "what if" scenario.');
     }
@@ -398,8 +483,10 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     if ((r.unrecognized_gems || []).length) warnings.push(`UNRECOGNIZED_GEMS: ${r.unrecognized_gems.map((g) => g.name).join(', ')} count for nothing in PoB2.`);
     const data = {
       build: { id: out.meta.id, name: out.meta.name, revision: out.rev.id, branch: out.rev.branch || 'main' },
-      changes: ops.map((op, i) => ({ index: i + 1, text: describeOp(op, (r.ops || [])[i]), status: (r.ops || [])[i]?.status || 'unknown', reason: (r.ops || [])[i]?.reason || null })),
+      changes: ops.map((op, i) => ({ index: positions[i], text: describeOp(op, (r.ops || [])[i]), status: (r.ops || [])[i]?.status || 'unknown', reason: (r.ops || [])[i]?.reason || null })),
       applied: r.applied || 0,
+      // The changes of the list that are not (or not fully) in these numbers, by their number in the list, and why.
+      not_applied: outcome.failed,
       before: headline(r.build, r.before),
       ...measured,
       points_used_after: r.points_used ?? null,
@@ -804,7 +891,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
   /**
    * A simulated candidate becomes a revision on a branch (created from the experiment's base revision when new).
    * When the branch still points at the base revision the candidate's saved build is used as it is; when the branch
-   * moved on, the candidate's changes are applied again on its head, so nothing there is lost.
+   * moved on, the candidate's changes are applied again on its head, so nothing there is lost. Applied again, they are
+   * saved all or none (applyChanges): a change the head no longer takes refuses the promotion with the fields.
    */
   async function promoteCandidate({ experiment, candidate, branch, label } = {}) {
     const exp = readExperiment(experiment);
@@ -823,25 +911,31 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const text = label || c.title;
     let revision;
     let verified;
-    if (target.head === exp.base.revision && c.has_build) {
-      const xml = store.readText(candRel(exp.id, c.id), null);
-      if (!xml) throw new CopilotError(CODES.NOT_FOUND, 'The saved build of this candidate is missing; run the experiment again.');
-      const out = await engine.addLabRevision({ build: exp.build.id, branch: target.name, xml, parents: [exp.base.revision], label: text, reason: 'experiment', changes: c.ops, extra: fullDps.withMarks(extra, c.full_dps_marks) });
-      revision = out.revision;
-      verified = out.snapshot ? headline(out.snapshot.info, out.snapshot.raw) : null;
-    } else {
-      const out = await engine.applyChanges({ build: exp.build.id, branch: target.name, ops: c.ops, save: true, label: text, extra });
-      const bad = (out.result.ops || []).filter((row) => row.status !== 'applied');
-      revision = out.saved.revision;
-      verified = headline(out.saved.snapshot.info, out.saved.snapshot.raw);
-      if (bad.length) verified.partial = opWarnings(out.result.ops, c.ops);
+    try {
+      if (target.head === exp.base.revision && c.has_build) {
+        const xml = store.readText(candRel(exp.id, c.id), null);
+        if (!xml) throw new CopilotError(CODES.NOT_FOUND, 'The saved build of this candidate is missing; run the experiment again.');
+        const out = await engine.addLabRevision({ build: exp.build.id, branch: target.name, xml, parents: [exp.base.revision], label: text, reason: 'experiment', changes: c.ops, extra: fullDps.withMarks(extra, c.full_dps_marks) });
+        revision = out.revision;
+        verified = out.snapshot ? headline(out.snapshot.info, out.snapshot.raw) : null;
+      } else {
+        const out = await engine.applyChanges({ build: exp.build.id, branch: target.name, ops: c.ops, save: true, label: text, extra });
+        revision = out.saved.revision;
+        verified = headline(out.saved.snapshot.info, out.saved.snapshot.raw);
+      }
+    } catch (err) {
+      // Nothing was saved, so a branch made for this promotion goes too (one with a revision saved stays).
+      if (created) await dropUnusedBranch(exp.build.id, target.name, target.head);
+      if (err?.details?.reason === 'changes-not-applied') {
+        throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops: c.ops, rows: err.details.ops }), c.ops.length, { branch: target.name, head: target.head });
+      }
+      throw err;
     }
     c.promoted = { branch: target.name, revision: revision.id, at: iso() };
     writeExperiment(exp);
     const warnings = [];
     const drift = target.head === exp.base.revision ? driftWarning(c.metrics, verified) : null;
     if (drift) warnings.push(drift);
-    if (verified?.partial) warnings.push(...verified.partial);
     return {
       build: exp.build,
       experiment: exp.id,
@@ -994,7 +1088,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
   /**
    * Brings a branch into another. A merge never adds up deltas: 'reapply' applies the branch's recorded changes again
    * on the target's head (optionally only some revisions) and PoB2 recalculates the combined build; 'adopt' takes the
-   * branch's build as it is. Either way the result is a new revision on the target with both parents.
+   * branch's build as it is. Either way the result is a new revision on the target with both parents. A reapply is
+   * saved all or none: a change the target does not take refuses the merge, each failed change with its revision.
    */
   async function mergeBranch({ build, from, into, mode = 'reapply', revisions, label } = {}) {
     const meta = engine.getBuild(build);
@@ -1032,7 +1127,14 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
         });
       }
       const ops = picked.flatMap((r) => r.changes);
-      const out = await engine.applyChanges({ build: meta.id, branch: dst.name, ops, save: true, label: text, mergeParents: [src.head], extra: { merge: { from: src.name, mode: 'reapply', revisions: picked.map((r) => r.id) } } });
+      const origin = picked.flatMap((r) => r.changes.map(() => r.id)); // the revision each change was recorded in
+      let out;
+      try {
+        out = await engine.applyChanges({ build: meta.id, branch: dst.name, ops, save: true, label: text, mergeParents: [src.head], extra: { merge: { from: src.name, mode: 'reapply', revisions: picked.map((r) => r.id) } } });
+      } catch (err) {
+        if (err?.details?.reason === 'changes-not-applied') throw notSavedError(CODES.CONFLICT, changeOutcomes({ ops, rows: err.details.ops, revisions: origin }), ops.length, { from: src.name, into: dst.name });
+        throw err;
+      }
       revision = out.saved.revision;
       after = out.saved.snapshot;
       applied = ops.map((op, i) => ({ text: describeOp(op, (out.result.ops || [])[i]), status: (out.result.ops || [])[i]?.status || 'unknown', reason: (out.result.ops || [])[i]?.reason || null }));

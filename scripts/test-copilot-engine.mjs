@@ -384,6 +384,159 @@ try {
     assert.equal(exp.xml, fixtureBuild('warrior-titan', POB).trim() + '\n');
   });
 
+  // The text of an item of a build file, as PoB2 itself reads it back (its own format, entities decoded).
+  const fileItem = (xml, id) =>
+    new RegExp(`<Item id="${id}"[^>]*>([\\s\\S]*?)</Item>`)
+      .exec(xml)[1]
+      .replace(/<ModRange\b[^>]*\/>/g, '')
+      .replace(/&apos;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join('\n');
+  const names = (g) => (g.gems || []).map((x) => x.name);
+  // The id of the item a slot of the build file holds (first item set), whatever the order of the attributes.
+  const slotItem = (xml, slot) => {
+    for (const m of xml.matchAll(/<Slot\b([^>]*?)\/?>/g)) {
+      if (new RegExp(`\\bname="${slot}"`).test(m[1])) return /\bitemId="(\d+)"/.exec(m[1])[1];
+    }
+    return null;
+  };
+
+  await test('a group PoB2 keeps aside when its weapon leaves (removed="true") is listed with its skill and reason, and is no group of the diff or the summary', async () => {
+    const lab = newCopilot(path.join(TMP, 'removed'));
+    const call = async (name, args = {}) => ok(await lab.toolbox.call(name, args));
+    try {
+      const xml = fixtureBuild('ranger-deadeye', POB);
+      const id = (await call('import_build', { input: xml, name: 'Deadeye sem lança' })).imported.id;
+      const list1 = await call('list_skills', { build: id });
+      const throwGroup = list1.groups.find((g) => g.loaded && names(g)[0] === 'Spear Throw' && g.gems.length > 1);
+      assert.ok(throwGroup, 'the fixture has its Spear Throw (granted by the swap spear) with supports');
+      const loaded1 = list1.groups.filter((g) => g.loaded).length;
+
+      // The spear leaves: PoB2 keeps the player's supports of Spear Throw aside, written as removed="true".
+      const off = await call('apply_build_changes', { build: id, changes: [{ type: 'unequip_item', slot: 'Weapon 1 Swap' }], save: true, branch: 'sem-lanca' });
+      const r2 = off.revision.id;
+      const xml2 = (await call('export_build', { build: id, revision: r2, format: 'xml' })).xml;
+      const removed = [...xml2.matchAll(/<Skill\b[^>]*\bremoved="true"[^>]*>/g)].map((m) => m[0]);
+      assert.equal(removed.length, 1, 'one group kept aside in the file');
+      assert.match(removed[0], /removedSkillId="SpearThrowPlayer"/);
+      const list2 = await call('list_skills', { build: id, revision: r2 });
+      const loaded2 = list2.groups.filter((g) => g.loaded);
+      assert.ok(!loaded2.some((g) => names(g)[0] === 'Spear Throw'), 'PoB2 does not calculate it');
+      const aside = list2.groups.filter((g) => !g.loaded && g.not_loaded.reason === 'SOURCE_GONE');
+      assert.equal(aside.length, 1, JSON.stringify(list2.groups.filter((g) => !g.loaded)));
+      assert.deepEqual(names(aside[0]), names(throwGroup), 'shown as PoB2 would put it back: the granted skill, then the supports');
+      assert.equal(aside[0].granted_by, /removedSource="([^"]*)"/.exec(removed[0])[1], 'with the source the file names');
+      // The summary and the diff read the file: the group set aside is not one of the set's groups.
+      const summary = await call('get_build_summary', { build: id, revision: r2 });
+      assert.equal(summary.sets.skill_sets.find((s) => s.active).groups, loaded2.length, 'the summary counts the groups PoB2 loads');
+      const diff = await call('diff_build_revisions', { build: id, a: 'r1', b: r2 });
+      assert.ok(diff.gems.every((g) => g.group <= Math.max(loaded1, loaded2.length)), `no group beyond the ones PoB2 loads: ${JSON.stringify(diff.gems)}`);
+      assert.ok(!diff.gems.some((g) => g.group > loaded2.length && g.added.length), 'no group added in r2 that PoB2 does not have');
+
+      // The spear comes back: PoB2 puts the group back with the same supports, and nothing is left aside.
+      const spearId = slotItem(xml, 'Weapon 1 Swap');
+      const on = await call('apply_build_changes', { build: id, changes: [{ type: 'equip_item', slot: 'Weapon 1 Swap', item_text: fileItem(xml, spearId) }], save: true, branch: 'sem-lanca' });
+      assert.equal(on.applied, 1, JSON.stringify(on.changes));
+      const list3 = await call('list_skills', { build: id, revision: on.revision.id });
+      assert.ok(list3.groups.some((g) => g.loaded && JSON.stringify(names(g)) === JSON.stringify(names(throwGroup))), 'loaded again, with its supports');
+      assert.ok(!list3.groups.some((g) => !g.loaded && g.not_loaded.reason === 'SOURCE_GONE'));
+      const xml3 = (await call('export_build', { build: id, revision: on.revision.id, format: 'xml' })).xml;
+      assert.ok(!/\bremoved="true"/.test(xml3), 'nothing left aside in the file');
+    } finally {
+      await lab.shutdown();
+    }
+  });
+
+  await test('equip_item saves the build as PoB2 writes it: the group numbers and numbers of the lab, and what simulate_item measured', async () => {
+    const lab = newCopilot(path.join(TMP, 'equip'));
+    const call = async (name, args = {}) => ok(await lab.toolbox.call(name, args));
+    // Every group with its number, what PoB2 does with it and the Full DPS mark; the groups of the file PoB2 does not
+    // calculate are left out (an imported file has them, a file PoB2 wrote has not).
+    const groups = async (build, revision) => (await call('list_skills', { build, revision })).groups.filter((g) => g.loaded).map((g) => `${g.index}${g.main ? '*' : ''} ${g.granted_by || '-'} [${names(g).join('+')}] ${g.full_dps?.included ? `FD:${g.full_dps.reason}` : ''}`);
+    const dpsOf = async (build, revision) => (await call('calc_stats', { build, revision })).stats.offense.primary.value;
+    const one = (v) => Math.round(v * 10) / 10;
+    const ring = ITEM('anel-vida-resist.txt');
+    const bow = ITEM('besta-fisica.txt');
+    try {
+      for (const name of BUILDS) {
+        const id = (await call('import_build', { input: fixtureBuild(name, POB), name: `equip ${name}` })).imported.id;
+        const before = await groups(id, 'r1');
+        // A ring: no skill moves, so the groups keep their numbers and the damage is the one simulate_item measured.
+        const sim = (await call('simulate_item', { build: id, item_text: ring, slot: 'Ring 1' })).results[0].primary.after;
+        const eq = (await call('equip_item', { build: id, item_text: ring, slot: 'Ring 1' })).new_revision.id;
+        const viaLab = (await call('apply_build_changes', { build: id, revision: 'r1', changes: [{ type: 'equip_item', item_text: ring, slot: 'Ring 1' }], save: true, branch: 'lab' })).revision.id;
+        assert.deepEqual(await groups(id, eq), before, `${name}: the ring keeps every group number`);
+        assert.deepEqual(await groups(id, eq), await groups(id, viaLab), `${name}: same groups as the lab`);
+        const [dEq, dLab] = [await dpsOf(id, eq), await dpsOf(id, viaLab)];
+        assert.equal(dEq, dLab, `${name}: the same damage as the lab`);
+        assert.equal(one(dEq), sim, `${name}: the damage simulate_item measured`);
+        if (name !== 'sorceress-stormweaver' && name !== 'witch-minions') continue;
+        // A weapon that takes away the skills the old one granted, from the imported revision (its groups in the file's
+        // order, some folded by PoB2 into the old weapon's skills).
+        const raw = (await call('restore_revision', { build: id, revision: 'r1' })).revision.id;
+        const simBow = (await call('simulate_item', { build: id, item_text: bow, slot: 'Weapon 1' })).results[0].primary.after;
+        const eqBow = (await call('equip_item', { build: id, item_text: bow, slot: 'Weapon 1' })).new_revision.id;
+        const labBow = (await call('apply_build_changes', { build: id, revision: 'r1', changes: [{ type: 'equip_item', item_text: bow, slot: 'Weapon 1' }], save: true, branch: 'lab-arma' })).revision.id;
+        const gEq = await groups(id, eqBow);
+        assert.deepEqual(gEq, await groups(id, labBow), `${name}: after the weapon, the same groups as the lab`);
+        assert.notDeepEqual(gEq, await groups(id, raw), `${name}: the weapon changes the groups (the case this test is about)`);
+        const bowDps = await dpsOf(id, eqBow);
+        assert.equal(bowDps, await dpsOf(id, labBow), `${name}: after the weapon, the damage of the lab`);
+        assert.equal(one(bowDps), simBow, `${name}: and the damage simulate_item measured`);
+        console.log(`    ${name}: arma ${one(await dpsOf(id, raw))} -> ${one(bowDps)} (simulate_item ${simBow})`);
+        // The old weapon back, on a revision with a Full DPS mark: the skills it grants come back, and the mark stays on
+        // the group it was put on, as in the lab.
+        const marked = (await call('list_skills', { build: id, revision: eqBow })).groups.find((g) => g.loaded && !g.main && !g.granted_by && g.enabled && !g.full_dps?.included);
+        assert.ok(marked, `${name}: a group to mark`);
+        const mark = [{ type: 'set_full_dps', group: marked.index, include_in_full_dps: true }];
+        await call('apply_build_changes', { build: id, changes: mark, save: true, branch: 'main' });
+        await call('apply_build_changes', { build: id, branch: 'lab-arma', changes: mark, save: true });
+        const xml = fixtureBuild(name, POB);
+        const old = fileItem(xml, slotItem(xml, 'Weapon 1'));
+        const eqOld = (await call('equip_item', { build: id, item_text: old, slot: 'Weapon 1' })).new_revision.id;
+        const labOld = (await call('apply_build_changes', { build: id, branch: 'lab-arma', changes: [{ type: 'equip_item', item_text: old, slot: 'Weapon 1' }], save: true })).revision.id;
+        const gOld = await groups(id, eqOld);
+        assert.deepEqual(gOld, await groups(id, labOld), `${name}: the old weapon back, the same groups and marks as the lab`);
+        assert.ok(gOld.some((g) => g.includes(`[${names(marked).join('+')}] FD:explicit`)), `${name}: the mark stays on its group: ${JSON.stringify(gOld)}`);
+        assert.equal(await dpsOf(id, eqOld), await dpsOf(id, labOld), `${name}: the old weapon back, the damage of the lab`);
+      }
+    } finally {
+      await lab.shutdown();
+    }
+  });
+
+  await test('apply_quest_rewards keeps the group numbers: the same as before and as the build PoB2 writes', async () => {
+    const { newModel } = questModel(POB);
+    if (!newModel) return console.log('    PoB2 sem nós de quest: apply_quest_rewards não grava nada aqui');
+    const lab = newCopilot(path.join(TMP, 'quest-groups'));
+    const call = async (name, args = {}) => ok(await lab.toolbox.call(name, args));
+    const groups = async (build, revision) => (await call('list_skills', { build, revision })).groups.map((g) => `${g.index}${g.main ? '*' : ''} ${g.loaded ? g.granted_by || '-' : g.not_loaded.reason} [${names(g).join('+')}]`);
+    const loadedOnly = (rows) => rows.filter((r) => !/^file:/.test(r));
+    const dpsOf = async (build, revision) => (await call('calc_stats', { build, revision })).stats.offense.primary.value;
+    try {
+      for (const name of BUILDS) {
+        const id = (await call('import_build', { input: rawFixtureBuild(name), name: `quest ${name}` })).imported.id;
+        const before = await groups(id, 'r1');
+        const saved = await call('apply_quest_rewards', { build: id, save: true });
+        assert.equal(saved.saved_build_changed, true, name);
+        const after = await groups(id, saved.revision);
+        assert.deepEqual(after, before, `${name}: every group under the same number, the file's groups PoB2 does not calculate too`);
+        // The same build written by PoB2 itself (a change that does not touch it, saved by the lab).
+        const canon = (await call('apply_build_changes', { build: id, revision: saved.revision, changes: [{ type: 'set_config', key: 'enemyIsBoss', value: false }], save: true, branch: 'pob2' })).revision.id;
+        assert.deepEqual(loadedOnly(await groups(id, canon)), loadedOnly(after), `${name}: the groups PoB2 calculates, numbered as in the build PoB2 writes`);
+        assert.equal(await dpsOf(id, saved.revision), await dpsOf(id, canon), `${name}: the same damage`);
+      }
+    } finally {
+      await lab.shutdown();
+    }
+  });
+
   await test('the numbers repeat in a second engine process', async () => {
     await copilot.shutdown();
     copilot = newCopilot(dataDir);

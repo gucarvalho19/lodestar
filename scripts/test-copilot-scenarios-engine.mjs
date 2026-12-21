@@ -116,6 +116,20 @@ await test('hipotético nunca vai para a main: salva em branch, fica marcado e o
   assert.equal(dps(still), dps(baseline));
 });
 
+await test('linha hipotética que o PoB2 não lê impede a gravação: a revisão guardaria só parte do pedido', async () => {
+  const before = await call('list_build_branches', {});
+  const res = await fail('apply_build_changes', { changes: [{ type: 'custom_modifiers', lines: ['50% more Damage', 'Banana for everyone'] }], save: true, branch: 'e-se-parcial' });
+  assert.equal(res.code, 'CONFLICT');
+  assert.equal(res.details.reason, 'changes-not-applied');
+  assert.equal(res.details.failed.length, 1);
+  const [f] = res.details.failed;
+  assert.deepEqual([f.index, f.type, f.status, f.reason], [1, 'custom_modifiers', 'partial', 'MODIFIER_NOT_VERIFIED']);
+  assert.deepEqual(f.lines, [{ line: 'Banana for everyone', reason: 'NOT_RECOGNIZED' }]);
+  const after = await call('list_build_branches', {});
+  assert.equal(after.revisions.length, before.revisions.length, 'nenhuma revisão');
+  assert.deepEqual(after.branches.map((b) => b.name), before.branches.map((b) => b.name), 'nenhuma branch');
+});
+
 // ---- 3. configuration options -----------------------------------------------------------------------------------------
 await test('get_simulation_options lista as opções do PoB2 para a build, com valores possíveis', async () => {
   const out = await call('get_simulation_options', {});
