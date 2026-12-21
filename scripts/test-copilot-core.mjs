@@ -1670,6 +1670,89 @@ await test('The same gem in the same group (D35, gem_index): by name, fields and
   assert.deepEqual(bad.unresolved.map((u) => [u.reason, u.gem, u.gem_index]), [['INVALID_GEM_INDEX', null, 9]]);
 });
 
+await test('The version graph names the gem a recorded change took out or swapped, read from the revision it was recorded on (D35, seen in PR #33)', async () => {
+  const { createLab } = require('../main/src/copilot/lab/lab.cjs');
+  const gem = (name, support = true) => ({ name, support, level: 20, quality: 0, enabled: true });
+  const grp = (index, ...names) => ({ index, label: '', enabled: true, source: null, slot: null, gems: names.map((n, i) => gem(n, i > 0)) });
+  const ash = ['Herald of Ash', 'Swift Affliction II', 'Magnified Area II', 'Fire Mastery', 'Acrimony'];
+  // PoB2's groups (engine.snapshot) and the files PoB2 wrote (engine.xmlFacts), by revision. r1 is an import: its
+  // file numbers the groups otherwise, so only PoB2's list counts. r2 was written by the lab after its changes.
+  const pob = { r1: [grp(1, 'Lightning Spear', 'Fork'), grp(2, ...ash)], r2: [grp(1, 'Lightning Spear', 'Fork'), grp(2, ...ash, 'Elemental Focus')] };
+  const files = {
+    r1: [grp(1, 'Spear Throw'), grp(2, 'Lightning Spear', 'Fork'), grp(3, ...ash)],
+    r2: [grp(1, 'Lightning Spear', 'Fork'), grp(2, ...ash, 'Elemental Focus')],
+    // A lab revision whose file names a gem only by its skill id (a skill an item grants): PoB2 names it.
+    r5: [grp(1, 'Lightning Spear', 'Fork'), { ...grp(2, ...ash), gems: [gem('', false), ...ash.slice(1).map((n) => gem(n))] }],
+  };
+  pob.r5 = [grp(1, 'Lightning Spear', 'Fork'), grp(2, 'Thorns', ...ash.slice(1))];
+  const revisions = [
+    { id: 'r1', reason: 'import', parent: null, branch: 'main', sha256: 's1' },
+    { id: 'r2', reason: 'lab', parent: 'r1', branch: 'a', sha256: 's2', changes: [{ op: 'set_gem', group: 2, gem: 'Elemental Focus' }] },
+    // On the import: out and swapped by position, two in one list (the second names the list as the first left it).
+    { id: 'r3', reason: 'lab', parent: 'r1', branch: 'b', sha256: 's3', changes: [{ op: 'remove_gem', group: 2, gem_index: 3 }, { op: 'set_gem', group: 2, gem_index: 3, gem: 'Deliberation' }] },
+    // On a lab revision: a group out moves the next one down; a group made, then one of its gems swapped; the main skill.
+    { id: 'r4', reason: 'lab', parent: 'r2', branch: 'a', sha256: 's4', changes: [{ op: 'remove_group', group: 1 }, { op: 'remove_gem', group: 1, gem_index: 6 }, { op: 'add_group', gems: [{ gem: 'Spark' }, { gem: 'Fork' }] }, { op: 'set_gem', group: 2, gem_index: 2, gem: 'Arcane Surge' }, { op: 'set_main_skill', group: 2 }] },
+    { id: 'r5', reason: 'lab', parent: 'r2', branch: 'c', sha256: 's5', changes: [{ op: 'set_level', level: 90 }] },
+    { id: 'r6', reason: 'lab', parent: 'r5', branch: 'c', sha256: 's6', changes: [{ op: 'remove_gem', group: 2, gem_index: 1 }] },
+    // Names that cannot be read: a position past the group's end, a group the revision does not have.
+    { id: 'r7', reason: 'lab', parent: 'r2', branch: 'd', sha256: 's7', changes: [{ op: 'remove_gem', group: 2, gem_index: 9 }, { op: 'set_gem', group: 7, gem_index: 1, gem: 'Fork' }, { op: 'set_level', level: 91 }] },
+    // Only changes that name no group: nothing is read.
+    { id: 'r8', reason: 'lab', parent: 'r7', branch: 'd', sha256: 's8', changes: [{ op: 'set_level', level: 92 }, { op: 'allocate', node: 7, name: 'Precision' }] },
+  ];
+  const kept = JSON.parse(JSON.stringify(revisions));
+  const asked = [];
+  let pobDown = false;
+  const engine = {
+    helpers: { metrics: {} },
+    listBranches: () => ({ build: { id: 'b', name: 'B', current_revision: 'r1' }, current: 'main', branches: [], revisions }),
+    xmlFacts: (_build, { revision }) => (asked.push(`file:${revision}`), { skillSets: [{ id: 1, active: true, groups: files[revision] || [] }] }),
+    snapshot: async (_build, { revision }) => {
+      asked.push(`pob:${revision}`);
+      if (pobDown) throw new Error('PoB2 is not configured');
+      return { skill_groups: { groups: pob[revision] } };
+    },
+  };
+  const lab = createLab({ engine, store: {} });
+  const g = await lab.versionGraph('b');
+  const of = (id) => g.revisions.find((r) => r.id === id);
+  assert.deepEqual(of('r2').change_list, ['+ Elemental Focus (group 2, Herald of Ash)']);
+  assert.deepEqual(of('r3').change_list, ['- Magnified Area II (group 2, Herald of Ash)', 'Fire Mastery -> Deliberation (group 2, Herald of Ash)']);
+  assert.deepEqual(of('r4').change_list, [
+    '- skill group 1 (Lightning Spear + Fork)',
+    '- Elemental Focus (group 1, Herald of Ash)',
+    '+ skill group 2: Spark + Fork',
+    'Fork -> Arcane Surge (group 2, Spark)',
+    'main skill = group 2 (Spark)',
+  ]);
+  assert.deepEqual(of('r6').change_list, ['- Thorns (group 2, Thorns)'], 'a gem the file names only by its skill id: the revision is read from PoB2');
+  assert.deepEqual(of('r7').change_list, ['- gem 9 (group 2, Herald of Ash)', 'gem 1 -> Fork (group 7)', 'level 91']);
+  assert.deepEqual(of('r7').gem_names_unread, [
+    { index: 1, op: 'remove_gem', group: 2, gem_index: 9, reason: 'INVALID_GEM_INDEX' },
+    { index: 2, op: 'set_gem', group: 7, gem_index: 1, reason: 'INVALID_GROUP' },
+  ]);
+  assert.deepEqual(of('r8').change_list, ['level 92', '+ Precision']);
+  for (const id of ['r1', 'r2', 'r3', 'r4', 'r6', 'r8']) assert.equal(of(id).gem_names_unread, undefined, id);
+  // The import goes to PoB2 once (its file numbers the groups otherwise); lab revisions are read from their files.
+  assert.deepEqual([...new Set(asked)].sort(), ['file:r2', 'file:r5', 'pob:r1', 'pob:r5'].sort());
+  assert.ok(!asked.includes('file:r1') && !asked.includes('file:r7'), JSON.stringify(asked));
+  // Nothing recorded is rewritten.
+  assert.deepEqual(revisions, kept);
+  // PoB2 cannot read the import: the line keeps the position, and the field says why. A lab revision is still read.
+  pobDown = true;
+  asked.length = 0;
+  const lab2 = createLab({ engine, store: {} });
+  const down = await lab2.versionGraph('b');
+  const at = (id) => down.revisions.find((r) => r.id === id);
+  assert.deepEqual(at('r3').change_list, ['- gem 3 (group 2)', 'gem 3 -> Deliberation (group 2)']);
+  assert.deepEqual(at('r3').gem_names_unread, [
+    { index: 1, op: 'remove_gem', group: 2, gem_index: 3, reason: 'SKILL_GROUPS_UNAVAILABLE' },
+    { index: 2, op: 'set_gem', group: 2, gem_index: 3, reason: 'SKILL_GROUPS_UNAVAILABLE' },
+  ]);
+  assert.deepEqual(at('r2').change_list, ['+ Elemental Focus (group 2)']);
+  assert.equal(at('r2').gem_names_unread, undefined, 'a gem added at the end names no position');
+  assert.deepEqual(at('r4').change_list, of('r4').change_list);
+});
+
 await copilot.shutdown();
 fs.rmSync(TMP, { recursive: true, force: true });
 

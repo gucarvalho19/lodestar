@@ -195,11 +195,21 @@ export interface GraphRevision {
   reason: string;
   created_at: string;
   changes: number;
+  /** One line per recorded change (the first 12), written by the engine with the names read from the parent revision. */
   change_list: string[];
+  /** Lines whose gem (named by its position) could not be read from the parent revision: `index` is the line's number. */
+  gem_names_unread?: GemNameUnread[];
   experiment: string | null;
   hypothesis: string | null;
   /** Hypothetical modifier lines saved in this revision (never on `main`). */
   hypothetical?: string[];
+}
+export interface GemNameUnread {
+  index: number;
+  op: string;
+  group: number;
+  gem_index: number;
+  reason: 'INVALID_GEM_INDEX' | 'INVALID_GROUP' | 'SKILL_GROUPS_UNAVAILABLE' | string;
 }
 export interface VersionGraph extends Sourced {
   build: { id: string; name: string };

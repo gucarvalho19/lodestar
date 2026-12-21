@@ -204,7 +204,9 @@ function prismaGraph(): Graph {
     rev('r2', 'main', ['r1'], 'anel de resistência', 'lab', 60 * 24 * 9, ['Ring 1: Aro Duplo (was Aro Simples)']),
     rev('r3', 'frio-alto', ['r2'], 'conversão para frio', 'lab', 60 * 24 * 6, ['+ Coração Gélido (1 pt)', 'Foco Elemental -> Concentração Fria (group 1)', 'config conversionMode = cold']),
     rev('r4', 'main', ['r2'], 'eco rápido', 'lab', 60 * 24 * 4, ['Cadência -> Eco Rápido (group 1)', '+ Mente Dividida (1 pt)']),
-    rev('r5', 'frio-alto', ['r3'], 'mais frio', 'lab', 60 * 24 * 3, ['+ Ponta de Gelo (1 pt)']),
+    rev('r5', 'frio-alto', ['r3'], 'mais frio', 'lab', 60 * 24 * 3, ['+ Ponta de Gelo (1 pt)', '- Concentração Fria (group 1, Arco Gélido)', '- gem 6 (group 1, Arco Gélido)'], {
+      gem_names_unread: [{ index: 3, op: 'remove_gem', group: 1, gem_index: 6, reason: 'INVALID_GEM_INDEX' }],
+    }),
     rev('r6', 'lab-a1b2c3-c3', ['r4'], 'Trocar anel por resistência', 'experiment', 60 * 5, ['Ring 1: Aro do Vento (was Aro Duplo)'], { experiment: 'exp-a1b2c3d4', hypothesis: 'Trocar anel por resistência' }),
     rev('r7', 'main', ['r4'], 'antes do mapa T15', 'manual', 60 * 4, ['+ Mente Afiada (1 pt)', 'Boots: Passo Leve (was Passo Firme)']),
   ];

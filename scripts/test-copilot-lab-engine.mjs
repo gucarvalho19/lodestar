@@ -658,6 +658,49 @@ await test('promoção numa branch que andou e matriz em outra base: a mudança 
   assert.ok(bad.reasons.some((t) => t.includes('GEM_NOT_IN_TARGET') && t.includes(target)), JSON.stringify(bad));
 });
 
+// ---- The version graph names the gem a recorded change took out or swapped (D35, seen in PR #33) ----
+// The recorded change keeps only the position; the name is read from the revision it was recorded on.
+await test('grafo de versões: a lista de mudanças diz qual gema saiu e qual entrou, com o grupo e a skill da revisão em que a mudança foi gravada', async () => {
+  const ice = one(g1, 'Herald of Ice');
+  const ash = one(g1, 'Herald of Ash');
+  // On the import (r1): out at N, then the gem now at N swapped (positions follow the list's own earlier change).
+  const first = await call('apply_build_changes', { build: gb, revision: 'r1', changes: [{ type: 'remove_gem', group: ash.index, gem_index: N }, { type: 'set_gem', group: ash.index, gem_index: N, gem: 'Deliberation' }], save: true, branch: 'grafo' });
+  const after1 = without(ashNames, N).map((x, i) => (i === N - 1 ? 'Deliberation' : x));
+  assert.deepEqual(gemsOf(await ashOf(first.revision.id)), after1);
+  // On that lab revision: a group out moves Herald of Ash one number down, then a gem of it out by position.
+  const second = await call('apply_build_changes', { build: gb, branch: 'grafo', changes: [{ type: 'remove_skill_group', group: ice.index }, { type: 'remove_gem', group: ash.index - 1, gem_index: BEFORE_N }], save: true });
+  const graph = await call('list_build_branches', { build: gb });
+  const lines = (id) => graph.revisions.find((r) => r.id === id);
+  assert.deepEqual(lines(first.revision.id).change_list, [`- ${ashNames[N - 1]} (group ${ash.index}, Herald of Ash)`, `${ashNames[N]} -> Deliberation (group ${ash.index}, Herald of Ash)`]);
+  assert.deepEqual(lines(second.revision.id).change_list, [`- skill group ${ice.index} (${gemsOf(ice).join(' + ')})`, `- ${after1[BEFORE_N - 1]} (group ${ash.index - 1}, Herald of Ash)`]);
+  // The same line the save itself answered, and no name left unread.
+  assert.deepEqual(lines(first.revision.id).change_list, first.changes.map((c) => c.text));
+  assert.deepEqual(lines(second.revision.id).change_list, second.changes.map((c) => c.text));
+  assert.equal(lines(first.revision.id).gem_names_unread, undefined);
+  // Revisions recorded before (the earlier cases): every gem a position names is read, and each line is the save's.
+  assert.deepEqual(lines(gemaRm).change_list, [`- ${ashNames[N - 1]} (group ${ash.index}, Herald of Ash)`]);
+  for (const r of graph.revisions) {
+    assert.equal(r.gem_names_unread, undefined, `${r.id}: ${JSON.stringify(r.gem_names_unread)}`);
+    assert.ok(!r.change_list.some((l) => /^- gem \d|^gem \d+ ->/.test(l)), `${r.id}: ${JSON.stringify(r.change_list)}`);
+  }
+});
+
+await test('grafo de versões: o arquivo de uma revisão gravada pelo laboratório tem os grupos e as gemas na ordem em que o PoB2 os calcula', async () => {
+  // The graph reads a lab revision's groups from its file (written by PoB2 right after the changes) instead of loading
+  // PoB2 for it: the file must list them as PoB2 calculates them. Every revision it reads that way here: the parent, with
+  // recorded changes, of a revision whose changes name a skill group.
+  const all = (await call('list_build_branches', { build: gb })).revisions;
+  const named = new Set(['set_gem', 'remove_gem', 'set_main_skill', 'set_full_dps', 'remove_group']);
+  const ops = (id) => copilot.engine.listBranches(gb).revisions.find((r) => r.id === id).changes || [];
+  const read = new Set(all.filter((r) => r.parents[0] && ops(r.id).some((op) => named.has(op.op)) && ops(r.parents[0]).length).map((r) => r.parents[0]));
+  assert.ok(read.size >= 10, String(read.size));
+  for (const r of all.filter((x) => read.has(x.id))) {
+    const sets = copilot.engine.xmlFacts(gb, { revision: r.id }).skillSets;
+    const file = (sets.find((s) => s.active) || sets[0]).groups.map((g) => g.gems.map((x) => x.name));
+    assert.deepEqual(file, (await groupsAt(r.id)).map(gemsOf), r.id);
+  }
+});
+
 await copilot.shutdown();
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(`\n${passed} ok, ${failed} falharam`);

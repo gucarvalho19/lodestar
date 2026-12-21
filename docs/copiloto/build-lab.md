@@ -132,6 +132,21 @@ Uma mudança é um objeto com `type`. O agente nunca escreve XML.
   (na matriz, a célula fica `invalid`). A resposta traz `converted_gems` (`index`, `revision`, `op`, `group`,
   `gem`, `gem_index_recorded`, `gem_index`) quando alguma posição mudou. Acrescentar uma gema (`set_gem` sem
   `gem_index`) não nomeia posição.
+- **Lista de mudanças de uma revisão no grafo de versões** (`change_list` de `list_build_branches`, até 12 linhas por
+  revisão): uma mudança gravada que aponta para um grupo é descrita com o grupo, a skill e as gemas **da revisão em que
+  foi gravada** (o pai), lidos na hora; nada é gravado nem convertido. `remove_gem` diz a gema que saiu
+  (`- Magnified Area II (group 9, Herald of Ash)`), uma troca diz a que saiu e a que entrou
+  (`Magnified Area II -> Elemental Focus (group 9, Herald of Ash)`), `remove_skill_group` diz as gemas do grupo e,
+  numa lista que também aponta para um grupo, `add_skill_group` diz o número que o grupo novo recebe. As listas de grupos e gemas são seguidas mudança a mudança, como
+  em `resolveRecordedOps` (mesma função, `followSource`). O pai gravado pelo laboratório (tem mudanças gravadas; o
+  PoB2 escreveu o arquivo depois do recálculo) é lido do arquivo da revisão, sem o PoB2; os outros (importação,
+  restauração, `apply_quest_rewards`, `adopt_into_build` e as demais revisões sem mudanças) pelo PoB2, como o
+  `resolveRecordedOps` faz. Quando o nome não pode ser lido, a linha sai com a posição (`- gem 6 (group 1)`,
+  `gem 3 -> Deliberation (group 2)`) e a revisão traz `gem_names_unread` (`index` da linha, `op`, `group`,
+  `gem_index`, `reason`: `INVALID_GEM_INDEX` quando o grupo do pai não tem gema naquela posição, `INVALID_GROUP`
+  quando o pai não tem aquele grupo, `SKILL_GROUPS_UNAVAILABLE` quando o PoB2 não leu os grupos do pai); a tela
+  escreve o motivo ao lado da linha (`gemUnread.*` em `ui/src/features/lab/text.ts`). As linhas continuam em texto,
+  como as das outras mudanças da mesma lista (passivas, itens, configuração).
 - **`equip_item`** grava pela mesma via do laboratório: o PoB2 equipa o item e escreve a build (`SaveDB`), como o
   `simulate_item` e o `apply_build_changes` medem. Quando a arma antiga dava uma skill, o PoB2 guarda à parte ou tira o
   grupo dela, e a revisão numera os grupos como o PoB2 calcula (D35).
@@ -407,7 +422,7 @@ mesmas telas com os dados atuais.
 |---|---|---|
 | `experiment` | `ui/src/features/lab/ExperimentBoard.tsx` | progresso e botão de parar; base; gráfico dano × defesa; candidatos com situação, hipótese, mudanças e deltas; "Guardar em branch"; o cenário do experimento e a marca "cenário hipotético" quando houver |
 | `comparison` | `ComparisonView.tsx` | dano e defesa dos dois lados, o que mudou na estrutura e a tabela de medidas |
-| `version_graph` | `VersionGraph.tsx` | branches (usar, comparar com a atual, trazer para a atual, apagar nome) e histórico com as linhas de cada branch; revisão com modificadores hipotéticos leva a marca |
+| `version_graph` | `VersionGraph.tsx` | branches (usar, comparar com a atual, trazer para a atual, apagar nome) e histórico com as linhas de cada branch; a lista de mudanças de cada revisão (§3), com o motivo ao lado da linha cujo nome de gema não foi lido; revisão com modificadores hipotéticos leva a marca |
 | `scenario_matrix` | `ScenarioMatrix.tsx` | uma coluna por cenário e uma linha por variante: dano, EHP, vida, ES e resistências de cada célula, a variação contra a base no mesmo cenário, o que cada cenário configura e como o PoB2 leu cada linha hipotética |
 
 A área **Laboratório** (`LabPage.tsx`) junta o resultado em foco (`LabView.tsx` escolhe o componente), a lista de
