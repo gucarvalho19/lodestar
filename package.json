@@ -22,6 +22,7 @@
     "test:copilot-market-live": "node --no-warnings scripts/test-copilot-market-live.mjs",
     "test:updater": "node --no-warnings scripts/test-updater.mjs",
     "test:updater-lodestar": "node --no-warnings scripts/test-updater-lodestar.mjs",
+    "test:portable": "node --no-warnings scripts/test-portable.mjs",
     "test:pob-evaluator": "node --no-warnings scripts/test-pob-evaluator.mjs",
     "test:pob-managed": "node --no-warnings scripts/test-pob-managed.mjs",
     "pob:managed": "node --no-warnings scripts/pob-managed.mjs",
@@ -50,6 +51,7 @@
     "dist:dir": "npm run build && electron-builder --win --dir",
     "dist:teste": "npm run build && electron-builder --win portable --config.directories.output=release-teste",
     "icon": "electron scripts/make-icon.cjs",
+    "splash": "electron scripts/make-splash.cjs",
     "test:copilot-lab-engine": "node --no-warnings scripts/test-copilot-lab-engine.mjs",
     "test:copilot-scenarios-engine": "node --no-warnings scripts/test-copilot-scenarios-engine.mjs",
     "test:copilot-jev": "node --no-warnings scripts/test-copilot-jev.mjs",
@@ -141,7 +143,9 @@
       "artifactName": "${productName}-${version}-instalador.${ext}"
     },
     "portable": {
-      "artifactName": "${productName}-${version}-portatil.${ext}"
+      "artifactName": "${productName}-${version}-portatil.${ext}",
+      "unpackDirName": true,
+      "splashImage": "build/splash.bmp"
     },
     "compression": "maximum",
     "electronLanguages": [

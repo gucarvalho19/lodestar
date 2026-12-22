@@ -2499,3 +2499,62 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   - Também passaram: `test:copilot-plan-engine` (18), `-agent` (55), `-host` (17), `-knowledge` (40),
     `test:security` (18), `check:ipc`, `check:i18n`, `ui:lint`, `tsc` e `npm run build`.
   - `docs/copiloto/ferramentas-referencia.md` foi gerada de novo (84 ferramentas).
+
+## D41: Cada abertura do portátil descompacta numa pasta própria, com uma imagem de abertura (feita na branch `gucarvalho19/portatil-abertura`, 2026-12-22; merge na `main` depende do usuário)
+
+- **Contexto (observado na máquina do dono, 2026-12-22, portátil da `main` 4beaf6b):** o portátil levou ~26 s
+  descompactando sem mostrar nada. O app ficou rodando sem janela, só com o processo principal e o de GPU. Da pasta
+  `%TEMP%\<id>` restavam só os arquivos em uso (`Lodestar.exe`, `d3dcompiler_47.dll`, `resources/app.asar`), e o
+  `debug.log` dela dizia "Invalid file descriptor to ICU data received".
+- **Causa (lida no código do electron-builder 26.18.0, só leitura):**
+  - `app-builder-lib/templates/nsis/portable.nsi` usa `$PLUGINSDIR\app` como pasta, a não ser que `UNPACK_DIR_NAME`
+    esteja definido; aí usa `$TEMP\<UNPACK_DIR_NAME>`. Ele faz `RMDir /r` nessa pasta no começo e de novo quando o app
+    fecha.
+  - `app-builder-lib/out/targets/nsis/NsisTarget.js` define `UNPACK_DIR_NAME` quando `portable.unpackDirName` é texto
+    **ou falso/ausente** (`typeof unpackDirName === "string" || !unpackDirName`), com um id gerado a cada build. Só
+    `true` deixa o nome indefinido. A descrição do `scheme.json` diz o contrário ("`false` ... unique to each launch"):
+    vale o código.
+  - Sem a opção, todas as aberturas da mesma build usam a mesma pasta. Uma segunda abertura (que sai pela trava de
+    instância única do app) apaga, ao começar e ao sair, tudo o que a primeira não está segurando aberto.
+- **Decisão:**
+  1. `build.portable.unpackDirName: true`: cada abertura descompacta no próprio `$PLUGINSDIR\app` (`%TEMP%\nsXXXX.tmp\app`),
+     que o NSIS apaga quando aquela abertura termina.
+  2. `build.portable.splashImage: build/splash.bmp`: o NSIS mostra a imagem enquanto descompacta. Arte nossa, gerada
+     por `npm run splash` (`scripts/make-splash.cjs`): o ícone do projeto (`build/icon.png`), as cores do tema escuro
+     de `ui/DESIGN.md` §4 e a Geist (OFL-1.1, já empacotada pela interface). Texto em pt-BR e en na mesma imagem,
+     porque ali o idioma do jogador não é conhecido. BMP de 24 bits, 480×220, sem compressão. Fica em `build/`
+     (recursos do builder), fora de `build.files`: não entra no `app.asar`.
+  3. `npm run test:portable` (`scripts/test-portable.mjs`) falha se `unpackDirName` deixar de ser `true`, se a imagem
+     sumir, não for BMP sem compressão ou cair em `build.files`, e, com `node_modules` instalado, se o electron-builder
+     mudar a leitura de `unpackDirName` ou o `portable.nsi` deixar de usar `$PLUGINSDIR\app` e `SPLASH_IMAGE`.
+  4. O updater não depende da pasta: o portátil novo vai para a pasta do EXE (`PORTABLE_EXECUTABLE_FILE`,
+     `main/src/app/updater.cjs`), e nada em `main/src` lê a pasta de descompactação.
+- **Teste com o portátil de verdade (observado, 2026-12-22, `npm run dist:teste`, dados em uma pasta de teste por
+  `--user-data-dir`, nunca em `%APPDATA%\lodestar`):** abertura 1; abertura 2 aos 8 s, ainda descompactando; abertura
+  3 aos 60 s, com a janela aberta. Os processos foram acompanhados pelo PID de cada abertura.
+  - **Antes (configuração da `main`):** todas usaram `%TEMP%\3NpmjyIHNWncpVBwoqmErFiV4nJ`.
+    - A abertura 2 esvaziou a pasta que a 1 ainda escrevia; a 1 terminou sem abrir nada e a janela que apareceu
+      (~28 s depois do primeiro clique) foi a da 2.
+    - A abertura 3 apagou a pasta do app aberto de 97 para 7 arquivos (só os em uso: `Lodestar.exe`, DLLs,
+      `app.asar`, `koffi.node`). `icudtl.dat`, `locales` e os `.pak` sumiram, e o `debug.log` da pasta registrou o
+      mesmo "Invalid file descriptor to ICU data received" do dono. Nada aparecia na tela enquanto descompactava.
+    - A janela já aberta continuou navegando entre cinco telas (o renderer já estava carregado).
+  - **Depois:** pastas `nso1533.tmp\app` (abertura 1), `nsl25BE.tmp\app` (2) e `nsxF4C6.tmp\app` (3).
+    - A pasta da 1 ficou completa (97 arquivos) o tempo todo. A 2 e a 3 descompactaram na própria pasta, bateram na
+      trava de instância única, saíram e levaram a pasta junto.
+    - A imagem apareceu centralizada (janela `NSISBGImage` 480×220) na abertura 1 e na 2.
+    - A janela navegou entre cinco telas e recarregou a página (renderer novo) sem erro.
+    - Com a janela minimizada, uma abertura a mais a restaurou (`second-instance` → `showMain`).
+    - Ao fechar o app, o portátil terminou e a pasta `nso1533.tmp` sumiu em ~12 s.
+- **Inferido:** o caso do dono (processo principal e GPU, sem janela) é a mesma limpeza acontecendo depois de o
+  processo principal subir e antes de o renderer subir, que não acha o ICU nem os `.pak`. Esse momento exato não foi
+  reproduzido; o mecanismo foi.
+- **Custo:** se o processo do portátil for morto (Gerenciador de Tarefas, queda de energia), a pasta daquela abertura
+  (~350 MB, 97 arquivos) fica em `%TEMP%`, já que a próxima abertura usa outra. Antes, a pasta fixa era reaproveitada.
+  Aberturas simultâneas ocupam ~350 MB cada até saírem.
+- **Desconhecido (não testado):**
+  - Se a janela vem para o primeiro plano quando a segunda abertura sai do Explorer. Aqui as aberturas saíram de um
+    shell em segundo plano, e o Windows não deixa esse caso roubar o foco: a janela foi restaurada, mas o primeiro
+    plano ficou com outro programa.
+  - Outra máquina, outro antivírus ou outra escala de tela (a imagem é de 480×220 pixels, sem ajuste por DPI).
+  - O instalador NSIS não foi mexido nem testado.
