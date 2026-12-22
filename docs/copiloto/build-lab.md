@@ -458,6 +458,32 @@ Decisão, formato, regras e a prova com uma amostra real em `docs/decisoes.md` D
 - **Backend simulado:** no `npm run ui:dev`, um `.build`, um `.zip` ou um JSON colado devolve um relatório
   inventado de três estágios, e os links de exemplo devolvem as recusas com `reason`.
 
+### 4.8 Referência, meu personagem e os primeiros passos
+
+Decisão, prova e limites em `docs/decisoes.md` D40.
+
+- **Papel de build.** `meta.role` é `reference` (o guia que o jogador segue) ou `character` (o personagem dele). Uma
+  build por papel; build sem papel continua válida. `set_build_role` marca e tira (`role: none`), `import_build`
+  aceita `role`, e `list_builds` devolve `role`. Código: `engine.cjs` (`setRoleUnlocked`, `BUILD_ROLES`),
+  `tools/build-tools.cjs`.
+- **Atualizar o personagem.** `import_build` com `update: <build>` grava o conteúdo como revisão nova na ponta da
+  linha principal (rótulo `update`), sem criar outra build. Igual ao que já está na ponta: `import_outcome:
+  unchanged`. Recusas em `details.reason`: `update-other-class`, `update-staged-build`, `update-planner-file`. A
+  resposta traz `updated = { revision, previous_revision, branch, left_branch? }`. Código: `updateBuildUnlocked`.
+- **De onde vem o personagem.** O app não lê a conta da GGG nem o jogo (D5, D6). O jogador importa o personagem no
+  Path of Building 2 ("Import/Export Build") e cola aqui o código que o PoB2 gera. A tela mostra o passo a passo.
+- **Comparação na Visão geral** (`ui/src/features/build/ReferenceCompare.tsx`). Com os dois papéis preenchidos:
+  `list_build_stages({ build: <referência>, level: <nível do personagem> })` dá a etapa do nível (`at`) e a próxima
+  (`next`); `compare_builds({ a: { build: <referência>, revision }, b: { build: <personagem> } })` dá os números.
+  Como `b` é o personagem, o "melhor/pior" do motor lê como "à frente/atrás do guia". Referência sem etapas: a
+  versão atual dela.
+- **Primeiros passos** (`#/primeiros-passos`, `ui/src/features/onboarding/`): PoB2, IA (opcional), referência, meu
+  personagem e primeira comparação. O app abre a página sozinho só quando ela nunca foi aberta e não há build. Quem
+  já tem builds vê, na Visão geral, o cartão "Próximo passo" com o que falta. As escolhas do jogador ficam em
+  `localStorage` (`lodestar:onboarding`); os fatos vêm de `copilot.status()` e `list_builds`.
+- **Backend simulado:** `npm run ui:dev` com `?firstrun` começa sem build nenhuma; a importação por papel devolve
+  uma build inventada por papel, e `set_build_role` guarda o papel em memória.
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
@@ -503,8 +529,10 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 3. **Provedor de IA:** na mesma tela. `claude-code` usa a CLI `claude` já logada na máquina; `anthropic` e
    `openai-compatible` pedem a chave do jogador (guardada com `safeStorage`). Sem provedor, importar, comparar e as telas
    do laboratório funcionam; só o chat fica desligado.
-4. **Importar uma build:** aba Build → Importar (código do PoB, XML, link, ou o arquivo `.build` do planejador do
-   jogo; "Escolher arquivo" aceita vários `.build` e o `.zip` deles, §4.7).
+4. **Importar uma build:** Visão geral → Importar build (código do PoB, XML, link, ou o arquivo `.build` do
+   planejador do jogo; "Escolher arquivo" aceita vários `.build` e o `.zip` deles, §4.7). A tela pergunta se é a
+   referência, o seu personagem ou outra build (§4.8). No primeiro uso, o app abre os primeiros passos
+   (`#/primeiros-passos`), que levam do PoB2 até a primeira comparação.
 5. **Conversar.** Exemplos que exercitam o ciclo inteiro:
    - "Quais são os pontos fracos desta build?"
    - "Teste quatro ideias diferentes para ganhar dano sem perder mais de 5% de vida efetiva. Inclua uma ideia fora do

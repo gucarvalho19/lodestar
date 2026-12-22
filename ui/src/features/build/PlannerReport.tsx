@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ChevronDownIcon, ChevronRightIcon, XIcon } from '@/components/icons';
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, XIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -9,7 +9,7 @@ import { formatNumber } from '@/lib/format';
 import type { PlannerOrigin } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
 import { engineText, slotText } from './engine-text';
-import { setImportReport, useImportReport } from './import-report';
+import { setImportReport, setImportReportOpen, useImportReport } from './import-report';
 import { JudgmentTag, SourceLine } from './shared';
 import type { PlannerLeftOut, PlannerNote, PlannerStage, PlannerUnverified } from './types';
 
@@ -131,21 +131,45 @@ function StageDetails({ stage }: { stage: PlannerStage }) {
 /**
  * The answer of a Build Planner import (`import_build` with a .build file or a .zip of them, D39): each stage with
  * what the file lists, what PoB2 took, what was left out (never in silence), the item lines PoB2 did not read and
- * what the conversion supposed. Every number is the backend's; the screen only formats.
+ * what the conversion supposed. Every number is the backend's; the screen only formats. Once read it folds into one
+ * line (D40), which still says whether something was left out.
  */
 export function PlannerImportReport({ className }: { className?: string }) {
-  const { t, locale } = useI18n();
+  const { t, tn, locale } = useI18n();
   const ids = useId();
-  const result = useImportReport();
+  const report = useImportReport();
+  const result = report?.result;
   const planner = result?.planner;
   const current = planner?.stages.find((s) => s.current) ?? planner?.stages[planner.stages.length - 1];
   const [open, setOpen] = useState<string | null | undefined>(undefined);
   const first = planner?.stages[0];
   const last = planner?.stages[planner.stages.length - 1];
-  if (!result || !planner || !first || !last) return null;
+  if (!report || !result || !planner || !first || !last) return null;
   const shown = open === undefined ? (current?.revision ?? null) : open;
   const staged = planner.stages.length > 1;
   const openStage = planner.stages.find((s) => s.revision === shown) ?? null;
+
+  if (!report.open) {
+    // Whether anything is listed as left out or not read: a yes or no the screen reads from the answer, never a count.
+    const partial = planner.files_left_out.length > 0 || planner.stages.some((s) => s.left_out.length > 0 || s.unverified.length > 0);
+    return (
+      <section aria-labelledby={`${ids}-title`} className={cn('flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-3 py-2 text-[0.8125rem]', className)}>
+        <h2 id={`${ids}-title`} className="min-w-0 truncate font-medium">
+          {t('build.planner.summary', { name: result.build.name })}
+        </h2>
+        <span className="text-xs text-muted-foreground">{tn('build.planner.summaryStages', planner.stages.length)}</span>
+        <span className={cn('text-xs', partial ? 'text-warn' : 'text-muted-foreground')}>{t(partial ? 'build.planner.summaryLeft' : 'build.planner.summaryClean')}</span>
+        <span className="ml-auto flex items-center gap-1">
+          <Button size="xs" variant="outline" aria-expanded={false} onClick={() => setImportReportOpen(true)}>
+            <ChevronDownIcon /> {t('build.planner.expand')}
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label={t('build.planner.close')} onClick={() => setImportReport(null)}>
+            <XIcon />
+          </Button>
+        </span>
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby={`${ids}-title`} className={cn('flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4', className)}>
@@ -164,9 +188,14 @@ export function PlannerImportReport({ className }: { className?: string }) {
             </p>
           )}
         </div>
-        <Button size="icon-sm" variant="ghost" aria-label={t('build.planner.close')} onClick={() => setImportReport(null)}>
-          <XIcon />
-        </Button>
+        <span className="flex shrink-0 items-center gap-1">
+          <Button size="xs" variant="outline" aria-expanded onClick={() => setImportReportOpen(false)}>
+            <ChevronUpIcon /> {t('build.planner.collapse')}
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label={t('build.planner.close')} onClick={() => setImportReport(null)}>
+            <XIcon />
+          </Button>
+        </span>
       </div>
 
       <div className="overflow-x-auto rounded-lg border">

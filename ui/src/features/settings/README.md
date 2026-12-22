@@ -6,10 +6,11 @@ Ponte: `copilot.status`, `save`, `test`, `dismissPobChange`, `poe2dbKey`/`poe2db
 | Arquivo | O quê |
 |---|---|
 | `SettingsPage.tsx` | Moldura, seções, busca (Ctrl+F) sobre todos os blocos, comandos da paleta |
-| `FirstRun.tsx` | Primeiro uso (sem provedor e sem PoB2): três passos no lugar dos formulários |
+| `AiStep.tsx` | A escolha do provedor de IA em um passo (ligar ou seguir sem IA), usada pelos primeiros passos (`features/onboarding`, D40) |
 | `ProviderBlock.tsx`, `PobBlock.tsx`, `SourcesBlocks.tsx`, `OtherBlocks.tsx` | Um bloco por assunto; cada um diz o que sai do computador quando ligado |
 | `NotesPage.tsx` | Notas do jogador e da build, com desfazer e o aviso do que o agente mudou |
 | `HelpPage.tsx` | Ajuda e sobre |
 | `lib.ts`, `shared.tsx` | Funções e componentes comuns da pasta |
 
-Para ver o primeiro uso no navegador: `http://localhost:<porta>/?firstrun#/configuracoes` (dados simulados separados).
+Sem provedor e sem PoB2, as Configurações mostram os formulários de sempre e um atalho para os primeiros passos (`#/primeiros-passos`).
+Para ver o primeiro uso no navegador: `http://localhost:<porta>/?firstrun#/copilot` (dados simulados separados, sem build nenhuma).

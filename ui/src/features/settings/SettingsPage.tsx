@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   BlocksIcon,
@@ -13,6 +13,7 @@ import {
   XIcon,
 } from '@/components/icons';
 import type { Status } from '@ipc/copilot';
+import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,7 +22,6 @@ import { useRegisterCommands, type Command } from '@/app/commands';
 import { useI18n, type T } from '@/i18n/i18n';
 import { bridge } from '@/lib/bridge';
 import { cn } from '@/lib/utils';
-import { FirstRun } from './FirstRun';
 import { KnowledgeBlock } from './KnowledgeBlock';
 import { isFirstRun, normalize, SECTIONS, UPDATE_KEY, useSettingsStatus, type SectionId } from './lib';
 import { InterfaceBlock, JevBlock, VersionBlock } from './OtherBlocks';
@@ -128,8 +128,6 @@ export function SettingsPage() {
   const qc = useQueryClient();
   const current = sectionFrom(params);
   const [query, setQuery] = useState('');
-  // Decided once, on the first answer: saving the PoB2 folder in step 1 must not drop the player out of the steps.
-  const [mode, setMode] = useState<'unknown' | 'first' | 'full'>('unknown');
   const searchRef = useRef<HTMLInputElement>(null);
 
   const needle = normalize(query);
@@ -190,8 +188,6 @@ export function SettingsPage() {
   };
 
   const s = status.data;
-  if (mode === 'unknown' && s) setMode(isFirstRun(s) ? 'first' : 'full');
-  const firstRun = mode === 'first';
 
   const search = (
     <InputGroup className="h-8 w-64">
@@ -222,7 +218,7 @@ export function SettingsPage() {
   );
 
   return (
-    <Page title={t('nav.settings')} sub={t('ui.settings.sub')} actions={!firstRun && s ? search : undefined}>
+    <Page title={t('nav.settings')} sub={t('ui.settings.sub')} actions={s ? search : undefined}>
       {status.isPending ? (
         <div className="grid max-w-5xl grid-cols-[180px_1fr] gap-8">
           <div className="flex flex-col gap-1.5">
@@ -234,8 +230,6 @@ export function SettingsPage() {
         </div>
       ) : status.isError ? (
         <ErrorState error={status.error} onRetry={() => void status.refetch()} className="max-w-3xl" />
-      ) : firstRun && s ? (
-        <FirstRun status={s} onLeave={() => setMode('full')} />
       ) : s ? (
         <div className="grid max-w-5xl grid-cols-[180px_minmax(0,1fr)] gap-8">
           <nav aria-label={t('nav.settings')} className="sticky top-0 flex flex-col gap-0.5 self-start">
@@ -264,6 +258,15 @@ export function SettingsPage() {
           </nav>
 
           <div className="flex min-w-0 flex-col gap-6">
+            {/* Nothing set up yet: the guide (features/onboarding) is the short way; these forms stay for the rest. */}
+            {isFirstRun(s) && (
+              <p className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-[0.8125rem] text-muted-foreground">
+                <span className="min-w-0 flex-1">{t('onboarding.settings.hint')}</span>
+                <Button asChild size="xs">
+                  <Link to="/primeiros-passos">{t('onboarding.help.open')}</Link>
+                </Button>
+              </p>
+            )}
             {s.mock && <p className="rounded-md border border-dashed border-warn/40 bg-warn-soft px-3 py-2 text-xs text-warn">{t('settings.mock')}</p>}
             {s.error && <p className="rounded-md border border-loss/30 bg-loss-soft px-3 py-2 text-xs">{t('settings.engineError', { error: s.error })}</p>}
             {searching ? (

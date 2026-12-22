@@ -5,6 +5,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 import { Toaster } from '@/components/ui/sonner';
 import { AgentPanel } from '@/features/agent/AgentPanel';
 import { CampaignRuntime } from '@/features/campaign/hooks';
+import { useOnboardingCommands } from '@/features/onboarding/hooks';
 import { CommandPalette } from './CommandPalette';
 import { NavRail } from './NavRail';
 import { TopBar } from './TopBar';
@@ -16,6 +17,9 @@ export function AppShell() {
   const agentRef = useRef<PanelImperativeHandle | null>(null);
   // Read once: after mount the panel is the source of truth and onResize keeps this in step.
   const [agentOpen, setAgentOpen] = useState(() => localStorage.getItem(AGENT_KEY) !== '0');
+
+  // "Open the first steps" in the palette, on every screen (D40).
+  useOnboardingCommands();
 
   const toggleAgent = useCallback(() => {
     const panel = agentRef.current;

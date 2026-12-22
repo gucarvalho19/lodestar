@@ -203,6 +203,11 @@ const warning = 'RES_CAP_LOST: cold_res drops below cap (75 -> 66, cap 75)';
 assert.match(warningText(pt.t, pt.locale, warning), /frio cai de 75% para 66%/);
 assert.match(warningText(en.t, en.locale, warning), /drops from 75% to 66%/);
 assert.equal(warningText(pt.t, pt.locale, 'OTHER: unknown'), 'OTHER: unknown');
+assert.equal(
+  warningText(pt.t, pt.locale, "DIFFERENT_MAIN_SKILL: 'Frost Bomb' vs 'Arc' (DPS not directly comparable)"),
+  'As habilidades principais são diferentes (Frost Bomb na primeira, Arc na segunda): os números de dano não se comparam um a um.',
+);
+assert.match(warningText(en.t, en.locale, "DIFFERENT_MAIN_SKILL: 'Frost Bomb' vs 'Arc' (DPS not directly comparable)"), /^The main skills are different \(Frost Bomb on the first, Arc on the second\)/);
 assert.equal(issueText(pt.t, pt.locale, { code: 'OTHER', message: 'original' }), 'original');
 // Import refusals (D39, D21): the backend sends a reason and fields, and the screen writes the sentence in the player's
 // language. It says what the app accepts, and no sentence names a screen or a product name the app no longer has.
@@ -213,7 +218,7 @@ assert.equal(issueText(pt.t, pt.locale, { code: 'OTHER', message: 'original' }),
   assert.match(said(en, { reason: 'unsupported-input' }), /^This is not a build the app reads\. It takes a Path of Building 2 code or XML, the game planner file \(\.build, or a \.zip of several\)/);
   // A Mobalytics page without a PoB: the player can download the game planner file there and import it here.
   for (const kind of ['mobalytics-profile', 'mobalytics-build']) {
-    assert.match(said(pt, { reason: 'no-pob', kind, planner_file: true }), /baixe o arquivo do planejador do jogo \(\.build, ou o \.zip com os estágios\) e importe esse arquivo aqui/, kind);
+    assert.match(said(pt, { reason: 'no-pob', kind, planner_file: true }), /baixe o arquivo do planejador do jogo \(\.build, ou o \.zip com as etapas\) e importe esse arquivo aqui/, kind);
     assert.match(said(en, { reason: 'no-pob', kind, planner_file: true }), /download the game planner file .* and import that file here/, kind);
   }
   assert.match(said(pt, { reason: 'no-pob', kind: 'poevault-guide' }), /^Essa página não traz um Path of Building/);
@@ -236,6 +241,73 @@ assert.equal(issueText(pt.t, pt.locale, { code: 'OTHER', message: 'original' }),
   // A reason with no sentence here: the sentence of the code, never the backend's English.
   assert.equal(said(pt, { reason: 'something-new' }), buildText.PT['err.IMPORT_FAILED']);
   assert.equal(toolErrorText(pt.t, 'SOMETHING_NEW', BACKEND, {}), BACKEND);
+  // An import with `update` that was refused (D40): the sentence names the build and the two classes the backend sent.
+  const other = { reason: 'update-other-class', build: { id: 'b1', name: 'Minha Feiticeira' }, have: 'Sorceress', got: 'Warrior' };
+  assert.equal(said(pt, other, 'INVALID_ARGS'), 'Minha Feiticeira é de outra classe (Sorceress) e o código colado é de Warrior: nada foi salvo. Para guardar as duas, importe como outra build.');
+  assert.match(said(en, other, 'INVALID_ARGS'), /^Minha Feiticeira is of another class \(Sorceress\) and the pasted code is a Warrior: nothing was saved\./);
+  for (const reason of ['update-other-class', 'update-staged-build', 'update-planner-file', 'unknown-role']) {
+    for (const lang of [pt, en]) {
+      const text = said(lang, { reason, build: { id: 'b1', name: 'Guia' }, have: 'Sorceress', got: 'Warrior' }, 'INVALID_ARGS');
+      assert.ok(text && text !== BACKEND && !/[{}]/.test(text), reason + ': ' + text);
+    }
+    assert.notEqual(said(pt, { reason }, 'INVALID_ARGS'), said(en, { reason }, 'INVALID_ARGS'), reason);
+  }
+}
+// The first-steps guide (D40): the app opens it by itself only on a first use; someone who already has builds is never
+// taken there and sees, on the Overview, only the step that is missing.
+{
+  const { STEPS, EMPTY, stepState, nextStep, openingStep, shouldAutoOpen, overviewStep, countDone, parseSaved } = await import('../ui/src/features/onboarding/state.ts');
+  assert.deepEqual([...STEPS], ['pob', 'ai', 'reference', 'character', 'compare']);
+  const none = { pob: false, ai: false, reference: false, character: false, builds: 0 };
+  assert.equal(shouldAutoOpen(none, EMPTY), true, 'first use');
+  assert.equal(shouldAutoOpen(none, { ...EMPTY, seen: true }), false, 'the guide was already opened once');
+  assert.equal(openingStep(none, EMPTY), 'pob');
+  // The owner's case: PoB2, the AI and one build with no role. Not taken to the guide; the Overview asks for the reference.
+  const has = { pob: true, ai: true, reference: false, character: false, builds: 1 };
+  assert.equal(shouldAutoOpen(has, EMPTY), false);
+  assert.equal(overviewStep(has, EMPTY), 'reference');
+  assert.equal(openingStep(has, EMPTY), 'reference');
+  assert.equal(countDone(has), 2);
+  assert.equal(overviewStep({ ...has, reference: true }, EMPTY), 'character');
+  // Both builds in place: the comparison is on the Overview itself, so nothing is suggested, and the guide opens on it.
+  const both = { ...has, reference: true, character: true, builds: 2 };
+  assert.equal(overviewStep(both, EMPTY), null);
+  assert.equal(openingStep(both, EMPTY), 'compare');
+  assert.deepEqual(STEPS.map((s) => stepState(s, both, EMPTY)), ['done', 'done', 'done', 'done', 'done']);
+  // A step left for later is not suggested again, and a skipped step that gets done counts as done.
+  const noAi = { ...none, pob: true };
+  assert.equal(nextStep(noAi, EMPTY), 'ai');
+  assert.equal(nextStep(noAi, { ...EMPTY, skipped: ['ai'] }), 'reference');
+  assert.equal(stepState('ai', noAi, { ...EMPTY, skipped: ['ai'] }), 'skipped');
+  assert.equal(stepState('ai', { ...noAi, ai: true }, { ...EMPTY, skipped: ['ai'] }), 'done');
+  assert.equal(stepState('compare', { ...both, character: false }, EMPTY), 'todo');
+  assert.equal(overviewStep(has, { ...EMPTY, dismissed: true }), null, '"not now" on the Overview');
+  // What is kept on the computer is read defensively: a broken or foreign value is the same as nothing.
+  assert.deepEqual(parseSaved(null), EMPTY);
+  assert.deepEqual(parseSaved('{'), EMPTY);
+  assert.deepEqual(parseSaved('"x"'), EMPTY);
+  assert.deepEqual(parseSaved(JSON.stringify({ seen: 1, skipped: ['ai', 'nope', 3], dismissed: true })), { seen: false, skipped: ['ai'], dismissed: true });
+}
+// The import report on the Overview (D39, D40): open right after a Build Planner import, one line once read, and an
+// import with no report of its own (the character's code) keeps the guide's report, folded.
+{
+  const { setImportReport, setImportReportOpen, visitImportReport, importReport } = await import('../ui/src/features/build/import-report.ts');
+  const guide = { build: { id: 'guia' }, planner: { stages: [{}, {}] } };
+  assert.equal(importReport(), null);
+  setImportReport(guide);
+  assert.deepEqual([importReport().result, importReport().open], [guide, true]);
+  visitImportReport('visit-1');
+  assert.equal(importReport().open, true, 'the first visit of the Overview shows it open');
+  visitImportReport('visit-1');
+  assert.equal(importReport().open, true, 'the same visit does not fold it');
+  visitImportReport('visit-2');
+  assert.equal(importReport().open, false, 'the next visit finds it read');
+  setImportReportOpen(true);
+  assert.equal(importReport().open, true);
+  setImportReport({ build: { id: 'personagem' } });
+  assert.deepEqual([importReport().result, importReport().open], [guide, false], 'a PoB2 code keeps the guide report, folded');
+  setImportReport(null);
+  assert.equal(importReport(), null);
 }
 assert.match(
   issueText(pt.t, pt.locale, { code: 'OVER_RESERVED', data: { field: 'SpiritUnreserved', value: -91 } }),

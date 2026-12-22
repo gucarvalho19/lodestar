@@ -131,6 +131,15 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   principal supostos saem em `notes`. `author` e `link` são só origem: nada é pedido a esse endereço. O `.zip` é lido
   em memória, só entradas `.build`, com limites. Fixtures inventadas: nenhum `.build` de guia entra no repositório;
   o teste com PoB2 importa de volta o que o `export_build_planner` escreve.
+- Referência, meu personagem e primeiros passos (D40, `build-lab.md` §4.8): uma build pode ter o papel `reference`
+  (o guia) ou `character` (o personagem do jogador), uma por papel (`set_build_role`, `role` no `import_build`);
+  build sem papel continua válida. `import_build` com `update` grava uma revisão nova na ponta da principal e nunca
+  sobrescreve; recusa outra classe, build com estágios e arquivo do planejador. A Visão geral compara o personagem
+  com a etapa da referência do nível dele (`ui/src/features/build/ReferenceCompare.tsx`, só `list_build_stages` e
+  `compare_builds`). Os primeiros passos são a página `#/primeiros-passos` (`ui/src/features/onboarding/`): o app
+  só a abre sozinho sem build nenhuma e nunca vista; as escolhas do jogador ficam em `localStorage`. O app não lê a
+  conta da GGG: o personagem vem do código que o PoB2 gera, e os nomes dos botões do PoB2 mostrados na tela foram
+  conferidos no código dele (confira de novo se o PoB2 mudar).
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.

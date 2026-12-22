@@ -5,9 +5,11 @@ import { toast } from 'sonner';
 import { useI18n } from '@/i18n/i18n';
 import { callTool, isMockBridge, ToolError } from '@/lib/bridge';
 import { useCopilotStatus } from '@/lib/status';
-import type { BuildRow } from '@/lib/tool-types';
+import { useTool } from '@/lib/query';
+import type { BuildRole, BuildRow, ListBuilds } from '@/lib/tool-types';
 import { toolErrorText } from './engine-text';
 import { MOCK_TOOL_NAMES } from './mock';
+import type { SetRoleResult } from './types';
 
 /**
  * A tool this screen may call: the backend lists it in `status().tools` (the old screen checked the same), or, with
@@ -58,6 +60,41 @@ export function useActivateBuild() {
     onSuccess: async (_data, build) => {
       await client.invalidateQueries({ queryKey: ['tool'] });
       toast.success(build.name, { description: t('build.activated') });
+    },
+    onError: (e) => toastToolError(t, e),
+  });
+}
+
+const NO_BUILDS: BuildRow[] = [];
+
+/**
+ * The two builds the product path is about (docs/decisoes.md D40): the reference (the guide the player follows) and
+ * the player's own character, as `list_builds` marks them. One build per role; either may be missing.
+ */
+export function useRoles() {
+  const list = useTool<ListBuilds>('list_builds');
+  const builds = list.data?.builds ?? NO_BUILDS;
+  return {
+    list,
+    builds,
+    reference: builds.find((b) => b.role === 'reference') ?? null,
+    character: builds.find((b) => b.role === 'character') ?? null,
+    /** Builds with no role yet: the ones the player can still mark. */
+    unassigned: builds.filter((b) => !b.role),
+  };
+}
+
+/** Give a build its role, or take it away (`set_build_role`). Only the label changes: nothing of the build is touched. */
+export function useSetRole() {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ build, role }: { build: Pick<BuildRow, 'id'>; role: BuildRole | 'none' }) => callTool<SetRoleResult>('set_build_role', { build: build.id, role }),
+    onSuccess: async (res) => {
+      await client.invalidateQueries({ queryKey: ['tool'] });
+      toast.success(t(`build.role.done.${res.role ?? 'none'}`, { name: res.build.name }), {
+        description: res.role_taken_from ? t('build.role.taken', { name: res.role_taken_from.name }) : undefined,
+      });
     },
     onError: (e) => toastToolError(t, e),
   });

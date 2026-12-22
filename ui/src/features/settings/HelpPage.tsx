@@ -70,16 +70,22 @@ export function HelpPage() {
 
             <Section title={t('about.startTitle')}>
               <ol className="flex flex-col gap-2">
-                {['about.step.pob', 'about.step.provider', 'about.step.build', 'settings.help.step.experiment'].map((k, i) => (
+                {['onboarding.help.pob', 'onboarding.help.ai', 'onboarding.help.reference', 'onboarding.help.character', 'onboarding.help.compare'].map((k, i) => (
                   <li key={k} className="flex gap-3 rounded-lg border bg-card px-3 py-2.5">
                     <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-signal-soft text-[0.6875rem] font-medium text-primary tabular-nums">{i + 1}</span>
                     <span>{t(k)}</span>
                   </li>
                 ))}
               </ol>
-              <Button asChild variant="outline" size="sm" className="w-fit">
-                <Link to="/configuracoes?s=copilot">{t('about.openSettings')}</Link>
-              </Button>
+              {/* The guide the app opens on a first use; here it can be opened again at any time (D40). */}
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm" className="w-fit">
+                  <Link to="/primeiros-passos">{t('onboarding.help.open')}</Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="w-fit">
+                  <Link to="/configuracoes?s=copilot">{t('about.openSettings')}</Link>
+                </Button>
+              </div>
             </Section>
 
             <Section title={t('about.safetyTitle')}>

@@ -31,7 +31,7 @@ src/
   app/          casca: rotas (hash), tema, paleta de comandos, áreas, trilho, barra, layout de três zonas
   components/   ui/ (shadcn, gerado pelo CLI), icons.tsx (todos os ícones, Hugeicons gratuito) e os compartilhados
                 do Lodestar (Page, Metric, ErrorState…)
-  features/     uma pasta por área e por worker: agent, build, campaign, lab, settings (README em cada uma)
+  features/     uma pasta por área e por worker: agent, build, campaign, lab, onboarding, settings (README em cada uma)
   i18n/         pt-BR e en; legacy/ são os dicionários que vieram do renderer Angular (mesmas chaves)
   lib/          bridge.ts (window.exilado tipado por ../ipc), bridge-mock.ts, query.ts, tool-types.ts, format.ts
 ```

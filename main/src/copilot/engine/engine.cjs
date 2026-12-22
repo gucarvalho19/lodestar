@@ -16,7 +16,7 @@
 const path = require('node:path');
 const { CopilotError, CODES, isCopilotError } = require('../errors.cjs');
 const { createJsonStore } = require('../store/json-store.cjs');
-const { createBuildStore, sha256 } = require('../store/build-store.cjs');
+const { createBuildStore, sha256, MAIN_BRANCH } = require('../store/build-store.cjs');
 const { createSourceLink, migratedIds, contentHash } = require('./build-source.cjs');
 const xmlUtil = require('./xml.cjs');
 const quest = require('./quest-rewards.cjs');
@@ -43,6 +43,9 @@ const SNAPSHOT_CACHE_MAX = 24;
 const MAX_SCENARIO_MODIFIERS = 20;
 const MAX_MODIFIER_CHARS = 300;
 const SESSION_TIMEOUT_MS = 240_000;
+// What a build is to the player (docs/decisoes.md D40): the guide they follow, or their own character. A build may have
+// neither. One build per role at a time, so "my character against the reference" is always one pair.
+const BUILD_ROLES = ['reference', 'character'];
 
 function iso(d = new Date()) {
   return d.toISOString();
@@ -56,6 +59,7 @@ function briefMeta(meta) {
     ascendancy: meta.ascendancy,
     level: meta.level,
     source: meta.source,
+    ...(BUILD_ROLES.includes(meta.role) ? { role: meta.role } : {}),
     // A build that came from the game's Build Planner file(s): where it says it is from (shown, never requested) and
     // its stages, each one a revision (D39).
     ...(meta.planner ? { planner: { author: meta.planner.author || null, link: meta.planner.link || null, stages: (meta.planner.stages || []).map((s) => ({ index: s.index, revision: s.revision, label: s.label, level: s.level })) } } : {}),
@@ -773,13 +777,107 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return { build: briefMeta(meta), snapshot: snap, warnings, outcome };
   }
 
-  async function importBuildUnlocked({ input, name, activate = true, files, level, className, spareAttribute, archive } = {}) {
-    if (Array.isArray(files) && files.length) return importPlannerUnlocked({ files, name, level, className, spareAttribute, activate, archive });
-    if (archive) throw new CopilotError(CODES.IMPORT_FAILED, 'The archive has no Build Planner (.build) file.', { reason: 'planner-no-files', archive: archive.name || null, files_left_out: archive.skipped || [] });
+  /** A role argument: 'reference' or 'character'; nothing given is no role. Anything else is refused. */
+  function roleArg(role) {
+    if (role === undefined || role === null || role === '') return null;
+    if (!BUILD_ROLES.includes(role)) throw new CopilotError(CODES.INVALID_ARGS, `role must be one of ${BUILD_ROLES.join(', ')}.`, { reason: 'unknown-role', roles: BUILD_ROLES });
+    return role;
+  }
+
+  /**
+   * Gives a build its role, or takes it away (role null). A role belongs to one build at a time: the build that had
+   * it loses it, and the answer names that build. Only the label changes: no revision is written and updated_at stays.
+   */
+  function setRoleUnlocked(id, role) {
+    const meta = builds.get(id);
+    const previous = BUILD_ROLES.includes(meta.role) ? meta.role : null;
+    let takenFrom = null;
+    if (role) {
+      for (const other of builds.list()) {
+        if (other.id === meta.id || other.role !== role) continue;
+        builds.patch(other.id, { role: undefined });
+        takenFrom = takenFrom || { id: other.id, name: other.name };
+      }
+    }
+    if (previous !== role) builds.patch(meta.id, { role: role || undefined });
+    return { id: meta.id, name: meta.name, role, previous_role: previous, role_taken_from: takenFrom };
+  }
+
+  async function importBuildUnlocked({ input, name, activate = true, files, level, className, spareAttribute, archive, role, update } = {}) {
+    const wantedRole = roleArg(role);
+    const planner = (Array.isArray(files) && files.length) || archive || plannerFile.looksLikePlannerText(input);
+    let out;
+    if (update !== undefined && update !== null && String(update).trim()) {
+      // Build Planner files are a guide, stage by stage: they are imported as a build of their own, never over another.
+      if (planner) throw new CopilotError(CODES.INVALID_ARGS, "update takes a PoB2 code, PoB2 XML or a link; a Build Planner file (.build or .zip) is always imported as a build of its own.", { reason: 'update-planner-file' });
+      const fetched = await fetchBuildText(input);
+      out = await updateBuildUnlocked({ fetched, xml: xmlFromText(fetched.text), ref: String(update).trim(), activate });
+    } else if (Array.isArray(files) && files.length) out = await importPlannerUnlocked({ files, name, level, className, spareAttribute, activate, archive });
+    else if (archive) throw new CopilotError(CODES.IMPORT_FAILED, 'The archive has no Build Planner (.build) file.', { reason: 'planner-no-files', archive: archive.name || null, files_left_out: archive.skipped || [] });
     // A JSON object is the game's Build Planner file: a PoB2 code is base64 and PoB2 XML starts with "<".
-    if (plannerFile.looksLikePlannerText(input)) return importPlannerUnlocked({ files: [{ name: '', text: input }], name, level, className, spareAttribute, activate });
-    const fetched = await fetchBuildText(input);
-    return storeNewBuildUnlocked({ fetched, xml: xmlFromText(fetched.text), name, activate });
+    else if (plannerFile.looksLikePlannerText(input)) out = await importPlannerUnlocked({ files: [{ name: '', text: input }], name, level, className, spareAttribute, activate });
+    else {
+      const fetched = await fetchBuildText(input);
+      out = await storeNewBuildUnlocked({ fetched, xml: xmlFromText(fetched.text), name, activate });
+    }
+    if (!wantedRole) return out;
+    const set = setRoleUnlocked(out.build.id, wantedRole);
+    return { ...out, build: { ...out.build, role: wantedRole }, role_taken_from: set.role_taken_from };
+  }
+
+  /**
+   * An import that updates a saved build instead of creating another (import_build with update, D40): the content
+   * becomes a NEW revision at the end of the main line, so a character's progress stays in one history. No revision is
+   * overwritten; content equal to the head of main writes nothing and answers 'unchanged'. PoB2 loads the content
+   * from a pending file first: what it cannot load is refused before anything is saved. A build of another class is
+   * refused too (a character never changes class), which catches a code pasted into the wrong build.
+   */
+  async function updateBuildUnlocked({ fetched, xml, ref, activate = true }) {
+    if (link) throw new CopilotError(CODES.UNAVAILABLE, "A build of the app's build register is updated by importing its link again, not with update.", { reason: 'update-build-source' });
+    const { meta } = resolveBuild(ref);
+    const target = { id: meta.id, name: meta.name };
+    if (meta.planner) throw new CopilotError(CODES.INVALID_ARGS, `'${meta.name}' came from Build Planner files and its revisions are the stages of a guide: it is not updated by another import. Import the new content as a build of its own.`, { reason: 'update-staged-build', build: target });
+    const info = infoFromXml(xml);
+    if (meta.class && info.class && String(meta.class).toLowerCase() !== String(info.class).toLowerCase()) {
+      throw new CopilotError(CODES.INVALID_ARGS, `'${meta.name}' is a ${meta.class} and this build is a ${info.class}: nothing was saved. To keep both, import it as a new build.`, { reason: 'update-other-class', build: target, have: meta.class, got: info.class });
+    }
+    const main = meta.branches[MAIN_BRANCH] ? MAIN_BRANCH : meta.current_branch;
+    const head = builds.getRevision(meta, meta.branches[main].head);
+    const leftBranch = meta.current_branch !== main ? meta.current_branch : null;
+    const warnings = [];
+    let revision = head;
+    let outcome = 'unchanged';
+    if (contentHash(xmlOf(meta, head)) !== contentHash(xml)) {
+      const pendingRel = `pending/import-${process.pid}-${now().getTime()}.xml`;
+      store.writeText(pendingRel, xml);
+      try {
+        const pob = resolvePobPath();
+        await hostCall('copilot_session', { session: { pob_path: pob.path, build_path: store.resolve(pendingRel), context: 'MAP', config: { set: {}, unset: [] } } });
+      } catch (err) {
+        if (err?.code !== CODES.POB_NOT_CONFIGURED) throw new CopilotError(CODES.IMPORT_FAILED, `PoB2 could not load this build: ${err?.message || err}`, { engine: err?.details || null });
+        warnings.push(err?.details?.engine_code === 'POB_FIRST_RUN' ? `Saved without engine validation: ${err.message}` : 'Saved without engine validation: PoB2 is not configured.');
+      } finally {
+        store.remove(pendingRel);
+      }
+      revision = builds.addRevision(meta.id, xml, { branch: main, label: 'update', reason: 'import', info, extra: { update: { kind: fetched.kind || 'unknown', previous: head.id } } }).revision;
+      outcome = 'updated';
+    }
+    // The player said what the character is now: the build goes back to its main line, where that revision is.
+    if (leftBranch) builds.switchBranch(meta.id, main);
+    let snap = null;
+    try {
+      snap = await snapshotUnlocked(meta.id, { revision: revision.id });
+    } catch (err) {
+      if (err?.code !== CODES.POB_NOT_CONFIGURED) throw err;
+    }
+    if (activate) writeConfig({ active: { build_id: meta.id, set_at: iso(now()) } });
+    return {
+      build: briefMeta(builds.get(meta.id)),
+      snapshot: snap,
+      warnings,
+      outcome,
+      updated: { revision: revision.id, previous_revision: outcome === 'updated' ? head.id : null, branch: main, ...(leftBranch ? { left_branch: leftBranch } : {}) },
+    };
   }
 
   /** An engine refusal of import_build_planner as the import error the screen translates (code + fields, D21). */
@@ -1158,6 +1256,17 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
         builds.remove(meta.id);
         if (readConfig().active?.build_id === meta.id) writeConfig({ active: null });
         return { removed: meta.id, name: meta.name };
+      }),
+
+    /**
+     * What the build is to the player: 'reference' (the guide they follow), 'character' (their own) or null (no role).
+     * One build per role: the build that had it loses it (role_taken_from). Nothing of the build itself changes.
+     */
+    setBuildRole: (ref, role) =>
+      exclusive(async () => {
+        const wanted = role === null || role === 'none' ? null : roleArg(role);
+        if (role !== null && role !== 'none' && !wanted) throw new CopilotError(CODES.INVALID_ARGS, `role must be one of ${BUILD_ROLES.join(', ')} or none.`, { reason: 'unknown-role', roles: BUILD_ROLES });
+        return setRoleUnlocked(resolveBuild(ref).meta.id, wanted);
       }),
 
     /** Changes only the display name: the id, the revisions and the branches stay. */

@@ -26,8 +26,10 @@ export function TopBar({ agentOpen, onToggleAgent }: { agentOpen: boolean; onTog
           <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
             <span className="text-border-strong">/</span>
             <span className="truncate text-foreground/90">{build.name}</span>
-            <Badge variant="outline" className="font-mono text-[0.6875rem] font-normal">
-              {build.current_branch} · {build.current_revision}
+            {/* On the main line the branch name says nothing to the player: only the version shows. */}
+            <Badge variant="outline" className="text-[0.6875rem] font-normal">
+              {build.current_branch !== 'main' && <span className="font-mono">{build.current_branch} · </span>}
+              {t('build.overview.version', { rev: build.current_revision })}
             </Badge>
           </span>
         )}

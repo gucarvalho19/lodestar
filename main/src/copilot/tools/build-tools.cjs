@@ -17,6 +17,8 @@ const VERDICT_ORDER = { MEANINGFUL_UPGRADE: 0, MINOR_UPGRADE: 1, SIDEGRADE: 2, U
 const BUILD = { type: 'string', minLength: 1, maxLength: 200, description: 'Build id or name (see list_builds). Omit to use the active build.' };
 const REVISION = { type: 'string', pattern: '^r[1-9][0-9]{0,5}$', description: 'Revision id (r1, r2...). Omit for the current revision.' };
 const BUILD_REF = { type: 'object', properties: { build: BUILD, revision: REVISION }, additionalProperties: false };
+// What a build is to the player (docs/decisoes.md D40); the engine keeps the same list.
+const ROLES = ['reference', 'character'];
 const obj = (properties = {}, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
 // ---- helpers ----------------------------------------------------------------------------------------------------------
@@ -208,7 +210,10 @@ function createTools() {
         "Import a Path of Exile 2 build and make it the active build. Accepts: a Path of Building 2 export code, PoB2 XML, a link from pobb.in, poe2db, pastebin or rentry (downloaded once, only when the user gave the link; inside the app also Mobalytics or PoE Vault guides that carry a PoB), or the game's own Build Planner file (.build, JSON): its text in input, one or more files in files, or a .zip of them in zip_base64. " +
         'Build Planner files: PoB2 itself assembles the build from the game ids in the file (ascendancy, passives, gems with their supports, item hints) and calculates it. Several files (a guide exported stage by stage) become ONE build whose revisions are the stages, earliest first and the most advanced as the current one: list_build_stages shows them, and every tool takes a stage by its revision (compare_builds between the player\'s real build and the stage of their level). The file says less than a PoB build, and the answer says what was supposed in planner.stages[].notes and in the PLANNER_* warnings: the character level (from the name of the stage, else from the passive points; level overrides it for a single file), gem levels (the highest the character can use, quality 0), which attribute each attribute passive gives (enough to meet the requirements; spare_attribute chooses for the rest, otherwise they add nothing), the main skill (the group PoB2 measures the most damage for), item rarity and the rolls of a unique. planner.stages[].left_out lists every passive, gem or item of the file that is NOT in the build (code and fields) and planner.stages[].unverified the item modifier lines PoB2 did not read: tell the player about them, and say "not verified", never "does not work". The author and link of the file are only shown as its origin: nothing is requested from that site. ' +
         'Refusals come with details.reason: "ninja-link" (poe.ninja does not allow apps to read its character and PoB pages: ask for the PoB code that page offers), "no-pob" (a guide page without a PoB; for a Mobalytics build the player can download the game\'s Build Planner file on that page and import that file), "unsupported-input" (not something the app reads) and "planner-..." or "zip-..." for a file that is not a Build Planner file or that this PoB2 cannot resolve. Never retry a failed link on your own: report the error. ' +
-        'The build is saved locally (r1, or one revision per stage). A pasted code, XML or file is always a new build; inside the app a link imported before updates that same build, and import_outcome says created, updated or unchanged. Returns the build id and headline numbers.',
+        'The build is saved locally (r1, or one revision per stage) and, without update, it is always a new build. ' +
+        "role says what the build is to the player: 'reference' (the guide they want to follow) or 'character' (their own character, exported from Path of Building 2: the app does not read the GGG account or the game). One build per role: the build that had it loses it (role_taken_from). " +
+        "update: <build id or name> does not create a build: the content becomes a NEW revision at the end of the main line of that build, so the progress of a character stays in one history (use it when the player brings a newer export of the character they already imported). No revision is overwritten; the same content again writes nothing. It takes a PoB2 code, XML or link, never a Build Planner file, and is refused with details.reason 'update-other-class' (the code is of another class: probably pasted into the wrong build), 'update-staged-build' (the target is a guide imported by stages) or 'update-planner-file'. " +
+        'import_outcome says created, updated or unchanged; with update, updated says the new revision, the previous one and the branch the build left, if it was on another. Returns the build id and headline numbers.',
       inputSchema: obj({
         input: { type: 'string', minLength: 10, maxLength: 4_000_000, description: 'PoB2 code, PoB2 XML, build link, or the text of one Build Planner (.build) file.' },
         files: {
@@ -225,19 +230,22 @@ function createTools() {
         class: { type: 'string', maxLength: 40, description: 'Build Planner file only: the class, for a file that names no ascendancy.' },
         spare_attribute: { type: 'string', enum: ['str', 'dex', 'int'], description: 'Build Planner file only: the attribute given to the attribute passives left after the requirements are met (default: none, they add nothing and the answer says how many).' },
         activate: { type: 'boolean', default: true, description: 'Make it the active build (default true).' },
+        role: { type: 'string', enum: ROLES, description: "What the build is to the player: 'reference' (the guide to follow) or 'character' (their own). Omit for a build with no role." },
+        update: { ...BUILD, description: 'Build id or name to update: the import becomes a new revision of that build instead of a new build (PoB2 code, XML or link only).' },
       }),
       timeoutMs: 480_000,
       async handler(args, ctx) {
         const engine = engineOf(ctx);
         const planner = plannerInput(args);
         if (!planner && !String(args.input || '').trim()) throw new CopilotError(CODES.INVALID_ARGS, 'import_build needs input, files or zip_base64.', { reason: 'no-input' });
-        const res = await engine.importBuild({ input: args.input, name: args.name, activate: args.activate, level: args.level, className: args.class, spareAttribute: args.spare_attribute, ...(planner || {}) });
-        // created: a new build; updated: the build that came from this same link got a new revision; unchanged: the link still has the build already saved.
+        const res = await engine.importBuild({ input: args.input, name: args.name, activate: args.activate, level: args.level, className: args.class, spareAttribute: args.spare_attribute, role: args.role, update: args.update, ...(planner || {}) });
+        // created: a new build; updated: the build named in update got a new revision; unchanged: that build already has this content.
         const import_outcome = res.outcome || 'created';
-        if (!res.snapshot) return { build: res.build, import_outcome, warnings: res.warnings, validated: false, as_of: new Date().toISOString(), source: 'local import (engine not configured)' };
+        const more = { ...(res.build.role ? { role: res.build.role } : {}), ...(res.role_taken_from ? { role_taken_from: res.role_taken_from } : {}), ...(res.updated ? { updated: res.updated } : {}) };
+        if (!res.snapshot) return { build: res.build, import_outcome, ...more, warnings: res.warnings, validated: false, as_of: new Date().toISOString(), source: 'local import (engine not configured)' };
         // A Build Planner import: each stage with what went in, what was left out, what was supposed and PoB2's numbers.
         const plannerOut = res.planner ? { ...res.planner, stages: res.planner.stages.map((stage, i) => ({ ...stage, summary: res.stage_snapshots?.[i] ? headline(engine, res.stage_snapshots[i]) : null })) } : null;
-        return envelope(res.snapshot, { imported: res.build, import_outcome, validated: true, summary: headline(engine, res.snapshot), ...(plannerOut ? { planner: plannerOut } : {}) }, res.warnings);
+        return envelope(res.snapshot, { imported: res.build, import_outcome, ...more, validated: true, summary: headline(engine, res.snapshot), ...(plannerOut ? { planner: plannerOut } : {}) }, res.warnings);
       },
     },
     {
@@ -270,12 +278,22 @@ function createTools() {
     },
     {
       name: 'list_builds',
-      description: "List the builds the copilot works with (id, name, class, ascendancy, level, revisions, which one is active). rename_build changes a name and delete_build removes a build for good. No engine call.",
+      description: "List the builds the copilot works with (id, name, class, ascendancy, level, revisions, which one is active). role says what a build is to the player: 'reference' is the guide they follow and 'character' is their own character (\"my build\", \"my character\"); a build may have no role, and set_build_role changes it. rename_build changes a name and delete_build removes a build for good. No engine call.",
       inputSchema: obj(),
       async handler(_args, ctx) {
         const engine = engineOf(ctx);
         const list = engine.listBuilds();
         return { builds: list, active: list.find((b) => b.active)?.id || null, as_of: new Date().toISOString(), source: engine.buildSource && engine.buildSource !== 'local' ? `app builds (${engine.buildSource})` : 'copilot build store' };
+      },
+    },
+    {
+      name: 'set_build_role',
+      description:
+        "Say what a saved build is to the player: 'reference' (the guide they want to follow), 'character' (their own character) or 'none' (no role). Only a label: the build, its revisions and its numbers stay as they are. One build per role: the build that had it loses it, and role_taken_from names that build. With both roles set, the player's progress is compare_builds between the reference (its stage of the character's level, from list_build_stages) and the character.",
+      inputSchema: obj({ build: { ...BUILD, description: 'Build id or name (see list_builds).' }, role: { type: 'string', enum: [...ROLES, 'none'], description: "'reference', 'character' or 'none'." } }, ['build', 'role']),
+      async handler(args, ctx) {
+        const out = await engineOf(ctx).setBuildRole(args.build, args.role);
+        return { build: { id: out.id, name: out.name }, role: out.role, previous_role: out.previous_role, role_taken_from: out.role_taken_from, as_of: new Date().toISOString(), source: 'copilot build store' };
       },
     },
     {

@@ -335,6 +335,10 @@ export interface ErrorDetails {
   archive?: string | null;
   pob_version?: string | null;
   passives?: { listed: number; in: number; left_out: number };
+  /** `import_build` with `update` refused (D40): the build it would update, its class and the class of the content. */
+  build?: { id?: string; name?: string } | null;
+  have?: string | null;
+  got?: string | null;
 }
 export interface Turn {
   text: string;
