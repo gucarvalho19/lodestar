@@ -29,6 +29,7 @@ const KEYS: { keys: string[]; label: string }[] = [
   { keys: ['Ctrl', 'J'], label: 'ui.kbd.agent' },
   { keys: ['Ctrl', 'F'], label: 'settings.help.kbd.search' },
   { keys: ['Enter'], label: 'settings.help.kbd.submit' },
+  { keys: ['Ctrl', 'Enter'], label: 'settings.help.kbd.newline' },
   { keys: ['Esc'], label: 'settings.help.kbd.close' },
 ];
 
