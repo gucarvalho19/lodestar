@@ -45,7 +45,7 @@ const BRIDGE_ALLOW = new Set([
 const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert', 'apply_changes', 'milestone']);
 
 // copilot_bridge.lua methods that need no build file: they open an empty build themselves.
-const LUA_BLANK = new Set(['list_classes', 'new_build']);
+const LUA_BLANK = new Set(['list_classes', 'new_build', 'import_build_planner']);
 
 function normalizeContext(value) {
   return String(value || 'MAP').trim().toUpperCase() === 'BOSS' ? 'BOSS' : 'MAP';

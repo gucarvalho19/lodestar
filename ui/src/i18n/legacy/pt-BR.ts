@@ -379,7 +379,7 @@ export const PT_BR: Record<string, string> = {
   'cp.pickBuild': 'Escolha uma build',
   'cp.updatedUpgrader': 'atualizada pelo link',
   'cp.import': 'Importar build',
-  'cp.code': 'Cole o código ou XML do PoB2, ou um link (pobb.in, Mobalytics…)',
+  'cp.code': 'Cole o código ou XML do PoB2, o conteúdo de um arquivo .build do jogo, ou um link (pobb.in, Mobalytics…)',
   'cp.stats': 'Métricas',
   'cp.cap': 'Teto',
   'cp.requires': 'Requer',

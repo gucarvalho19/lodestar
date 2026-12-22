@@ -11,7 +11,8 @@ resultado; quem mede é o motor (`main/src/copilot/engine/engine.cjs`, sobre `ma
 
 | Capacidade | Onde |
 |---|---|
-| Importar build (código do PoB, XML, link de pobb.in, poe.ninja, Mobalytics, PoE Vault) | `import_build` (`tools/build-tools.cjs`) |
+| Importar build (código do PoB, XML, link de pobb.in, poe2db, pastebin, rentry, Mobalytics ou PoE Vault com PoB; link do poe.ninja é recusado, D24) | `import_build` (`tools/build-tools.cjs`) |
+| Importar o arquivo do planejador do jogo (`.build`), vários de uma vez ou o `.zip` deles, como uma build com estágios (§4.7) | `import_build` (`files`, `zip_base64`), `list_build_stages`; `M.import_build_planner` em `copilot_bridge.lua` |
 | Alterar a build por mudanças estruturadas e medir antes/depois | `apply_build_changes` (`tools/lab-tools.cjs`, `lab/lab.cjs`, `M.apply_changes` em `main/src/pob/lua/copilot_bridge.lua`) |
 | Revisões que nunca são sobrescritas, em branches | `store/build-store.cjs` (`createBranch`, `switchBranch`, `deleteBranch`, `addRevision`) |
 | Diff estrutural entre duas revisões | `diff_build_revisions` |
@@ -411,6 +412,52 @@ Decisão, leitura do código do PoB2 e medições em `docs/decisoes.md` D36 (ite
 - **Backend simulado:** com a pasta simulada em 0.27.0 ou mais (`C:\PoB2-0.27.0`), a build do mock vem afetada até
   o `apply_quest_rewards` com `save`; no `npm run ui:dev` a segunda build do exemplo vem afetada.
 
+### 4.7 Arquivo do planejador do jogo (`.build`) e estágios de um guia
+
+Decisão, formato, regras e a prova com uma amostra real em `docs/decisoes.md` D39. Código:
+`main/src/copilot/engine/planner-file.cjs` (lê e corta o JSON), `zip-read.cjs` (lê o `.zip` em memória),
+`planner-import.cjs` (o relatório), `engine.cjs` (`importPlannerUnlocked`, `buildStages`),
+`M.import_build_planner` em `main/src/pob/lua/copilot_bridge.lua` (a conversão, dentro do PoB2) e, na tela,
+`ui/src/features/build/ImportPanel.tsx` e `PlannerReport.tsx`.
+
+- **O que é:** o `.build` é o arquivo do planejador de builds do próprio jogo
+  (`https://www.pathofexile.com/developer/docs/game`): ascendência, passivos, gemas e dicas de item, tudo por id do
+  jogo. Sites de guia oferecem esse arquivo para baixar, um por estágio, às vezes num `.zip`.
+- **Como entra:** pela tela "Importar build" (colar o JSON, ou "Escolher arquivo" com `.build`, vários `.build` ou
+  o `.zip`) e pela ferramenta `import_build` (`input` com o texto de um arquivo, `files`, ou `zip_base64`).
+- **Quem converte:** o PoB2. Ele monta a build pelos ids dos dados dele e calcula. O app não tem tabela de
+  equivalência e não guarda dado do jogo.
+- **Estágios:** vários arquivos viram **uma** build. Cada estágio é uma revisão da linha principal, do mais cedo
+  (r1) ao mais avançado (a revisão atual), com motivo `stage`. `list_build_stages` lista os estágios e, com
+  `level`, diz em qual o personagem está e qual é o próximo. Como toda ferramenta aceita `revision`,
+  `compare_builds` entre a build real do jogador e o estágio do nível dele já funciona.
+- **O que o arquivo não diz, e o que o app supõe** (`planner.stages[].notes` e os avisos `PLANNER_*`):
+
+  | Falta no arquivo | O que o app faz | Código |
+  |---|---|---|
+  | Nível do personagem | o que o jogador disser (`level`, um arquivo só); senão o nível escrito no nome da build; senão a estimativa do PoB2 pelos pontos alocados | `LEVEL_INFERRED` |
+  | Nível e qualidade das gemas | o nível mais alto que o personagem usa, qualidade 0 | `GEM_LEVELS_DEFAULT` |
+  | Atributo de cada passivo de atributo | dá o bastante para os requisitos que o PoB2 calcula; o resto fica sem atributo, ou vai para `spare_attribute` | `ATTRIBUTES_ASSIGNED`, `ATTRIBUTES_UNASSIGNED` |
+  | Skill principal | o grupo com o maior dano medido pelo PoB2 | `MAIN_SKILL_INFERRED` |
+  | Raridade do item e valores de único | raridade pelo número de linhas; único com os valores padrão do PoB2 | `ITEM_RARITY_INFERRED`, `UNIQUE_DEFAULT_ROLLS` |
+  | Joias | soquete alocado entra vazio | `JEWELS_NOT_IN_FILE` |
+
+- **O que não entrou:** `planner.stages[].left_out` lista cada passivo, gema ou item do arquivo que não está na
+  build, com tipo, código e campos (`UNKNOWN_PASSIVE`, `UNKNOWN_GEM`, `UNKNOWN_UNIQUE`, `UNKNOWN_SLOT`,
+  `OUT_OF_LEVEL_RANGE` e os outros da D39). `planner.stages[].unverified` lista as linhas de modificador de item
+  que o PoB2 não leu: ficam no item e fora dos números, e são "não verificado", não "não funciona". Com menos da
+  metade dos passivos na árvore do PoB2, o arquivo é de outra versão da árvore e nada é importado.
+- **O `.zip`:** só entradas `.build`, lidas em memória, com limites de tamanho e de quantidade. Nada é extraído
+  para o disco e o caminho de uma entrada nunca é usado como caminho.
+- **Origem:** `author` e `link` aparecem na tela e na resposta. O app nunca pede esse endereço.
+- **Erros:** o backend manda `details.reason` e a tela escreve a frase (`build.err.reason.*` em
+  `ui/src/features/build/text.ts`, D21). `unsupported-input` diz o que o app aceita. `no-pob` com
+  `planner_file` (link do Mobalytics sem PoB) manda baixar o arquivo do planejador na página e importar aqui.
+- **Recompensas de quest:** no PoB2 0.27.0 os nós de quest do arquivo entram como passivos; estágio que não lista
+  nenhum recebe o aviso da §4.6. No 0.26.0 esses ids não existem na árvore e saem em `left_out`.
+- **Backend simulado:** no `npm run ui:dev`, um `.build`, um `.zip` ou um JSON colado devolve um relatório
+  inventado de três estágios, e os links de exemplo devolvem as recusas com `reason`.
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
@@ -456,7 +503,8 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 3. **Provedor de IA:** na mesma tela. `claude-code` usa a CLI `claude` já logada na máquina; `anthropic` e
    `openai-compatible` pedem a chave do jogador (guardada com `safeStorage`). Sem provedor, importar, comparar e as telas
    do laboratório funcionam; só o chat fica desligado.
-4. **Importar uma build:** aba Build → Importar (código do PoB, XML ou link).
+4. **Importar uma build:** aba Build → Importar (código do PoB, XML, link, ou o arquivo `.build` do planejador do
+   jogo; "Escolher arquivo" aceita vários `.build` e o `.zip` deles, §4.7).
 5. **Conversar.** Exemplos que exercitam o ciclo inteiro:
    - "Quais são os pontos fracos desta build?"
    - "Teste quatro ideias diferentes para ganhar dano sem perder mais de 5% de vida efetiva. Inclua uma ideia fora do
@@ -483,7 +531,8 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 28 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravar é tudo ou nada (mudança que o PoB2 não aplica e mudança que não resolve: nada gravado, nem branch, com `failed` e `would_apply` pelo número na lista; sem `save`, `not_applied`), gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch, promoção e merge que aplicam de novo também tudo ou nada e mudança já feita que não impede; o mesmo grupo nas duas revisões na Deadeye (grupo que sai ou entra no meio é uma linha, gema trocada, a Trinity do jogador e a do amuleto, dois Herald of Ash, dois grupos iguais ambíguos) e no `reapply` (destino com um grupo a menos ou a mais antes do grupo mudado, grupo removido no destino recusado sem gravar, duas revisões encadeadas), na promoção numa branch que andou e no candidato medido pela matriz em outra base; a mesma gema no mesmo grupo (destino que perdeu ou ganhou uma gema antes da posição gravada, gema trocada no destino recusada sem gravar, duas gemas iguais pela ordem ou ambíguas, gema posta numa revisão e trocada na seguinte, promoção e matriz) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 20 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false`; linha hipotética não lida impede a gravação; Full DPS que o PoB2 não calcula, de build do zero e de build importada; numeração única dos grupos na Deadeye e na Witchhunter, grupo a grupo (`set_main_skill`, `set_full_dps` e `set_gem` acertam o grupo que `list_skills` mostra, nome e gemas; grupo fora do cálculo recusado; revisão salva no mesmo grupo) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 15 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0. Também: grupo guardado à parte (`removed="true"`) na Deadeye sem a lança (listado como `SOURCE_GONE` com a skill, fora do resumo e do diff, de volta com a lança); `equip_item` com a numeração, os números e as marcas do laboratório e o dano do `simulate_item` (anel nas cinco fixtures; arma que tira as skills da antiga na Stormweaver e na Minions); `apply_quest_rewards` mantém a numeração dos grupos (só no modelo novo) |
-| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas um da numeração dos grupos, um do pareamento de grupos entre revisões e um da mesma gema no mesmo grupo (a regra e `resolveRecordedOps` com grupos inventados; 45 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-plan-engine` | 18 casos no PoB2 real (otimização de suportes e de passivos, candidatos de upgrade, plano de progressão, exportação para o planejador do jogo). Dois são da importação do `.build` (§4.7): o arquivo que o exportador do PoB2 escreve é importado de volta, com os ids vindos do PoB2 na hora do teste, e tudo o que ele lista entra na build; ids inventados (passivo, gema, único, slot, linha de modificador) saem em `left_out` e `unverified`; dois arquivos viram duas revisões, `list_build_stages` acha o estágio do nível e `compare_builds` compara com a build de origem; nível dado, `spare_attribute`, arquivo de outra árvore e arquivo sem classe |
+| `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas um da numeração dos grupos, um do pareamento de grupos entre revisões, um da mesma gema no mesmo grupo (a regra e `resolveRecordedOps` com grupos inventados) e oito do arquivo do planejador do jogo (§4.7, com arquivos `.build` inventados e o `.zip` montado no teste: leitor, limites do `.zip`, relatório, estágios como revisões com o PoB2 simulado, recusas com `reason`, `import_build` e `list_build_stages`, a frase do Mobalytics sem PoB; 54 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.
 

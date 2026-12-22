@@ -16,7 +16,7 @@ const { ListToolsRequestSchema, CallToolRequestSchema } = require('@modelcontext
 const SERVER_NAME = 'lodestar-copilot';
 const INSTRUCTIONS =
   'Lodestar copilot for Path of Exile 2. Damage and defense numbers come from the Path of Building 2 engine through these tools: never estimate them yourself. ' +
-  'Start with get_engine_status or list_builds; import_build loads a PoB2 code or link; simulate_item tests an item copied from the game without changing the build. ' +
+  'Start with get_engine_status or list_builds; import_build loads a PoB2 code, a build link or a Build Planner file of the game (.build); simulate_item tests an item copied from the game without changing the build. ' +
   'Results carry source, as_of, assumptions and warnings: report them. The copilot never acts in the game.';
 
 function packageVersion() {

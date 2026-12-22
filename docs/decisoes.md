@@ -2238,3 +2238,144 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Não verificado:** a interface dentro do Electron (as capturas usaram `npm run ui:dev` no Chrome, com a ponte
   simulada) e o app empacotado.
 - **Pendente (decisão do dono):** rever os aproximados acima, principalmente o "Build" do trilho (Blocks).
+
+## D39: Importar o arquivo `.build` do planejador do jogo, e o `.zip` com vários, como uma build com estágios (feita na branch `gucarvalho19/importar-build-do-jogo`, 2026-12-22; merge na `main` depende do usuário)
+
+- **Contexto:** o dono tentou trazer um guia do Mobalytics pela tela "Importar build" e falhou duas vezes. O link do
+  perfil foi recusado (`IMPORT_FAILED`, `reason: no-pob`) com uma frase que citava a "aba Minha build", que saiu na
+  D27, e o "Copiloto". O `.zip` que a página oferece foi despejado como bytes na caixa de texto e a resposta veio em
+  inglês ("Unsupported build input"). O `.zip` tinha 9 arquivos `.build`, um por estágio da campanha ao nível 90.
+- **O formato (observado):** o `.build` é o arquivo do planejador de builds do próprio jogo, documentado pela GGG em
+  `https://www.pathofexile.com/developer/docs/game` (lido em 2026-12-21). É um JSON com:
+  - `name`, `author`, `link`, `description`;
+  - `ascendancy`: id de tabela do jogo;
+  - `passives`: id em texto, ou `{ id, weapon_set, level_interval, additional_text }`;
+  - `skills`: `{ id, level_interval, additional_text, support_skills[] }`;
+  - `inventory_slots`: dicas de item, `{ inventory_id, slot_x, slot_y, level_interval, unique_name, additional_text }`.
+  - **Não tem:** nível do personagem, nível e qualidade das gemas, qual atributo cada passivo de atributo dá, skill
+    principal, raridade do item nem os valores de um único.
+- **Os ids são os do PoB2 (observado no 0.26.0 e no 0.27.0):** a ascendência é o `internalId` da árvore
+  (`tree.internalAscendNameMap`), o passivo é o `stringId` do nó e a gema é o `gameId` dos dados de gema. O PoB2 já
+  escreve esse formato (`export_build_planner`, que o app já tinha), e a tabela de slots dele é
+  `Data/InventorySlots.lua`.
+- **Decisão:**
+  1. **Quem monta a build é o PoB2.** `M.import_build_planner` (`main/src/pob/lua/copilot_bridge.lua`) abre uma build
+     em branco, escolhe a classe pela ascendência, aloca os passivos, cria os grupos de gemas e os itens pelos dados
+     do próprio PoB2 e grava o XML. O Node só lê e corta o JSON (`engine/planner-file.cjs`) e o `.zip`
+     (`engine/zip-read.cjs`). Não existe tabela de equivalência escrita à mão, e nenhum dado do jogo entrou no
+     repositório.
+  2. **Nada some em silêncio.** A resposta traz, por estágio, `left_out` (o que o arquivo lista e não está na build)
+     e `unverified` (linhas de modificador de item que o PoB2 não leu), com código e campos
+     (`engine/planner-import.cjs`), e a tela mostra as duas listas separadas.
+     - `left_out`: `UNKNOWN_PASSIVE`, `NOT_CONNECTED`, `OTHER_ASCENDANCY`, `NOT_ALLOCATED`, `OUT_OF_LEVEL_RANGE`,
+       `UNREADABLE_ENTRY`, `UNKNOWN_GEM`, `TOO_MANY_GROUPS`, `UNKNOWN_SLOT`, `UNKNOWN_BASE`, `UNKNOWN_UNIQUE`,
+       `NO_TEXT`, `SLOT_INCOMPATIBLE`, `SLOT_TAKEN`, `ITEM_INCOMPATIBLE`, `UNKNOWN_ASCENDANCY`.
+     - `unverified`: `NOT_RECOGNIZED` e `PARTLY_RECOGNIZED`. A linha fica no item e fora dos números. É "não
+       verificado", nunca "não funciona".
+     - Se menos da metade dos passivos listados (de 10 ou mais) existe na árvore do PoB2, o arquivo é de outra
+       versão da árvore e **nada é importado** (`planner-mostly-unresolved`). Meia build não é build.
+  3. **Nível do personagem, sempre com a fonte.** Ordem: o que o jogador disser (`level`, só para um arquivo); o
+     nível escrito no **nome da build** ("Level 90 - …", ou um nome que começa pelo número); senão a estimativa do próprio PoB2 pelos
+     pontos alocados (`EstimatePlayerProgress`). A resposta traz `level.source` (`given`, `name` ou `passives`),
+     `by_passives` e `by_name`. O nome do arquivo só vale quando o JSON não tem nome: um nome com barra perde a
+     barra no nome do arquivo, e "5/6" viraria nível 56. Entrada cujo `level_interval` não inclui o nível fica de fora e é listada.
+  4. **Atributos.** O arquivo não diz o atributo de cada passivo de atributo. O PoB2 calcula os requisitos de
+     força, destreza e inteligência da build, e os nós são dados até cobrir esses requisitos. O resto fica sem
+     atributo e não soma nada, e a resposta diz quantos (`ATTRIBUTES_UNASSIGNED`). `spare_attribute` manda o resto
+     para um atributo.
+  5. **Gemas.** Nível: o mais alto que o personagem daquele nível usa. Qualidade 0. A resposta diz quantas gemas
+     ficaram no padrão (`GEM_LEVELS_DEFAULT`). O exportador do PoB2 escreve "Level N, Q% Quality" na dica da skill,
+     e esse texto é lido quando existe.
+  6. **Skill principal.** Cada grupo é medido como principal, e fica o de maior dano medido pelo PoB2
+     (`highest_dps`); sem dano em nenhum, o primeiro (`first`). A resposta diz qual e por quê.
+  7. **Itens.** O texto da dica vira item: a primeira linha (ou a segunda, embaixo de um nome) é a base quando o
+     PoB2 a conhece, e as outras são modificadores. A raridade sai do número de linhas. `unique_name` busca o único
+     nos dados do PoB2, com os valores padrão dele (`UNIQUE_DEFAULT_ROLLS`).
+  8. **Vários arquivos são UMA build, e cada estágio é uma revisão da linha principal.** Do mais cedo (r1) ao mais
+     avançado, que fica como revisão atual. Ordem: nível, depois passivos alocados.
+     - Cada revisão tem motivo `stage`, o rótulo do estágio e `extra.stage`. O índice fica em `meta.planner`.
+     - O nome da build é a parte que os nomes dos estágios têm em comum; o rótulo é o resto ("Act 1", "Level 90").
+     - `list_build_stages` lista os estágios e, com `level`, diz em qual o personagem está e qual é o próximo.
+     - **Por quê:** estágios são a mesma build ao longo do tempo, e é isso que uma revisão é. Toda ferramenta já
+       aceita `revision`, então `compare_builds` entre a build real do jogador e o estágio do nível dele funciona
+       sem ferramenta nova. Nenhuma revisão é sobrescrita.
+     - **Recusado:** uma build por estágio enche a lista com 9 builds do mesmo guia e perde a ordem. Uma branch por
+       estágio usa branch para o que não é alternativa: branch é caminho que se compara e se traz de volta por
+       merge.
+  9. **O `.zip`.** Lido em memória, com o `node:zlib` do Node e sem dependência nova. Só entradas `.build`. Do
+     caminho de uma entrada só o último pedaço é usado, como rótulo, e nada é gravado em disco. Sem ZIP64, sem
+     criptografia, só `stored` e `deflate`. Limites: 1 MiB o arquivo, 400 entradas, 40 arquivos lidos, 1 MiB por
+     entrada e 8 MiB no total, conferidos antes e durante a descompressão. O que ficou de fora vem em
+     `planner.files_left_out`, com o motivo. O limite de 1 MiB cabe no teto de 2.000.000 de caracteres por chamada
+     da ponte da tela (`copilot-ipc.cjs`), que não mudou. A tela recusa antes, com frase, o que passaria dele: `.zip`
+     acima de 1 MiB e arquivos `.build` que somem mais de 900 kB. Um `.build` da amostra tem de 3 a 11 kB.
+  10. **`author` e `link` são origem.** Aparecem na tela e na resposta, com a frase de que o app não acessa o
+      endereço. A origem da build é `{ kind: 'build-planner' }`, sem endereço, e nada pede o link de novo. O app
+      não faz pedido a `mobalytics.gg` por causa desse arquivo.
+  11. **Mensagens de erro (D21).** O backend manda `details.reason` e a tela escreve a frase.
+      - `unsupported-input` diz o que o app aceita.
+      - `no-pob` com `planner_file: true` (link de build ou de perfil do Mobalytics sem PoB) diz que a página
+        oferece o arquivo do planejador do jogo e que ele pode ser importado aqui.
+      - `planner-…` e `zip-…` dizem o que há com o arquivo.
+      - Saíram "aba Minha build" e "Copiloto" das frases de importação e da descrição do `import_build`.
+  12. **Recompensas de quest (D36 item 9).** No PoB2 0.27.0 os ids de recompensa de quest do arquivo são nós da
+      árvore e entram como passivos. No 0.26.0 a árvore não tem esses nós, e eles saem em `left_out` como
+      `UNKNOWN_PASSIVE`: lá as recompensas de valor fixo já contam pela aba Config. Estágio cujo arquivo não lista
+      nó de quest recebe, no 0.27.0, o aviso `QUEST_REWARDS_NOT_ALLOCATED` que já existia, sem "build antiga".
+- **Tela:** "Importar build" aceita `.build`, `.zip`, `.xml` e `.txt` em "Escolher arquivo" (vários `.build` de uma
+  vez) e o JSON colado. O `.zip` é lido como binário e aparece como arquivo escolhido, nunca na caixa de texto.
+  Depois de importar, a Visão geral mostra o relatório (`ui/src/features/build/PlannerReport.tsx`): uma linha por
+  estágio com nível e fonte, passivos, gemas, itens, linhas de item lidas, dano e vida, e, ao abrir um estágio, as
+  listas "Ficou de fora", "Não verificado pelo PoB2" e "O que o arquivo não diz". A build guarda os estágios e a
+  origem no resumo.
+- **Prova com a amostra do dono (observado, 2026-12-22; a amostra é de um autor de terceiros e ficou fora do
+  repositório).** O `.zip` com os 9 arquivos, pela ferramenta `import_build`, numa pasta de dados de teste:
+  - **PoB2 0.27.0:** uma build com 9 revisões, e **nenhum passivo, gema ou item de fora** em nenhum estágio.
+
+    | Estágio do guia | Rev. | Nível (fonte) | Passivos | Gemas | Itens | Linhas de item não lidas | Full DPS | Vida |
+    |---|---|---|---|---|---|---|---|---|
+    | 1º (ato 1) | r1 | 16 (passivos) | 17 | 13 | 12 | 0 de 22 | 91,3 | 277 |
+    | 2º (ato 2) | r2 | 33 (passivos) | 39 | 16 | 12 | 0 de 41 | 842,5 | 528 |
+    | 3º (ato 3) | r3 | 43 (passivos) | 54 | 25 | 14 | 1 de 44 | 2.154,3 | 700 |
+    | 4º (ato 4) | r4 | 54 (passivos) | 70 | 23 | 14 | 1 de 50 | 10.252,2 | 976 |
+    | 5º (atos 5 e 6) | r5 | 61 (passivos) | 82 | 29 | 14 | 1 de 55 | 16.346,8 | 1.066 |
+    | 6º | r6 | 70 (nome; 71 pelos passivos) | 105 | 38 | 13 | 1 de 62 | 17.453,9 | 1.408 |
+    | 7º | r7 | 75 (nome; 74) | 110 | 31 | 13 | 2 de 65 | 22.866,4 | 1.692 |
+    | 8º | r8 | 85 (nome; 86) | 137 | 45 | 13 | 2 de 65 | 35.922,8 | 1.905 |
+    | 9º | r9 | 90 (nome; 91) | 135 | 48 | 14 | 4 de 69 | 45.729,5 | 2.008 |
+
+  - A skill principal saiu a mesma nos 9 estágios, pela regra do maior dano.
+  - Nos quatro estágios com nível no nome, a estimativa pelos passivos ficou a 1 nível do nome. É o que sustenta
+    usar essa estimativa nos outros cinco.
+  - **PoB2 0.26.0 (a cópia do dono):** os mesmos 9 estágios. De fora, só os 7 ids de recompensa de quest dos
+    6º, 7º e 8º estágios (item 12).
+  - `list_build_stages` com nível 47 respondeu o 3º estágio (r3) e, como próximo, o 4º (r4), e `compare_builds`
+    entre as duas revisões funcionou.
+- **Não verificado, ou limite conhecido:**
+  - **Resistências.** O PoB2 aplica a penalidade de resistência de fim de jogo em qualquer nível, e os estágios da
+    campanha aparecem com resistência negativa. O app não mexe nisso: é o número do PoB2 para a configuração padrão.
+  - **Atributos.** A regra do item 4 é uma hipótese declarada. O guia pode ter escolhido outra distribuição.
+  - **Joias.** O arquivo não leva joias. Soquete de joia alocado entra vazio (`JEWELS_NOT_IN_FILE`).
+  - **Passivos por conjunto de arma.** Entram no conjunto que o arquivo diz (`WEAPON_SET_PASSIVES`). A troca de
+    conjunto durante a luta não é simulada além do que o PoB2 já faz.
+  - **Linhas de item não lidas** ficam fora dos números. Na amostra foram linhas de charme e uma linha de elmo.
+  - **Valores de único** são os padrão do PoB2, não os do item do jogador.
+  - **Arquivo de outra árvore.** Só foi testado com ids inventados. Não havia um `.build` real de uma versão antiga
+    do jogo para conferir.
+  - **A tela dentro do Electron** não foi aberta: as capturas usaram `npm run ui:dev` no navegador, com a ponte
+    simulada. O app empacotado não foi aberto.
+- **Testes (observado, 2026-12-22):** fixtures inventadas, e nenhum dado do jogo, do PoB2 ou da amostra no
+  repositório.
+  - `test:copilot-core`: 8 casos novos (54 no total). Leitor do `.build`, leitor do `.zip` montado no próprio teste
+    (caminho com `..`, entrada criptografada, método desconhecido, CRC errado, tamanho declarado falso, limites),
+    relatório, motor com PoB2 simulado (estágios em ordem, nível dado, recusas, nenhum pedido de rede),
+    ferramentas `import_build` e `list_build_stages`, e a frase do Mobalytics sem PoB.
+  - `test:copilot-plan-engine`: 2 casos novos com o PoB2 real (18 no total, no 0.26.0 e no 0.27.0). O arquivo que
+    o exportador do PoB2 escreve é importado de volta, e os ids vêm do PoB2 na hora do teste. Entram todos os
+    passivos, gemas e itens; os ids inventados (passivo, gema, único, slot e linha de modificador) saem em
+    `left_out` e `unverified`. Também: nível dado, `spare_attribute`, arquivo de outra árvore e arquivo sem classe.
+  - `test:copilot-ui`: um caso novo com a frase da tela para cada `reason` de importação, nos dois idiomas.
+  - Também passaram: `test:copilot-engine` (15), `-lab-engine` (30) e `-scenarios-engine` (20) no PoB2 0.26.0,
+    `test:copilot-agent` (55), `-host` (17), `-plan` (21), `-knowledge` (35), `test:security` (18),
+    `test:follow-import`, `check:ipc`, `check:i18n`, `ui:lint`, `tsc` e `npm run build`.
+  - `docs/copiloto/ferramentas-referencia.md` foi gerada de novo com o PoB2 0.26.0 (83 ferramentas).

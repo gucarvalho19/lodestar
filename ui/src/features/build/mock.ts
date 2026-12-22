@@ -2,7 +2,9 @@
 // skills, items, leagues, prices and every number. Only the three currency units the screen offers by name (Divine,
 // Exalted and Chaos Orb) keep their names, because the conversion screen asks for them. Not game data; keep it so.
 import { registerMockTools, type MockTool, type MockToolContext } from '@/lib/bridge-mock';
+import type { ErrorDetails } from '@ipc/copilot';
 import type { Args } from '@/lib/bridge';
+import type { PlannerImport, PlannerStage } from './types';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const now = () => new Date().toISOString();
@@ -13,7 +15,7 @@ const ASSUMPTIONS = {
   enemy: { enemyIsBoss: 'None', enemyLevel: 82, enemyFireResist: 40, enemyColdResist: 40, enemyLightningResist: 40, enemyChaosResist: 20 },
   note: 'Simulated preset.',
 };
-const fail = (code: string, error: string, details?: { reason?: string }) => ({ code, error, details });
+const fail = (code: string, error: string, details?: ErrorDetails) => ({ code, error, details });
 const ref = (ctx: MockToolContext) => {
   if (!ctx.build) throw fail('NO_BUILD_LOADED', 'No active build.');
   return { id: ctx.build.id, name: ctx.build.name, revision: ctx.build.revision };
@@ -232,15 +234,88 @@ const MOCK_CLASSES = [
   { id: 3, name: 'Andarilha', ascendancies: ['Caçadora de Espinhos'] },
 ];
 
+/**
+ * An invented Build Planner import (D39): three stages of a made-up guide, with something left out, a line PoB2 did
+ * not read and what the conversion supposed, so the report can be seen without the engine. No game data.
+ */
+function mockPlannerImport(archive: string | null, fileCount: number): PlannerImport {
+  const stage = (index: number, label: string, level: number, source: 'name' | 'passives', dps: number, life: number, more: Partial<PlannerStage> = {}): PlannerStage => ({
+    index,
+    label,
+    revision: `r${index}`,
+    current: index === 3,
+    name: `${label} - Espinhos de Teste`,
+    file: `${label}.build`,
+    class: 'Andarilha',
+    ascendancy: 'Caçadora de Espinhos',
+    level: { value: level, source, inferred: true, by_passives: level + (source === 'name' ? 1 : 0), by_name: source === 'name' ? level : null },
+    counts: { passives: { listed: 10 * index, in: 10 * index, left_out: 0 }, gems: { listed: 4 * index, in: 4 * index, left_out: 0, groups: index + 1 }, items: { listed: 9, in: 9, left_out: 0 }, item_mods: { listed: 12 * index, unverified: 0 } },
+    main_skill: { group: 1, skill: 'Flecha de Espinho', source: 'highest_dps' },
+    left_out: [],
+    unverified: [],
+    notes: [
+      source === 'name' ? { code: 'LEVEL_INFERRED', level, source, by_passives: level + 1, by_name: level } : { code: 'LEVEL_INFERRED', level, source, by_passives: level },
+      { code: 'GEM_LEVELS_DEFAULT', gems: 4 * index, level },
+      { code: 'ATTRIBUTES_ASSIGNED', str: 1, dex: 2 * index, int: 0, rule: 'requirements' },
+      { code: 'MAIN_SKILL_INFERRED', skill: 'Flecha de Espinho', group: 1, source: 'highest_dps' },
+    ],
+    summary: { class: 'Andarilha', ascendancy: 'Caçadora de Espinhos', level, main_skill: 'Flecha de Espinho', primary_dps: { field: 'FullDPS', value: dps, confidence: 'high' }, life },
+    ...more,
+  });
+  return {
+    format: 'poe2-build-planner',
+    author: 'autora-de-teste',
+    link: 'https://guias.invalid/espinhos-de-teste',
+    ...(archive ? { archive: { name: archive, entries: fileCount + 1 } } : {}),
+    stages: [
+      stage(1, 'Ato 1', 14, 'passives', 96.4, 310),
+      stage(2, 'Ato 3', 41, 'passives', 2180, 742, { notes: [{ code: 'LEVEL_INFERRED', level: 41, source: 'passives', by_passives: 41 }, { code: 'ATTRIBUTES_UNASSIGNED', nodes: 2 }, { code: 'ITEM_RARITY_INFERRED', items: 9 }] }),
+      stage(3, 'Nível 80', 80, 'name', 31450, 1986, {
+        counts: { passives: { listed: 96, in: 94, left_out: 2 }, gems: { listed: 24, in: 23, left_out: 1, groups: 7 }, items: { listed: 10, in: 9, left_out: 1 }, item_mods: { listed: 41, unverified: 2 } },
+        left_out: [
+          { kind: 'passive', code: 'UNKNOWN_PASSIVE', id: 'teste_passivo_novo_1' },
+          { kind: 'passive', code: 'NOT_CONNECTED', id: 'teste_passivo_solto', name: 'Passo Firme' },
+          { kind: 'gem', code: 'UNKNOWN_GEM', id: 'Metadata/Teste/GemaQueNaoExiste', role: 'support', of: 'Flecha de Espinho' },
+          { kind: 'item', code: 'UNKNOWN_UNIQUE', inventory_id: 'Amulet1', unique_name: 'Amuleto de Teste' },
+        ],
+        unverified: [
+          { kind: 'item_mod', slot: 'Charm 1', item: 'Amuleto simples', line: 'Efeito inventado que o motor não lê', reason: 'NOT_RECOGNIZED' },
+          { kind: 'item_mod', slot: 'Helmet', item: 'Elmo simples', line: '+10 de Vida e algo que o motor não lê', reason: 'PARTLY_RECOGNIZED', unparsed: 'e algo que o motor não lê' },
+        ],
+      }),
+    ],
+    files_left_out: archive ? [{ name: 'leia-me.txt', reason: 'zip-entry-not-accepted' }] : [],
+  };
+}
+
 // ---- the tools ----------------------------------------------------------------------------------------------------
 const TOOLS: Record<string, MockTool> = {
   async import_build(args) {
     const input = String(args.input ?? '').trim();
     await wait(1_600);
+    // A Build Planner file (.build), several of them, or a .zip of them (D39).
+    const files = Array.isArray(args.files) ? args.files.length : 0;
+    if (files || args.zip_base64 || input.startsWith('{')) {
+      if (input.startsWith('{') && !/"passives"|"skills"|"inventory_slots"/.test(input)) throw fail('IMPORT_FAILED', 'The JSON is not a Build Planner (.build) file.', { reason: 'planner-not-a-build', file: '' });
+      const planner = mockPlannerImport(args.zip_base64 ? String(args.file_name || 'guia.zip') : null, files || 3);
+      if (!args.zip_base64 && files <= 1) planner.stages = planner.stages.slice(2).map((st) => ({ ...st, index: 1, revision: 'r1' }));
+      return {
+        build: { id: 'mock-veu', name: String(args.name || 'Espinhos de Teste'), revision: planner.stages[planner.stages.length - 1]!.revision },
+        import_outcome: 'created',
+        validated: true,
+        summary: planner.stages[planner.stages.length - 1]!.summary ?? undefined,
+        planner,
+        warnings: [],
+        source: SOURCE,
+        as_of: now(),
+      };
+    }
     if (input.length < 10) throw fail('INVALID_ARGS', 'input: must NOT have fewer than 10 characters');
-    if (/maxroll/i.test(input)) throw fail('IMPORT_FAILED', 'Esse guia não tem um link do Path of Building para importar. Abra o guia e siga por lá.');
+    if (/maxroll/i.test(input)) throw fail('IMPORT_FAILED', 'This link has no Path of Building for the app to calculate.', { reason: 'no-pob', kind: 'maxroll-guide' });
     if (/poe\.ninja\//i.test(input)) throw fail('IMPORT_FAILED', 'poe.ninja links are not imported: ask for the PoB code.', { reason: 'ninja-link' });
-    if (/^https?:\/\//i.test(input) && !/pobb\.in/i.test(input)) throw fail('IMPORT_FAILED', 'Esse link não é de um site aceito. Use pobb.in, Maxroll, Mobalytics, PoE Vault, poe2db, pastebin ou rentry, ou cole o código do PoB.');
+    if (/mobalytics\.gg\/.*\/profile\//i.test(input)) throw fail('IMPORT_FAILED', "This Mobalytics build has no Path of Building. Its page lets you download the game's Build Planner file.", { reason: 'no-pob', kind: 'mobalytics-profile', planner_file: true });
+    if (/^https?:\/\//i.test(input) && !/pobb\.in/i.test(input)) throw fail('IMPORT_FAILED', 'This link is not from a site the app imports.', { reason: 'unsupported' });
+    if (!/^https?:\/\//i.test(input) && /\s/.test(input) && !input.startsWith('<')) throw fail('IMPORT_FAILED', 'This is not a build the app reads (unsupported).', { reason: 'unsupported-input' });
     const link = /^https?:\/\//i.test(input);
     return {
       build: { id: 'mock-veu', name: 'Véu de Espinhos', revision: 'r1' },

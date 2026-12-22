@@ -153,7 +153,7 @@ function createBuildStore({ store, now = () => new Date() } = {}) {
   }
 
   /** `id` and `upstream` are given for a build that lives in an outside register (engine/build-source.cjs). */
-  function create({ xml, name, info = {}, source = {}, id: wantedId, upstream, label = 'import', reason = 'import' }) {
+  function create({ xml, name, info = {}, source = {}, id: wantedId, upstream, label = 'import', reason = 'import', extra = null }) {
     const text = String(xml || '');
     if (!text.trim()) throw new CopilotError(CODES.INVALID_ARGS, 'Build XML is empty.');
     const id = wantedId ? checkId(wantedId) : newId(name);
@@ -175,7 +175,7 @@ function createBuildStore({ store, now = () => new Date() } = {}) {
       revisions: [],
       ...(upstream ? { upstream } : {}),
     };
-    revisionEntry(meta, text, { label, reason });
+    revisionEntry(meta, text, { label, reason, extra });
     return writeMeta(meta);
   }
 

@@ -123,6 +123,14 @@ testar) e `integracao-ui.md` (API do host e IPC; partes sobre voz, Upgrader e ja
   `QUEST_REWARDS_NOT_ALLOCATED` em toda resposta; `apply_quest_rewards` mede antes/depois e só grava revisão nova com
   `save`. "E se" e experimentos avisam, não corrigem em memória. Nos testes do motor, importe fixtures por
   `scripts/copilot-fixture-build.mjs` (`fixtureBuild`), que as entrega corrigidas no PoB2 do modelo novo.
+- Arquivo do planejador do jogo (D39, `engine/planner-file.cjs`, `zip-read.cjs`, `planner-import.cjs`, `build-lab.md` §4.7):
+  o `import_build` aceita o `.build` (JSON por ids do jogo), vários deles ou o `.zip`. Quem monta a build é o PoB2
+  (`M.import_build_planner`): nunca escreva tabela de equivalência à mão. Vários arquivos viram uma build, um estágio
+  por revisão da `main` (motivo `stage`, `meta.planner`, `list_build_stages`). O que o arquivo lista e o PoB2 não tem
+  sai em `left_out`, e linha de item não lida em `unverified` ("não verificado"); nível, gemas, atributos e skill
+  principal supostos saem em `notes`. `author` e `link` são só origem: nada é pedido a esse endereço. O `.zip` é lido
+  em memória, só entradas `.build`, com limites. Fixtures inventadas: nenhum `.build` de guia entra no repositório;
+  o teste com PoB2 importa de volta o que o `export_build_planner` escreve.
 - Rodar fora do app (o motor precisa de uma pasta do PoB2): `LODESTAR_POB_PATH=<PoB2> npm run copilot -- stats`
   (`node scripts/copilot.mjs help`), chat `npm run copilot:chat -- --provider claude-code --model sonnet --build
   scripts/fixtures/copilot/builds/ranger-deadeye.xml`, MCP stdio `npm run copilot:mcp`.

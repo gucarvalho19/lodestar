@@ -323,6 +323,138 @@ try {
     console.log(`    nota: PoB2 ${version}, árvore ${d.tree.version}: ${named ? `${d.tree.passive_ids_equal_names} ids iguais ao nome (issue #2728)` : 'ids de jogo'}`);
   });
 
+  // The way back (docs/decisoes.md D39): the file PoB2's own exporter writes is imported again, so every game id in
+  // this test comes from the PoB2 under test at run time and none is in the repository. What is added by hand is invented.
+  await test('import_build of Build Planner files: PoB2 reads back what its exporter wrote and names what it does not have', async () => {
+    const exp = ok(await call('export_build_planner', { build: ids.storm, convert_tree: 'latest', name: 'Nível 80 - Tempestade de Teste' }));
+    if (exp.tree.passive_ids_equal_names > 0) {
+      console.log('    nota: este PoB2 exporta nomes no lugar dos ids da árvore nova (issue #2728); a volta não é testada nele');
+      return;
+    }
+    const before = await stats(ids.storm);
+    const wasActive = ok(await call('list_builds')).active;
+    const source = ok(await call('list_builds')).builds.find((b) => b.id === ids.storm);
+    const file = JSON.parse(exp.content);
+    assert.ok(file.inventory_slots.length >= 2 && file.skills.length > 0, 'the fixture exports items and skills');
+    const [first, second, ...rest] = file.inventory_slots;
+    // An earlier stage of the same guide, with things this PoB2 cannot have: one of each kind, all invented.
+    const early = {
+      ...file,
+      name: 'Nível 60 - Tempestade de Teste',
+      author: 'Autora Inventada',
+      link: 'https://example.invalid/guia/tempestade',
+      passives: [...file.passives, 'lodestar_invented_passive'],
+      skills: [...file.skills, { id: 'Metadata/Items/Gems/SkillGemLodestarInvented', support_skills: ['Metadata/Items/Gems/SupportGemLodestarInvented'] }],
+      inventory_slots: [
+        { inventory_id: first.inventory_id, slot_x: first.slot_x, unique_name: 'Lodestar Invented Unique' },
+        { ...second, additional_text: `${second.additional_text}\n<rgb(136, 136, 255)>{+7 to Lodestar Invented Stat}` },
+        ...rest,
+        { inventory_id: 'LodestarInventedSlot1', slot_x: 0, slot_y: 0, additional_text: 'Coisa Inventada' },
+      ],
+    };
+    const realFetch = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = async () => {
+      fetched++;
+      throw new Error('no request expected');
+    };
+    let imp;
+    try {
+      imp = ok(await timed('import_build_planner_2_stages', () => call('import_build', { files: [{ name: exp.file_name, text: exp.content }, { name: 'cedo.build', text: JSON.stringify(early) }], activate: false })));
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.equal(fetched, 0, "nothing is requested from the file's link");
+    assert.deepEqual([imp.imported.name, imp.imported.class, imp.imported.ascendancy, imp.imported.revision_count, imp.imported.source.kind], ['Tempestade de Teste', source.class, source.ascendancy, 2, 'build-planner']);
+    assert.deepEqual([imp.planner.author, imp.planner.link], ['Autora Inventada', 'https://example.invalid/guia/tempestade']);
+    const [s1, s2] = imp.planner.stages;
+    assert.deepEqual([[s1.label, s1.revision, s1.current, s1.level.value, s1.level.source], [s2.label, s2.revision, s2.current, s2.level.value, s2.level.source]], [['Nível 60', 'r1', false, 60, 'name'], ['Nível 80', 'r2', true, 80, 'name']]);
+    assert.equal(s1.tree_version, exp.tree.latest);
+
+    // Everything the exporter wrote is in the build: no passive, gem or item is lost on the way back.
+    const distinct = new Set(file.passives.map((p) => (typeof p === 'string' ? p : p.id))).size;
+    const gems = file.skills.reduce((n, s) => n + 1 + (s.support_skills || []).length, 0);
+    assert.deepEqual(s2.counts.passives, { listed: distinct, in: distinct, left_out: 0 });
+    assert.deepEqual([s2.counts.gems.listed, s2.counts.gems.in, s2.counts.gems.left_out, s2.counts.gems.groups], [gems, gems, 0, file.skills.length]);
+    assert.deepEqual(s2.counts.items, { listed: file.inventory_slots.length, in: file.inventory_slots.length, left_out: 0 });
+    assert.deepEqual(s2.left_out, []);
+    // The split is PoB2's own count of points, and not every allocated node costs one (an option of an ascendancy choice).
+    const points = s2.passives.main + s2.passives.ascendancy + s2.passives.weapon_set_1 + s2.passives.weapon_set_2;
+    assert.ok(points > 0 && points <= distinct, `${points} points for ${distinct} passives`);
+    assert.ok(s2.level.by_passives > 1 && s2.level.by_passives <= 100, `level by the passive points: ${s2.level.by_passives}`);
+
+    // What this PoB2 does not have is named, with its kind and code; nothing vanishes in silence.
+    assert.deepEqual(
+      s1.left_out.map((x) => [x.kind, x.code, x.id || x.unique_name || x.inventory_id]),
+      [
+        ['passive', 'UNKNOWN_PASSIVE', 'lodestar_invented_passive'],
+        ['gem', 'UNKNOWN_GEM', 'Metadata/Items/Gems/SkillGemLodestarInvented'],
+        ['item', 'UNKNOWN_UNIQUE', 'Lodestar Invented Unique'],
+        ['item', 'UNKNOWN_SLOT', 'LodestarInventedSlot1'],
+      ],
+    );
+    assert.equal(s1.left_out[1].with_supports, 1, 'the support of a skill left out is counted with it');
+    assert.deepEqual([s1.counts.passives.left_out, s1.counts.gems.left_out, s1.counts.items.left_out], [1, 2, 2]);
+    assert.deepEqual([s1.counts.passives.in, s1.counts.gems.in, s1.counts.items.in], [distinct, gems, file.inventory_slots.length - 1]);
+    // A modifier line PoB2 does not read is "not verified": listed, and out of the numbers.
+    const invented = s1.unverified.filter((u) => /Lodestar Invented Stat/.test(u.line));
+    assert.deepEqual(invented.map((u) => [u.kind, u.line, u.reason]), [['item_mod', '+7 to Lodestar Invented Stat', 'NOT_RECOGNIZED']]);
+    assert.equal(s1.counts.item_mods.unverified, s1.unverified.length);
+    assert.ok(imp.warnings.some((w) => w.startsWith('PLANNER_STAGES: 2 stages')), imp.warnings.join('\n'));
+
+    // What the file does not say is said: level, gem levels, attributes, main skill.
+    const codes = s2.notes.map((n) => n.code);
+    for (const code of ['LEVEL_INFERRED', 'MAIN_SKILL_INFERRED']) assert.ok(codes.includes(code), `${code} in ${codes.join(',')}`);
+    assert.equal(codes.includes('GEM_LEVELS_DEFAULT'), file.skills.some((s) => (s.support_skills || []).length > 0), 'the exporter writes the level of a skill, not of its supports');
+    // The numbers of each stage are PoB2's own for that revision.
+    for (const s of [s1, s2]) {
+      const snap = await copilot.engine.snapshot(imp.imported.id, { revision: s.revision, fresh: true });
+      assert.equal(snap.raw.CharacterLevel, s.level.value, `${s.label}: PoB2 calculates at the stage's level`);
+      assert.ok(Math.abs(s.summary.life - snap.raw.Life) < 1, `${s.label}: life ${s.summary.life} is PoB2's ${snap.raw.Life}`);
+      assert.ok(s.summary.life > 0 && s.summary.main_skill, JSON.stringify(s.summary));
+    }
+    console.log(`    nota: ${s2.label}: ${s2.counts.passives.in} passivos, ${s2.counts.gems.in} gemas, ${s2.counts.items.in} itens; ${s2.counts.item_mods.unverified} de ${s2.counts.item_mods.listed} linhas de item não lidas; skill principal ${s2.main_skill.skill} (${s2.main_skill.source})`);
+
+    // The source build and the active build are as they were: the conversion happens on a blank build of the engine.
+    assert.deepEqual(await stats(ids.storm), before);
+    assert.equal(ok(await call('list_builds')).active, wasActive);
+
+    // The stage of a character's level, and the comparison the import is for: the player's build against that stage.
+    const at = ok(await call('list_build_stages', { build: imp.imported.id, level: 70, numbers: true }));
+    assert.deepEqual([at.at.revision, at.at.level, at.next.revision, at.stages.map((s) => s.summary.level)], ['r1', 60, 'r2', [60, 80]]);
+    const cmp = ok(await call('compare_builds', { a: { build: ids.storm }, b: { build: imp.imported.id, revision: at.at.revision } }));
+    assert.deepEqual([cmp.a.build.id, cmp.b.build.id, cmp.b.build.revision], [ids.storm, imp.imported.id, 'r1']);
+  });
+
+  await test('import_build of one Build Planner file: the level the player gives, the spare attribute, and a file of another tree', async () => {
+    const exp = ok(await call('export_build_planner', { build: ids.storm, convert_tree: 'latest', name: 'Tempestade de Teste' }));
+    if (exp.tree.passive_ids_equal_names > 0) return;
+    const wasActive = ok(await call('list_builds')).active;
+    const plain = ok(await call('import_build', { input: exp.content, activate: false })).planner.stages[0];
+    assert.deepEqual([plain.level.source, plain.level.value, plain.level.by_name], ['passives', plain.level.by_passives, null], 'no level in the name: the passive points say it');
+    const given = ok(await timed('import_build_planner_1_file', () => call('import_build', { input: exp.content, level: 92, spare_attribute: 'int', activate: false })));
+    const st = given.planner.stages[0];
+    assert.deepEqual([given.imported.revision_count, given.planner.stages.length, st.level.value, st.level.source, st.level.inferred], [1, 1, 92, 'given', false]);
+    assert.ok(!st.notes.some((n) => n.code === 'LEVEL_INFERRED' || n.code === 'ATTRIBUTES_UNASSIGNED'), JSON.stringify(st.notes));
+    const attrs = st.notes.find((n) => n.code === 'ATTRIBUTES_ASSIGNED');
+    const plainAttrs = plain.notes.find((n) => n.code === 'ATTRIBUTES_ASSIGNED') || { str: 0, dex: 0, int: 0 };
+    const left = plain.notes.find((n) => n.code === 'ATTRIBUTES_UNASSIGNED')?.nodes || 0;
+    if (attrs || left) {
+      assert.deepEqual([attrs.rule, attrs.spare], ['requirements_then_spare', 'int']);
+      assert.ok(attrs.int >= plainAttrs.int + (left ? 1 : 0), `spare attribute nodes went to intelligence: ${JSON.stringify([attrs, plainAttrs, left])}`);
+    }
+    assert.equal(ok(await call('list_builds')).active, wasActive);
+
+    // Passives that are not in this PoB2's tree: the file is of another tree, and half a build is not imported.
+    const count = ok(await call('list_builds')).builds.length;
+    const file = JSON.parse(exp.content);
+    const other = await call('import_build', { input: JSON.stringify({ ...file, passives: Array.from({ length: 12 }, (_, i) => `lodestar_invented_${i}`) }) });
+    assert.deepEqual([other.ok, other.code, other.details?.reason, other.details?.passives], [false, CODES.IMPORT_FAILED, 'planner-mostly-unresolved', { listed: 12, in: 0, left_out: 12 }]);
+    const noClass = await call('import_build', { input: JSON.stringify({ name: 'Sem classe', passives: ['lodestar_invented_1'], skills: [], inventory_slots: [] }) });
+    assert.deepEqual([noClass.ok, noClass.code, noClass.details?.reason], [false, CODES.IMPORT_FAILED, 'planner-no-class']);
+    assert.equal(ok(await call('list_builds')).builds.length, count, 'a refused file saves nothing');
+  });
+
   await test('save_build_planner_file: confirmation, conflict and overwrite with backup', async () => {
     const dir = path.join(TMP, 'BuildPlanner');
     fs.mkdirSync(dir);

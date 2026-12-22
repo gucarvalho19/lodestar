@@ -21,6 +21,8 @@ const { createSourceLink, migratedIds, contentHash } = require('./build-source.c
 const xmlUtil = require('./xml.cjs');
 const quest = require('./quest-rewards.cjs');
 const fullDps = require('./full-dps.cjs');
+const plannerFile = require('./planner-file.cjs');
+const plannerImport = require('./planner-import.cjs');
 const skillGroups = require('./skill-groups.cjs');
 const changeRows = require('./change-rows.cjs');
 const metrics = require('./metrics.cjs');
@@ -54,6 +56,9 @@ function briefMeta(meta) {
     ascendancy: meta.ascendancy,
     level: meta.level,
     source: meta.source,
+    // A build that came from the game's Build Planner file(s): where it says it is from (shown, never requested) and
+    // its stages, each one a revision (D39).
+    ...(meta.planner ? { planner: { author: meta.planner.author || null, link: meta.planner.link || null, stages: (meta.planner.stages || []).map((s) => ({ index: s.index, revision: s.revision, label: s.label, level: s.level })) } } : {}),
     current_revision: meta.current_revision,
     current_branch: meta.current_branch || 'main',
     branch_count: meta.branches ? Object.keys(meta.branches).length : 1,
@@ -541,7 +546,7 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
    */
   function legacyOf(meta, a) {
     if (a.evidence !== 'no_quest_nodes') return true;
-    if (meta.source?.kind === 'created') return false;
+    if (meta.source?.kind === 'created' || meta.source?.kind === 'build-planner') return false;
     return !(meta.revisions || []).some((r) => r.reason === 'quest_rewards');
   }
 
@@ -614,8 +619,12 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     const { classifyInput } = require('../../follow/import-input.cjs');
     const target = classifyInput(input);
     if (target.error) {
-      const sites = typeof importer === 'function' ? 'pobb.in / Mobalytics / PoE Vault / poe2db / pastebin / rentry' : 'pobb.in / poe2db / pastebin / rentry';
-      throw new CopilotError(CODES.IMPORT_FAILED, `Unsupported build input (${target.error}). Use a PoB2 code, PoB2 XML or a ${sites} link.`);
+      const sites = typeof importer === 'function' ? ['pobb.in', 'mobalytics', 'poevault', 'poe2db', 'pastebin', 'rentry'] : ['pobb.in', 'poe2db', 'pastebin', 'rentry'];
+      throw new CopilotError(
+        CODES.IMPORT_FAILED,
+        `This is not a build the app reads (${target.error}). It reads a PoB2 code, PoB2 XML, a Build Planner file of the game (.build, or a .zip of them) or a link from ${sites.join(', ')}.`,
+        { reason: 'unsupported-input', input_error: target.error, accepts: ['pob-code', 'pob-xml', 'build-planner-file', 'build-planner-zip', 'link'], link_sites: sites },
+      );
     }
     // poe.ninja keeps its character and Path of Building endpoints for its own site ("not available for third-party use",
     // https://poe.ninja/docs/api; docs/decisoes.md D24): refused before any request, the player pastes the PoB code instead.
@@ -764,9 +773,172 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     return { build: briefMeta(meta), snapshot: snap, warnings, outcome };
   }
 
-  async function importBuildUnlocked({ input, name, activate = true } = {}) {
+  async function importBuildUnlocked({ input, name, activate = true, files, level, className, spareAttribute, archive } = {}) {
+    if (Array.isArray(files) && files.length) return importPlannerUnlocked({ files, name, level, className, spareAttribute, activate, archive });
+    if (archive) throw new CopilotError(CODES.IMPORT_FAILED, 'The archive has no Build Planner (.build) file.', { reason: 'planner-no-files', archive: archive.name || null, files_left_out: archive.skipped || [] });
+    // A JSON object is the game's Build Planner file: a PoB2 code is base64 and PoB2 XML starts with "<".
+    if (plannerFile.looksLikePlannerText(input)) return importPlannerUnlocked({ files: [{ name: '', text: input }], name, level, className, spareAttribute, activate });
     const fetched = await fetchBuildText(input);
     return storeNewBuildUnlocked({ fetched, xml: xmlFromText(fetched.text), name, activate });
+  }
+
+  /** An engine refusal of import_build_planner as the import error the screen translates (code + fields, D21). */
+  function plannerError(err, parsed, pob) {
+    const code = err?.details?.engine_code;
+    const more = err?.details?.engine_details || {};
+    const base = { file: parsed.file_name || null, name: parsed.name || null, pob_version: pob.version || null };
+    if (code === 'PLANNER_NO_PASSIVE_IDS') return new CopilotError(CODES.IMPORT_FAILED, err.message, { reason: 'planner-no-passive-ids', ...base, ...more });
+    if (code === 'PLANNER_NO_CLASS') return new CopilotError(CODES.IMPORT_FAILED, err.message, { reason: 'planner-no-class', ...base, ...more });
+    if (code === 'UNKNOWN_CLASS') return new CopilotError(CODES.INVALID_ARGS, err.message, { reason: 'unknown-class', ...base, ...more });
+    return err;
+  }
+
+  /**
+   * The game's Build Planner files (.build) become ONE build (docs/decisoes.md D39). PoB2 itself assembles each file
+   * (copilot_bridge.lua import_build_planner: class, passives, gems, items by the game ids of its own data) and writes
+   * the XML; here each file is a stage and each stage a revision of the main line, from the earliest to the most
+   * advanced, which is the current one. What a file lists and PoB2 does not have is reported per stage
+   * (planner-import.cjs), never dropped in silence. Nothing is requested from the file's link.
+   */
+  async function importPlannerUnlocked({ files, name, level, className, spareAttribute, activate = true, archive = null }) {
+    if (link) throw new CopilotError(CODES.UNAVAILABLE, "Build Planner files are imported only into the app's own build register.", { reason: 'planner-build-source' });
+    const filesLeftOut = [...(archive?.skipped || [])];
+    const fileLabel = (f) => String(f?.name || '').replace(/^.*[\\/]/, '').slice(0, 160);
+    const list = files.slice(0, plannerFile.MAX_FILES);
+    for (const f of files.slice(plannerFile.MAX_FILES)) filesLeftOut.push({ name: fileLabel(f), reason: 'too-many-files' });
+    const wantedLevel = level === undefined || level === null || level === '' ? null : Number(level);
+    if (wantedLevel !== null && (!Number.isInteger(wantedLevel) || wantedLevel < 1 || wantedLevel > 100)) throw new CopilotError(CODES.INVALID_ARGS, 'level must be a character level from 1 to 100.', { reason: 'planner-level' });
+    if (wantedLevel !== null && list.length > 1) throw new CopilotError(CODES.INVALID_ARGS, 'level applies to one Build Planner file; with several files each stage keeps the level of its own name or passive points.', { reason: 'planner-level-many' });
+
+    const single = list.length === 1;
+    let firstError = null;
+    const parsed = [];
+    for (const f of list) {
+      try {
+        parsed.push(plannerFile.parsePlannerFile(f?.text, { fileName: f?.name }));
+      } catch (err) {
+        if (!isCopilotError(err) || single) throw err;
+        firstError = firstError || err;
+        filesLeftOut.push({ name: fileLabel(f), reason: err.details?.reason || 'planner-not-a-build' });
+      }
+    }
+    if (!parsed.length) throw firstError || new CopilotError(CODES.IMPORT_FAILED, 'There is no Build Planner (.build) file to import.', { reason: 'planner-no-files', files_left_out: filesLeftOut });
+
+    const pob = resolvePobPath();
+    const stages = [];
+    try {
+      for (const p of parsed) {
+        const params = { file: p.file, ...(wantedLevel ? { level: wantedLevel } : {}), ...(p.name_level ? { name_level: p.name_level } : {}), ...(className ? { class: String(className) } : {}), ...(spareAttribute ? { spare_attribute: String(spareAttribute) } : {}) };
+        let failure = null;
+        let made = null;
+        try {
+          made = (await hostCall('copilot_blank', { pob_path: pob.path, method: 'import_build_planner', params })).result;
+        } catch (err) {
+          failure = plannerError(err, p, pob);
+          // Only a refusal of this file lets the other stages go on; an engine that is down stops the import.
+          if (failure === err || failure.code === CODES.INVALID_ARGS) throw failure;
+        }
+        const report = made ? plannerImport.reportOf(p, made) : null;
+        if (report && plannerImport.mostlyUnresolved(report)) {
+          failure = new CopilotError(CODES.IMPORT_FAILED, `Only ${report.counts.passives.in} of the ${report.counts.passives.listed} passives of this Build Planner file exist in the passive tree of PoB2 ${pob.version || '?'}: the file is from another version of the game's tree, so nothing was imported.`, {
+            reason: 'planner-mostly-unresolved',
+            file: p.file_name || null,
+            name: p.name || null,
+            passives: report.counts.passives,
+            pob_version: pob.version || null,
+            tree_version: report.tree_version,
+          });
+        }
+        if (failure) {
+          if (single) throw failure;
+          firstError = firstError || failure;
+          filesLeftOut.push({ name: p.file_name || p.name, reason: failure.details?.reason || 'planner-not-a-build' });
+          continue;
+        }
+        stages.push({ parsed: p, made, report });
+      }
+    } finally {
+      // The host built other builds in between: no snapshot it holds is of a saved revision.
+      snapshotCache.clear();
+    }
+    if (!stages.length) throw firstError || new CopilotError(CODES.IMPORT_FAILED, 'No Build Planner file could be imported.', { reason: 'planner-no-files', files_left_out: filesLeftOut });
+
+    // Earliest stage first, the most advanced last (it becomes the current revision).
+    stages.sort((a, b) => a.report.level.value - b.report.level.value || a.report.counts.passives.in - b.report.counts.passives.in);
+    const last = stages[stages.length - 1];
+    const staged = stages.length > 1;
+    const shared = plannerFile.commonName(stages.map((s) => s.parsed.name));
+    const given = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const buildName = (given || shared || last.parsed.name || `${last.report.ascendancy || last.report.class} ${last.report.level.value}`).slice(0, 120);
+    const origin = (key) => last.parsed[key] || stages.map((s) => s.parsed[key]).find(Boolean) || '';
+
+    let meta = null;
+    try {
+      stages.forEach((s, i) => {
+        const xml = xmlFromText(s.made.xml);
+        const info = infoFromXml(xml);
+        s.index = i + 1;
+        s.label = (plannerFile.stageLabel(s.parsed.name, shared) || s.parsed.file_name || `${s.report.level.value}`).slice(0, 80);
+        const extra = fullDps.withMarks({ stage: { index: s.index, label: s.label, name: s.parsed.name, file: s.parsed.file_name || null, level: s.report.level.value, level_source: s.report.level.source } }, s.made.full_dps_marks);
+        const rev = { label: staged ? s.label : 'import', reason: staged ? 'stage' : 'import', extra };
+        meta = meta ? builds.addRevision(meta.id, xml, { ...rev, info }).meta : builds.create({ xml, name: buildName, info, source: { kind: 'build-planner' }, ...rev });
+        s.revision = meta.current_revision;
+      });
+      meta = builds.patch(meta.id, {
+        planner: {
+          format: plannerFile.FORMAT,
+          author: origin('author'),
+          link: origin('link'),
+          ...(archive?.name ? { archive: archive.name } : {}),
+          stages: stages.map((s) => ({ index: s.index, revision: s.revision, label: s.label, name: s.parsed.name, file: s.parsed.file_name || null, level: s.report.level.value, level_source: s.report.level.source })),
+        },
+      });
+      for (const s of stages) s.snapshot = await snapshotUnlocked(meta.id, { revision: s.revision });
+    } catch (err) {
+      if (meta) builds.remove(meta.id);
+      if (err?.code === CODES.POB_NOT_CONFIGURED) throw err;
+      throw new CopilotError(CODES.IMPORT_FAILED, `PoB2 could not load the build made from the Build Planner file: ${err?.message || err}`, { reason: 'planner-load-failed', engine: err?.details || null });
+    }
+    if (activate) writeConfig({ active: { build_id: meta.id, set_at: iso(now()) } });
+
+    const warnings = plannerImport.warningsOf(last.report);
+    if (staged) warnings.unshift(`PLANNER_STAGES: ${stages.length} stages were imported as revisions ${stages[0].revision} to ${last.revision} of this one build, from the earliest to the most advanced (the current one); list_build_stages shows them and every tool takes a stage's revision.`);
+    if (filesLeftOut.length) warnings.push(`PLANNER_FILES_LEFT_OUT: ${filesLeftOut.length} files were not imported (planner.files_left_out says why)`);
+    return {
+      build: briefMeta(builds.get(meta.id)),
+      snapshot: last.snapshot,
+      warnings,
+      outcome: 'created',
+      planner: {
+        format: plannerFile.FORMAT,
+        author: origin('author') || null,
+        link: origin('link') || null,
+        ...(archive ? { archive: { name: archive.name || null, entries: archive.listed ?? null } } : {}),
+        stages: stages.map((s) => ({ index: s.index, label: s.label, revision: s.revision, current: s === last, ...s.report })),
+        files_left_out: filesLeftOut,
+      },
+      // For the caller's own headline numbers of each stage (not part of the answer as it is).
+      stage_snapshots: stages.map((s) => s.snapshot),
+    };
+  }
+
+  /**
+   * The stages of a build that came from Build Planner files, in order, and the one a character of `level` is at:
+   * the last stage whose level is not above it (the first one when the character is below all of them).
+   */
+  function buildStages(ref, { level } = {}) {
+    const { meta } = resolveBuild(ref);
+    const known = new Set(meta.revisions.map((r) => r.id));
+    const stages = (meta.planner?.stages || []).filter((s) => known.has(s.revision)).map((s) => ({ ...s, current: s.revision === meta.current_revision }));
+    const lv = Number(level);
+    let at = null;
+    let next = null;
+    if (stages.length && Number.isFinite(lv) && lv >= 1) {
+      const reached = stages.filter((s) => s.level <= lv);
+      at = reached.length ? reached[reached.length - 1] : stages[0];
+      next = stages[stages.indexOf(at) + 1] || null;
+    }
+    return { build: briefMeta(meta), planner: meta.planner ? { format: meta.planner.format, author: meta.planner.author || null, link: meta.planner.link || null } : null, stages, ...(at ? { at: { index: at.index, revision: at.revision, label: at.label, level: at.level, below_first: lv < stages[0].level }, next: next ? { index: next.index, revision: next.revision, label: next.label, level: next.level } : null } : {}) };
   }
 
   /** A build XML becomes a build of the register (r1): the same path for an import and for a build made from scratch. */
@@ -883,6 +1055,9 @@ function createEngine({ dataDir, pobPath, log = () => {}, store, worker, importe
     },
 
     importBuild: (opts) => exclusive(() => importBuildUnlocked(opts)),
+
+    /** Stages of a build imported from the game's Build Planner files (D39); no engine call. */
+    buildStages,
 
     /** Classes and ascendancies of this PoB2's newest passive tree (read once per PoB2 version). */
     listClasses: () =>

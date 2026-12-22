@@ -75,7 +75,7 @@ const t = await run('import_build', { input: titanXml, activate: false });
 ids.titan = t.data?.build?.id;
 const d = await run('import_build', { input: deadeyeXml, activate: true });
 ids.deadeye = d.data?.build?.id;
-examples.import_build = { args: { input: '<XML ou código do PoB2, ou link pobb.in/mobalytics/poe-vault>', activate: true }, res: d };
+examples.import_build = { args: { input: '<XML ou código do PoB2, link pobb.in/mobalytics/poe-vault, ou o texto de um arquivo .build do planejador do jogo>', activate: true }, res: d };
 await run('list_builds', {});
 await run('load_build', { build: ids.deadeye });
 await run('get_engine_status', {});
@@ -149,6 +149,13 @@ const exp = await run('export_build_planner', { build: ids.titan, plan: planId, 
 const plannerDir = path.join(dir, 'BuildPlanner');
 fs.mkdirSync(plannerDir, { recursive: true });
 await run('save_build_planner_file', { content: exp.data?.content || '{}', file_name: 'Titan.build', directory: plannerDir, confirm: true });
+// The way back (docs/decisoes.md D39): the file PoB2's exporter writes for its newest tree, imported as two stages of
+// one build (the same file under two names), so list_build_stages has stages to show.
+const latest = await tb.call('export_build_planner', { build: ids.titan, convert_tree: 'latest' });
+const stageFiles = ['Nível 40', 'Nível 80'].map((stage) => ({ name: `${stage} - Titan de exemplo.build`, text: JSON.stringify({ ...JSON.parse(latest.data?.content || '{}'), name: `${stage} - Titan de exemplo` }) }));
+const staged = await tb.call('import_build', { files: stageFiles, activate: false });
+if (!staged.ok) console.error(`  import_build (.build): ${staged.code} ${staged.error}`);
+await run('list_build_stages', { build: staged.data?.imported?.id, level: 50 });
 // Player notes (in the throwaway folder; the Deadeye is the active build).
 await run('add_note', { scope: 'player', text: 'Joga SSF; não gosta de builds de minion' });
 const buildNote = await run('add_note', { scope: 'build', text: 'Objetivo: mapas T15 com Lightning Arrow' });

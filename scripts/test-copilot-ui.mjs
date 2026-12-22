@@ -28,7 +28,7 @@ const { markdown, inline } = await import('../ui/src/features/agent/markdown-par
 const { externalUrl, resultSummary, sourceName, errorText, counted, when } = await import('../ui/src/features/agent/summary.ts');
 const { turnView } = await import('../ui/src/features/agent/segments.ts');
 const { turnEndWaiter, isTurnEnd } = await import('../ui/src/features/agent/turn-end.ts');
-const { warningText, issueText } = await import('../ui/src/features/build/engine-text.ts');
+const { warningText, issueText, toolErrorText } = await import('../ui/src/features/build/engine-text.ts');
 const { formatNumber } = await import('../ui/src/lib/format.ts');
 
 assert.deepEqual(
@@ -204,6 +204,39 @@ assert.match(warningText(pt.t, pt.locale, warning), /frio cai de 75% para 66%/);
 assert.match(warningText(en.t, en.locale, warning), /drops from 75% to 66%/);
 assert.equal(warningText(pt.t, pt.locale, 'OTHER: unknown'), 'OTHER: unknown');
 assert.equal(issueText(pt.t, pt.locale, { code: 'OTHER', message: 'original' }), 'original');
+// Import refusals (D39, D21): the backend sends a reason and fields, and the screen writes the sentence in the player's
+// language. It says what the app accepts, and no sentence names a screen or a product name the app no longer has.
+{
+  const BACKEND = 'Unsupported build input (unsupported).';
+  const said = (lang, details, code = 'IMPORT_FAILED') => toolErrorText(lang.t, code, BACKEND, details);
+  assert.match(said(pt, { reason: 'unsupported-input' }), /^Isso não é uma build que o app lê\. Ele aceita o código ou o XML do Path of Building 2, o arquivo do planejador do jogo \(\.build, ou um \.zip com vários\) e links de /);
+  assert.match(said(en, { reason: 'unsupported-input' }), /^This is not a build the app reads\. It takes a Path of Building 2 code or XML, the game planner file \(\.build, or a \.zip of several\)/);
+  // A Mobalytics page without a PoB: the player can download the game planner file there and import it here.
+  for (const kind of ['mobalytics-profile', 'mobalytics-build']) {
+    assert.match(said(pt, { reason: 'no-pob', kind, planner_file: true }), /baixe o arquivo do planejador do jogo \(\.build, ou o \.zip com os estágios\) e importe esse arquivo aqui/, kind);
+    assert.match(said(en, { reason: 'no-pob', kind, planner_file: true }), /download the game planner file .* and import that file here/, kind);
+  }
+  assert.match(said(pt, { reason: 'no-pob', kind: 'poevault-guide' }), /^Essa página não traz um Path of Building/);
+  assert.equal(said(pt, { reason: 'ninja-link', kind: 'ninja-character' }), buildText.PT['err.NINJA_LINK']);
+  assert.equal(
+    said(pt, { reason: 'planner-mostly-unresolved', file: 'guia.build', pob_version: '0.26.0', passives: { listed: 12, in: 4, left_out: 8 } }),
+    'Só 4 dos 12 passivos do arquivo guia.build existem na árvore do PoB2 0.26.0: o arquivo é de outra versão da árvore do jogo. Nada foi importado. Atualize o PoB2 ou use um arquivo da versão atual.',
+  );
+  assert.equal(said(pt, { reason: 'zip-not-a-zip', archive: 'guia.zip' }), 'O arquivo guia.zip não é um .zip.');
+  assert.equal(said(pt, { reason: 'planner-not-a-build' }), 'O arquivo não é do planejador do jogo: não lista passivos, habilidades nem itens.', 'a pasted text has no file name');
+  const reasons = ['unsupported-input', 'unsupported', 'no-pob', 'busy', 'wait', 'planner-too-big', 'planner-invalid-json', 'planner-not-a-build', 'planner-no-files', 'planner-no-passive-ids', 'planner-no-class', 'planner-mostly-unresolved', 'planner-load-failed', 'zip-not-a-zip', 'zip-corrupt', 'zip-unsupported', 'zip-too-many-entries', 'zip-too-big'];
+  for (const reason of reasons) {
+    for (const lang of [pt, en]) {
+      const text = said(lang, { reason, file: 'x.build', pob_version: '0.27.0', passives: { listed: 2, in: 1 } });
+      assert.ok(text && text !== BACKEND && !/[{}]/.test(text), reason + ': ' + text);
+      assert.ok(!/Minha build|My build|Copiloto|Copilot|Upgrader/.test(text), reason + ': ' + text);
+    }
+    assert.notEqual(said(pt, { reason }), said(en, { reason }), reason);
+  }
+  // A reason with no sentence here: the sentence of the code, never the backend's English.
+  assert.equal(said(pt, { reason: 'something-new' }), buildText.PT['err.IMPORT_FAILED']);
+  assert.equal(toolErrorText(pt.t, 'SOMETHING_NEW', BACKEND, {}), BACKEND);
+}
 assert.match(
   issueText(pt.t, pt.locale, { code: 'OVER_RESERVED', data: { field: 'SpiritUnreserved', value: -91 } }),
   /Espírito.*91/,

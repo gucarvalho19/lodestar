@@ -28,6 +28,16 @@ export interface QuestRewardsState {
   pob_version: string | null;
 }
 
+/**
+ * A build that came from the game's Build Planner file(s) (D39): the origin the file names (shown, never requested)
+ * and its stages, each one a revision of the build, earliest first.
+ */
+export interface PlannerOrigin {
+  author: string | null;
+  link: string | null;
+  stages: { index: number; revision: string; label: string; level: number }[];
+}
+
 export interface BuildRow {
   id: string;
   name: string;
@@ -35,6 +45,7 @@ export interface BuildRow {
   ascendancy: string | null;
   level: number | null;
   source?: string;
+  planner?: PlannerOrigin;
   current_revision: string;
   current_branch: string;
   branch_count: number;
