@@ -7,6 +7,8 @@
 const { CopilotError, CODES } = require('../errors.cjs');
 const { parseItem } = require('../../pob/pob-build-data.cjs');
 const skillGroups = require('../engine/skill-groups.cjs');
+const plannerFile = require('../engine/planner-file.cjs');
+const { readZip, ZipError } = require('../engine/zip-read.cjs');
 
 const MAIN_SLOTS = ['Weapon 1', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Belt'];
 const VERDICT_ORDER = { MEANINGFUL_UPGRADE: 0, MINOR_UPGRADE: 1, SIDEGRADE: 2, UNCERTAIN: 3, MINOR_DOWNGRADE: 4, MEANINGFUL_DOWNGRADE: 5, NOT_VIABLE: 6, NOT_EVALUATED: 7 };
@@ -165,29 +167,105 @@ async function resolveNodes(engine, list, { build, wantAllocated }) {
   return { ids, unresolved };
 }
 
+// ---- Build Planner files (.build) ---------------------------------------------------------------------------------------
+// One megabyte holds hundreds of stages (a .build is a few kilobytes, less when deflated), and its base64 fits the
+// size the app's bridge accepts for one call (copilot-ipc.cjs: 2,000,000 characters of arguments).
+const MAX_ZIP_BYTES = 1024 * 1024;
+const MAX_LEFT_OUT_FILES = 40;
+const fileLabel = (name) => String(name || '').replace(/[\u0000-\u001f]+/g, ' ').replace(/^.*[\\/]/, '').trim().slice(0, 160);
+
+/**
+ * The Build Planner files of an import_build call: the `files` given as text, or the .build entries of a ZIP archive
+ * read in memory (nothing is written to disk and no entry path is used as a path). null when the call has neither.
+ */
+function plannerInput(args) {
+  if (typeof args.zip_base64 === 'string' && args.zip_base64) {
+    const name = fileLabel(args.file_name);
+    const buf = Buffer.from(args.zip_base64, 'base64');
+    if (buf.length > MAX_ZIP_BYTES) throw new CopilotError(CODES.IMPORT_FAILED, 'The archive is too big.', { reason: 'zip-too-big', archive: name || null, bytes: buf.length, max_bytes: MAX_ZIP_BYTES });
+    let zip;
+    try {
+      zip = readZip(buf, { accept: (entry) => /\.build$/i.test(entry), maxFiles: plannerFile.MAX_FILES, maxEntryBytes: plannerFile.MAX_FILE_BYTES });
+    } catch (err) {
+      if (!(err instanceof ZipError)) throw err;
+      throw new CopilotError(CODES.IMPORT_FAILED, `The archive could not be read: ${err.message}`, { reason: `zip-${err.reason}`, archive: name || null });
+    }
+    return {
+      files: zip.files.map((f) => ({ name: f.name, text: f.data.toString('utf8') })),
+      archive: { name, listed: zip.listed, skipped: zip.skipped.slice(0, MAX_LEFT_OUT_FILES).map((e) => ({ name: fileLabel(e.name), reason: `zip-entry-${e.reason}` })) },
+    };
+  }
+  if (Array.isArray(args.files) && args.files.length) return { files: args.files.map((f) => ({ name: fileLabel(f?.name), text: String(f?.text ?? '') })) };
+  return null;
+}
+
 // ---- tools ------------------------------------------------------------------------------------------------------------
 function createTools() {
   return [
     {
       name: 'import_build',
       description:
-        'Import a Path of Building 2 (PoE2) build and make it the active build. Accepts a PoB2 export code, PoB2 XML, or a link from pobb.in, poe2db, pastebin or rentry (downloaded once, only when the user gave the link). Inside the app it also reads Mobalytics or PoE Vault guides that carry a PoB. poe.ninja links (character or PoB) are refused with details.reason "ninja-link": poe.ninja does not allow apps to read those pages, so ask the player for the PoB code that page offers; Maxroll and guides without a PoB fail with details.reason "no-pob" (the user can open those in the Minha build tab). Never retry a failed link on your own: report the error. The build is validated by loading it in the PoB2 engine and saved locally with revision r1; inside the app it is added to the builds of the app (Upgrader › Minhas builds) and becomes the active build there too. Inside the app, a link that was imported before updates that same build (new current revision, older ones kept) instead of adding another; import_outcome says created, updated or unchanged (the link still has the build already saved). A pasted code or XML is always a new build. Returns the build id and headline numbers.',
-      inputSchema: obj(
-        {
-          input: { type: 'string', minLength: 10, maxLength: 4_000_000, description: 'PoB2 code, PoB2 XML or build link.' },
-          name: { type: 'string', maxLength: 120, description: 'Optional display name.' },
-          activate: { type: 'boolean', default: true, description: 'Make it the active build (default true).' },
+        "Import a Path of Exile 2 build and make it the active build. Accepts: a Path of Building 2 export code, PoB2 XML, a link from pobb.in, poe2db, pastebin or rentry (downloaded once, only when the user gave the link; inside the app also Mobalytics or PoE Vault guides that carry a PoB), or the game's own Build Planner file (.build, JSON): its text in input, one or more files in files, or a .zip of them in zip_base64. " +
+        'Build Planner files: PoB2 itself assembles the build from the game ids in the file (ascendancy, passives, gems with their supports, item hints) and calculates it. Several files (a guide exported stage by stage) become ONE build whose revisions are the stages, earliest first and the most advanced as the current one: list_build_stages shows them, and every tool takes a stage by its revision (compare_builds between the player\'s real build and the stage of their level). The file says less than a PoB build, and the answer says what was supposed in planner.stages[].notes and in the PLANNER_* warnings: the character level (from the name of the stage, else from the passive points; level overrides it for a single file), gem levels (the highest the character can use, quality 0), which attribute each attribute passive gives (enough to meet the requirements; spare_attribute chooses for the rest, otherwise they add nothing), the main skill (the group PoB2 measures the most damage for), item rarity and the rolls of a unique. planner.stages[].left_out lists every passive, gem or item of the file that is NOT in the build (code and fields) and planner.stages[].unverified the item modifier lines PoB2 did not read: tell the player about them, and say "not verified", never "does not work". The author and link of the file are only shown as its origin: nothing is requested from that site. ' +
+        'Refusals come with details.reason: "ninja-link" (poe.ninja does not allow apps to read its character and PoB pages: ask for the PoB code that page offers), "no-pob" (a guide page without a PoB; for a Mobalytics build the player can download the game\'s Build Planner file on that page and import that file), "unsupported-input" (not something the app reads) and "planner-..." or "zip-..." for a file that is not a Build Planner file or that this PoB2 cannot resolve. Never retry a failed link on your own: report the error. ' +
+        'The build is saved locally (r1, or one revision per stage). A pasted code, XML or file is always a new build; inside the app a link imported before updates that same build, and import_outcome says created, updated or unchanged. Returns the build id and headline numbers.',
+      inputSchema: obj({
+        input: { type: 'string', minLength: 10, maxLength: 4_000_000, description: 'PoB2 code, PoB2 XML, build link, or the text of one Build Planner (.build) file.' },
+        files: {
+          type: 'array',
+          minItems: 1,
+          maxItems: plannerFile.MAX_FILES,
+          description: 'Build Planner (.build) files, each one a stage of the same build.',
+          items: obj({ name: { type: 'string', maxLength: 200, description: 'File name (a label only).' }, text: { type: 'string', minLength: 2, maxLength: plannerFile.MAX_FILE_BYTES, description: 'The content of the file (JSON).' } }, ['text']),
         },
-        ['input'],
-      ),
-      timeoutMs: 240_000,
+        zip_base64: { type: 'string', minLength: 30, maxLength: 1_400_000, description: 'A .zip archive of Build Planner (.build) files, base64. Only its .build entries are read, in memory; the archive can have up to 1 MiB.' },
+        file_name: { type: 'string', maxLength: 200, description: 'Name of the archive (a label only).' },
+        name: { type: 'string', maxLength: 120, description: 'Optional display name.' },
+        level: { type: 'integer', minimum: 1, maximum: 100, description: 'Build Planner file only, one file: the character level, when the player says it (otherwise it is inferred).' },
+        class: { type: 'string', maxLength: 40, description: 'Build Planner file only: the class, for a file that names no ascendancy.' },
+        spare_attribute: { type: 'string', enum: ['str', 'dex', 'int'], description: 'Build Planner file only: the attribute given to the attribute passives left after the requirements are met (default: none, they add nothing and the answer says how many).' },
+        activate: { type: 'boolean', default: true, description: 'Make it the active build (default true).' },
+      }),
+      timeoutMs: 480_000,
       async handler(args, ctx) {
         const engine = engineOf(ctx);
-        const res = await engine.importBuild({ input: args.input, name: args.name, activate: args.activate });
+        const planner = plannerInput(args);
+        if (!planner && !String(args.input || '').trim()) throw new CopilotError(CODES.INVALID_ARGS, 'import_build needs input, files or zip_base64.', { reason: 'no-input' });
+        const res = await engine.importBuild({ input: args.input, name: args.name, activate: args.activate, level: args.level, className: args.class, spareAttribute: args.spare_attribute, ...(planner || {}) });
         // created: a new build; updated: the build that came from this same link got a new revision; unchanged: the link still has the build already saved.
         const import_outcome = res.outcome || 'created';
         if (!res.snapshot) return { build: res.build, import_outcome, warnings: res.warnings, validated: false, as_of: new Date().toISOString(), source: 'local import (engine not configured)' };
-        return envelope(res.snapshot, { imported: res.build, import_outcome, validated: true, summary: headline(engine, res.snapshot) }, res.warnings);
+        // A Build Planner import: each stage with what went in, what was left out, what was supposed and PoB2's numbers.
+        const plannerOut = res.planner ? { ...res.planner, stages: res.planner.stages.map((stage, i) => ({ ...stage, summary: res.stage_snapshots?.[i] ? headline(engine, res.stage_snapshots[i]) : null })) } : null;
+        return envelope(res.snapshot, { imported: res.build, import_outcome, validated: true, summary: headline(engine, res.snapshot), ...(plannerOut ? { planner: plannerOut } : {}) }, res.warnings);
+      },
+    },
+    {
+      name: 'list_build_stages',
+      description:
+        "The stages of a build that was imported from the game's Build Planner files (a guide exported stage by stage: acts, levels), in order, each one a revision of the build: index, label, revision and character level (level_source says where the level came from: the stage's name, the passive points or the player). With level (the level of the player's character) it also says which stage that character is at (at: the last stage whose level is not above it) and the next one, so the player's real build can be compared with the stage of its level (compare_builds with that revision) and with the next stage. numbers: true adds PoB2's headline numbers of every stage (one calculation per stage). A build that did not come from Build Planner files has no stages (stages: []). Reads only what is saved; the file's author and link are its origin and are never requested.",
+      inputSchema: obj({
+        build: BUILD,
+        level: { type: 'integer', minimum: 1, maximum: 100, description: "The level of the player's character, to find its stage." },
+        numbers: { type: 'boolean', default: false, description: 'Add the headline numbers of every stage.' },
+      }),
+      timeoutMs: 480_000,
+      async handler(args, ctx) {
+        const engine = engineOf(ctx);
+        const out = engine.buildStages(args.build, { level: args.level });
+        const stages = [];
+        for (const stage of out.stages) {
+          const snap = args.numbers ? await engine.snapshot(out.build.id, { revision: stage.revision }) : null;
+          stages.push({ ...stage, ...(snap ? { summary: headline(engine, snap), ...(snap.quest_rewards ? { quest_rewards: snap.quest_rewards.code } : {}) } : {}) });
+        }
+        return {
+          build: { id: out.build.id, name: out.build.name, revision: out.build.current_revision },
+          planner: out.planner,
+          stages,
+          ...(out.at ? { at: out.at, next: out.next } : {}),
+          as_of: new Date().toISOString(),
+          source: args.numbers ? 'PoB2 engine; stages from the saved Build Planner import' : 'saved Build Planner import (copilot build store)',
+        };
       },
     },
     {

@@ -19,6 +19,7 @@ import { engineText, notLoadedText, slotText, splitWarning } from './engine-text
 import { useToolAvailable } from './hooks';
 import { ImportPanel } from './ImportPanel';
 import { NewBuildPanel } from './NewBuildPanel';
+import { PlannerImportReport, PlannerStages } from './PlannerReport';
 import { QuestRewardsNotice } from './QuestRewards';
 import { EngineNotices, SourceLine, ToolErrorState, WarningList } from './shared';
 
@@ -71,6 +72,8 @@ export function BuildHome() {
       className="flex flex-col gap-6"
     >
       <EngineNotices />
+      {/* What the last Build Planner import took and left out (D39); stays until the player closes it. */}
+      <PlannerImportReport />
       {empty ? (
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-6">
           <div>
@@ -352,6 +355,8 @@ function BuildSummaryView({ buildId }: { buildId: string }) {
           </div>
         </Section>
       )}
+
+      {build?.planner && <PlannerStages planner={build.planner} currentRevision={build.current_revision} />}
 
       {warnings.some((w) => !w.startsWith('QUEST_REWARDS_')) && (
         <Section title={t('ui.summary.warnings')}>

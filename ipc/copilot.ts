@@ -325,6 +325,16 @@ export interface ErrorDetails {
   provider?: string;
   seconds?: number;
   limit?: number;
+  /**
+   * `import_build` refusals (D39): the kind of link; planner_file = the page offers the game's Build Planner file;
+   * the file or archive refused; and, for a file whose passives this PoB2 does not have, how many it resolved.
+   */
+  kind?: string;
+  planner_file?: boolean;
+  file?: string | null;
+  archive?: string | null;
+  pob_version?: string | null;
+  passives?: { listed: number; in: number; left_out: number };
 }
 export interface Turn {
   text: string;

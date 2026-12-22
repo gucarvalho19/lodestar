@@ -2448,6 +2448,631 @@ function M.new_build(params)
 	}
 end
 
+-- ---- Build Planner file (.build) -> a PoB2 build (D39) ----------------------------------------------------------------
+-- The game's Build Planner file names everything by game id: the ascendancy by its table id (internalId in PoB2's
+-- tree), a passive by its string id (stringId), a gem by its metadata id (gameId in PoB2's gem data). Items are hints:
+-- free text per inventory slot, or the name of a unique. Nothing is mapped by hand here: what PoB2's own data does not
+-- have is reported and left out, never guessed. Format: https://www.pathofexile.com/developer/docs/game
+--
+-- params.file (already read and cut to size by engine/planner-file.cjs): ascendancy, passives = { { id, weapon_set?,
+-- level_interval? } }, skills = { { id, level?, quality?, level_interval?, supports = { same fields } } }, items =
+-- { { inventory_id, slot_x, level_interval?, unique_name?, lines = { text lines } } }.
+-- params.level: given by the caller; params.name_level: read from the build's name; params.class: when the file names
+-- no ascendancy; params.spare_attribute = str | dex | int: where the attribute nodes left after the requirements go.
+
+-- inventory_id -> PoB2 slot names, by slot_x. Both vocabularies in use: the game's own files (every flask is Flask1,
+-- every charm Charm1) and PoB2's exporter (Data/InventorySlots.lua: charms are Flask1 from slot_x 2 on, off-hands).
+local PLANNER_SLOTS = {
+	Weapon1 = { "Weapon 1" }, Offhand1 = { "Weapon 2" },
+	Weapon2 = { "Weapon 1 Swap" }, Offhand2 = { "Weapon 2 Swap" },
+	Helm1 = { "Helmet" }, BodyArmour1 = { "Body Armour" }, Gloves1 = { "Gloves" }, Boots1 = { "Boots" },
+	Amulet1 = { "Amulet" }, Belt1 = { "Belt" }, Ring1 = { "Ring 1" }, Ring2 = { "Ring 2" }, Ring3 = { "Ring 3" },
+	Flask1 = { "Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3" },
+	Charm1 = { "Charm 1", "Charm 2", "Charm 3" },
+}
+local PLANNER_ITEM_NAME = "Build Planner"
+local PLANNER_ATTRS = { { key = "str", out = "Str", word = "strength" }, { key = "dex", out = "Dex", word = "dexterity" }, { key = "int", out = "Int", word = "intelligence" } }
+
+local function planner_in_range(interval, level)
+	if type(interval) ~= "table" then return true end
+	local lo, hi = tonumber(interval[1]), tonumber(interval[2])
+	if not lo or not hi then return true end
+	return level >= lo and level <= hi
+end
+
+-- The character level PoB2 itself estimates from the allocated points (buildMode:EstimatePlayerProgress over
+-- build.acts), without its level control: a weapon set point is spent once for a node in every set.
+local function planner_level_from_points(spec)
+	local used, _, _, _, ws1, ws2, ws3 = spec:CountAllocNodes()
+	ws1, ws2, ws3 = ws1 or 0, ws2 or 0, ws3 or 0
+	local shared = ws1 + ws2 + ws3 - math.max(ws1, ws2, ws3)
+	local extra = build.calcsTab.mainOutput and build.calcsTab.mainOutput.ExtraPoints or 0
+	local acts = build.acts or { { level = 1, questPoints = 0 } }
+	local max_acts = build.maxActs or #acts
+	local act, level = 0, 1
+	repeat
+		act = act + 1
+		level = math.min(math.max(used + 1 - (acts[act].questPoints or 0) - extra - shared, acts[act].level or 1), 100)
+	until act >= max_acts or level <= acts[act + 1].level
+	return level, { used = used, weapon_set_1 = ws1, weapon_set_2 = ws2, counted = used - shared, quest_points = acts[act].questPoints or 0 }
+end
+
+local function planner_class(spec, file, wanted_class)
+	local tree = spec.tree
+	local asc = trim(file.ascendancy)
+	if asc ~= "" then
+		local hit = tree.internalAscendNameMap and tree.internalAscendNameMap[asc]
+		if not hit then
+			for key, v in pairs(tree.internalAscendNameMap or {}) do
+				if tostring(key):lower() == asc:lower() then hit = v end
+			end
+		end
+		if hit then return hit.classId, hit.ascendClassId, "ascendancy" end
+	end
+	local want = trim(wanted_class):lower()
+	if want ~= "" then
+		for id, class in pairs(tree.classes or {}) do
+			if tostring(class.name or ""):lower() == want then return id, 0, "given" end
+		end
+		error({ code = "UNKNOWN_CLASS", message = "PoB2 has no class named '" .. tostring(wanted_class) .. "'", details = { classes = class_list() } })
+	end
+	return nil, 0, nil
+end
+
+-- Classes whose start node touches one of the listed passives (two classes share each start of the tree).
+local function planner_classes_by_start(spec, wanted)
+	local out = {}
+	for id, class in pairs(spec.tree.classes or {}) do
+		local start = class.startNodeId and spec.nodes[class.startNodeId]
+		for _, other in ipairs(start and start.linked or {}) do
+			if wanted[other.id] ~= nil then
+				out[#out + 1] = { id = id, name = class.name }
+				break
+			end
+		end
+	end
+	table.sort(out, function(a, b) return a.id < b.id end)
+	return out
+end
+
+local function planner_gem_index()
+	local by_game, by_key = {}, {}
+	for key, gem in pairs(data.gems) do
+		by_key[tostring(key):lower()] = key
+		if gem.gameId then by_game[tostring(gem.gameId):lower()] = key end
+	end
+	return function(id)
+		local want = tostring(id or ""):lower()
+		local key = by_game[want] or by_key[want]
+		if not key then
+			-- The game writes the folder as Gem or Gems; PoB2 keeps one of them per gem.
+			local other = want:find("/gems/", 1, true) and want:gsub("/gems/", "/gem/", 1) or want:gsub("/gem/", "/gems/", 1)
+			key = by_game[other] or by_key[other]
+		end
+		if key then return key, data.gems[key] end
+		return nil
+	end
+end
+
+local function planner_gem(find, entry, char_level)
+	local gem_id, gem_data = find(entry.id)
+	if not gem_id then return nil end
+	local level, usable, source = tonumber(entry.level), true, "file"
+	if not level then
+		level, usable = default_gem_level(gem_data, char_level)
+		source = "default"
+	end
+	local quality = tonumber(entry.quality) or 0
+	local gem = lab_gem(gem_id, gem_data, level, quality)
+	return gem, {
+		id = entry.id,
+		name = gem_data.name,
+		support = gem_data.grantedEffect and gem_data.grantedEffect.support and true or false,
+		level = level,
+		quality = quality,
+		level_source = source,
+		above_character_level = (not usable) or nil,
+	}
+end
+
+-- A unique of PoB2's data by its name, as PoB2 builds it for its own unique list (current variant, its default rolls).
+local function planner_unique(name)
+	local want = trim(name):lower()
+	if want == "" then return nil end
+	for _, list in pairs(data.uniques or {}) do
+		if type(list) == "table" then
+			for _, raw in pairs(list) do
+				if type(raw) == "string" then
+					local first = trim((raw:match("^%s*([^\r\n]+)") or ""))
+					if first:lower() == want then
+						local item = new("Item")
+						local ok = pcall(function() item:ParseRaw(sanitiseText and sanitiseText(raw) or raw, "UNIQUE", true) end)
+						if ok and item.base then return item end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- An item from the hint text of a slot. The text has no fixed form: the first line (or the second, under a name) is
+-- taken as the base type when PoB2 knows it, every other line as a modifier. Rarity is not in the file: it follows the
+-- number of modifier lines. Returns the item, or nil and the line that was tried as the base.
+local function planner_text_item(lines)
+	local first, second = lines[1], lines[2]
+	if not first then return nil, nil end
+	local function parse(raw)
+		local item = new("Item")
+		local ok = pcall(function() item:ParseRaw(raw) end)
+		if ok and item.base then return item end
+		return nil
+	end
+	local function mods_from(i)
+		local out = {}
+		for n = i, #lines do out[#out + 1] = lines[n] end
+		return out
+	end
+	local function raw_for(base, mods, name)
+		local rarity = name and "RARE" or (#mods > 2 and "RARE" or (#mods > 0 and "MAGIC" or "NORMAL"))
+		local head = { "Rarity: " .. rarity }
+		if rarity == "RARE" then head[#head + 1] = name or PLANNER_ITEM_NAME end
+		head[#head + 1] = base
+		for _, m in ipairs(mods) do head[#head + 1] = m end
+		return table.concat(head, "\n")
+	end
+	if data.itemBases[first] then
+		local item = parse(raw_for(first, mods_from(2), nil))
+		if item then return item, first, mods_from(2) end
+	end
+	if second and data.itemBases[second] then
+		local item = parse(raw_for(second, mods_from(3), first))
+		if item then return item, second, mods_from(3) end
+	end
+	-- A magic item's name carries its base type; PoB2 finds it inside the name.
+	local mods = mods_from(2)
+	local head = { "Rarity: MAGIC", first }
+	for _, m in ipairs(mods) do head[#head + 1] = m end
+	local item = parse(table.concat(head, "\n"))
+	if item then return item, item.baseName, mods end
+	return nil, first
+end
+
+-- Every modifier line of an item PoB2 did not turn into modifiers (it does not count such a line).
+local function planner_unverified_lines(item)
+	local out, total = {}, 0
+	for _, list in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
+		for _, modLine in ipairs(list or {}) do
+			total = total + 1
+			if modLine.extra then
+				local has_mods = type(modLine.modList) == "table" and #modLine.modList > 0
+				out[#out + 1] = {
+					line = StripEscapes(tostring(modLine.line or "")),
+					reason = has_mods and "PARTLY_RECOGNIZED" or "NOT_RECOGNIZED",
+					unparsed = has_mods and trim(modLine.extra) or nil,
+				}
+			end
+		end
+	end
+	return out, total
+end
+
+function M.import_build_planner(params)
+	local file = type(params.file) == "table" and params.file or {}
+	newBuild()
+	local spec = build.spec
+	local tree = spec.tree
+
+	-- ---- passives: ids ------------------------------------------------------------------------------------------------
+	local by_string_id, has_string_ids = {}, 0
+	for id, node in pairs(tree.nodes) do
+		if type(id) == "number" and type(node.stringId) == "string" and node.stringId ~= "" then
+			by_string_id[node.stringId] = id
+			if node.stringId ~= (node.dn or node.name) then has_string_ids = has_string_ids + 1 end
+		end
+	end
+	local listed = type(file.passives) == "table" and file.passives or {}
+	-- wanted[node id] = { main = bool, sets = { [n] = true } }: one node can be listed for the whole tree and for a set.
+	local wanted, order, unknown_passives = {}, {}, {}
+	local given_level = tonumber(params.level) or tonumber(params.name_level)
+	local passives_out_of_range = 0
+	for _, p in ipairs(listed) do
+		local id = by_string_id[tostring(p.id or "")]
+		if not id then
+			unknown_passives[#unknown_passives + 1] = { id = tostring(p.id or ""), weapon_set = tonumber(p.weapon_set) or nil, reason = "UNKNOWN_PASSIVE" }
+		elseif given_level and not planner_in_range(p.level_interval, given_level) then
+			passives_out_of_range = passives_out_of_range + 1
+		else
+			local w = wanted[id]
+			if not w then
+				w = { main = false, sets = {} }
+				wanted[id] = w
+				order[#order + 1] = id
+			end
+			local set = tonumber(p.weapon_set) or 0
+			if set >= 1 and set <= 3 then w.sets[set] = true else w.main = true end
+		end
+	end
+	if #listed > 0 and has_string_ids == 0 then
+		error({ code = "PLANNER_NO_PASSIVE_IDS", message = "this PoB2 version's passive tree has no game ids for its nodes, so the passives of a Build Planner file cannot be read", details = { tree_version = spec.treeVersion } })
+	end
+
+	-- ---- class and ascendancy ------------------------------------------------------------------------------------------
+	local class_id, ascend_id, class_source = planner_class(spec, file, params.class)
+	local class_candidates = nil
+	if not class_id then
+		local found = planner_classes_by_start(spec, wanted)
+		if #found == 0 then
+			error({ code = "PLANNER_NO_CLASS", message = "the file names no ascendancy PoB2 knows and its passives start at no class", details = { ascendancy = file.ascendancy, classes = class_list() } })
+		end
+		class_id, ascend_id, class_source = found[1].id, 0, "passives"
+		if #found > 1 then
+			class_candidates = {}
+			for _, c in ipairs(found) do class_candidates[#class_candidates + 1] = c.name end
+		end
+	end
+
+	-- ---- passives: allocation ------------------------------------------------------------------------------------------
+	-- PoB2's own import of a node list (the one its character import uses). A node listed for the whole tree and for a
+	-- weapon set is allocated for the whole tree: it is active in every set either way.
+	local hash_list, weapon_sets = {}, {}
+	local mode_of = {}
+	for _, id in ipairs(order) do
+		local w = wanted[id]
+		local sets = 0
+		local only = nil
+		for n in pairs(w.sets) do
+			sets = sets + 1
+			only = n
+		end
+		local mode = 0
+		if not w.main and sets == 1 then mode = only end
+		mode_of[id] = mode
+		hash_list[#hash_list + 1] = id
+		if mode ~= 0 then weapon_sets[id] = mode end
+	end
+	spec:ImportFromNodeList(nil, class_id, ascend_id, 0, hash_list, weapon_sets, {}, {}, nil)
+	-- A node listed both ways that the whole tree cannot reach belongs to the weapon set's branch.
+	local moved_to_set = 0
+	for _, id in ipairs(order) do
+		local node = spec.allocNodes[id]
+		local w = wanted[id]
+		if node and node.connectedToStart == false and mode_of[id] == 0 then
+			local only, sets = nil, 0
+			for n in pairs(w.sets) do
+				sets = sets + 1
+				only = n
+			end
+			if sets == 1 then
+				node.allocMode = only
+				mode_of[id] = only
+				moved_to_set = moved_to_set + 1
+			end
+		end
+	end
+	if moved_to_set > 0 then spec:BuildAllDependsAndPaths() end
+	-- What the tree did not take: nodes of another ascendancy, nodes with no allocated path to the class start.
+	local left_passives = {}
+	for _, row in ipairs(unknown_passives) do left_passives[#left_passives + 1] = row end
+	local changed = false
+	for _, id in ipairs(order) do
+		local node = spec.allocNodes[id]
+		local tree_node = tree.nodes[id]
+		local reason = nil
+		if not node then
+			reason = "NOT_ALLOCATED"
+		elseif node.ascendancyName and node.ascendancyName ~= spec.curAscendClassName and node.ascendancyName ~= spec.curAscendClassBaseName then
+			reason = "OTHER_ASCENDANCY"
+		elseif node.connectedToStart == false and not node.isFreeAllocate then
+			reason = "NOT_CONNECTED"
+		end
+		if reason then
+			left_passives[#left_passives + 1] = { id = tree_node and tree_node.stringId or tostring(id), name = tree_node and (tree_node.dn or tree_node.name) or nil, weapon_set = mode_of[id] ~= 0 and mode_of[id] or nil, reason = reason }
+			if node then
+				node.alloc = false
+				node.allocMode = 0
+				spec.allocNodes[id] = nil
+				changed = true
+			end
+		end
+	end
+	if changed then spec:BuildAllDependsAndPaths() end
+
+	-- ---- level ---------------------------------------------------------------------------------------------------------
+	build.characterLevelAutoMode = false
+	recalc()
+	local by_points, points = planner_level_from_points(spec)
+	local level, level_source = tonumber(params.level), "given"
+	if not level then level, level_source = tonumber(params.name_level), "name" end
+	if not level then level, level_source = by_points, "passives" end
+	level = math.max(1, math.min(100, math.floor(level)))
+	build.characterLevel = level
+	if build.configTab then build.configTab:UpdateLevel() end
+
+	-- ---- skills --------------------------------------------------------------------------------------------------------
+	local find = planner_gem_index()
+	local groups_out, left_gems, groups_added, gems_added, gems_listed, default_levels = {}, {}, 0, 0, 0, 0
+	local fd_state = {}
+	local list = build.skillsTab.socketGroupList
+	for index, s in ipairs(type(file.skills) == "table" and file.skills or {}) do
+		gems_listed = gems_listed + 1 + #(type(s.supports) == "table" and s.supports or {})
+		local gem, row = nil, nil
+		if not planner_in_range(s.level_interval, level) then
+			left_gems[#left_gems + 1] = { index = index, id = tostring(s.id or ""), role = "skill", reason = "OUT_OF_LEVEL_RANGE", level_interval = s.level_interval, with_supports = #(s.supports or {}) }
+		else
+			gem, row = planner_gem(find, s, level)
+			if not gem then
+				left_gems[#left_gems + 1] = { index = index, id = tostring(s.id or ""), role = "skill", reason = "UNKNOWN_GEM", with_supports = #(s.supports or {}) }
+			end
+		end
+		if gem and #list < 40 then
+			local gems, rows = { gem }, { row }
+			for _, sup in ipairs(type(s.supports) == "table" and s.supports or {}) do
+				if not planner_in_range(sup.level_interval, level) then
+					left_gems[#left_gems + 1] = { index = index, id = tostring(sup.id or ""), role = "support", of = row.name, reason = "OUT_OF_LEVEL_RANGE", level_interval = sup.level_interval }
+				else
+					local sgem, srow = planner_gem(find, sup, level)
+					if sgem then
+						gems[#gems + 1] = sgem
+						rows[#rows + 1] = srow
+					else
+						left_gems[#left_gems + 1] = { index = index, id = tostring(sup.id or ""), role = "support", of = row.name, reason = "UNKNOWN_GEM" }
+					end
+				end
+			end
+			local group = { label = "", enabled = true, gemList = gems, mainActiveSkill = 1, mainActiveSkillCalcs = 1, includeInFullDPS = false }
+			list[#list + 1] = group
+			build.skillsTab:ProcessSocketGroup(group)
+			fd_state[group] = { lodestar = true }
+			groups_added = groups_added + 1
+			gems_added = gems_added + #gems
+			for _, r in ipairs(rows) do
+				if r.level_source == "default" then default_levels = default_levels + 1 end
+			end
+			groups_out[#groups_out + 1] = { index = index, skill = row.name, gems = rows, ref = group }
+		elseif gem then
+			left_gems[#left_gems + 1] = { index = index, id = tostring(s.id or ""), role = "skill", reason = "TOO_MANY_GROUPS" }
+		end
+	end
+
+	-- ---- items ---------------------------------------------------------------------------------------------------------
+	local it = build.itemsTab
+	local item_rows, left_items, taken, equipped = {}, {}, {}, 0
+	local entries = {}
+	for index, e in ipairs(type(file.items) == "table" and file.items or {}) do
+		local candidates = PLANNER_SLOTS[tostring(e.inventory_id or "")]
+		local x = (tonumber(e.slot_x) or 0) + 1
+		local row = { index = index, inventory_id = tostring(e.inventory_id or ""), slot_x = tonumber(e.slot_x) or 0, unique_name = e.unique_name, text = type(e.lines) == "table" and e.lines[1] or nil }
+		if not candidates or not candidates[x] or not it.slots[candidates[x]] then
+			row.reason = "UNKNOWN_SLOT"
+			left_items[#left_items + 1] = row
+		elseif not planner_in_range(e.level_interval, level) then
+			row.reason = "OUT_OF_LEVEL_RANGE"
+			row.level_interval = e.level_interval
+			left_items[#left_items + 1] = row
+		else
+			entries[#entries + 1] = { e = e, row = row, candidates = candidates, x = x, lo = type(e.level_interval) == "table" and tonumber(e.level_interval[1]) or 0 }
+		end
+	end
+	-- Two hints for one slot at this level: the one that starts later is the one meant for it.
+	table.sort(entries, function(a, b)
+		if a.lo ~= b.lo then return a.lo > b.lo end
+		return a.row.index < b.row.index
+	end)
+	for _, entry in ipairs(entries) do
+		local e, row = entry.e, entry.row
+		local item, base, mods, unique = nil, nil, nil, false
+		local unique_name = trim(e.unique_name)
+		local lines = type(e.lines) == "table" and e.lines or {}
+		if unique_name ~= "" then
+			item = planner_unique(unique_name)
+			unique = item ~= nil
+		end
+		if not item and #lines > 0 then
+			item, base, mods = planner_text_item(lines)
+		end
+		if not item then
+			row.reason = unique_name ~= "" and #lines == 0 and "UNKNOWN_UNIQUE" or (#lines > 0 and "UNKNOWN_BASE" or "NO_TEXT")
+			if unique_name ~= "" and #lines > 0 then row.unique_reason = "UNKNOWN_UNIQUE" end
+			left_items[#left_items + 1] = row
+		else
+			-- The slot the file names, else another free slot of the same kind (a life flask only fits the first flask slot).
+			local slot_name = nil
+			local tries = { entry.candidates[entry.x] }
+			for _, name in ipairs(entry.candidates) do
+				if name ~= tries[1] then tries[#tries + 1] = name end
+			end
+			local incompatible = true
+			for _, name in ipairs(tries) do
+				if it.slots[name] and it:IsItemValidForSlot(item, name) then
+					incompatible = false
+					if not taken[name] then
+						slot_name = name
+						break
+					end
+				end
+			end
+			if not slot_name then
+				row.reason = incompatible and "SLOT_INCOMPATIBLE" or "SLOT_TAKEN"
+				row.item = item.name
+				left_items[#left_items + 1] = row
+			else
+				local ok, err = pcall(function()
+					it:AddItem(item, true)
+					it.slots[slot_name]:SetSelItemId(item.id)
+					it:PopulateSlots()
+				end)
+				if not ok then
+					row.reason = "ITEM_INCOMPATIBLE"
+					row.error = tostring(err)
+					left_items[#left_items + 1] = row
+				else
+					taken[slot_name] = true
+					equipped = equipped + 1
+					local unverified, total = planner_unverified_lines(item)
+					item_rows[#item_rows + 1] = {
+						index = row.index, inventory_id = row.inventory_id, slot_x = row.slot_x, slot = slot_name,
+						name = item.name, base = item.baseName, rarity = item.rarity, unique = unique or nil,
+						unique_not_found = (not unique and unique_name ~= "") and unique_name or nil,
+						lines = total, unverified = unverified,
+					}
+				end
+			end
+		end
+	end
+	table.sort(item_rows, function(a, b) return a.index < b.index end)
+	table.sort(left_items, function(a, b) return a.index < b.index end)
+	build.buildFlag = true
+	recalc()
+
+	-- ---- attribute nodes -----------------------------------------------------------------------------------------------
+	-- The file does not say which attribute an attribute node gives. They are given out to meet the requirements PoB2
+	-- calculates for the gems and items (whole-tree nodes first); the rest stays without an attribute unless the caller
+	-- names one.
+	local attr_nodes = {}
+	for id, node in pairs(spec.allocNodes) do
+		if node.isAttribute and type(id) == "number" then attr_nodes[#attr_nodes + 1] = id end
+	end
+	table.sort(attr_nodes, function(a, b)
+		local ma, mb = spec.allocNodes[a].allocMode or 0, spec.allocNodes[b].allocMode or 0
+		if (ma == 0) ~= (mb == 0) then return ma == 0 end
+		return a < b
+	end)
+	local option_of = {}
+	local sample = attr_nodes[1] and tree.nodes[attr_nodes[1]]
+	for _, a in ipairs(PLANNER_ATTRS) do
+		for i, opt in ipairs(sample and sample.options or {}) do
+			if tostring(opt.dn or opt.name or ""):lower():find(a.word, 1, true) then option_of[a.key] = i end
+		end
+	end
+	local next_free, assigned = 1, { str = 0, dex = 0, int = 0 }
+	local function give(key, count)
+		local index = option_of[key]
+		local done = 0
+		while index and done < count and next_free <= #attr_nodes do
+			spec:SwitchAttributeNode(attr_nodes[next_free], index)
+			next_free = next_free + 1
+			done = done + 1
+		end
+		assigned[key] = assigned[key] + done
+		return done
+	end
+	local requirements = {}
+	if #attr_nodes > 0 then
+		for _ = 1, 4 do
+			local out = build.calcsTab.mainOutput or {}
+			local gave = 0
+			for _, a in ipairs(PLANNER_ATTRS) do
+				local need = (tonumber(out["Req" .. a.out]) or 0) - (tonumber(out[a.out]) or 0)
+				if need > 0 then gave = gave + give(a.key, math.ceil(need / 5)) end
+			end
+			if gave == 0 then break end
+			spec:BuildAllDependsAndPaths()
+			build.buildFlag = true
+			recalc()
+		end
+		local spare = trim(params.spare_attribute):lower()
+		if option_of[spare] and next_free <= #attr_nodes then
+			give(spare, #attr_nodes)
+			spec:BuildAllDependsAndPaths()
+			build.buildFlag = true
+			recalc()
+		end
+	end
+	do
+		local out = build.calcsTab.mainOutput or {}
+		for _, a in ipairs(PLANNER_ATTRS) do
+			requirements[a.key] = { required = tonumber(out["Req" .. a.out]) or 0, has = tonumber(out[a.out]) or 0 }
+		end
+	end
+
+	-- ---- main skill ----------------------------------------------------------------------------------------------------
+	-- The file does not name the main skill: it is the group PoB2 measures the most damage for, each one calculated as the
+	-- main skill in turn (the first one on a tie or when nothing deals damage).
+	local main_skill = nil
+	if #list > 0 then
+		local best, best_dps = nil, 0
+		for i, group in ipairs(list) do
+			if not group.source then
+				build.mainSocketGroup = i
+				build.buildFlag = true
+				recalc()
+				local out = build.calcsTab.mainOutput or {}
+				local dps = 0
+				for _, actor in ipairs({ out, out.Minion }) do
+					if type(actor) == "table" then
+						dps = math.max(dps, tonumber(actor.CombinedDPS) or 0, tonumber(actor.TotalDPS) or 0, tonumber(actor.TotalDotDPS) or 0)
+					end
+				end
+				if dps > best_dps then best, best_dps = i, dps end
+			end
+		end
+		local source = best and "highest_dps" or "first"
+		if not best then
+			for i, group in ipairs(list) do
+				if not group.source then
+					best = i
+					break
+				end
+			end
+		end
+		if best then
+			build.mainSocketGroup = best
+			apply_full_dps_rule(fd_state)
+			local skill = group_brief(list[best])
+			main_skill = { group = best, skill = skill, source = source }
+		end
+	end
+	build.buildFlag = true
+	recalc()
+
+	-- ---- result --------------------------------------------------------------------------------------------------------
+	local used, asc_used, _, sockets, ws1, ws2 = spec:CountAllocNodes()
+	local allocated = 0
+	for _, id in ipairs(order) do
+		if spec.allocNodes[id] then allocated = allocated + 1 end
+	end
+	for _, g in ipairs(groups_out) do
+		for i, group in ipairs(list) do
+			if group == g.ref then g.group = i end
+		end
+		g.ref = nil
+	end
+	local unassigned = #attr_nodes - (next_free - 1)
+	return {
+		xml = build:SaveDB("lodestar-planner"),
+		class = spec.curClassName,
+		class_source = class_source,
+		class_candidates = class_candidates,
+		ascendancy = (spec.curAscendClassId or 0) ~= 0 and spec.curAscendClassName or nil,
+		ascendancy_unknown = (trim(file.ascendancy) ~= "" and class_source ~= "ascendancy") and trim(file.ascendancy) or nil,
+		tree_version = spec.treeVersion,
+		level = { value = level, source = level_source, by_passives = by_points, by_name = tonumber(params.name_level), points = points },
+		passives = {
+			allocated = allocated,
+			main = used - (ws1 or 0) - (ws2 or 0),
+			ascendancy = asc_used,
+			weapon_set_1 = ws1 or 0,
+			weapon_set_2 = ws2 or 0,
+			jewel_sockets = sockets,
+			out_of_level_range = passives_out_of_range,
+			moved_to_weapon_set = moved_to_set,
+			left_out = left_passives,
+		},
+		attributes = {
+			nodes = #attr_nodes,
+			assigned = assigned,
+			unassigned = unassigned,
+			spare = (unassigned == 0 and option_of[trim(params.spare_attribute):lower()]) and trim(params.spare_attribute):lower() or nil,
+			requirements = requirements,
+		},
+		skills = { listed = gems_listed, groups = groups_added, gems = gems_added, default_levels = default_levels, rows = groups_out, left_out = left_gems },
+		items = { equipped = equipped, rows = item_rows, left_out = left_items },
+		main_skill = main_skill,
+		full_dps_marks = dump_full_dps_marks(fd_state),
+	}
+end
+
 -- ---- Progression: the loaded (target) build as it would be at an earlier level ---------------------------------------
 -- params: level; order = node ids of the main tree in the order they are taken (the rest of the tree is dropped once
 -- the points of that level run out); passive_points (explicit budget; default is PoB2's own rule, level - 1 plus the

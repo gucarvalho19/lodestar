@@ -596,7 +596,7 @@ const call = (name, args = {}) => copilot.toolbox.call(name, args);
 await test('createCopilot: data dir, services, build tools registered, no electron', () => {
   assert.throws(() => resolveDataDir('', {}), (e) => e.code === CODES.INVALID_ARGS);
   assert.equal(copilot.services.engine, copilot.engine);
-  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 28);
+  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 29);
   // Knowledge and market are registered by default (services and tools); nothing is fetched or indexed until a call.
   assert.ok(copilot.services.knowledge && copilot.services.market, 'knowledge and market services');
   const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
@@ -1751,6 +1751,481 @@ await test('The version graph names the gem a recorded change took out or swappe
   assert.deepEqual(at('r2').change_list, ['+ Elemental Focus (group 2)']);
   assert.equal(at('r2').gem_names_unread, undefined, 'a gem added at the end names no position');
   assert.deepEqual(at('r4').change_list, of('r4').change_list);
+});
+
+// ---- Build Planner files (.build) and the .zip of them (docs/decisoes.md D39) ----------------------------------------
+// Every file here is invented: no id below exists in the game, and the "PoB2" that assembles the build is the fake
+// worker. The real conversion is in test-copilot-plan-engine.mjs, with ids PoB2 itself exports at run time.
+const plannerFile = require('../main/src/copilot/engine/planner-file.cjs');
+const plannerImport = require('../main/src/copilot/engine/planner-import.cjs');
+const { readZip, looksLikeZip, ZipError } = require('../main/src/copilot/engine/zip-read.cjs');
+const zlib = require('node:zlib');
+
+const INVENTED_BUILD = {
+  name: 'Ato 1 - Trovão de Teste',
+  author: 'Autora Inventada',
+  link: 'https://example.invalid/guia/trovao',
+  description: '<bold>{Guia de teste}\nsegunda linha',
+  ascendancy: 'TestAscendancy1',
+  passives: ['test_node_1', { id: 'test_node_2', weapon_set: 1 }, { id: 'test_node_3', level_interval: [10, 100] }, 'test_node_1', { id: '' }, 42],
+  skills: [
+    { id: 'Metadata/Test/SkillGemAlpha', additional_text: 'Level 12, 5% Quality', support_skills: [{ id: 'Metadata/Test/SupportGemOne' }, { nothing: true }] },
+    { id: 'Metadata/Test/SkillGemBeta', level_interval: [20, 100], support_skills: [] },
+    { additional_text: 'no id', support_skills: ['Metadata/Test/SupportGemTwo'] },
+  ],
+  inventory_slots: [
+    { inventory_id: 'Weapon1', slot_x: 0, slot_y: 0, additional_text: '<rgb(200, 200, 200)>{Arco de Teste}\n1. +10 to maximum Life\n2) Adds 1 to 2 Test Damage' },
+    { inventory_id: 'Ring1', slot_x: 1, unique_name: 'Anel Inventado', level_interval: [30, 100] },
+    { inventory_id: 'Helm1' },
+  ],
+};
+/** One invented stage: `n` passives, one skill with a support and one item. */
+const stageFile = (name, n, over = {}) => ({
+  name: `${name.replace(/[\\/]/g, '')}.build`,
+  text: JSON.stringify({
+    name,
+    author: 'Autora Inventada',
+    link: 'https://example.invalid/guia/trovao',
+    ascendancy: 'TestAscendancy1',
+    passives: Array.from({ length: n }, (_, i) => `test_node_${i + 1}`),
+    skills: [{ id: 'Metadata/Test/SkillGemAlpha', support_skills: [{ id: 'Metadata/Test/SupportGemOne' }] }],
+    inventory_slots: [{ inventory_id: 'Weapon1', slot_x: 0, slot_y: 0, additional_text: 'Arco de Teste\n+10 to maximum Life' }],
+    ...over,
+  }),
+});
+const refusal = (reason, code = CODES.IMPORT_FAILED) => (e) => e.code === code && e.details?.reason === reason;
+
+/** A ZIP archive built here (stored or deflated entries), so no archive file lives in the repository. */
+function makeZip(entries) {
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const e of entries) {
+    const data = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data ?? '', 'utf8');
+    const method = e.method ?? 8;
+    const packed = method === 8 ? zlib.deflateRawSync(data) : data;
+    const name = Buffer.from(e.name, 'utf8');
+    const crc = (e.crc ?? zlib.crc32(data)) >>> 0;
+    const size = e.size ?? data.length;
+    const flags = (e.flags ?? 0) | 0x800;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(size, 22);
+    local.writeUInt16LE(name.length, 26);
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(20, 6);
+    head.writeUInt16LE(flags, 8);
+    head.writeUInt16LE(method, 10);
+    head.writeUInt32LE(crc, 16);
+    head.writeUInt32LE(packed.length, 20);
+    head.writeUInt32LE(size, 24);
+    head.writeUInt16LE(name.length, 28);
+    head.writeUInt32LE(offset, 42);
+    parts.push(local, name, packed);
+    central.push(head, name);
+    offset += 30 + name.length + packed.length;
+  }
+  const index = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(index.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, index, end]);
+}
+
+/**
+ * The fake worker plus the bridge's import_build_planner. `answer(params)` is what PoB2 would say of one file; the
+ * default takes every passive whose id does not start with "nope", every gem and every item.
+ */
+function madeFrom(p, over = {}) {
+  const known = p.file.passives.filter((x) => !/^nope/.test(x.id));
+  const byPassives = known.length + 1;
+  const level = p.level || p.name_level || byPassives;
+  return {
+    xml: TITAN,
+    class: 'Warrior',
+    class_source: 'ascendancy',
+    ascendancy: 'Titan',
+    tree_version: '0_9',
+    level: { value: level, source: p.level ? 'given' : p.name_level ? 'name' : 'passives', by_passives: byPassives, ...(p.name_level ? { by_name: p.name_level } : {}) },
+    passives: { allocated: known.length, main: known.length, ascendancy: 0, weapon_set_1: 0, weapon_set_2: 0, left_out: p.file.passives.filter((x) => /^nope/.test(x.id)).map((x) => ({ id: x.id, reason: 'UNKNOWN_PASSIVE' })) },
+    attributes: { assigned: {}, unassigned: 0 },
+    skills: { groups: p.file.skills.length, gems: p.file.skills.reduce((n, s) => n + 1 + s.supports.length, 0), default_levels: 0, rows: [], left_out: [] },
+    items: { equipped: p.file.items.length, rows: [], left_out: [] },
+    main_skill: { group: 1, skill: 'Tempest Flurry', source: 'highest_dps' },
+    full_dps_marks: [],
+    ...over,
+  };
+}
+function plannerWorker(answer = (p) => ({ ok: true, data: { result: madeFrom(p) } })) {
+  const inner = fakeWorker();
+  const asked = [];
+  return {
+    ...inner,
+    asked,
+    async request(method, params, timeoutMs) {
+      if (method !== 'copilot_blank' || params.method !== 'import_build_planner') return inner.request(method, params, timeoutMs);
+      asked.push(params.params);
+      return answer(params.params);
+    },
+  };
+}
+
+await test('planner file: what a .build says, cut to size; entries without an id are counted, not dropped in silence', () => {
+  const p = plannerFile.parsePlannerFile(JSON.stringify(INVENTED_BUILD), { fileName: 'C:\\algum\\lugar\\Ato 1.build' });
+  assert.equal(p.format, 'poe2-build-planner');
+  assert.deepEqual([p.name, p.file_name, p.author, p.link, p.ascendancy, p.name_level], ['Ato 1 - Trovão de Teste', 'Ato 1.build', 'Autora Inventada', 'https://example.invalid/guia/trovao', 'TestAscendancy1', null]);
+  assert.equal(p.description, 'Guia de teste\nsegunda linha', 'the markup of the game is not text');
+  // The same passive twice is one; weapon set and level interval are kept.
+  assert.deepEqual(p.file.passives, [{ id: 'test_node_1' }, { id: 'test_node_2', weapon_set: 1 }, { id: 'test_node_3', level_interval: [10, 100] }]);
+  assert.deepEqual(p.file.skills, [
+    { id: 'Metadata/Test/SkillGemAlpha', level: 12, quality: 5, supports: [{ id: 'Metadata/Test/SupportGemOne' }] },
+    { id: 'Metadata/Test/SkillGemBeta', level_interval: [20, 100], supports: [] },
+  ]);
+  assert.deepEqual(p.file.items, [
+    { inventory_id: 'Weapon1', slot_x: 0, slot_y: 0, lines: ['Arco de Teste', '+10 to maximum Life', 'Adds 1 to 2 Test Damage'] },
+    { inventory_id: 'Ring1', slot_x: 1, slot_y: 0, level_interval: [30, 100], unique_name: 'Anel Inventado', lines: [] },
+  ]);
+  assert.deepEqual(p.counts, { passives_listed: 6, passives_repeated: 1, skills_listed: 3, supports_listed: 3, items_listed: 3 });
+  assert.deepEqual(p.skipped, { passives: 2, skills: 1, supports: 2, items: 1 });
+
+  // The link is only ever shown: anything that is not a plain http(s) address is dropped.
+  for (const link of ['javascript:alert(1)', 'https://example.invalid/a b', 'file:///c:/x', 7]) assert.equal(plannerFile.parsePlannerFile(JSON.stringify({ ...INVENTED_BUILD, link })).link, '', String(link));
+  // A BOM in front (a file saved by an editor) is still the file.
+  assert.equal(plannerFile.parsePlannerFile(`\uFEFF${JSON.stringify(INVENTED_BUILD)}`).file.passives.length, 3);
+
+  // The level a stage's name says; the file's name only speaks when the build has no name ("5/6" loses its slash there).
+  const lv = (name) => plannerFile.levelFromName(name);
+  assert.deepEqual(['Level 90 - X', 'Lv. 85', 'nível 70', 'Nível 40 - X', '56 - X', '70 third trial'].map(lv), [90, 85, 70, 40, 56, 70]);
+  assert.deepEqual(['1.0 Thunder', '5/6', 'Act 3', 'Level 1', 'Level 101', '', null].map(lv), [null, null, null, null, null, null, null]);
+  assert.equal(plannerFile.parsePlannerFile(JSON.stringify({ passives: ['a'] }), { fileName: '90 - guia.build' }).name_level, 90);
+  assert.equal(plannerFile.parsePlannerFile(JSON.stringify({ name: '5/6', passives: ['a'] }), { fileName: '56 - guia.build' }).name_level, null);
+  assert.equal(plannerFile.parsePlannerFile(JSON.stringify({ passives: ['a'] }), { fileName: 'sem nome.build' }).name, 'sem nome');
+
+  // What is not a Build Planner file is refused with a reason the screen translates.
+  const parse = (text) => () => plannerFile.parsePlannerFile(text, { fileName: 'x.build' });
+  assert.throws(parse('{not json'), refusal('planner-invalid-json'));
+  assert.throws(parse('[1, 2]'), refusal('planner-not-a-build'));
+  assert.throws(parse('{"name":"só um nome"}'), refusal('planner-not-a-build'));
+  assert.throws(parse(`{"passives":["${'a'.repeat(plannerFile.MAX_FILE_BYTES)}"]}`), (e) => refusal('planner-too-big')(e) && e.details.file === 'x.build' && e.details.max_bytes === plannerFile.MAX_FILE_BYTES);
+
+  assert.ok(plannerFile.looksLikePlannerText('\uFEFF  {"passives":[]}'));
+  assert.ok(!plannerFile.looksLikePlannerText('<PathOfBuilding2>') && !plannerFile.looksLikePlannerText('eNrtVVtv2zYU') && !plannerFile.looksLikePlannerText(undefined));
+
+  // Stage labels: the part every name shares is the build's name, the rest is the stage.
+  const names = ['Ato 1 - Trovão de Teste', 'Nível 40 - Trovão de Teste'];
+  assert.equal(plannerFile.commonName(names), 'Trovão de Teste');
+  assert.deepEqual(names.map((n) => plannerFile.stageLabel(n, 'Trovão de Teste')), ['Ato 1', 'Nível 40']);
+  assert.equal(plannerFile.commonName(['Act 1 Stormer', 'Act 2 Warmer']), '', 'half a word is not a name');
+  assert.equal(plannerFile.commonName(['Um', 'Outro']), '');
+  assert.equal(plannerFile.commonName(['Sozinho']), '');
+  assert.equal(plannerFile.stageLabel('Trovão de Teste', 'Trovão de Teste'), 'Trovão de Teste', 'a stage named as the build keeps its name');
+});
+
+await test('zip reader: only bytes of accepted entries, by file name, within the caps; nothing written to disk', () => {
+  const one = JSON.stringify(INVENTED_BUILD);
+  const zip = makeZip([
+    { name: 'guia/' },
+    { name: 'guia/Ato 1.build', data: one },
+    { name: '..\\..\\fora/Nível 40.build', data: 'guardado sem compressão', method: 0 },
+    { name: 'leia-me.txt', data: 'texto' },
+    { name: 'trancado.build', data: 'x', flags: 0x1 },
+    { name: 'estranho.build', data: 'x', method: 12 },
+    { name: 'quebrado.build', data: 'conteúdo', crc: 1 },
+    { name: 'grande.build', data: 'pequeno', size: 5_000_000 },
+  ]);
+  assert.ok(looksLikeZip(zip) && !looksLikeZip(Buffer.from('{"passives":[]}')) && !looksLikeZip('PK'));
+  const before = fs.readdirSync(TMP).length;
+  const out = readZip(zip, { accept: (name) => /\.build$/i.test(name) });
+  assert.equal(out.listed, 8);
+  // An entry's path is never a path: only its last part, as a label.
+  assert.deepEqual(out.files.map((f) => [f.name, f.data.toString('utf8')]), [['Ato 1.build', one], ['Nível 40.build', 'guardado sem compressão']]);
+  assert.deepEqual(out.skipped, [
+    { name: 'leia-me.txt', reason: 'not-accepted' },
+    { name: 'trancado.build', reason: 'encrypted' },
+    { name: 'estranho.build', reason: 'method' },
+    { name: 'quebrado.build', reason: 'corrupt' },
+    { name: 'grande.build', reason: 'too-big' },
+  ]);
+  assert.equal(fs.readdirSync(TMP).length, before);
+  assert.ok(!fs.existsSync(path.join(process.cwd(), 'Ato 1.build')) && !fs.existsSync(path.join(process.cwd(), 'guia')));
+
+  const two = makeZip([{ name: 'a.build', data: 'aaaa' }, { name: 'b.build', data: 'bbbb' }, { name: 'c.build', data: 'cccc' }]);
+  assert.deepEqual(readZip(two, { maxFiles: 2 }).skipped, [{ name: 'c.build', reason: 'too-many' }]);
+  assert.deepEqual(readZip(two, { maxTotalBytes: 6 }).skipped, [{ name: 'b.build', reason: 'total-too-big' }, { name: 'c.build', reason: 'total-too-big' }]);
+  const reason = (r) => (e) => e instanceof ZipError && e.reason === r;
+  assert.throws(() => readZip(two, { maxEntries: 2 }), reason('too-many-entries'));
+  assert.throws(() => readZip(Buffer.from('isto não é um zip')), reason('not-a-zip'));
+  assert.throws(() => readZip(two.subarray(0, two.length - 10)), reason('corrupt'), 'cut before its end record');
+  const zip64 = Buffer.from(two);
+  zip64.writeUInt16LE(0xffff, zip64.length - 22 + 10);
+  assert.throws(() => readZip(zip64), reason('unsupported'));
+  // An entry that says it is small and inflates to a megabyte stops at the cap instead of growing.
+  const bomb = makeZip([{ name: 'bomba.build', data: Buffer.alloc(1024 * 1024), size: 100 }]);
+  assert.deepEqual(readZip(bomb, { maxEntryBytes: 1024 }), { files: [], skipped: [{ name: 'bomba.build', reason: 'corrupt' }], listed: 1 });
+});
+
+await test('planner report: everything the file lists and the build does not have is named, with code and fields', () => {
+  const parsed = plannerFile.parsePlannerFile(JSON.stringify(INVENTED_BUILD), { fileName: 'Ato 1.build' });
+  const made = {
+    class: 'Warrior',
+    class_source: 'start_node',
+    class_candidates: ['Warrior', 'Mercenary'],
+    ascendancy: null,
+    ascendancy_unknown: 'TestAscendancy1',
+    tree_version: '0_9',
+    level: { value: 12, source: 'passives', by_passives: 12 },
+    passives: { allocated: 2, main: 2, ascendancy: 0, weapon_set_1: 1, weapon_set_2: 0, jewel_sockets: 1, out_of_level_range: 1, left_out: [{ id: 'test_node_9', reason: 'UNKNOWN_PASSIVE' }, { id: 'test_node_9', reason: 'UNKNOWN_PASSIVE', weapon_set: 1 }] },
+    attributes: { assigned: { str: 1, dex: 0, int: 2 }, unassigned: 3 },
+    skills: { groups: 1, gems: 2, default_levels: 1, rows: [{ gems: [{ name: 'Alpha', above_character_level: true }] }], left_out: [{ id: 'Metadata/Test/SkillGemBeta', role: 'skill', reason: 'OUT_OF_LEVEL_RANGE', level_interval: [20, 100], with_supports: 0 }] },
+    items: {
+      equipped: 1,
+      rows: [{ slot: 'Weapon 1', name: 'Arco de Teste', inventory_id: 'Weapon1', slot_x: 0, lines: 2, unverified: [{ line: 'Adds 1 to 2 Test Damage', reason: 'NOT_RECOGNIZED' }] }],
+      left_out: [{ inventory_id: 'Ring1', slot_x: 1, unique_name: 'Anel Inventado', reason: 'OUT_OF_LEVEL_RANGE', level_interval: [30, 100] }],
+    },
+    main_skill: { group: 1, skill: 'Alpha', source: 'first' },
+  };
+  const r = plannerImport.reportOf(parsed, made);
+  assert.deepEqual(r.counts, {
+    passives: { listed: 5, in: 2, left_out: 3 },
+    gems: { listed: 6, in: 2, left_out: 4, groups: 1 },
+    items: { listed: 3, in: 1, left_out: 2 },
+    item_mods: { listed: 2, unverified: 1 },
+  });
+  assert.deepEqual(r.level, { value: 12, source: 'passives', inferred: true, by_passives: 12, by_name: null });
+  assert.deepEqual(r.left_out, [
+    { kind: 'ascendancy', code: 'UNKNOWN_ASCENDANCY', id: 'TestAscendancy1' },
+    { kind: 'passive', code: 'UNKNOWN_PASSIVE', id: 'test_node_9' },
+    { kind: 'passive', code: 'OUT_OF_LEVEL_RANGE', count: 1 },
+    { kind: 'passive', code: 'UNREADABLE_ENTRY', count: 2 },
+    { kind: 'gem', code: 'OUT_OF_LEVEL_RANGE', id: 'Metadata/Test/SkillGemBeta', role: 'skill', level_interval: [20, 100] },
+    { kind: 'gem', code: 'UNREADABLE_ENTRY', count: 3 },
+    { kind: 'item', code: 'OUT_OF_LEVEL_RANGE', inventory_id: 'Ring1', slot_x: 1, unique_name: 'Anel Inventado', level_interval: [30, 100] },
+    { kind: 'item', code: 'UNREADABLE_ENTRY', count: 1 },
+  ]);
+  // A modifier line PoB2 did not read is "not verified": it is listed apart, never as something that does not work.
+  assert.deepEqual(r.unverified, [{ kind: 'item_mod', slot: 'Weapon 1', item: 'Arco de Teste', line: 'Adds 1 to 2 Test Damage', reason: 'NOT_RECOGNIZED' }]);
+  assert.deepEqual(r.notes.map((n) => n.code), ['LEVEL_INFERRED', 'CLASS_INFERRED', 'GEM_LEVELS_DEFAULT', 'GEMS_ABOVE_CHARACTER_LEVEL', 'ATTRIBUTES_ASSIGNED', 'ATTRIBUTES_UNASSIGNED', 'MAIN_SKILL_INFERRED', 'ITEM_RARITY_INFERRED', 'JEWELS_NOT_IN_FILE', 'WEAPON_SET_PASSIVES']);
+  assert.deepEqual(r.notes.find((n) => n.code === 'ATTRIBUTES_ASSIGNED'), { code: 'ATTRIBUTES_ASSIGNED', str: 1, dex: 0, int: 2, rule: 'requirements' });
+  const warned = plannerImport.warningsOf(r).map((w) => w.split(':')[0]);
+  assert.deepEqual(warned, ['PLANNER_LEFT_OUT', 'PLANNER_NOT_VERIFIED', 'PLANNER_LEVEL_INFERRED', 'PLANNER_GEM_LEVELS_DEFAULT', 'PLANNER_ATTRIBUTES_INFERRED', 'PLANNER_ATTRIBUTES_UNASSIGNED', 'PLANNER_MAIN_SKILL_INFERRED']);
+  // A level the player gave is not inferred; a unique PoB2 has comes with its default rolls and the report says so.
+  const given = plannerImport.reportOf(parsed, { ...made, level: { value: 30, source: 'given', by_passives: 12 }, items: { equipped: 1, rows: [{ slot: 'Ring 1', name: 'Anel Inventado', unique: true, lines: 0 }] } });
+  assert.equal(given.level.inferred, false);
+  assert.ok(!given.notes.some((n) => n.code === 'LEVEL_INFERRED') && given.notes.some((n) => n.code === 'UNIQUE_DEFAULT_ROLLS'));
+  // The list is capped and says how many more there are.
+  const many = plannerImport.reportOf(parsed, { ...made, passives: { allocated: 0, left_out: Array.from({ length: 100 }, (_, i) => ({ id: `nope_${i}`, reason: 'UNKNOWN_PASSIVE' })) } });
+  assert.equal(many.left_out.length, plannerImport.MAX_LEFT_OUT);
+  // 100 passives + the ascendancy + the unreadable passives + 2 gem lines + 2 item lines = 106 lines.
+  assert.equal(many.left_out_more, 106 - plannerImport.MAX_LEFT_OUT);
+  // Fewer than half of at least ten passives in the tree: the file is of another tree.
+  const share = (listed, inside) => plannerImport.mostlyUnresolved({ counts: { passives: { listed, in: inside } } });
+  assert.deepEqual([share(20, 9), share(20, 10), share(9, 0)], [true, false, false]);
+});
+
+await test('engine: Build Planner files become one build, each stage a revision of the main line, earliest first', async () => {
+  const worker = plannerWorker();
+  const { engine } = newEngine({ worker });
+  const realFetch = globalThis.fetch;
+  let fetched = 0;
+  globalThis.fetch = async () => {
+    fetched++;
+    throw new Error('no request expected');
+  };
+  let res;
+  try {
+    // Given out of order, as a folder lists them.
+    res = await engine.importBuild({ files: [stageFile('Nível 40 - Trovão de Teste', 30), stageFile('Ato 1 - Trovão de Teste', 12), stageFile('Ato 2 - Trovão de Teste', 20)] });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(fetched, 0, "the file's link is its origin: nothing is requested from it");
+  assert.equal(res.outcome, 'created');
+  assert.deepEqual([res.build.name, res.build.revision_count, res.build.current_revision, res.build.current_branch], ['Trovão de Teste', 3, 'r3', 'main']);
+  assert.deepEqual([res.build.source.kind, Object.keys(res.build.source).sort()], ['build-planner', ['imported_at', 'kind']], 'no address is kept as a source to read again');
+  assert.deepEqual(
+    res.planner.stages.map((s) => [s.index, s.label, s.revision, s.current, s.level.value, s.level.source, s.counts.passives.in]),
+    [[1, 'Ato 1', 'r1', false, 13, 'passives', 12], [2, 'Ato 2', 'r2', false, 21, 'passives', 20], [3, 'Nível 40', 'r3', true, 40, 'name', 30]],
+  );
+  assert.deepEqual([res.planner.format, res.planner.author, res.planner.link, res.planner.files_left_out], ['poe2-build-planner', 'Autora Inventada', 'https://example.invalid/guia/trovao', []]);
+  assert.match(res.warnings[0], /^PLANNER_STAGES: 3 stages were imported as revisions r1 to r3/);
+  assert.equal(res.stage_snapshots.length, 3);
+  assert.equal(res.snapshot.revision.id, 'r3');
+  assert.equal(engine.activeBuild().id, res.build.id);
+  // Only the stage whose name says a level sends it; no file sends a level the player did not give.
+  assert.deepEqual(worker.asked.map((p) => [p.file.passives.length, p.name_level ?? null, p.level ?? null]), [[30, 40, null], [12, null, null], [20, null, null]]);
+  const revs = engine.listRevisions(res.build.id).revisions.slice().reverse();
+  assert.deepEqual(revs.map((r) => [r.id, r.reason, r.label, r.parent || null]), [['r1', 'stage', 'Ato 1', null], ['r2', 'stage', 'Ato 2', 'r1'], ['r3', 'stage', 'Nível 40', 'r2']]);
+  assert.deepEqual(revs[2].extra.stage, { index: 3, label: 'Nível 40', name: 'Nível 40 - Trovão de Teste', file: 'Nível 40 - Trovão de Teste.build', level: 40, level_source: 'name' });
+  assert.deepEqual(engine.listBuilds().find((b) => b.id === res.build.id).planner, {
+    author: 'Autora Inventada',
+    link: 'https://example.invalid/guia/trovao',
+    stages: [{ index: 1, revision: 'r1', label: 'Ato 1', level: 13 }, { index: 2, revision: 'r2', label: 'Ato 2', level: 21 }, { index: 3, revision: 'r3', label: 'Nível 40', level: 40 }],
+  });
+
+  // The stage of a character's level: the last one not above it.
+  const at = (level) => {
+    const s = engine.buildStages(res.build.id, { level });
+    return [s.at?.index ?? null, s.at?.below_first ?? null, s.next?.index ?? null];
+  };
+  assert.deepEqual([at(5), at(13), at(25), at(99)], [[1, true, 2], [1, false, 2], [2, false, 3], [3, false, null]]);
+  const all = engine.buildStages(res.build.id);
+  assert.equal(all.at, undefined);
+  assert.deepEqual(all.stages.map((s) => [s.revision, s.current]), [['r1', false], ['r2', false], ['r3', true]]);
+});
+
+await test('engine: one Build Planner file is one revision; the level the player gives is not inferred', async () => {
+  const worker = plannerWorker();
+  const { engine } = newEngine({ worker });
+  const prior = await engine.importBuild({ input: TITAN });
+  const res = await engine.importBuild({ input: stageFile('Level 30 - Solo de Teste', 10).text, level: 33, spareAttribute: 'dex', className: 'Warrior', activate: false });
+  assert.deepEqual(worker.asked.map((p) => [p.level, p.name_level, p.spare_attribute, p.class]), [[33, 30, 'dex', 'Warrior']]);
+  assert.deepEqual([res.build.name, res.build.revision_count, res.planner.stages.length], ['Level 30 - Solo de Teste', 1, 1]);
+  assert.deepEqual([res.planner.stages[0].level.value, res.planner.stages[0].level.source, res.planner.stages[0].level.inferred, res.planner.stages[0].level.by_name], [33, 'given', false, 30]);
+  assert.ok(!res.warnings.some((w) => /^PLANNER_(STAGES|LEVEL_INFERRED)/.test(w)), res.warnings.join('\n'));
+  assert.deepEqual(engine.listRevisions(res.build.id).revisions.map((r) => [r.id, r.reason, r.label]), [['r1', 'import', 'import']]);
+  assert.equal(engine.activeBuild().id, prior.build.id, 'activate:false keeps the active build');
+  assert.deepEqual(engine.buildStages(prior.build.id, { level: 50 }).stages, [], 'a build from a PoB code has no stages');
+  // A name the player gives wins over the file's.
+  const named = await engine.importBuild({ files: [stageFile('Ato 1 - X de Teste', 5), stageFile('Ato 2 - X de Teste', 8)], name: 'Minha escolha' });
+  assert.equal(named.build.name, 'Minha escolha');
+});
+
+await test('engine: a Build Planner file that cannot become a build is refused with a reason, and nothing is saved', async () => {
+  const mostlyGone = (name) => stageFile(name, 4, { passives: [...Array.from({ length: 4 }, (_, i) => `test_node_${i + 1}`), ...Array.from({ length: 8 }, (_, i) => `nope_${i + 1}`)] });
+  const worker = plannerWorker();
+  const { engine } = newEngine({ worker });
+  const count = () => engine.listBuilds().length;
+  await assert.rejects(() => engine.importBuild({ input: '{"name":"só um nome"}' }), refusal('planner-not-a-build'));
+  await assert.rejects(() => engine.importBuild({ input: '{isto não é JSON' }), refusal('planner-invalid-json'));
+  await assert.rejects(() => engine.importBuild({ files: [stageFile('A - Teste', 3), stageFile('B - Teste', 4)], level: 50 }), refusal('planner-level-many', CODES.INVALID_ARGS));
+  await assert.rejects(() => engine.importBuild({ files: [stageFile('A - Teste', 3)], level: 101 }), refusal('planner-level', CODES.INVALID_ARGS));
+  await assert.rejects(() => engine.importBuild({ archive: { name: 'vazio.zip', skipped: [{ name: 'leia-me.txt', reason: 'zip-entry-not-accepted' }] } }), (e) => refusal('planner-no-files')(e) && e.details.archive === 'vazio.zip' && e.details.files_left_out.length === 1);
+  assert.equal(worker.asked.length, 0, 'none of these reached PoB2');
+  // Most passives are not in this PoB2's tree: the file is of another tree, and half a build is not imported.
+  await assert.rejects(
+    () => engine.importBuild({ files: [mostlyGone('Outra árvore')] }),
+    (e) => refusal('planner-mostly-unresolved')(e) && e.details.passives.listed === 12 && e.details.passives.in === 4 && e.details.file === 'Outra árvore.build',
+  );
+  assert.equal(count(), 0);
+
+  // Among several files, the ones refused are left out and named; the rest is imported.
+  const some = await engine.importBuild({ files: [stageFile('Boa de Teste', 9), mostlyGone('Outra árvore'), { name: 'lixo.build', text: '[]' }] });
+  assert.deepEqual(some.planner.files_left_out, [{ name: 'lixo.build', reason: 'planner-not-a-build' }, { name: 'Outra árvore.build', reason: 'planner-mostly-unresolved' }]);
+  assert.equal(some.planner.stages.length, 1);
+  assert.ok(some.warnings.some((w) => /^PLANNER_FILES_LEFT_OUT: 2 files/.test(w)), some.warnings.join('\n'));
+  assert.equal(count(), 1);
+
+  // PoB2's own refusals keep their reason; an engine that is down stops the import instead of leaving files out.
+  const refusing = newEngine({ worker: plannerWorker(() => ({ ok: false, code: 'PLANNER_NO_PASSIVE_IDS', error: 'no game ids in this tree', details: { tree_version: '0_3' } })) }).engine;
+  await assert.rejects(() => refusing.importBuild({ files: [stageFile('A - Teste', 3)] }), (e) => refusal('planner-no-passive-ids')(e) && e.details.tree_version === '0_3' && e.details.file === 'A - Teste.build');
+  await assert.rejects(() => refusing.importBuild({ files: [stageFile('A - Teste', 3), stageFile('B - Teste', 4)] }), refusal('planner-no-passive-ids'));
+  assert.equal(refusing.listBuilds().length, 0);
+  const down = newEngine({ worker: plannerWorker(() => ({ ok: false, code: 'WORKER_UNHEALTHY', error: 'Timeout after 1 ms' })) }).engine;
+  await assert.rejects(() => down.importBuild({ files: [stageFile('A - Teste', 3), stageFile('B - Teste', 4)] }), (e) => e.code === CODES.TIMEOUT);
+  assert.equal(down.listBuilds().length, 0);
+});
+
+await test('tools: import_build takes .build files and a .zip of them; list_build_stages finds the stage of a level', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'copilot-planner-'));
+  const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, market: false, engineOptions: { worker: plannerWorker(), env: {}, discover: false } });
+  const tcall = (name, args = {}) => c.toolbox.call(name, args);
+  try {
+    const a = stageFile('Ato 1 - Trovão de Teste', 12);
+    const b = stageFile('Level 40 - Trovão de Teste', 30);
+    const zip = makeZip([{ name: 'guia/' }, { name: `guia/${b.name}`, data: b.text }, { name: `guia/${a.name}`, data: a.text, method: 0 }, { name: 'guia/leia-me.txt', data: 'texto' }]);
+    const imp = await tcall('import_build', { zip_base64: zip.toString('base64'), file_name: 'C:\\Users\\alguem\\Downloads\\guia.zip' });
+    assert.ok(imp.ok, JSON.stringify(imp));
+    const d = imp.data;
+    assert.deepEqual([d.import_outcome, d.validated, d.imported.name, d.imported.revision_count], ['created', true, 'Trovão de Teste', 2]);
+    assert.deepEqual(d.planner.archive, { name: 'guia.zip', entries: 4 }, 'the folder of the archive on the player\'s disk is not kept');
+    assert.deepEqual(d.planner.files_left_out, [{ name: 'leia-me.txt', reason: 'zip-entry-not-accepted' }]);
+    assert.deepEqual(d.planner.stages.map((s) => [s.label, s.revision, s.current, s.level.value, s.file]), [['Ato 1', 'r1', false, 13, a.name], ['Level 40', 'r2', true, 40, b.name]]);
+    // Numbers of every stage are PoB2's (here the fake worker's), never the file's.
+    for (const s of d.planner.stages) assert.equal(s.summary.primary_dps.value, BASE_RAW[s.summary.primary_dps.field]);
+    assert.ok(d.warnings.some((w) => w.startsWith('PLANNER_STAGES')) && d.warnings.some((w) => w.startsWith('PLANNER_FILES_LEFT_OUT')), d.warnings.join('\n'));
+    assert.match(d.source, /PoB2 headless/);
+
+    const stages = await tcall('list_build_stages', { level: 20 });
+    assert.ok(stages.ok, JSON.stringify(stages));
+    assert.deepEqual([stages.data.at, stages.data.next], [{ index: 1, revision: 'r1', label: 'Ato 1', level: 13, below_first: false }, { index: 2, revision: 'r2', label: 'Level 40', level: 40 }]);
+    assert.deepEqual(stages.data.planner, { format: 'poe2-build-planner', author: 'Autora Inventada', link: 'https://example.invalid/guia/trovao' });
+    assert.equal(stages.data.stages[0].summary, undefined, 'no calculation unless numbers is asked');
+    const numbered = await tcall('list_build_stages', { build: d.imported.id, numbers: true });
+    assert.deepEqual(numbered.data.stages.map((s) => [s.revision, s.level_source, typeof s.summary.primary_dps.value]), [['r1', 'passives', 'number'], ['r2', 'name', 'number']]);
+    assert.equal((await tcall('list_builds')).data.builds[0].planner.stages.length, 2);
+    // The other tools take a stage by its revision.
+    const early = await tcall('calc_stats', { build: d.imported.id, revision: 'r1' });
+    assert.ok(early.ok && early.data.build.revision === 'r1', JSON.stringify(early).slice(0, 300));
+
+    // Files given one by one, and the text of one file pasted.
+    const viaFiles = await tcall('import_build', { files: [{ name: a.name, text: a.text }, { name: b.name, text: b.text }], name: 'Pelos arquivos', activate: false });
+    assert.deepEqual([viaFiles.data.imported.name, viaFiles.data.planner.stages.length, viaFiles.data.planner.archive], ['Pelos arquivos', 2, undefined]);
+    const pasted = await tcall('import_build', { input: a.text, level: 15 });
+    assert.deepEqual([pasted.data.planner.stages.length, pasted.data.planner.stages[0].level.source, pasted.data.imported.revision_count], [1, 'given', 1]);
+    const plain = await tcall('import_build', { input: TITAN });
+    assert.equal(plain.data.planner, undefined);
+    assert.deepEqual((await tcall('list_build_stages', { build: plain.data.imported.id, level: 50 })).data.stages, []);
+
+    // Refusals: a code and fields for the screen to write the sentence (D21).
+    const failed = async (args, code, reason) => {
+      const r = await tcall('import_build', args);
+      assert.deepEqual([r.ok, r.code, r.details?.reason], [false, code, reason], JSON.stringify(r).slice(0, 300));
+      return r;
+    };
+    await failed({}, CODES.INVALID_ARGS, 'no-input');
+    await failed({ zip_base64: Buffer.from('isto não é um arquivo zip de verdade').toString('base64'), file_name: 'x.zip' }, CODES.IMPORT_FAILED, 'zip-not-a-zip');
+    const empty = await failed({ zip_base64: makeZip([{ name: 'leia-me.txt', data: 'só texto, nenhuma build aqui dentro' }]).toString('base64'), file_name: 'vazio.zip' }, CODES.IMPORT_FAILED, 'planner-no-files');
+    assert.deepEqual([empty.details.archive, empty.details.files_left_out], ['vazio.zip', [{ name: 'leia-me.txt', reason: 'zip-entry-not-accepted' }]]);
+    // An archive past one megabyte is refused before it is opened (what fits in one call of the app's bridge).
+    const huge = await failed({ zip_base64: Buffer.concat([makeZip([{ name: a.name, data: a.text }]), Buffer.alloc(1024 * 1024)]).toString('base64'), file_name: 'enorme.zip' }, CODES.IMPORT_FAILED, 'zip-too-big');
+    assert.deepEqual([huge.details.archive, huge.details.max_bytes], ['enorme.zip', 1024 * 1024]);
+    await failed({ files: [{ name: a.name, text: a.text }, { name: b.name, text: b.text }], level: 50 }, CODES.INVALID_ARGS, 'planner-level-many');
+    await failed({ input: '{"name":"só um nome"}' }, CODES.IMPORT_FAILED, 'planner-not-a-build');
+    const unsupported = await failed({ input: 'hello world, not a build' }, CODES.IMPORT_FAILED, 'unsupported-input');
+    assert.ok(unsupported.details.accepts.includes('build-planner-file') && unsupported.details.accepts.includes('build-planner-zip') && unsupported.details.link_sites.includes('pobb.in'));
+    // The bytes of an archive pasted as text are not a build either, and are not echoed back.
+    const bytes = await failed({ input: makeZip([{ name: a.name, data: a.text }]).toString('latin1') }, CODES.IMPORT_FAILED, 'unsupported-input');
+    assert.ok(bytes.error.length < 400, bytes.error);
+    for (const tool of ['import_build', 'list_build_stages']) assert.ok(!/Minha build|My build|Upgrader|Copiloto/.test(c.toolbox.list().find((t) => t.name === tool).description), tool);
+  } finally {
+    await c.shutdown();
+  }
+});
+
+await test('site importer: a Mobalytics page without a PoB points to the Build Planner file it offers', async () => {
+  const { createSiteImporter } = require('../main/src/copilot/site-importer.cjs');
+  const { classifyInput } = require('../main/src/follow/import-input.cjs');
+  const links = {
+    profile: 'https://mobalytics.gg/poe-2/profile/conta-inventada/builds/trovao-de-teste',
+    build: 'https://mobalytics.gg/poe-2/builds/trovao-de-teste',
+    vault: 'https://www.poe-vault.com/poe2/warrior/titan/teste-build-guide',
+  };
+  assert.deepEqual(Object.values(links).map((l) => classifyInput(l).kind), ['mobalytics-profile', 'mobalytics-build', 'poevault-guide']);
+  for (const lang of [0, 1]) {
+    const logs = [];
+    let asked = 0;
+    // The page was read and has no PoB in it (the reader returns a build with no PoB XML).
+    const site = createSiteImporter({ importBuild: async () => (asked++, {}), pobXmlOf: () => '', tr: (pt, en) => [pt, en][lang], log: (msg, meta) => logs.push(`${msg} ${JSON.stringify(meta)}`), gapMs: 0 });
+    for (const [name, link] of Object.entries(links)) {
+      const err = await site(link).then(() => assert.fail('refusal expected'), (e) => e);
+      assert.deepEqual([err.code, err.details.reason, err.details.planner_file], [CODES.IMPORT_FAILED, 'no-pob', name === 'vault' ? undefined : true], name);
+      assert.ok(!/Minha build|My build|Copiloto|Copilot/.test(err.message), err.message);
+      assert.equal(/\.build/.test(err.message), name !== 'vault', err.message);
+      assert.ok(!err.message.includes('conta-inventada'), 'the link is not echoed');
+    }
+    assert.equal(asked, 3);
+    assert.ok(logs.length >= 3 && logs.every((l) => !l.includes('conta-inventada') && !/copiloto/i.test(l)), logs.join('\n'));
+  }
 });
 
 await copilot.shutdown();

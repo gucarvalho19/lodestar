@@ -86,7 +86,8 @@ Só `BUILD` reproduz os números que o PoB2 mostra ao abrir o arquivo (ver relat
 
 | Ferramenta | Entrada principal | Saída / efeito |
 |---|---|---|
-| `import_build` | `input` (código, XML ou link; no app também Mobalytics e PoE Vault com PoB; poe.ninja recusado, D24), `name?`, `activate?` | salva como r1 (ou, no app, atualiza a build do mesmo link), valida no PoB2, ativa; `import_outcome` e resumo com DPS, vida, ES, EHP |
+| `import_build` | `input` (código, XML ou link; no app também Mobalytics e PoE Vault com PoB; poe.ninja recusado, D24), ou `files` / `zip_base64` com o arquivo `.build` do planejador do jogo (D39; `level?`, `class?`, `spare_attribute?`), `name?`, `activate?` | salva como r1 (ou, no app, atualiza a build do mesmo link), valida no PoB2, ativa; `import_outcome` e resumo com DPS, vida, ES, EHP |
+| `list_build_stages` | `build?`, `level?`, `numbers?` | estágios de uma build que veio de arquivos do planejador do jogo (D39), em ordem, cada um com a revisão e o nível; com `level`, o estágio do personagem (`at`) e o próximo (`next`); com `numbers`, os números do PoB2 de cada estágio |
 | `list_builds` | — | builds salvas, qual está ativa |
 | `load_build` | `build`, `revision?` | torna ativa e carrega no PoB2 |
 | `rename_build` | `build`, `name` | muda só o nome mostrado |

@@ -138,11 +138,34 @@ export function issueText(t: T, locale: string, issue: Issue, version?: string |
   return text === id || text.includes('NaN') || text.includes('undefined') ? original : text;
 }
 
-/** An `import_build` or other tool failure as a sentence: the screen's own for the code, else the backend's words. */
-export function toolErrorText(t: T, code: string | null, message: string, details?: { reason?: string } | null): string {
-  if (!code) return message;
+/** The fields of an `import_build` refusal the screen's sentences use (ipc/copilot.ts ErrorDetails). */
+type FailureDetails = { reason?: string; kind?: string; planner_file?: boolean; file?: string | null; archive?: string | null; pob_version?: string | null; passives?: { listed: number; in: number } } | null;
+
+/**
+ * The screen's own sentence for the finer reason of a refusal (`details.reason` of `import_build`: D21, D24, D39), or
+ * null when it has none. It says what happened and what to do, so the backend's English sentence is not shown with it.
+ */
+export function toolReasonText(t: T, code: string | null, details?: FailureDetails): string | null {
+  const reason = details?.reason;
+  if (!code || !reason || (code !== 'IMPORT_FAILED' && code !== 'INVALID_ARGS' && code !== 'CONFLICT' && code !== 'RATE_LIMITED')) return null;
   // poe.ninja links are refused by the backend (docs/decisoes.md D24): the screen asks for the PoB code instead.
-  if (code === 'IMPORT_FAILED' && details?.reason === 'ninja-link') return t('build.err.NINJA_LINK');
+  if (reason === 'ninja-link') return t('build.err.NINJA_LINK');
+  // A Mobalytics build without a PoB: its page offers the game's Build Planner file, which the app imports (D39).
+  const key = reason === 'no-pob' && (details?.planner_file || /^mobalytics/.test(details?.kind ?? '')) ? 'build.err.reason.no-pob-planner' : `build.err.reason.${reason}`;
+  const text = t(key, {
+    file: details?.file || details?.archive || '',
+    pob: details?.pob_version || '?',
+    in: details?.passives?.in ?? 0,
+    listed: details?.passives?.listed ?? 0,
+  });
+  return text === key ? null : text.replace(/\s+/g, ' ').trim();
+}
+
+/** An `import_build` or other tool failure as a sentence: the screen's own for the reason or the code, else the backend's words. */
+export function toolErrorText(t: T, code: string | null, message: string, details?: FailureDetails): string {
+  if (!code) return message;
+  const reason = toolReasonText(t, code, details);
+  if (reason) return reason;
   const own = t(`build.err.${code}`);
   return own === `build.err.${code}` ? message : own;
 }

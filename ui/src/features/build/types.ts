@@ -9,12 +9,97 @@ export interface Assumptions {
   note?: string;
 }
 
+/** Headline numbers of a build as PoB2 gave them (`summary` of import_build and of a stage). */
+export interface Headline {
+  main_skill?: string | null;
+  level?: number | null;
+  class?: string | null;
+  ascendancy?: string | null;
+  primary_dps?: { field: string; value: number | null; confidence?: string } | null;
+  life?: number | null;
+  energy_shield?: number | null;
+  ehp?: number | null;
+}
+
+/** How much of one kind the Build Planner file lists, how much went into the build and how much was left out. */
+export interface PlannerCount {
+  listed: number;
+  in: number;
+  left_out: number;
+}
+
+/** An entry of the file that is not in the build: a code (engine/planner-import.cjs) and the fields that name it. */
+export interface PlannerLeftOut {
+  kind: 'passive' | 'gem' | 'item' | 'ascendancy' | (string & {});
+  code: string;
+  id?: string;
+  name?: string;
+  count?: number;
+  role?: 'skill' | 'support' | (string & {});
+  of?: string;
+  with_supports?: number;
+  inventory_id?: string;
+  unique_name?: string;
+  text?: string;
+  item?: string;
+  level_interval?: [number, number];
+  used_text?: boolean;
+}
+
+/** An item modifier line PoB2 did not read: it is not in the numbers ("not verified", never "does not work"). */
+export interface PlannerUnverified {
+  kind: string;
+  slot: string;
+  item?: string;
+  line: string;
+  reason: 'NOT_RECOGNIZED' | 'PARTLY_RECOGNIZED' | (string & {});
+  unparsed?: string;
+}
+
+/** What the file does not say and the conversion supposed: a code and its fields. */
+export interface PlannerNote {
+  code: string;
+  [field: string]: unknown;
+}
+
+/** One stage (one .build file) of a Build Planner import. */
+export interface PlannerStage {
+  index: number;
+  label: string;
+  revision: string;
+  current?: boolean;
+  name: string;
+  file?: string | null;
+  class?: string;
+  ascendancy?: string | null;
+  level: { value: number; source: 'given' | 'name' | 'passives' | (string & {}); inferred: boolean; by_passives?: number; by_name?: number | null };
+  counts: { passives: PlannerCount; gems: PlannerCount & { groups?: number }; items: PlannerCount; item_mods: { listed: number; unverified: number } };
+  main_skill?: { group: number; skill: string; source: string } | null;
+  left_out: PlannerLeftOut[];
+  left_out_more?: number;
+  unverified: PlannerUnverified[];
+  unverified_more?: number;
+  notes: PlannerNote[];
+  summary?: Headline | null;
+}
+
+/** `planner` of import_build: what a Build Planner import took, left out and supposed, stage by stage (D39). */
+export interface PlannerImport {
+  format: string;
+  author: string | null;
+  link: string | null;
+  archive?: { name: string | null; entries: number | null };
+  stages: PlannerStage[];
+  files_left_out: { name: string; reason: string }[];
+}
+
 /** `import_build`. */
 export interface ImportResult extends Sourced {
   build: BuildRef;
   import_outcome?: 'created' | 'updated' | 'unchanged' | string;
   validated?: boolean;
-  summary?: { main_skill?: string | null; level?: number | null; class?: string | null; ascendancy?: string | null };
+  summary?: Headline;
+  planner?: PlannerImport;
 }
 
 /** `list_build_classes`: classes and ascendancies of the passive tree of the player's PoB2. */

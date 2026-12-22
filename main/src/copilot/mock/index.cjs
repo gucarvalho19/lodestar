@@ -340,7 +340,9 @@ function createCopilot({ dataDir, pobPath = '', env = process.env, poe2db = null
         }
       }
       if (name === 'import_build') {
-        if (!args.input?.trim()) return fail('EMPTY');
+        // A Build Planner file or archive (D39) counts as an input here: the mock only needs something to import.
+        const hasFiles = (Array.isArray(args.files) && args.files.length > 0) || !!args.zip_base64;
+        if (!args.input?.trim() && !hasFiles) return fail('EMPTY');
         active = randomUUID();
         builds.set(active, {
           id: active,

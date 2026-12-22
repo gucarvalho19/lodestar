@@ -12,7 +12,7 @@ import { useCopilotStatus } from '@/lib/status';
 import { useSelectedBuild } from '@/lib/selection';
 import { KnowledgeNotice } from '@/features/settings/KnowledgeBlock';
 import { cn } from '@/lib/utils';
-import { splitWarning, toolErrorText, warningText } from './engine-text';
+import { splitWarning, toolErrorText, toolReasonText, warningText } from './engine-text';
 import { toastToolError } from './hooks';
 import { QuestRewardsBanner } from './QuestRewards';
 
@@ -33,13 +33,21 @@ export function ToolErrorState({ error, onRetry, className }: { error: unknown; 
   const { t } = useI18n();
   const code = error instanceof ToolError ? error.code : null;
   const message = error instanceof Error ? error.message : String(error);
-  const sentence = toolErrorText(t, code, message, error instanceof ToolError ? error.details : null);
+  const details = error instanceof ToolError ? error.details : null;
+  const sentence = toolErrorText(t, code, message, details);
+  // A refusal the screen explains by its reason shows the code and the reason, not the backend's English sentence.
+  const explained = toolReasonText(t, code, details) !== null;
   return (
     <div role="alert" className={cn('flex items-start gap-3 rounded-lg border border-loss/30 bg-loss-soft p-3 text-sm', className)}>
       <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-loss" />
       <div className="min-w-0 flex-1">
         <p className="font-medium">{sentence}</p>
-        {sentence !== message && (
+        {explained && (
+          <p className="mt-0.5 font-mono text-xs break-words text-muted-foreground">
+            {code} · {details?.reason}
+          </p>
+        )}
+        {!explained && sentence !== message && (
           <p className="mt-0.5 text-[0.8125rem] break-words text-muted-foreground">
             {code && <code className="mr-1.5 font-mono text-xs">{code}</code>}
             {message}
