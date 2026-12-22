@@ -7,6 +7,9 @@ export const PT: Record<string, string> = {
   'turn.incomplete': 'Esta resposta parou no meio.',
   stop: 'Parar a resposta',
   'composer.label': 'Mensagem para o agente',
+  'composer.send': 'envia',
+  'composer.newline': 'nova linha',
+  'composer.stop': 'para a resposta',
 
   'off.title': 'O agente está desligado',
   'off.privacy': 'Nada vai a um serviço de IA até você escolher um provedor.',
@@ -116,6 +119,9 @@ export const EN: Record<string, string> = {
   'turn.incomplete': 'This answer stopped midway.',
   stop: 'Stop the answer',
   'composer.label': 'Message to the agent',
+  'composer.send': 'sends',
+  'composer.newline': 'new line',
+  'composer.stop': 'stops the answer',
 
   'off.title': 'The agent is off',
   'off.privacy': 'Nothing goes to an AI service until you choose a provider.',

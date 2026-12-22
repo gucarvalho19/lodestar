@@ -1,10 +1,10 @@
-import { useState, type Ref } from 'react';
+import { useId, useState, type Ref } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowUpIcon, BrainIcon, SquareIcon } from '@/components/icons';
 import type { Effort, Status } from '@ipc/copilot';
 import { Button } from '@/components/ui/button';
-import { Kbd } from '@/components/ui/kbd';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -84,7 +84,53 @@ function ProviderBadge({ status }: { status: Status }) {
   );
 }
 
-/** The message box: Ctrl+Enter sends, Esc stops a running answer; provider, model and effort under it. */
+/**
+ * Ctrl+Enter: a line break at the caret, replacing the selection. A textarea does nothing with Ctrl+Enter by itself.
+ * `insertText` goes through the browser's editing, so Ctrl+Z undoes it and the caret lands after the break; React sees
+ * the `input` event as a change. Nothing happens if the break would pass `maxLength`.
+ */
+function insertLineBreak(el: HTMLTextAreaElement) {
+  const { value, selectionStart, selectionEnd, maxLength } = el;
+  if (maxLength >= 0 && value.length - (selectionEnd - selectionStart) + 1 > maxLength) return;
+  if (!document.execCommand('insertText', false, '\n')) {
+    // Without execCommand: same text and caret, but outside the undo history.
+    el.setRangeText('\n', selectionStart, selectionEnd, 'end');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  revealCaret(el);
+}
+
+/**
+ * Unlike typing, `insertText` does not scroll the box to the caret. Right after a break the caret starts a line, so a
+ * hidden copy of the box holding the text up to the caret ends exactly at the caret's line: scroll just enough to
+ * show that line, as the browser does when typing.
+ */
+function revealCaret(el: HTMLTextAreaElement) {
+  if (el.scrollHeight <= el.clientHeight || !el.parentElement) return;
+  const copy = el.cloneNode() as HTMLTextAreaElement;
+  copy.value = el.value.slice(0, el.selectionEnd);
+  // Height 0 so its scrollHeight is the text's; a forced scrollbar so lines wrap at the same width as in the box.
+  Object.assign(copy.style, {
+    position: 'absolute',
+    visibility: 'hidden',
+    width: `${el.offsetWidth}px`,
+    height: '0',
+    minHeight: '0',
+    overflowY: 'scroll',
+  });
+  el.parentElement.append(copy);
+  const end = copy.scrollHeight;
+  copy.remove();
+  const style = getComputedStyle(el);
+  const top = end - parseFloat(style.paddingBottom) - parseFloat(style.lineHeight) - parseFloat(style.paddingTop);
+  if (end > el.scrollTop + el.clientHeight) el.scrollTop = end - el.clientHeight;
+  else if (top < el.scrollTop) el.scrollTop = top;
+}
+
+/**
+ * The message box: Enter sends, Ctrl+Enter (or Shift+Enter) breaks the line, Esc stops a running answer; provider,
+ * model and effort under it.
+ */
 export function Composer({
   ref,
   status,
@@ -105,9 +151,10 @@ export function Composer({
   onStop(): void;
 }) {
   const { t } = useI18n();
+  const hintId = useId();
   const canSend = !disabled && !streaming && draft.trim().length > 0;
   return (
-    <div className="shrink-0 p-3 pt-2">
+    <div className="shrink-0 px-3 pt-2 pb-1.5">
       <div
         className={cn(
           'rounded-lg border bg-card shadow-xs transition-colors focus-within:border-border-strong',
@@ -120,10 +167,19 @@ export function Composer({
           maxLength={MAX_CHARS}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
+          aria-describedby={hintId}
           onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-              e.preventDefault();
-              if (canSend) onSend();
+            if (e.key === 'Enter') {
+              // An IME uses Enter to confirm what is being composed; it is not a send.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                insertLineBreak(e.currentTarget);
+              } else if (!e.shiftKey && !e.altKey) {
+                // Plain Enter never breaks the line: it sends when it can, else does nothing.
+                e.preventDefault();
+                if (canSend) onSend();
+              }
             } else if (e.key === 'Escape' && streaming) {
               e.preventDefault();
               onStop();
@@ -136,18 +192,10 @@ export function Composer({
         <div className="flex min-w-0 items-center gap-1 px-2 pb-2">
           {status && <ProviderBadge status={status} />}
           {status?.config.provider && <EffortPicker status={status} disabled={streaming || disabled} />}
-          <span className="ml-auto hidden shrink-0 items-center gap-1 text-[0.6875rem] text-subtle-foreground sm:flex">
-            {!streaming && (
-              <>
-                <Kbd>Ctrl</Kbd>
-                <Kbd>Enter</Kbd>
-              </>
-            )}
-          </span>
           {streaming ? (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button size="icon-sm" variant="outline" onClick={onStop} aria-label={t('agent.stop')} className="ml-1">
+                <Button size="icon-sm" variant="outline" onClick={onStop} aria-label={t('agent.stop')} className="ml-auto">
                   <SquareIcon className="size-3 fill-current" />
                 </Button>
               </TooltipTrigger>
@@ -156,12 +204,37 @@ export function Composer({
               </TooltipContent>
             </Tooltip>
           ) : (
-            <Button size="icon-sm" onClick={onSend} disabled={!canSend} aria-label={t('cp.send')} className="ml-1">
+            <Button size="icon-sm" onClick={onSend} disabled={!canSend} aria-label={t('cp.send')} className="ml-auto">
               <ArrowUpIcon />
             </Button>
           )}
         </div>
       </div>
+      {/* Its own line under the button: with words for both keys it does not fit beside the badge at 320-380 px. */}
+      <p
+        id={hintId}
+        className={cn('mt-1 flex items-center justify-end gap-1 pr-2.5 text-[0.6875rem] text-subtle-foreground', disabled && 'opacity-60')}
+      >
+        {streaming ? (
+          <>
+            <Kbd>Esc</Kbd>
+            {t('agent.composer.stop')}
+          </>
+        ) : (
+          <>
+            <Kbd>Enter</Kbd>
+            {t('agent.composer.send')}
+            <span aria-hidden className="px-0.5">
+              ·
+            </span>
+            <KbdGroup>
+              <Kbd>Ctrl</Kbd>
+              <Kbd>Enter</Kbd>
+            </KbdGroup>
+            {t('agent.composer.newline')}
+          </>
+        )}
+      </p>
     </div>
   );
 }

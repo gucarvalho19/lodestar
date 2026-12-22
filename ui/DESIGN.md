@@ -24,6 +24,8 @@ Profound (variantes com vencedor), PlanetScale e Devin (branches e diff).
 4. **Três zonas fixas.** Trilho (navegação) · canvas (artefatos) · agente (conversa). O agente não cobre o canvas: os
    dois ficam lado a lado e o jogador ajusta a divisória.
 5. **Teclado primeiro.** Tudo que se faz com o mouse tem caminho pela paleta (Ctrl+K). Ctrl+J mostra/esconde o agente.
+   No chat, Enter envia e Ctrl+Enter (ou Shift+Enter) quebra a linha, por preferência do dono; as caixas de colar texto
+   com várias linhas (importar build, simular item) continuam enviando com Ctrl+Enter.
 6. **Densidade de ferramenta.** Corpo 14 px, tabelas 13 px, sem cartões gigantes nem espaço vazio decorativo.
 7. **Claro e escuro de verdade.** Os dois temas são desenhados, não um invertido do outro. Toda tela é conferida nos
    dois antes do merge.
