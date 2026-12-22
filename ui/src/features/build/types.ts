@@ -1,7 +1,7 @@
 // Shapes of the tool results the build areas read. Source of truth: main/src/copilot/tools/*.cjs and
 // docs/copiloto/ferramentas-referencia.md. Only the fields these screens use. Kept here (not in src/lib/tool-types.ts)
 // so this folder stays self-contained while the areas are built in parallel.
-import type { BuildRef, FullDpsMark, NotLoaded, Sourced } from '@/lib/tool-types';
+import type { BuildRef, BuildRole, FullDpsMark, NotLoaded, Sourced } from '@/lib/tool-types';
 
 export interface Assumptions {
   context?: string;
@@ -100,6 +100,49 @@ export interface ImportResult extends Sourced {
   validated?: boolean;
   summary?: Headline;
   planner?: PlannerImport;
+  /** The role the import gave the build (D40), and the build that had that role before, if any. */
+  role?: BuildRole | null;
+  role_taken_from?: { id: string; name: string } | null;
+  /** An import with `update`: the new revision on the main line (none written when nothing changed). */
+  updated?: { revision: string; previous_revision: string | null; branch: string; left_branch?: string };
+}
+
+/** One stage of a guide, as `list_build_stages` names it. */
+export interface StageRef {
+  index: number;
+  revision: string;
+  label: string;
+  level: number;
+}
+
+/** `list_build_stages`: the stages of a build that came from Build Planner files and, with `level`, the stage of that level and the next one. */
+export interface BuildStages extends Sourced {
+  build: BuildRef;
+  stages: (StageRef & { current?: boolean })[];
+  at?: StageRef & { below_first?: boolean };
+  next?: StageRef | null;
+}
+
+/** `set_build_role`. */
+export interface SetRoleResult extends Sourced {
+  build: { id: string; name: string };
+  role: BuildRole | null;
+  previous_role: BuildRole | null;
+  role_taken_from: { id: string; name: string } | null;
+}
+
+/** One side of `compare_builds`. */
+export interface CompareSide {
+  build: BuildRef;
+  summary: Headline;
+}
+
+/** `compare_builds`: both headlines and the measured deltas (b minus a), as PoB2 calculated them. */
+export interface BuildCompare extends Sourced {
+  a: CompareSide;
+  b: CompareSide;
+  deltas: DeltaRow[];
+  assumptions?: { context?: string };
 }
 
 /** `list_build_classes`: classes and ascendancies of the passive tree of the player's PoB2. */

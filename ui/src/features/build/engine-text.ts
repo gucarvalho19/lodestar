@@ -104,6 +104,12 @@ export function warningText(t: T, locale: string, value: string): string {
     case 'QUEST_REWARDS_NOT_ALLOCATED':
     case 'QUEST_REWARDS_COUNTED_TWICE':
       return t(`cp.${code}`);
+    // compare_builds: the two builds have different main skills, so the damage rows are not like for like.
+    case 'DIFFERENT_MAIN_SKILL': {
+      const m = /^'(.*)' vs '(.*)' \(/.exec(detail);
+      if (m) return t('build.warn.DIFFERENT_MAIN_SKILL', { a: m[1]!, b: m[2]! });
+      break;
+    }
   }
   return engineText(t, value);
 }
@@ -139,10 +145,10 @@ export function issueText(t: T, locale: string, issue: Issue, version?: string |
 }
 
 /** The fields of an `import_build` refusal the screen's sentences use (ipc/copilot.ts ErrorDetails). */
-type FailureDetails = { reason?: string; kind?: string; planner_file?: boolean; file?: string | null; archive?: string | null; pob_version?: string | null; passives?: { listed: number; in: number } } | null;
+type FailureDetails = { reason?: string; kind?: string; planner_file?: boolean; file?: string | null; archive?: string | null; pob_version?: string | null; passives?: { listed: number; in: number }; build?: { id?: string; name?: string } | null; have?: string | null; got?: string | null } | null;
 
 /**
- * The screen's own sentence for the finer reason of a refusal (`details.reason` of `import_build`: D21, D24, D39), or
+ * The screen's own sentence for the finer reason of a refusal (`details.reason` of `import_build`: D21, D24, D39, D40), or
  * null when it has none. It says what happened and what to do, so the backend's English sentence is not shown with it.
  */
 export function toolReasonText(t: T, code: string | null, details?: FailureDetails): string | null {
@@ -157,6 +163,10 @@ export function toolReasonText(t: T, code: string | null, details?: FailureDetai
     pob: details?.pob_version || '?',
     in: details?.passives?.in ?? 0,
     listed: details?.passives?.listed ?? 0,
+    // An import with `update` that was refused (D40): the build it would update, its class and the class of the content.
+    build: details?.build?.name || '',
+    have: details?.have || '',
+    got: details?.got || '',
   });
   return text === key ? null : text.replace(/\s+/g, ' ').trim();
 }

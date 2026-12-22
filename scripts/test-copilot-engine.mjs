@@ -572,6 +572,45 @@ try {
       await client.close();
     }
   });
+
+  await test('reference and character (D40): a newer export of the character becomes a new revision of the same build, measured by PoB2, and is compared with the reference', async () => {
+    const call = (name, args) => copilot.toolbox.call(name, args);
+    const xml = fixtureBuild('sorceress-stormweaver', POB);
+    const level = Number(/<Build[^>]*\blevel="(\d+)"/.exec(xml)?.[1]);
+    assert.ok(level > 60, 'the fixture has a level to go back from');
+    // The same character earlier in the game: the same build at a lower level.
+    const earlier = xml.replace(/(<Build[^>]*\blevel=")\d+"/, '$160"');
+    const row = async (id) => ok(await call('list_builds', {})).builds.find((b) => b.id === id);
+    const first = ok(await call('import_build', { input: earlier, name: 'Minha Feiticeira', role: 'character' }));
+    assert.equal(first.role, 'character');
+    assert.deepEqual(await row(first.build.id).then((b) => [b.role, b.level, b.current_revision]), ['character', 60, 'r1']);
+    ok(await call('set_build_role', { build: ids['sorceress-stormweaver'], role: 'reference' }));
+    const roles = Object.fromEntries(ok(await call('list_builds', {})).builds.filter((b) => b.role).map((b) => [b.role, b.id]));
+    assert.deepEqual(roles, { reference: ids['sorceress-stormweaver'], character: first.build.id });
+
+    const before = ok(await call('compare_builds', { a: { build: roles.reference }, b: { build: roles.character } }));
+    assert.ok(before.deltas.length > 0, 'a level 60 character is not the level ' + level + ' reference');
+
+    const again = ok(await call('import_build', { input: xml, update: first.build.id }));
+    assert.deepEqual([again.import_outcome, again.build.id, again.updated.revision, again.updated.previous_revision], ['updated', first.build.id, 'r2', 'r1']);
+    assert.deepEqual(await row(first.build.id).then((b) => [b.role, b.level, b.current_revision]), ['character', level, 'r2'], 'the role stays with the build');
+    // Nothing was overwritten: r1 is still the level 60 character, and PoB2 still loads it.
+    const r1 = ok(await call('calc_stats', { build: first.build.id, revision: 'r1' }));
+    const r2 = ok(await call('calc_stats', { build: first.build.id }));
+    assert.deepEqual([r1.build.revision, r2.build.revision], ['r1', 'r2']);
+    assert.notDeepEqual(r1.stats, r2.stats);
+    // The comparison follows the character: the same two builds, now with the level the new export has. (The reference
+    // here was changed by the tests above, so the two are close and not equal.)
+    const after = ok(await call('compare_builds', { a: { build: roles.reference }, b: { build: roles.character } }));
+    assert.deepEqual([before.b.summary.level, after.b.summary.level, after.b.build.revision], [60, level, 'r2']);
+    assert.ok(after.deltas.length < before.deltas.length, `${after.deltas.length} < ${before.deltas.length}`);
+
+    const same = ok(await call('import_build', { input: xml, update: first.build.id }));
+    assert.deepEqual([same.import_outcome, same.updated.revision], ['unchanged', 'r2']);
+    const other = await call('import_build', { input: fixtureBuild('warrior-titan', POB), update: first.build.id });
+    assert.deepEqual([other.ok, other.code, other.details?.reason, other.details?.have, other.details?.got], [false, CODES.INVALID_ARGS, 'update-other-class', 'Sorceress', 'Warrior']);
+    assert.equal(ok(await call('list_revisions', { build: first.build.id })).revisions.length, 2, 'a refused update saves nothing');
+  });
 } finally {
   await copilot.shutdown();
   fs.rmSync(TMP, { recursive: true, force: true });

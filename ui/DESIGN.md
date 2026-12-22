@@ -35,7 +35,7 @@ Profound (variantes com vencedor), PlanetScale e Devin (branches e diff).
 | Zona | Medida | Notas |
 |---|---|---|
 | Barra superior | 52 px (`--topbar-h`) | Arrasta a janela (`.app-drag`). Igual ao `TOPBAR_PX` de `main/src/windowing/main-window.cjs`; `.pr-titlebar` deixa espaço para os botões da janela. |
-| Trilho | 72 px | Ícone + uma palavra (`ui.rail.*`); nome completo no tooltip. Indicador ciano à esquerda no item ativo. |
+| Trilho | 72 px | Ícone + uma palavra (`ui.rail.*`); nome completo no tooltip. Indicador ciano à esquerda no item ativo. Áreas em grupos separados por uma linha fina (`RAIL_GROUPS`); as que mostram uma build ficam esmaecidas, e continuam links, enquanto a lista de builds está vazia (D40). |
 | Canvas | resto, mínimo 480 px | `Page` (`src/components/page.tsx`): cabeçalho com título, uma linha de contexto e ações; conteúdo rolável com `px-6 py-5`. Fundo `--canvas`. |
 | Agente | 380 px padrão, 320 px mínimo, até 50 % | Redimensionável, recolhível (Ctrl+J, botão na barra). Estado salvo em `localStorage`. |
 

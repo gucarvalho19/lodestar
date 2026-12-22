@@ -85,7 +85,7 @@ export const NOTES_KEY = ['copilot', 'notes'] as const;
 export const SECTIONS = ['copilot', 'pob', 'sources', 'jev', 'interface', 'version'] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
-/** First use: no provider and no PoB2 folder. Then the settings open as a short step list instead of forms. */
+/** First use: no provider and no PoB2 folder. The settings then point at the first-steps guide (features/onboarding). */
 export function isFirstRun(s: Status | undefined): boolean {
   return !!s && !s.config.provider && !s.pob?.path && !s.config.pobPath;
 }

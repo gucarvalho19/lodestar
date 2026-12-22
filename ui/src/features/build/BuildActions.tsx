@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CircleDotIcon, FlaskConicalIcon, MoreHorizontalIcon, PencilIcon, Settings2Icon, Trash2Icon } from '@/components/icons';
+import { CircleDotIcon, CircleSlashIcon, FlagIcon, FlaskConicalIcon, MoreHorizontalIcon, PencilIcon, RefreshCwIcon, Settings2Icon, Trash2Icon, UserRoundIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -10,7 +11,7 @@ import { useI18n } from '@/i18n/i18n';
 import { bridge, callTool } from '@/lib/bridge';
 import type { BuildRow } from '@/lib/tool-types';
 import { askAgent } from './agent-ask';
-import { toastToolError, useActivateBuild, useToolAvailable } from './hooks';
+import { toastToolError, useActivateBuild, useSetRole, useToolAvailable } from './hooks';
 
 /**
  * From the numbers to the lab in one click: hands the agent the standard experiment request for this build. The
@@ -46,17 +47,21 @@ export function ActivateButton({ build }: { build: BuildRow }) {
 }
 
 /**
- * Where a saved build is managed: make it the active one, rename it, delete it. One menu, used on every row of the
- * build list and next to the selected build's name. Rename and delete are `rename_build` and `delete_build`; each
- * entry is left out when the backend does not have the tool.
+ * Where a saved build is managed: make it the active one, say what it is to the player (reference or my character,
+ * `set_build_role`, D40), rename it, delete it. One menu, used on every row of the build list and next to the selected
+ * build's name. Rename and delete are `rename_build` and `delete_build`; each entry is left out when the backend does
+ * not have the tool.
  */
 export function BuildMenu({ build, labeled = false, className }: { build: BuildRow; labeled?: boolean; className?: string }) {
   const { t } = useI18n();
   const canRename = useToolAvailable('rename_build');
   const canDelete = useToolAvailable('delete_build');
+  const canRole = useToolAvailable('set_build_role');
   const activate = useActivateBuild();
+  const setRole = useSetRole();
+  const navigate = useNavigate();
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
-  if (!canRename && !canDelete && build.active) return null;
+  if (!canRename && !canDelete && !canRole && build.active) return null;
   return (
     <>
       <DropdownMenu>
@@ -71,11 +76,38 @@ export function BuildMenu({ build, labeled = false, className }: { build: BuildR
             </Button>
           )}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuContent align="end" className="min-w-52">
           {!build.active && (
             <DropdownMenuItem disabled={activate.isPending} onSelect={() => activate.mutate(build)}>
               <CircleDotIcon /> {t('ui.builds.makeActive')}
             </DropdownMenuItem>
+          )}
+          {canRole && (
+            <>
+              {!build.active && <DropdownMenuSeparator />}
+              {build.role === 'character' && (
+                // The character evolved: the import panel opens ready to add a new version to this build.
+                <DropdownMenuItem onSelect={() => navigate({ pathname: '/copilot', search: `?build=${encodeURIComponent(build.id)}&import=character` })}>
+                  <RefreshCwIcon /> {t('build.role.update')}
+                </DropdownMenuItem>
+              )}
+              {build.role !== 'reference' && (
+                <DropdownMenuItem disabled={setRole.isPending} onSelect={() => setRole.mutate({ build, role: 'reference' })}>
+                  <FlagIcon /> {t('build.role.setReference')}
+                </DropdownMenuItem>
+              )}
+              {build.role !== 'character' && (
+                <DropdownMenuItem disabled={setRole.isPending} onSelect={() => setRole.mutate({ build, role: 'character' })}>
+                  <UserRoundIcon /> {t('build.role.setCharacter')}
+                </DropdownMenuItem>
+              )}
+              {build.role && (
+                <DropdownMenuItem disabled={setRole.isPending} onSelect={() => setRole.mutate({ build, role: 'none' })}>
+                  <CircleSlashIcon /> {t('build.role.clear')}
+                </DropdownMenuItem>
+              )}
+              {(canRename || canDelete) && <DropdownMenuSeparator />}
+            </>
           )}
           {canRename && (
             <DropdownMenuItem onSelect={() => setDialog('rename')}>

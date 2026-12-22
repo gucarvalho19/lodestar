@@ -38,9 +38,16 @@ export interface PlannerOrigin {
   stages: { index: number; revision: string; label: string; level: number }[];
 }
 
+/**
+ * What a build is to the player (docs/decisoes.md D40): the guide they follow, or their own character. One build per
+ * role at a time; a build may have neither.
+ */
+export type BuildRole = 'reference' | 'character';
+
 export interface BuildRow {
   id: string;
   name: string;
+  role?: BuildRole;
   class: string | null;
   ascendancy: string | null;
   level: number | null;

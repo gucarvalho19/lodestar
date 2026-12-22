@@ -596,7 +596,7 @@ const call = (name, args = {}) => copilot.toolbox.call(name, args);
 await test('createCopilot: data dir, services, build tools registered, no electron', () => {
   assert.throws(() => resolveDataDir('', {}), (e) => e.code === CODES.INVALID_ARGS);
   assert.equal(copilot.services.engine, copilot.engine);
-  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 29);
+  assert.equal(copilot.toolbox.list({ group: 'build' }).length, 30);
   // Knowledge and market are registered by default (services and tools); nothing is fetched or indexed until a call.
   assert.ok(copilot.services.knowledge && copilot.services.market, 'knowledge and market services');
   const groups = Object.fromEntries(copilot.toolbox.groups().map((g) => [g.name, g]));
@@ -1090,6 +1090,124 @@ await test('tools: rename_build and delete_build (revisions and experiments go, 
     const { DEFAULTS, isWriteTool } = require('../main/src/copilot/agent/config.cjs');
     const asks = (name) => isWriteTool({ name }, DEFAULTS.writeTools);
     assert.deepEqual([asks('delete_build'), asks('rename_build')], [true, false]);
+  } finally {
+    await c.shutdown();
+  }
+});
+
+await test('build roles (D40): reference and character, one build per role, set at import or later; a build without role stays valid', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'roles-'));
+  const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+  try {
+    const tcall = (name, args = {}) => c.toolbox.call(name, args, { source: 'ui' });
+    const roles = async () => Object.fromEntries((await tcall('list_builds')).data.builds.map((b) => [b.name, b.role ?? null]));
+    const plain = await tcall('import_build', { input: TITAN, name: 'Sem papel' });
+    assert.deepEqual([plain.data.role, plain.data.imported.role, plain.data.role_taken_from], [undefined, undefined, undefined], 'no role asked, none given');
+    const guide = await tcall('import_build', { input: DEADEYE, name: 'Guia', role: 'reference' });
+    assert.deepEqual([guide.data.role, guide.data.imported.role, guide.data.role_taken_from], ['reference', 'reference', undefined]);
+    const mine = await tcall('import_build', { input: TITAN, name: 'Meu', role: 'character' });
+    assert.equal(mine.data.role, 'character');
+    assert.deepEqual(await roles(), { 'Sem papel': null, Guia: 'reference', Meu: 'character' });
+
+    // Later, from the Manage menu: the role moves, and the build that had it is named.
+    const before = c.engine.getBuild(plain.data.build.id);
+    const moved = await tcall('set_build_role', { build: plain.data.build.id, role: 'reference' });
+    assert.equal(moved.ok, true, JSON.stringify(moved));
+    assert.deepEqual([moved.data.role, moved.data.previous_role, moved.data.role_taken_from], ['reference', null, { id: guide.data.build.id, name: 'Guia' }]);
+    assert.deepEqual(await roles(), { 'Sem papel': 'reference', Guia: null, Meu: 'character' });
+    const after = c.engine.getBuild(plain.data.build.id);
+    assert.deepEqual([after.updated_at, after.revisions.length, after.current_revision], [before.updated_at, 1, 'r1'], 'only the label changed');
+    // One role per build: the character that becomes the reference stops being the character.
+    const swap = await tcall('set_build_role', { build: mine.data.build.id, role: 'reference' });
+    assert.deepEqual([swap.data.previous_role, swap.data.role_taken_from.name], ['character', 'Sem papel']);
+    assert.deepEqual(await roles(), { 'Sem papel': null, Guia: null, Meu: 'reference' });
+    const none = await tcall('set_build_role', { build: mine.data.build.id, role: 'none' });
+    assert.deepEqual([none.data.role, none.data.previous_role, none.data.role_taken_from], [null, 'reference', null]);
+    assert.deepEqual(await roles(), { 'Sem papel': null, Guia: null, Meu: null });
+    assert.ok(!('role' in JSON.parse(fs.readFileSync(path.join(dir, 'copilot', 'builds', mine.data.build.id, 'meta.json'), 'utf8'))), 'no role is no field');
+
+    assert.equal((await tcall('set_build_role', { build: mine.data.build.id, role: 'boss' })).code, CODES.INVALID_ARGS);
+    assert.equal((await tcall('set_build_role', { build: 'nope', role: 'reference' })).code, CODES.NOT_FOUND);
+    assert.equal((await tcall('import_build', { input: TITAN, role: 'boss' })).code, CODES.INVALID_ARGS);
+    assert.equal((await tcall('list_builds')).data.builds.length, 3, 'a refused role imports nothing');
+    // Renaming, and a role written by hand that is not one of the two, do not confuse the list.
+    await tcall('set_build_role', { build: 'Guia', role: 'reference' });
+    await tcall('rename_build', { build: 'Guia', name: 'Guia novo' });
+    c.engine.builds.patch(plain.data.build.id, { role: 'qualquer' });
+    assert.deepEqual(await roles(), { 'Sem papel': null, 'Guia novo': 'reference', Meu: null });
+    const { DEFAULTS, isWriteTool } = require('../main/src/copilot/agent/config.cjs');
+    assert.equal(isWriteTool({ name: 'set_build_role' }, DEFAULTS.writeTools), false, 'a label: the agent does not ask first');
+  } finally {
+    await c.shutdown();
+  }
+});
+
+await test('import_build with update (D40): a new revision of the same build on its main line; nothing overwritten, nothing saved when refused', async () => {
+  const dir = fs.mkdtempSync(path.join(TMP, 'update-'));
+  let failNext = false;
+  const worker = fakeWorker();
+  const request = worker.request;
+  worker.request = async (method, params) => (failNext && /pending[\\/]import-/.test(params?.session?.build_path || '') ? { ok: false, code: 'BUILD_LOAD_FAILED', error: 'cannot load' } : request(method, params));
+  const c = createCopilot({ dataDir: dir, pobPath: FAKE_POB, engineOptions: { worker, env: {}, discover: false } });
+  try {
+    const tcall = (name, args = {}) => c.toolbox.call(name, args, { source: 'ui' });
+    const level = (n) => TITAN.replace('<Build level="90"', `<Build level="${n}"`);
+    const first = await tcall('import_build', { input: level(40), name: 'Meu Titã', role: 'character' });
+    const id = first.data.build.id;
+    const file = (rev) => fs.readFileSync(path.join(dir, 'copilot', 'builds', id, `${rev}.xml`), 'utf8');
+    const r1 = file('r1');
+    const guide = await tcall('import_build', { input: DEADEYE, name: 'Guia', role: 'reference' });
+
+    // The character leveled up: the new export is r2 of the same build, and r1 is still there, byte for byte.
+    const up = await tcall('import_build', { input: xml.encodePobCode(level(47)), update: id });
+    assert.equal(up.ok, true, JSON.stringify(up));
+    assert.deepEqual([up.data.import_outcome, up.data.build.id, up.data.build.revision, up.data.role], ['updated', id, 'r2', 'character']);
+    assert.deepEqual(up.data.updated, { revision: 'r2', previous_revision: 'r1', branch: 'main' });
+    assert.equal((await tcall('list_builds')).data.builds.length, 2, 'no build was created');
+    const meta = c.engine.getBuild(id);
+    assert.deepEqual([meta.level, meta.name, meta.current_revision, meta.revisions.map((r) => [r.id, r.reason, r.parent])], [47, 'Meu Titã', 'r2', [['r1', 'import', null], ['r2', 'import', 'r1']]]);
+    assert.equal(file('r1'), r1, 'no revision is overwritten');
+    assert.match(file('r2'), /<Build level="47"/);
+    assert.equal(c.engine.activeBuild().id, id, 'the updated build is the active one');
+
+    // The same export again: nothing is written.
+    const same = await tcall('import_build', { input: level(47), update: 'Meu Titã' });
+    assert.deepEqual([same.data.import_outcome, same.data.updated, c.engine.getBuild(id).revisions.length], ['unchanged', { revision: 'r2', previous_revision: null, branch: 'main' }, 2]);
+
+    // On a "what if" branch: the real character goes to the main line, and the build returns to it.
+    await tcall('create_build_branch', { build: id, name: 'ideia', checkout: true });
+    await tcall('save_revision', { build: id, label: 'na branch' });
+    assert.deepEqual([c.engine.getBuild(id).current_branch, c.engine.getBuild(id).current_revision], ['ideia', 'r3']);
+    const back = await tcall('import_build', { input: level(52), update: id });
+    assert.deepEqual(back.data.updated, { revision: 'r4', previous_revision: 'r2', branch: 'main', left_branch: 'ideia' });
+    const m2 = c.engine.getBuild(id);
+    assert.deepEqual([m2.current_branch, m2.current_revision, m2.branches.main.head, m2.branches.ideia.head, m2.revisions.find((r) => r.id === 'r4').parent], ['main', 'r4', 'r4', 'r3', 'r2']);
+
+    // Refusals save nothing: another class, a guide by stages, a planner file, PoB2 cannot load it, no such build.
+    const count = () => c.engine.getBuild(id).revisions.length;
+    const other = await tcall('import_build', { input: DEADEYE, update: id });
+    assert.deepEqual([other.code, other.details.reason, other.details.have, other.details.got, count()], [CODES.INVALID_ARGS, 'update-other-class', 'Warrior', 'Ranger', 4]);
+    const plannerText = JSON.stringify({ name: 'x', passives: ['a'] });
+    assert.deepEqual([(await tcall('import_build', { input: plannerText, update: id })).details.reason, (await tcall('import_build', { files: [{ name: 'a.build', text: plannerText }], update: id })).details.reason], ['update-planner-file', 'update-planner-file']);
+    c.engine.builds.patch(guide.data.build.id, { planner: { format: 'poe2-build-planner', stages: [{ index: 1, revision: 'r1', label: 'Ato 1', level: 12 }] } });
+    assert.equal((await tcall('import_build', { input: DEADEYE.replace('level="97"', 'level="98"'), update: guide.data.build.id })).details.reason, 'update-staged-build');
+    failNext = true;
+    const broken = await tcall('import_build', { input: level(60), update: id });
+    failNext = false;
+    assert.deepEqual([broken.code, count(), fs.readdirSync(path.join(dir, 'copilot')).includes('pending') ? fs.readdirSync(path.join(dir, 'copilot', 'pending')) : []], [CODES.IMPORT_FAILED, 4, []]);
+    assert.equal((await tcall('import_build', { input: level(60), update: 'nope' })).code, CODES.NOT_FOUND);
+    assert.equal((await tcall('list_builds')).data.builds.length, 2);
+
+    // Without PoB2 the update is saved with a warning, as a first import is.
+    const bare = createCopilot({ dataDir: fs.mkdtempSync(path.join(TMP, 'update-nopob-')), pobPath: '', engineOptions: { worker: fakeWorker(), env: {}, discover: false } });
+    try {
+      const b1 = await bare.toolbox.call('import_build', { input: level(10) });
+      const b2 = await bare.toolbox.call('import_build', { input: level(11), update: b1.data.build.id });
+      assert.deepEqual([b2.ok, b2.data.import_outcome, b2.data.validated, b2.data.updated.revision], [true, 'updated', false, 'r2']);
+      assert.ok(b2.data.warnings.some((w) => /Saved without engine validation/.test(w)));
+    } finally {
+      await bare.shutdown();
+    }
   } finally {
     await c.shutdown();
   }
@@ -1996,7 +2114,7 @@ await test('planner report: everything the file lists and the build does not hav
   };
   const r = plannerImport.reportOf(parsed, made);
   assert.deepEqual(r.counts, {
-    passives: { listed: 5, in: 2, left_out: 3 },
+    passives: { listed: 5, in: 2, left_out: 3, out_of_level_range: 1 },
     gems: { listed: 6, in: 2, left_out: 4, groups: 1 },
     items: { listed: 3, in: 1, left_out: 2 },
     item_mods: { listed: 2, unverified: 1 },
@@ -2030,6 +2148,11 @@ await test('planner report: everything the file lists and the build does not hav
   // Fewer than half of at least ten passives in the tree: the file is of another tree.
   const share = (listed, inside) => plannerImport.mostlyUnresolved({ counts: { passives: { listed, in: inside } } });
   assert.deepEqual([share(20, 9), share(20, 10), share(9, 0)], [true, false, false]);
+  // Passives the file keeps for a later level are not a sign of another tree: a guide read at level 20 is not refused.
+  const later = (listed, inside, out) => plannerImport.mostlyUnresolved({ counts: { passives: { listed, in: inside, out_of_level_range: out } } });
+  assert.deepEqual([later(87, 28, 42), later(87, 10, 42), later(87, 5, 80)], [false, true, false]);
+  assert.equal(plannerImport.reportOf(parsed, { ...made, passives: { ...made.passives, out_of_level_range: 3 } }).counts.passives.out_of_level_range, 3);
+  assert.equal('out_of_level_range' in plannerImport.reportOf(parsed, { ...made, passives: { ...made.passives, out_of_level_range: 0 } }).counts.passives, false);
 });
 
 await test('engine: Build Planner files become one build, each stage a revision of the main line, earliest first', async () => {

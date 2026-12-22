@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircleIcon, DownloadIcon, InfoIcon, RotateCwIcon, TriangleAlertIcon, XIcon } from '@/components/icons';
+import { AlertCircleIcon, DownloadIcon, FlagIcon, InfoIcon, RotateCwIcon, TriangleAlertIcon, UserRoundIcon, XIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Page } from '@/components/page';
@@ -10,6 +10,7 @@ import { copilot, ToolError } from '@/lib/bridge';
 import { formatDateTime } from '@/lib/format';
 import { useCopilotStatus } from '@/lib/status';
 import { useSelectedBuild } from '@/lib/selection';
+import type { BuildRole } from '@/lib/tool-types';
 import { KnowledgeNotice } from '@/features/settings/KnowledgeBlock';
 import { cn } from '@/lib/utils';
 import { splitWarning, toolErrorText, toolReasonText, warningText } from './engine-text';
@@ -237,5 +238,21 @@ export function AreaFallback() {
       <Skeleton className="h-4 w-80" />
       <Skeleton className="h-64 rounded-xl" />
     </div>
+  );
+}
+
+/**
+ * What a build is to the player (D40): the reference or their own character. Neutral on purpose: the role is a label,
+ * not a state of the engine, so it takes no color of its own (ui/DESIGN.md §2.1).
+ */
+export function RoleBadge({ role, className }: { role?: BuildRole | null; className?: string }) {
+  const { t } = useI18n();
+  if (role !== 'reference' && role !== 'character') return null;
+  const Icon = role === 'reference' ? FlagIcon : UserRoundIcon;
+  return (
+    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-sm border border-border-strong px-1.5 text-[0.6875rem] leading-5 text-foreground/80', className)}>
+      <Icon className="size-3" />
+      {t(`build.role.${role}`)}
+    </span>
   );
 }

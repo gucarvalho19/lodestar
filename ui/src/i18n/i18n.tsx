@@ -8,6 +8,7 @@ import * as agentText from '@/features/agent/text';
 import * as buildText from '@/features/build/text';
 import * as campaignText from '@/features/campaign/text';
 import * as labText from '@/features/lab/text';
+import * as onboardingText from '@/features/onboarding/text';
 import * as settingsText from '@/features/settings/text';
 import { UI_EN, UI_PT } from './ui-text';
 
@@ -16,7 +17,7 @@ const prefixed = (dict: Dict, prefix: string): Dict =>
   Object.fromEntries(Object.entries(dict).map(([k, v]) => [`${prefix}${k}`, v]));
 
 /** Each feature folder keeps its own texts (features/<name>/text.ts) under the prefix `<name>.`. */
-const FEATURES = { agent: agentText, build: buildText, campaign: campaignText, lab: labText, settings: settingsText };
+const FEATURES = { agent: agentText, build: buildText, campaign: campaignText, lab: labText, onboarding: onboardingText, settings: settingsText };
 const featureTexts = (lang: 'PT' | 'EN'): Dict =>
   Object.assign({}, ...Object.entries(FEATURES).map(([name, m]) => prefixed(m[lang], `${name}.`)));
 

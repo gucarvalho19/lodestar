@@ -2379,3 +2379,123 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     `test:copilot-agent` (55), `-host` (17), `-plan` (21), `-knowledge` (35), `test:security` (18),
     `test:follow-import`, `check:ipc`, `check:i18n`, `ui:lint`, `tsc` e `npm run build`.
   - `docs/copiloto/ferramentas-referencia.md` foi gerada de novo com o PoB2 0.26.0 (83 ferramentas).
+
+## D40: Primeiros passos, papel de build (referência e meu personagem), atualizar o personagem e a comparação na Visão geral (feita na branch `gucarvalho19/ux-onboarding`, 2026-12-22; merge na `main` depende do usuário)
+
+- **Contexto (observado no primeiro uso real do dono):** ele quer trazer uma build de referência (um guia),
+  importar o personagem dele, comparar os dois e acompanhar o progresso até chegar na referência, conversando com o
+  agente. Travou em cinco pontos:
+  1. Nada dizia que existem duas importações, nem para que serve cada uma.
+  2. Diante de "Traga sua primeira build" ele perguntou se a tela era para importar a referência.
+  3. Importou só o `.build` do Ato 1, quando o `.zip` do guia tinha 9 etapas.
+  4. Depois de importar, a tela empilhava o relatório, outra caixa "Importar build" vazia e o resumo, e nada explicava
+     que o caminho do personagem é exportar o código no Path of Building 2.
+  5. Comparar duas builds só existia pedindo ao agente (`compare_builds`).
+- **Decisão:**
+  1. **Papel de build.** `meta.role` é `reference` (o guia que o jogador quer seguir) ou `character` (o personagem
+     dele). Uma build por papel: quem tinha o papel perde, e a resposta diz quem (`role_taken_from`). Build sem papel
+     continua válida, e nada do que já existia muda de formato.
+     - Ferramenta nova `set_build_role({ build, role: reference | character | none })`.
+     - `import_build` ganhou `role`. `list_builds` devolve `role` em cada build.
+     - Na tela: escolha ao importar (Referência, Meu personagem, Outra build), menu Gerenciar (marcar, tirar o
+       papel) e etiqueta na lista e no resumo (`RoleBadge`).
+     - O agente lê o papel em `list_builds` e nunca adivinha papel pelo nome (`system-prompt.md`).
+  2. **Atualizar o personagem sem criar outra build.** `import_build` com `update: <build>` grava o conteúdo como
+     **revisão nova na ponta da linha principal** da build (motivo `import`, rótulo `update`,
+     `extra.update = { kind, previous }`). Nenhuma revisão é sobrescrita.
+     - Conteúdo igual ao da ponta não grava nada (`import_outcome: unchanged`).
+     - O PoB2 carrega o conteúdo de um arquivo pendente antes de qualquer gravação: o que ele não carrega é recusado.
+     - Recusas, com `details.reason`: `update-other-class` (o código é de outra classe; traz `build`, `have`, `got`),
+       `update-staged-build` (o alvo é um guia importado por etapas) e `update-planner-file` (arquivo do planejador
+       sempre entra como build própria).
+     - Se a build estava em outra branch, volta para a principal e a resposta diz qual deixou (`updated.left_branch`).
+     - **O que existia antes (observado):** importar de novo um **link** já atualizava a build daquele link, na
+       origem `build-source`. Código colado sempre criava build nova. Por isso o progresso do personagem, que chega
+       por código, virava uma build por importação.
+  3. **Importação guiada pelo papel** (`ui/src/features/build/ImportPanel.tsx`).
+     - Referência: diz que o `.zip` do planejador traz todas as etapas de uma vez. Um `.build` só recebe o aviso de
+       que é uma etapa só.
+     - Meu personagem: diz que o app não lê a conta da GGG nem o jogo (D5, D6) e mostra o passo a passo no
+       Path of Building 2, com os nomes dos botões. Com um personagem já marcado, pergunta se o código atualiza
+       esse personagem ou entra como outra build.
+     - **Nomes dos botões (observado no PoB2 0.26.0, `Classes/ImportTab.lua` e `Modules/Build.lua`, só leitura):**
+       "Import/Export Build"; em "Character Import", "Authorize with Path of Exile", o reino, "Start", a lista de
+       personagens, "Passive Tree and Jewels" e "Items and Skills"; em "Build Sharing", "Generate" e "Copy". A tela
+       diz em que versão foram conferidos.
+  4. **Comparação na Visão geral** (`ReferenceCompare.tsx`). Com os dois papéis preenchidos, a tela chama
+     `list_build_stages` com o nível do personagem e `compare_builds` com `a` = a etapa da referência e `b` = o
+     personagem. Assim o "melhor/pior" que o motor devolve lê como "à frente/atrás do guia".
+     - Duas abas: a etapa do nível do personagem e a próxima. Referência sem etapas: a versão atual dela.
+     - Mostra os primeiros 8 números e um botão para ver todos. Nada é calculado na tela.
+     - "Perguntar ao agente o que falta" manda a pergunta pronta, com a etapa e a versão.
+  5. **Primeiros passos** (`#/primeiros-passos`, `ui/src/features/onboarding/`). Cinco passos: PoB2, IA (opcional),
+     build de referência, meu personagem e primeira comparação. Cada passo diz por que existe, pode ficar para
+     depois e a página reabre pela Ajuda, pela paleta e pelas Configurações.
+     - O app abre a página sozinho **só** quando ela nunca foi aberta e não há build nenhuma.
+     - Quem já tem builds não é levado para lá. A Visão geral mostra um cartão "Próximo passo" só com o que falta,
+       e deixa marcar a build que já existe como referência ou como personagem.
+     - O que o jogador escolheu (visto, passos adiados, "agora não") fica em `localStorage`
+       (`lodestar:onboarding`). Os fatos (PoB2, IA, papéis) vêm sempre do backend. Nada sai do computador.
+     - É uma página do canvas, não um modal (`ui/DESIGN.md`). O `FirstRun` das Configurações saiu: a parte da IA
+       virou `AiStep.tsx` e as Configurações só apontam para os primeiros passos.
+     - Depois de importar, o passo fica na tela com a build que entrou, o número de etapas e o relatório
+       recolhido. "Continuar" é o único botão principal.
+  6. **Hierarquia da Visão geral.** Um próximo passo por vez. A caixa de importar fecha depois de importar. O
+     relatório da importação abre uma vez e vira uma linha na visita seguinte (`import-report.ts`). Importar o
+     personagem logo depois não apaga o relatório do guia: ele fica recolhido.
+  7. **Trilho.** As áreas ficam em grupos separados por uma linha fina: Início, Build e Versões; Lab e Item; Plano,
+     Mercado e Atos; Notas. Ajustes e Ajuda ficam no pé. As áreas que mostram uma build ficam esmaecidas enquanto a
+     lista está vazia (continuam sendo links). Nenhuma rota mudou.
+  8. **Palavras.** No caminho do jogador: "etapa" no lugar de "estágio", "versão" no lugar de "revisão", a branch só
+     aparece quando a build não está na principal, "Vida efetiva (EHP)" e uma linha que explica EHP e DPS completo.
+     O agente recebeu a mesma orientação no prompt.
+- **Defeitos achados no caminho e corrigidos:**
+  - **Trilho sem destaque (já estava na `main`).** O `NavLink` recebia a classe como função dentro do
+    `TooltipTrigger asChild`. O `Slot` junta classes como texto, e o código-fonte da função chegava à página como
+    classe: a área ativa ficava sem fundo. Agora a classe é texto e o estado vem de `useMatch`.
+  - **Código colado empurrava a tela (já estava na `main`).** A caixa de código crescia com o conteúdo
+    (`field-sizing-content`). Um código do PoB2 é uma linha muito longa, e o painel inteiro, com o botão de
+    importar, passava da borda direita. A caixa tem tamanho fixo e quebra o texto.
+  - **Guia lido num nível baixo era recusado como "outra árvore" (D39).** Passivo que o arquivo guarda para um
+    nível mais alto (`OUT_OF_LEVEL_RANGE`) contava como passivo que não existe. `mostlyUnresolved` desconta esses
+    passivos, e `counts.passives.out_of_level_range` diz quantos são.
+  - **Aviso em inglês na comparação.** `DIFFERENT_MAIN_SKILL` ganhou frase nos dois idiomas.
+  - **Pasta do PoB2 de teste.** A pasta `pob2-portable/v0.25.0` do dono contém o PoB2 **0.26.0** (`manifest.xml`).
+- **Prova no Electron real (observado, 2026-12-22):** `npm run dev` separado em Vite e Electron, com
+  `GDE_USER_DATA` em pastas de teste e o PoB2 0.26.0 do dono, dirigido pelo CDP. O app empacotado não foi aberto e
+  `%APPDATA%\lodestar` não foi tocado.
+  - **Primeiro uso:** o app abriu sozinho nos primeiros passos. PoB2 apontado, IA adiada, `.zip` inventado de 4
+    etapas como referência, código do personagem no nível 48, comparação com a etapa do nível 45 e com a próxima
+    (65), Visão geral, atualização com o código do nível 57 (virou a versão r2 do mesmo personagem), recusa do
+    código de outra classe, menu Gerenciar, Ajuda e o histórico em Versões.
+  - **Quem já tem PoB2, IA e uma build sem papel:** o app abriu na Visão geral, sem ir para os primeiros passos.
+    O cartão pediu a referência e ofereceu marcar a build existente. Marcada como personagem, o `.zip` entrou como
+    referência, o relatório abriu e virou uma linha na visita seguinte, e a comparação apareceu.
+  - **Pergunta pronta ao agente:** um turno real com `claude-code` e o modelo `haiku`. O agente chamou
+    `list_build_stages` e `compare_builds` e respondeu com prioridades e os números do PoB2.
+  - **Tudo adiado:** a Visão geral vazia diz o que falta e oferece a importação por papel.
+  - Capturas em claro e escuro, 1360×860 e 1920×1032, fora do repositório.
+- **Material de teste:** tudo inventado e fora do repositório. O guia de 4 etapas saiu do exportador do próprio PoB2
+  (`export_build_planner` com um plano de progressão) sobre uma fixture do repositório. Nenhum guia de terceiros,
+  dado do jogo ou arquivo do PoB2 entrou no repositório.
+- **Limites (não verificado):**
+  - Os nomes dos botões foram lidos no código do PoB2 0.26.0. A janela do PoB2 não foi aberta, e o login na conta
+    da GGG dentro do PoB2 não foi feito.
+  - O guia real do dono (9 etapas) não foi usado. A comparação por etapa foi vista com o guia inventado.
+  - O nível do personagem vem da build importada. Se o jogador subir de nível e não importar de novo, a etapa
+    mostrada fica atrasada: a tela oferece "Atualizar meu personagem", não lê o jogo.
+  - Uma referência com etapas não é atualizada por `update`. Para trocar de guia, importa-se outro como referência.
+  - Fora do caminho, as telas Versões e Laboratório ainda dizem "revisão" e "branch", e o rótulo da revisão
+    aparece cru (`import`, `update`). O painel do agente ainda diz "guardar numa branch".
+- **Testes (observado, 2026-12-22, Node 24.21.0, PoB2 0.26.0):**
+  - `test:copilot-core`: 56 casos. Novos: papéis (um por papel, tirar o papel, build sem papel) e
+    importação com `update` (revisão nova, igual não grava, recusas, volta para a principal), mais os passivos
+    fora do nível no relatório do planejador.
+  - `test:copilot-engine`: 16 casos. Novo, com o PoB2 real: personagem importado com papel, atualizado por um
+    código mais novo, r1 intacta, comparação com a referência, conteúdo igual e outra classe.
+  - `test:copilot-ui`: as frases das recusas de `update` e do aviso de skill principal nos dois idiomas, a lógica
+    dos primeiros passos (primeiro uso, quem já tem builds, passos adiados, valor quebrado no `localStorage`) e o
+    relatório da importação (abre, recolhe, sobrevive à importação do personagem).
+  - Também passaram: `test:copilot-plan-engine` (18), `-agent` (55), `-host` (17), `-knowledge` (40),
+    `test:security` (18), `check:ipc`, `check:i18n`, `ui:lint`, `tsc` e `npm run build`.
+  - `docs/copiloto/ferramentas-referencia.md` foi gerada de novo (84 ferramentas).

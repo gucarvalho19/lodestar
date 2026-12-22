@@ -86,11 +86,12 @@ Só `BUILD` reproduz os números que o PoB2 mostra ao abrir o arquivo (ver relat
 
 | Ferramenta | Entrada principal | Saída / efeito |
 |---|---|---|
-| `import_build` | `input` (código, XML ou link; no app também Mobalytics e PoE Vault com PoB; poe.ninja recusado, D24), ou `files` / `zip_base64` com o arquivo `.build` do planejador do jogo (D39; `level?`, `class?`, `spare_attribute?`), `name?`, `activate?` | salva como r1 (ou, no app, atualiza a build do mesmo link), valida no PoB2, ativa; `import_outcome` e resumo com DPS, vida, ES, EHP |
+| `import_build` | `input` (código, XML ou link; no app também Mobalytics e PoE Vault com PoB; poe.ninja recusado, D24), ou `files` / `zip_base64` com o arquivo `.build` do planejador do jogo (D39; `level?`, `class?`, `spare_attribute?`), `name?`, `activate?`, `role?` (`reference` ou `character`, D40), `update?` (build a atualizar: o conteúdo vira revisão nova na ponta da principal; só código, XML ou link) | salva como r1 (ou, no app, atualiza a build do mesmo link), valida no PoB2, ativa; com `update`, `updated` diz a revisão nova e a anterior; `import_outcome` e resumo com DPS, vida, ES, EHP |
 | `list_build_stages` | `build?`, `level?`, `numbers?` | estágios de uma build que veio de arquivos do planejador do jogo (D39), em ordem, cada um com a revisão e o nível; com `level`, o estágio do personagem (`at`) e o próximo (`next`); com `numbers`, os números do PoB2 de cada estágio |
-| `list_builds` | — | builds salvas, qual está ativa |
+| `list_builds` | — | builds salvas, qual está ativa e o `role` de cada uma (D40) |
 | `load_build` | `build`, `revision?` | torna ativa e carrega no PoB2 |
 | `rename_build` | `build`, `name` | muda só o nome mostrado |
+| `set_build_role` | `build`, `role` (`reference`, `character` ou `none`) | diz o que a build é para o jogador (D40): a referência ou o personagem dele; uma build por papel, e `role_taken_from` diz quem perdeu o papel |
 | `delete_build` | `build` | apaga a build, as revisões e os experimentos dela (pede confirmação no chat; as notas ficam) |
 | `export_build` | `build?`, `revision?`, `format` (code/xml/both) | código de importação do PoB2 e/ou XML |
 | `get_build_summary` | `build?`, `revision?`, `include_notables?` | classe, nível, skill principal, grupos de gemas, itens por slot, árvore (keystones, notáveis, ascendência, pontos), sets e loadouts |

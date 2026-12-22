@@ -84,7 +84,12 @@ function reportOf(parsed, made) {
   const distinctPassives = new Set(parsed.file.passives.map((p) => p.id)).size + parsed.skipped.passives;
   const gemsListed = parsed.counts.skills_listed + parsed.counts.supports_listed;
   const counts = {
-    passives: { listed: distinctPassives, in: num(passives.allocated), left_out: Math.max(0, distinctPassives - num(passives.allocated)) },
+    passives: {
+      listed: distinctPassives,
+      in: num(passives.allocated),
+      left_out: Math.max(0, distinctPassives - num(passives.allocated)),
+      ...(num(passives.out_of_level_range) ? { out_of_level_range: num(passives.out_of_level_range) } : {}),
+    },
     gems: { listed: gemsListed, in: num(skills.gems), left_out: Math.max(0, gemsListed - num(skills.gems)), groups: num(skills.groups) },
     items: { listed: parsed.counts.items_listed, in: num(items.equipped), left_out: Math.max(0, parsed.counts.items_listed - num(items.equipped)) },
     item_mods: { listed: modLines, unverified: unverified.length },
@@ -129,7 +134,9 @@ function reportOf(parsed, made) {
 /** True when too few of the file's passives are in the tree for the build to mean anything (wrong tree for the file). */
 function mostlyUnresolved(report) {
   const p = report.counts.passives;
-  return p.listed >= MIN_PASSIVES_FOR_SHARE && p.in < p.listed * MIN_PASSIVE_SHARE;
+  // A passive the file itself keeps for a later level says nothing about the tree: it does not count against the file.
+  const meant = Math.max(0, p.listed - (p.out_of_level_range || 0));
+  return meant >= MIN_PASSIVES_FOR_SHARE && p.in < meant * MIN_PASSIVE_SHARE;
 }
 
 /** Warning lines of a tool answer ("CODE: detail", as the other engine warnings), from one stage's report. */

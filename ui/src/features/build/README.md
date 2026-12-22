@@ -1,7 +1,12 @@
 # features/build: a build e suas abas
 Telas (rotas em `routes.tsx`; a Visão geral carrega com o app, as outras na primeira visita):
 - `#/copilot` (`BuildHome.tsx`): lista de builds, menu de cada build (`BuildMenu` em `BuildActions.tsx`: tornar ativa `load_build`,
-  renomear `rename_build`, excluir `delete_build`), resumo da selecionada, importação (`ImportPanel.tsx`, `?import=1`; código, XML, arquivo ou link)
+  renomear `rename_build`, excluir `delete_build`, e o papel da build, `set_build_role`, D40), resumo da selecionada,
+  importação por papel (`ImportPanel.tsx`, `?import=reference|character|1`; código, XML, arquivo ou link; com um
+  personagem já marcado, o código pode virar versão nova dele: `import_build` com `update`), o próximo passo dos
+  primeiros passos (`features/onboarding/NextStep.tsx`), o relatório da última importação do planejador
+  (`PlannerReport.tsx` com `import-report.ts`: abre uma vez e vira uma linha) e a comparação do personagem com a
+  referência (`ReferenceCompare.tsx`: `list_build_stages` com o nível do personagem e `compare_builds`)
   e build do zero (`NewBuildPanel.tsx`, `?new=1`, D35: `list_build_classes` e `create_build`; a build nasce vazia e o agente monta).
 - `#/copilot/build` (`BuildPage.tsx`, aba em `?tab=`): números (`calc_stats`, `get_defenses`), skills e itens
   (`BuildLoadout.tsx`: `list_skills`, `list_items`), árvore (`get_build_summary` com notáveis), simulação

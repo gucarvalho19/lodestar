@@ -8,7 +8,20 @@ import type { DeltaRow, SlotResult } from './types';
  * Before and after of a change, as PoB2 measured it (`deltas` of simulate_item and apply_quest_rewards). The color of
  * a row is the direction the engine gave; nothing is subtracted or compared here.
  */
-export function DeltaTable({ deltas, resists = [], locale }: { deltas: DeltaRow[]; resists?: NonNullable<SlotResult['resists']>; locale: string }) {
+export function DeltaTable({
+  deltas,
+  resists = [],
+  locale,
+  beforeLabel,
+  afterLabel,
+}: {
+  deltas: DeltaRow[];
+  resists?: NonNullable<SlotResult['resists']>;
+  locale: string;
+  /** Column names when the two sides are not a before and an after (two builds side by side). */
+  beforeLabel?: string;
+  afterLabel?: string;
+}) {
   const { t } = useI18n();
   const n = (v: number | null | undefined, field: string) =>
     v == null ? '—' : `${v.toLocaleString(locale, { maximumFractionDigits: isPercentField(field) || Math.abs(v) < 1000 ? 1 : 0 })}${isPercentField(field) ? '%' : ''}`;
@@ -22,8 +35,8 @@ export function DeltaTable({ deltas, resists = [], locale }: { deltas: DeltaRow[
         <thead className="text-xs text-muted-foreground">
           <tr className="border-b">
             <th className="px-3 py-2 text-left font-normal">{t('cp.stats')}</th>
-            <th className="px-3 py-2 text-right font-normal">{t('cp.before')}</th>
-            <th className="px-3 py-2 text-right font-normal">{t('cp.after')}</th>
+            <th className="px-3 py-2 text-right font-normal">{beforeLabel ?? t('cp.before')}</th>
+            <th className="px-3 py-2 text-right font-normal">{afterLabel ?? t('cp.after')}</th>
             <th className="px-3 py-2 text-right font-normal">Δ</th>
             <th className="px-3 py-2 text-right font-normal">Δ %</th>
           </tr>

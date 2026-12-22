@@ -5,7 +5,7 @@
 import type { Args, Config, ErrorDetails, EventData, ForumStatus, Freshness, Note, NotesChange, PatchRef, Status, Turn } from '@ipc/copilot';
 import type { PobManagedJob, PobManagedReply, PobManagedStatus } from '@ipc/pob-managed';
 import type { AppConfig, ExiladoBridge, UpdateStatus } from '@ipc/types';
-import type { BuildRow, BuildSummary, CalcStats, QuestRewardsState } from './tool-types';
+import type { BuildRole, BuildRow, BuildSummary, CalcStats, QuestRewardsState } from './tool-types';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const now = () => new Date().toISOString();
@@ -235,6 +235,24 @@ export function registerMockCampaign(factory: () => MockCampaign) {
 }
 
 export function createMockBridge(): ExiladoBridge {
+  // `?firstrun` in the address: a fresh install (no provider, no PoB2 folder, no build), kept apart from the normal
+  // simulated data. The list starts empty and an import brings one of the invented builds into it.
+  const firstRun = new URLSearchParams(location.search).has('firstrun');
+  const listed = new Set(firstRun ? [] : BUILDS.map((b) => b.row.id));
+  // What each build is to the player (D40): one build per role, in memory only.
+  const roles = new Map<string, BuildRole>();
+  const giveRole = (id: string, role: BuildRole | null) => {
+    let takenFrom: { id: string; name: string } | null = null;
+    if (role)
+      for (const [other, r] of roles)
+        if (r === role && other !== id) {
+          roles.delete(other);
+          takenFrom = { id: other, name: BUILDS.find((b) => b.row.id === other)?.row.name ?? other };
+        }
+    if (role) roles.set(id, role);
+    else roles.delete(id);
+    return takenFrom;
+  };
   let active = BUILDS[0]!.row.id;
   const find = (ref: unknown) => BUILDS.find((b) => b.row.id === (ref || active) || b.row.name === ref);
   // Campaign quest rewards (docs/decisoes.md D36): the second build is "from before PoB2 0.27.0" until the player
@@ -271,8 +289,6 @@ export function createMockBridge(): ExiladoBridge {
     },
   };
 
-  // `?firstrun` in the address: a fresh install (no provider, no PoB2 folder), kept apart from the normal simulated data.
-  const firstRun = new URLSearchParams(location.search).has('firstrun');
   const cfgKey = firstRun ? 'copilot-firstrun' : 'copilot';
   const config = (): Config =>
     store.get<Config>(cfgKey, {
@@ -490,7 +506,7 @@ export function createMockBridge(): ExiladoBridge {
       },
       mock: true,
       error: '',
-      tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status', 'apply_quest_rewards'],
+      tools: ['list_builds', 'load_build', 'get_build_summary', 'calc_stats', 'get_engine_status', 'apply_quest_rewards', 'set_build_role', 'list_build_stages'],
     };
   };
 
@@ -499,15 +515,45 @@ export function createMockBridge(): ExiladoBridge {
 
   async function call(name: string, args: Args) {
     await wait(220 + Math.random() * 260);
-    if (name === 'list_builds')
-      return ok({ builds: BUILDS.map((b) => ({ ...b.row, active: b.row.id === active })), active });
+    if (name === 'list_builds') {
+      const rows = BUILDS.filter((b) => listed.has(b.row.id)).map((b) => ({ ...b.row, ...(roles.has(b.row.id) ? { role: roles.get(b.row.id) } : {}), active: b.row.id === active }));
+      return ok({ builds: rows, active: rows.some((b) => b.active) ? active : null });
+    }
+    if (name === 'set_build_role') {
+      const b = find(args.build);
+      if (!b || !listed.has(b.row.id)) return fail('NOT_FOUND', 'Build not found.');
+      if (!['reference', 'character', 'none'].includes(String(args.role))) return fail('INVALID_ARGS', 'role must be one of reference, character or none.', { reason: 'unknown-role' });
+      const role = args.role === 'none' ? null : (args.role as BuildRole);
+      const previous = roles.get(b.row.id) ?? null;
+      const takenFrom = giveRole(b.row.id, role);
+      return ok({ build: { id: b.row.id, name: b.row.name }, role, previous_role: previous, role_taken_from: takenFrom });
+    }
+    if (name === 'list_build_stages') {
+      // The simulated builds have no stages: the comparison is with the whole reference build.
+      const b = find(args.build);
+      if (!b) return fail('NOT_FOUND', 'Build not found.');
+      return ok({ build: { id: b.row.id, name: b.row.name, revision: b.row.current_revision }, planner: null, stages: [] });
+    }
     if (name === 'get_engine_status')
       return ok({ pob: status().pob, pob_error: null, pob_change: null, build_source: 'mock', build_count: BUILDS.length });
     const extra = mockTools.get(name);
     if (extra) {
       const hit = find(args.build);
       try {
-        return ok(await extra(args, { build: hit ? { id: hit.row.id, name: hit.row.name, revision: hit.row.current_revision } : null }));
+        const out = await extra(args, { build: hit ? { id: hit.row.id, name: hit.row.name, revision: hit.row.current_revision } : null });
+        if (name !== 'import_build') return ok(out);
+        // The simulated import "brings" one of the invented builds: the role decides which, so a first use can be
+        // walked to the comparison. An update keeps the character it names.
+        const res = out as { build: { id: string; name: string; revision: string }; import_outcome?: string };
+        const role = args.role === 'reference' || args.role === 'character' ? (args.role as BuildRole) : null;
+        const target = (args.update ? find(args.update) : undefined) ?? BUILDS.find((b) => b.row.id === (role === 'reference' ? 'mock-bastiao' : role === 'character' ? 'mock-prisma' : res.build.id));
+        if (!target) return ok(out);
+        listed.add(target.row.id);
+        active = target.row.id;
+        const takenFrom = role ? giveRole(target.row.id, role) : null;
+        const build = { id: target.row.id, name: target.row.name, revision: target.row.current_revision };
+        if (args.update) return ok({ ...out, build, import_outcome: 'unchanged', updated: { revision: target.row.current_revision, previous_revision: null, branch: 'main' } });
+        return ok({ ...out, build, ...(role ? { role, role_taken_from: takenFrom } : {}) });
       } catch (err) {
         const e = err as { code?: string; error?: string; details?: ErrorDetails };
         return fail(e?.code || 'MOCK_ERROR', e?.error || String(err), e?.details);
