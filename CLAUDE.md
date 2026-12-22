@@ -62,10 +62,15 @@ Pendências, não mexa sem combinar com o usuário:
   padrão for mais velho, use um Node novo (ex.: o 24.21.0 do fnm em
   `%APPDATA%\fnm\node-versions\v24.21.0\installation`) **sozinho no PATH**. `fnm exec` não basta, porque os
   filhos do `concurrently` acabam achando o Node do sistema. Nesta máquina o npm global em `%APPDATA%\npm` está quebrado;
-  use o npm que vem com o Node escolhido.
+  use o npm que vem com o Node escolhido. O atalho `npm` dessa instalação ainda prefere o npm global quando ele existe:
+  rode `node <pasta do Node>\node_modules\npm\bin\npm-cli.js <comando>`.
 - Comandos: `npm ci` (o `postinstall` da raiz roda `npm ci --prefix ui`, porque a interface tem `package.json` próprio em `ui/`; `npm run ui:install` refaz só essa parte), `npm run dev` (sobe o
   Vite na porta 4310 e abre o Electron), `npm run build` (`ui/dist`), `npm run ui:lint`, `npm run dist` (instalador e
   portátil em `release/`). `npm run ui:dev` sozinho abre a interface no navegador com a ponte simulada.
+  Portátil (D41): `build.portable.unpackDirName` fica `true` (cada abertura com a própria pasta; texto, `false` ou
+  ausente fazem uma segunda abertura apagar os arquivos da primeira) e `splashImage` aponta para `build/splash.bmp`,
+  gerada por `npm run splash`; `npm run test:portable` confere as duas. `npm run dist:teste` gera só o portátil em
+  `release-teste/`; abra-o com `--user-data-dir=<pasta de teste>`, senão ele usa os dados reais.
   O Electron 45 baixa o binário na primeira execução para `%LOCALAPPDATA%\electron\Cache` (~150 MB por versão).
 
 ## Build Lab (backend em `main/src/copilot/`)
