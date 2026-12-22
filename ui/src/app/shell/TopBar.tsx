@@ -1,4 +1,4 @@
-import { MoonIcon, PanelRightIcon, SearchIcon, SunIcon } from 'lucide-react';
+import { MoonIcon, PanelRightIcon, SearchIcon, SunIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';

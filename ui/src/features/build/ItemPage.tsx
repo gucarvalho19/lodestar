@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowRightIcon, LoaderCircleIcon, MessageSquareTextIcon, ScanSearchIcon, StarIcon } from 'lucide-react';
+import { ArrowRightIcon, LoaderCircleIcon, MessageSquareTextIcon, ScanSearchIcon, StarIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';

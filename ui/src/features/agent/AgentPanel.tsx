@@ -11,7 +11,7 @@ import {
   SquareIcon,
   TriangleAlertIcon,
   XIcon,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { Args, Status } from '@ipc/copilot';
 import { useRegisterCommands, type Command } from '@/app/commands';
 import { ErrorState } from '@/components/page';

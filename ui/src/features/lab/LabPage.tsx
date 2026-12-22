@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { ChartScatterIcon, FlaskConicalIcon, GitBranchIcon, GitBranchPlusIcon, Grid3x3Icon, MessageSquareTextIcon, RefreshCwIcon, SquareIcon, Table2Icon } from 'lucide-react';
+import { ChartScatterIcon, FlaskConicalIcon, GitBranchIcon, GitBranchPlusIcon, Grid3x3Icon, MessageSquareTextIcon, RefreshCwIcon, SquareIcon, Table2Icon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState, Page, Section } from '@/components/page';

@@ -93,8 +93,16 @@ Classes Tailwind correspondentes: `bg-canvas`, `text-subtle-foreground`, `border
 ## 8. Componentes e padrões
 
 - Base: **shadcn/ui** (estilo `radix-nova`) em `src/components/ui/`. São arquivos do projeto gerados pelo CLI; ajuste
-  por `className`, não reescreva. Componentes novos do shadcn: `npx shadcn@latest add <nome>` dentro de `ui/`.
+  por `className`, não reescreva. Componentes novos do shadcn: `npx shadcn@latest add <nome>` dentro de `ui/`; o
+  `components.json` diz `"iconLibrary": "hugeicons"`, então o CLI escreve os ícones com `HugeiconsIcon` e importa do
+  pacote: troque essas importações pelo módulo de ícones (abaixo) antes do commit.
 - Compartilhados do Lodestar em `src/components/`: `Page`, `Section`, `ErrorState`, `Metric`, `AreaPlaceholder`.
+- **Ícones** (D38): só do **Hugeicons gratuito** (`@hugeicons/core-free-icons`, MIT), e sempre por
+  `src/components/icons.tsx`. Telas e componentes do shadcn importam de `@/components/icons`, nunca dos pacotes. O
+  módulo importa um ícone por vez (o subcaminho do pacote, para o bundle levar só os usados) e aplica o padrão: caixa
+  de 24 px (a classe `size-*` define o tamanho), `currentColor`, **traço 2** e `aria-hidden` quando o ícone não tem
+  rótulo (`aria-*`, `role` ou `title`). O trilho e o `AreaPlaceholder` passam `strokeWidth={1.75}`. Ícone novo: ache o
+  equivalente no conjunto gratuito, importe no módulo e exporte com o nome que a tela usa; nada do Hugeicons Pro.
 - Leitura de dados: `useTool<T>(nome, args)` (`src/lib/query.ts`); ações: `useToolAction(nome, ferramentasARecarregar)`.
   Tipos dos resultados em `src/lib/tool-types.ts`. Exemplo completo: `src/features/build/BuildHome.tsx`.
 - Build selecionada: `useSelectedBuild()` (`?build=` na rota, senão a ativa do backend).
@@ -120,7 +128,8 @@ Classes Tailwind correspondentes: `bg-canvas`, `text-subtle-foreground`, `border
 
 - Dourado, marrom, pergaminho, serifa medieval, ornamento, textura: é a cara do fork original e do "site de fã".
 - Roxo/índigo como acento; gradientes de IA; brilho e glassmorphism.
-- Ícone, arte, fonte ou cor tirados do jogo, da GGG ou de outras ferramentas. Ícones só do lucide.
+- Ícone, arte, fonte ou cor tirados do jogo, da GGG ou de outras ferramentas. Ícones só do Hugeicons gratuito, pelo
+  módulo `src/components/icons.tsx` (§8); nada de ícone desenhado à mão, de outra biblioteca nem do Hugeicons Pro.
 - Calcular, somar ou estimar número na tela. Pintar de vermelho o que o PoB2 não modela.
 - Carregar qualquer coisa de fora em tempo de execução (CDN, fonte, imagem remota, telemetria). A CSP do build bloqueia.
 - Modal para o que cabe no canvas; tooltip como único lugar de uma informação necessária.
@@ -139,7 +148,7 @@ Classes Tailwind correspondentes: `bg-canvas`, `text-subtle-foreground`, `border
 | react-resizable-panels | Divisória canvas/agente (via `resizable` do shadcn) |
 | Recharts | Gráficos (via `chart` do shadcn): fronteira de Pareto e comparações do laboratório |
 | motion | Animações pontuais e base dos efeitos de Magic UI/Aceternity/Animate UI, se um worker precisar |
-| lucide-react | Ícones (padrão do shadcn), traço 1.75 no trilho |
+| Hugeicons gratuito (`@hugeicons/react` + `@hugeicons/core-free-icons`, MIT) | Ícones, por ordem do dono (D38), pelo módulo `src/components/icons.tsx`: traço 2 por padrão, 1.75 no trilho |
 | TanStack Query | Cache e recarga das chamadas à ponte; padrão único para as três áreas |
 | React Router (hash) | Rotas `#/copilot`, `#/configuracoes`, `#/ajuda` que o processo main já abre |
 | Geist / Geist Mono (Fontsource) | Fontes locais, OFL |
@@ -151,3 +160,5 @@ Classes Tailwind correspondentes: `bg-canvas`, `text-subtle-foreground`, `border
 | Bencho, fluidfunctionalism.com | Referências de estudo, não bibliotecas para instalar. |
 | skill pick-ui-library | Não estava disponível nesta sessão; a escolha seguiu a lista do dono e o critério acima. |
 | next-themes | Feito para Next.js e injeta script inline (a CSP bloqueia); tema próprio em `src/app/theme.tsx`. |
+| lucide-react | Foi a biblioteca de ícones até a D38; saiu quando o dono escolheu o Hugeicons. |
+| Hugeicons Pro (`@hugeicons-pro/*`) | Pago, com licença própria e token de registro; o app usa só o conjunto gratuito (D38). |

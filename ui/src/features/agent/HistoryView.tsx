@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquareIcon, SearchIcon, Trash2Icon } from 'lucide-react';
+import { MessageSquareIcon, SearchIcon, Trash2Icon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

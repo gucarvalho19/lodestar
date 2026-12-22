@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { CheckIcon, LanguagesIcon, MessageSquareTextIcon, MoonIcon, PanelRightIcon, SunIcon, UserRoundIcon } from 'lucide-react';
+import { CheckIcon, LanguagesIcon, MessageSquareTextIcon, MoonIcon, PanelRightIcon, SunIcon, UserRoundIcon } from '@/components/icons';
 import {
   Command as CommandRoot,
   CommandDialog,

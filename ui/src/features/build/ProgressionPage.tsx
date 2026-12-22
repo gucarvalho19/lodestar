@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CheckIcon, FileOutputIcon, FolderOpenIcon, LoaderCircleIcon, RefreshCwIcon, RouteIcon, TriangleAlertIcon } from 'lucide-react';
+import { CheckIcon, FileOutputIcon, FolderOpenIcon, LoaderCircleIcon, RefreshCwIcon, RouteIcon, TriangleAlertIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

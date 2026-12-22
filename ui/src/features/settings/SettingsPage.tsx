@@ -6,12 +6,12 @@ import {
   BrainCircuitIcon,
   DatabaseIcon,
   DownloadIcon,
-  type LucideIcon,
+  type IconComponent,
   PaletteIcon,
   SearchIcon,
   SparklesIcon,
   XIcon,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { Status } from '@ipc/copilot';
 import { Kbd } from '@/components/ui/kbd';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
@@ -29,7 +29,7 @@ import { PobBlock } from './PobBlock';
 import { ProviderBlock } from './ProviderBlock';
 import { ForumBlock, Poe2dbBlock, RepoeBlock, WikiBlock } from './SourcesBlocks';
 
-const SECTION_ICON: Record<SectionId, LucideIcon> = {
+const SECTION_ICON: Record<SectionId, IconComponent> = {
   copilot: SparklesIcon,
   pob: BlocksIcon,
   sources: DatabaseIcon,

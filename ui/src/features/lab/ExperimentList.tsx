@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CornerDownRightIcon } from 'lucide-react';
+import { CornerDownRightIcon } from '@/components/icons';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';

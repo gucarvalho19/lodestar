@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ArrowUpRightIcon, BanIcon, CheckIcon, ChevronRightIcon, CircleAlertIcon, LoaderCircleIcon, WrenchIcon } from 'lucide-react';
+import { ArrowUpRightIcon, BanIcon, CheckIcon, ChevronRightIcon, CircleAlertIcon, LoaderCircleIcon, WrenchIcon } from '@/components/icons';
 import { useI18n } from '@/i18n/i18n';
 import { cn } from '@/lib/utils';
 import { externalLinkProps } from './links';

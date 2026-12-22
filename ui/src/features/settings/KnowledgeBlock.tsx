@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { InfoIcon, Loader2Icon, RefreshCwIcon, XIcon } from 'lucide-react';
+import { InfoIcon, Loader2Icon, RefreshCwIcon, XIcon } from '@/components/icons';
 import type { Freshness, FreshnessState, PatchRef, Status } from '@ipc/copilot';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';

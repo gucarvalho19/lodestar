@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon, CircleCheckIcon, FileQuestionIcon, Grid3x3Icon, MessageSquareTextIcon, TriangleAlertIcon } from 'lucide-react';
+import { ArrowUpRightIcon, CircleCheckIcon, FileQuestionIcon, Grid3x3Icon, MessageSquareTextIcon, TriangleAlertIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';

@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowRightLeftIcon, ChartCandlestickIcon, ClockAlertIcon, LoaderCircleIcon, RefreshCwIcon, SearchIcon, TrendingDownIcon, TrendingUpIcon, MinusIcon } from 'lucide-react';
+import { ArrowRightLeftIcon, ChartCandlestickIcon, ClockAlertIcon, LoaderCircleIcon, RefreshCwIcon, SearchIcon, TrendingDownIcon, TrendingUpIcon, MinusIcon } from '@/components/icons';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

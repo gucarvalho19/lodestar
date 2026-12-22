@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactNode } from 'react';
-import { ArrowUpRightIcon } from 'lucide-react';
+import { ArrowUpRightIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { externalLinkProps } from './links';
 import { markdown, type Token } from './markdown-parse';

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { DownloadIcon, FolderOpenIcon, Loader2Icon, TriangleAlertIcon } from 'lucide-react';
+import { DownloadIcon, FolderOpenIcon, Loader2Icon, TriangleAlertIcon } from '@/components/icons';
 import type { PobVersionInfo, Status } from '@ipc/copilot';
 import type { PobValidationData } from '@ipc/types';
 import { Button } from '@/components/ui/button';
