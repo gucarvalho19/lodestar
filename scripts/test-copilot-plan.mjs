@@ -220,13 +220,13 @@ async function newCopilot({ worker = fakeWorker(), knowledge, market } = {}) {
 const luaCalls = (worker, method) => worker.calls.filter((x) => x.method === 'copilot_lua' && x.params.method === method);
 
 // =====================================================================================================================
-await test('plan group loads its 10 tools next to the other groups', async () => {
+await test('plan group loads its 11 tools next to the other groups', async () => {
   const { c } = await newCopilot();
   const g = c.toolbox.groups().find((x) => x.name === 'plan');
   assert.equal(g.status, 'loaded');
-  assert.equal(g.tools, 10);
+  assert.equal(g.tools, 11);
   const names = c.toolbox.list().map((t) => t.name);
-  for (const n of ['optimize_supports', 'suggest_passives', 'rank_upgrade_candidates', 'diagnose_build', 'create_progression_plan', 'get_progression_plan', 'update_progression_plan', 'export_build_planner', 'save_build_planner_file', 'simulate_progression']) assert.ok(names.includes(n), n);
+  for (const n of ['optimize_supports', 'suggest_passives', 'rank_upgrade_candidates', 'diagnose_build', 'create_progression_plan', 'get_progression_plan', 'update_progression_plan', 'export_build_planner', 'save_build_planner_file', 'simulate_progression', 'scale_stats']) assert.ok(names.includes(n), n);
   await c.shutdown();
 });
 

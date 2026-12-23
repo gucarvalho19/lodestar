@@ -1187,6 +1187,305 @@ function M.support_search(params)
 	}
 end
 
+-- ---- scale table: how much of each stat a build needs for a gain (D42) ------------------------------------------------
+-- Each stat is one modifier line with {n} for the amount. A line is written into a block of PoB2's own Custom Modifiers
+-- box (the same reading as the hypothetical modifiers above: only a line modLib.parseMod reads whole is counted) and
+-- measured with the misc calculator. The block is taken out and the config mod list rebuilt before the call returns,
+-- error or not, so the loaded build is left exactly as it was and the host does not unload it.
+local PROBE_TITLE = "Lodestar scale probe"
+local SCALE_EPS = 1e-6
+local SCALE_DAMAGE_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+local SCALE_PROFILE_NUMBERS = {
+	"CritChance", "AccuracyHitChance", "Life", "EnergyShield", "Mana", "Evasion", "Armour", "BlockChance", "DeflectChance",
+	"TotalDot", "IgniteDPS", "BleedDPS", "PoisonDPS", "Str", "Dex", "Int",
+}
+
+local function scale_line(template, n)
+	local text = n == math.floor(n) and string.format("%d", n) or tostring(n)
+	return (tostring(template):gsub("{n}", text))
+end
+
+-- What the scale table reads to pick its candidate stats: the flags PoB2 gives the main skill and the skills in Full
+-- DPS (attack, spell, projectile, melee, area...), the damage types the main skill hits with and a few of its numbers.
+function M.scale_profile()
+	local tab = build.calcsTab
+	local out = tab.mainOutput or {}
+	local player = tab.mainEnv and tab.mainEnv.player
+	local skills, flags = {}, {}
+	local function add_skill(skill, is_main)
+		if not skill then return end
+		local effect = skill.activeEffect and skill.activeEffect.grantedEffect
+		local row = { name = effect and effect.name or "?", main = is_main or nil, flags = {} }
+		-- PoB2 keeps the flags on the skill's stat set (older runtimes: on the skill itself).
+		local stat_set = skill.activeEffect and skill.activeEffect.statSet
+		for k, v in pairs((stat_set and stat_set.skillFlags) or skill.skillFlags or {}) do
+			if v and type(k) == "string" then
+				row.flags[#row.flags + 1] = k
+				flags[k] = true
+			end
+		end
+		table.sort(row.flags)
+		skills[#skills + 1] = row
+	end
+	add_skill(player and player.mainSkill, true)
+	for _, skill in ipairs(player and player.activeSkillList or {}) do
+		if skill ~= player.mainSkill and skill.socketGroup and skill.socketGroup.includeInFullDPS and #skills < 12 then
+			add_skill(skill)
+		end
+	end
+	local flag_list = {}
+	for k in pairs(flags) do flag_list[#flag_list + 1] = k end
+	table.sort(flag_list)
+	-- The hit of each damage type: on the output for spells, under MainHand / OffHand for attacks.
+	local types = {}
+	local minion_out = type(out.Minion) == "table" and out.Minion or nil
+	local function hits_with(o, t)
+		if type(o) ~= "table" then return false end
+		for _, part in ipairs({ o, o.MainHand, o.OffHand }) do
+			local hit = type(part) == "table" and part[t .. "HitAverage"]
+			if type(hit) == "number" and hit > 0 then return true end
+		end
+		return false
+	end
+	for _, t in ipairs(SCALE_DAMAGE_TYPES) do
+		if hits_with(out, t) or hits_with(minion_out, t) then
+			types[#types + 1] = t:lower()
+		end
+	end
+	local numbers = {}
+	for _, k in ipairs(SCALE_PROFILE_NUMBERS) do
+		if type(out[k]) == "number" then numbers[k] = out[k] end
+	end
+	return { skills = skills, flags = flag_list, damage_types = types, minion = minion_out ~= nil, numbers = numbers }
+end
+
+-- params: metric (damage field), target (gain wanted, a fraction: 0.1 = +10%), tolerance (how far above the smallest
+-- amount the answer may be, a fraction of the amount; 0, the default, is one step), max_probes (measurements per search),
+-- candidates = { { id, line = "{n}% increased Attack Speed", unit, max, step } }, fixed = { { id, lines = { ... } } }
+-- (measured once each, as given), objectives = { damage = bool, defense = bool } (which searches to run; both by
+-- default), fields, time_limit_ms.
+-- For each candidate: the gain of `unit` of it (damage and defense, one full calculation), then, for each of the two
+-- that moved, the smallest amount up to `max` that reaches the target. The amount is found by measuring (secant steps
+-- to bracket the target, then interpolation inside the bracket), never by proportion: gains are not linear. The last
+-- measurement of a search is the amount it reports, with the full calculation.
+function M.scale_search(params)
+	local t0 = os.clock()
+	local limit_ms = tonumber(params.time_limit_ms) or 20000
+	local metric = tostring(params.metric or "CombinedDPS")
+	local use_full = metric == "FullDPS"
+	local target = tonumber(params.target) or 0.1
+	local tolerance = tonumber(params.tolerance) or 0
+	local max_probes = tonumber(params.max_probes) or 16
+	local fields = params.fields
+	local objectives = type(params.objectives) == "table" and params.objectives or {}
+	local list = custom_blocks()
+	if not list then
+		error({ code = "CALC_FAILED", message = "the build has no active configuration set" })
+	end
+	local probe = { title = PROBE_TITLE, enabled = true, text = "" }
+	local calculations = 0
+	local truncated = false
+	local calcFunc
+
+	-- The plain calculator call reads the config mod list again every time, and that is where the probe lines are (the
+	-- accelerated call keeps the mod database of its first pass and would not see them).
+	-- mode "full": damage and EHP; "damage": EHP skipped; "defense": the Full DPS roll-up skipped.
+	local function measure(lines, mode)
+		probe.text = table.concat(lines, "\n")
+		build.configTab:BuildModList()
+		calculations = calculations + 1
+		return metrics_of(calcFunc(nil, mode ~= "defense" and use_full, nil, mode == "damage"))
+	end
+	local function out_of_time()
+		return elapsed_ms(t0) > limit_ms
+	end
+
+	local function run()
+		list[#list + 1] = probe
+		calcFunc = build.calcsTab:GetMiscCalculator()
+		local base = measure({}, "full")
+		local base_damage = metric_value(base, metric)
+		local base_defense = defense_value(base)
+		local function gains(raw)
+			return rel_change(metric_value(raw, metric), base_damage), rel_change(defense_value(raw), base_defense)
+		end
+
+		local fixed = {}
+		for _, fx in ipairs(params.fixed or {}) do
+			local row = { id = fx.id, lines = {} }
+			fixed[#fixed + 1] = row
+			local lines, all_read = {}, true
+			for _, raw_line in ipairs(fx.lines or {}) do
+				local cls = classify_mod_line(raw_line)
+				row.lines[#row.lines + 1] = cls
+				if cls.status == "recognized" then lines[#lines + 1] = cls.line else all_read = false end
+			end
+			if out_of_time() then
+				row.status = "skipped"
+				row.reason = "TIME_LIMIT"
+				truncated = true
+			elseif not all_read or #lines == 0 then
+				row.status = "unsupported"
+			else
+				local ok, raw = pcall(measure, lines, "full")
+				if ok then
+					row.status = "measured"
+					row.damage, row.defense = gains(raw)
+					row.after = pick(raw, fields)
+				else
+					row.status = "failed"
+					row.message = type(raw) == "table" and raw.message or tostring(raw)
+				end
+			end
+		end
+
+		-- The smallest amount of `cand` that reaches the target for one objective, starting from the measured unit gain.
+		local function seek(cand, objective, unit_gain)
+			if unit_gain == nil then return { status = "not_measured" } end
+			if unit_gain <= SCALE_EPS then return { status = "no_effect" } end
+			local step, max = cand.step, cand.max
+			local function to_step(n)
+				return math.ceil(n / step - 1e-9) * step
+			end
+			local probes = 0
+			local lo, prev, hi = { n = 0, g = 0 }, nil, nil
+			local best = { n = cand.unit, g = unit_gain }
+			if unit_gain >= target then
+				hi = { n = cand.unit, g = unit_gain }
+			else
+				prev, lo = lo, { n = cand.unit, g = unit_gain }
+			end
+			local stop, last_side, same_side = nil, nil, 0
+			while true do
+				local guess
+				if not hi then
+					if lo.n >= max then
+						stop = "MAX_AMOUNT"
+						break
+					end
+					local slope = (lo.g - prev.g) / (lo.n - prev.n)
+					guess = slope > SCALE_EPS * 1e-3 and (lo.n + (target - lo.g) / slope) or max
+					guess = math.max(lo.n + step, math.min(to_step(guess), max))
+				else
+					local tol = math.max(step, math.floor(hi.n * tolerance / step) * step)
+					if hi.n - lo.n <= tol then break end
+					if same_side >= 2 then
+						guess = (lo.n + hi.n) / 2
+					else
+						guess = lo.n + (target - lo.g) * (hi.n - lo.n) / (hi.g - lo.g)
+					end
+					guess = math.max(lo.n + step, math.min(to_step(guess), hi.n - tol))
+					if guess <= lo.n or guess >= hi.n then break end
+				end
+				if probes >= max_probes then
+					stop = "MAX_PROBES"
+					break
+				end
+				if out_of_time() then
+					stop = "TIME_LIMIT"
+					truncated = true
+					break
+				end
+				local d, e = gains(measure({ scale_line(cand.line, guess) }, objective))
+				probes = probes + 1
+				local g = (objective == "damage" and d or e) or 0
+				if g > best.g then best = { n = guess, g = g } end
+				local side = g >= target and "hi" or "lo"
+				same_side = side == last_side and same_side + 1 or 1
+				last_side = side
+				if side == "hi" then
+					hi = { n = guess, g = g }
+				else
+					prev, lo = lo, { n = guess, g = g }
+				end
+			end
+			if not hi then
+				-- best: the smallest measured amount with the best gain; last: the largest amount measured (the max, when
+				-- the search got there). The same gain in both means more of the stat stopped helping (a cap).
+				return {
+					status = stop == "MAX_AMOUNT" and "scales_little" or "not_reached",
+					stop = stop,
+					max = max,
+					best = { amount = best.n, gain = best.g },
+					last = { amount = lo.n, gain = lo.g },
+					probes = probes,
+				}
+			end
+			-- The last measurement is the amount reported, with the full calculation: it confirms the gain and shows what
+			-- the same amount does to the other objective.
+			local line = scale_line(cand.line, hi.n)
+			local d, e = gains(measure({ line }, "full"))
+			local g = objective == "damage" and d or e
+			return {
+				status = (g ~= nil and g >= target) and "reached" or "unconfirmed",
+				amount = hi.n,
+				line = line,
+				gain = g,
+				damage = d,
+				defense = e,
+				below = { amount = lo.n, gain = lo.g },
+				exact = hi.n - lo.n <= step,
+				stop = stop,
+				probes = probes + 1,
+			}
+		end
+
+		local rows = {}
+		for _, c in ipairs(params.candidates or {}) do
+			local unit = tonumber(c.unit) or 1
+			local step = math.max(1, math.floor(tonumber(c.step) or 1))
+			local cand = { id = c.id, line = tostring(c.line or ""), unit = unit, step = step, max = math.max(unit, tonumber(c.max) or unit * 20) }
+			local row = { id = cand.id, template = cand.line, max = cand.max, step = step }
+			rows[#rows + 1] = row
+			local cls = classify_mod_line(scale_line(cand.line, unit))
+			row.line = cls.line
+			if cls.status ~= "recognized" then
+				row.status = "unsupported"
+				row.reason = cls.reason
+				row.unparsed = cls.unparsed
+			elseif out_of_time() then
+				row.status = "skipped"
+				row.reason = "TIME_LIMIT"
+				truncated = true
+			else
+				row.parsed = cls.parsed
+				local ok, err = pcall(function()
+					local raw = measure({ cls.line }, "full")
+					local d, e = gains(raw)
+					row.unit = { amount = unit, damage = d, defense = e, after = pick(raw, fields) }
+					row.status = "measured"
+					if objectives.damage ~= false then row.damage = seek(cand, "damage", d) end
+					if objectives.defense ~= false then row.defense = seek(cand, "defense", e) end
+				end)
+				if not ok then
+					row.status = "failed"
+					row.message = type(err) == "table" and err.message or tostring(err)
+				end
+			end
+		end
+
+		-- Without the probe again: the same numbers as the first measurement, or the caller is told.
+		local again = measure({}, "full")
+		local restored = metric_value(again, metric) == base_damage and defense_value(again) == base_defense
+		return { base = pick(base, fields), fixed = fixed, rows = rows, restored = restored }
+	end
+
+	local ok, res = pcall(run)
+	for i = #list, 1, -1 do
+		if list[i] == probe then table.remove(list, i) end
+	end
+	build.configTab:BuildModList()
+	if not ok then error(res, 0) end
+	res.metric = metric
+	res.target = target
+	res.tolerance = tolerance
+	res.calculations = calculations
+	res.truncated = truncated
+	res.time_ms = elapsed_ms(t0)
+	res.time_limit_ms = limit_ms
+	return res
+end
+
 local NON_TARGET_TYPES = { ClassStart = true, AscendClassStart = true, Mastery = true, Socket = true }
 
 local function attribute_index(spec, wanted)
