@@ -22,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Metric } from '@/components/metric';
 import { Section } from '@/components/page';
-import { splitWarning, warningText } from '@/lib/engine-text';
+import { isFactorField, shownValue, splitWarning, warningText } from '@/lib/engine-text';
 import { useTool, useToolAction } from '@/lib/query';
 import { cn } from '@/lib/utils';
 import { ParetoChart } from './ParetoChart';
@@ -696,6 +696,8 @@ function JevBlock({ judgment }: { judgment: Judgment }) {
 /** Measured numbers before and after, colored by the direction the engine gave. */
 export function DeltaTable({ deltas }: { deltas: { field: string; label?: string; before: number | null; after: number | null; abs: number | null; pct: number | null; direction: 'better' | 'worse' | 'same' }[] }) {
   const { L, num, signed } = useLab();
+  const unit = (field: string) => (isFactorField(field) ? '%' : '');
+  const value = (field: string, v: number | null) => (v == null ? num(v) : `${num(shownValue(field, v))}${unit(field)}`);
   if (!deltas.length) return <p className="text-xs text-muted-foreground">{L('noDeltas')}</p>;
   return (
     <div className="overflow-hidden rounded-lg border">
@@ -712,11 +714,11 @@ export function DeltaTable({ deltas }: { deltas: { field: string; label?: string
           {deltas.map((x) => (
             <TableRow key={x.field}>
               <TableCell className="py-1.5">{x.label || x.field}</TableCell>
-              <TableCell className="py-1.5 text-right text-muted-foreground">{num(x.before)}</TableCell>
-              <TableCell className="py-1.5 text-right">{num(x.after)}</TableCell>
+              <TableCell className="py-1.5 text-right text-muted-foreground">{value(x.field, x.before)}</TableCell>
+              <TableCell className="py-1.5 text-right">{value(x.field, x.after)}</TableCell>
               <TableCell className="py-1.5 text-right">
                 {x.pct == null ? (
-                  <span className={cn('tabular-nums', x.direction === 'better' ? 'text-gain' : x.direction === 'worse' ? 'text-loss' : 'text-muted-foreground')}>{signed(x.abs)}</span>
+                  <span className={cn('tabular-nums', x.direction === 'better' ? 'text-gain' : x.direction === 'worse' ? 'text-loss' : 'text-muted-foreground')}>{signed(shownValue(x.field, x.abs))}{x.abs != null && unit(x.field)}</span>
                 ) : (
                   <Pct value={x.pct} direction={x.direction} />
                 )}

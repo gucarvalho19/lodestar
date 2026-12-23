@@ -8,6 +8,7 @@ import { Metric } from '@/components/metric';
 import { Section } from '@/components/page';
 import type { Command } from '@/app/commands';
 import { useI18n } from '@/i18n/i18n';
+import { shownValue } from '@/lib/engine-text';
 import { useTool } from '@/lib/query';
 import { useSelectedBuild } from '@/lib/selection';
 import type { CalcStats } from '@/lib/tool-types';
@@ -153,7 +154,7 @@ function NumbersTab({ buildId }: { buildId: string }) {
               <Metric className="bg-card p-4" label={engineText(t, 'AverageDamage')} value={st.offense.average_damage} />
               <OriginMetric stat="speed" className="bg-card p-4" label={engineText(t, 'Speed')} value={st.offense.uses_per_second} unit="/s" format={{ maximumFractionDigits: 2 }} />
               <OriginMetric stat="crit_chance" className="bg-card p-4" label={engineText(t, 'CritChance')} value={st.offense.crit_chance_pct} unit="%" format={pct} />
-              <OriginMetric stat="crit_multiplier" className="bg-card p-4" label={engineText(t, 'CritMultiplier')} value={st.offense.crit_multiplier} unit="%" format={pct} />
+              <OriginMetric stat="crit_multiplier" className="bg-card p-4" label={engineText(t, 'CritMultiplier')} value={shownValue('CritMultiplier', st.offense.crit_multiplier)} unit="%" format={pct} />
               <Metric className="bg-card p-4" label={engineText(t, 'MovementSpeedMod')} value={st.movement_speed_pct} unit="%" format={pct} />
             </>
           ) : (
@@ -314,7 +315,7 @@ interface ExtraStats {
   movement_speed_pct?: number | null;
   attributes?: Record<'str' | 'dex' | 'int', number | null>;
   requirements?: Record<'str' | 'dex' | 'int', number | null>;
-  offense: CalcStats['stats']['offense'] & { total_dot_dps?: number | null; average_damage?: number | null; crit_multiplier?: number | null };
+  offense: CalcStats['stats']['offense'] & { total_dot_dps?: number | null; average_damage?: number | null };
 }
 
 /** Which enemy the numbers assume (the simulation context): every number depends on it. */

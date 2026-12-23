@@ -34,10 +34,10 @@ const ENTRIES: Record<string, NotCalculatedEntry[]> = {
 // Numbers the simulated screens show for the first two builds (lib/bridge-mock.ts and mock.ts), so the origin opens on
 // the same number that was clicked.
 const VALUES: Record<string, Partial<Record<StatId, number>>> = {
-  'mock-prisma': { damage: 451_200.1, speed: 6.82, crit_chance: 41.3, crit_multiplier: 285, life: 3_940, energy_shield: 2_210, mana: 1_480, spirit: 230, ehp: 28_430, armour: 1_180, evasion: 6_420, fire_resist: 75, cold_resist: 75, lightning_resist: 68, chaos_resist: 21 },
-  'mock-bastiao': { damage: 96_400, speed: 1.12, crit_chance: 9, crit_multiplier: 200, life: 5_210, energy_shield: 0, mana: 620, spirit: 100, ehp: 41_870, armour: 21_400, evasion: 420, fire_resist: 76, cold_resist: 75, lightning_resist: 75, chaos_resist: -8 },
+  'mock-prisma': { damage: 451_200.1, speed: 6.82, crit_chance: 41.3, crit_multiplier: 2.85, life: 3_940, energy_shield: 2_210, mana: 1_480, spirit: 230, ehp: 28_430, armour: 1_180, evasion: 6_420, fire_resist: 75, cold_resist: 75, lightning_resist: 68, chaos_resist: 21 },
+  'mock-bastiao': { damage: 96_400, speed: 1.12, crit_chance: 9, crit_multiplier: 2, life: 5_210, energy_shield: 0, mana: 620, spirit: 100, ehp: 41_870, armour: 21_400, evasion: 420, fire_resist: 76, cold_resist: 75, lightning_resist: 75, chaos_resist: -8 },
 };
-const FALLBACK: Record<StatId, number> = { damage: 1_840, speed: 1.6, crit_chance: 7, crit_multiplier: 200, life: 610, energy_shield: 0, mana: 190, spirit: 30, ehp: 1_420, armour: 120, evasion: 260, fire_resist: 22, cold_resist: 9, lightning_resist: 14, chaos_resist: 0 };
+const FALLBACK: Record<StatId, number> = { damage: 1_840, speed: 1.6, crit_chance: 7, crit_multiplier: 2, life: 610, energy_shield: 0, mana: 190, spirit: 30, ehp: 1_420, armour: 120, evasion: 260, fire_resist: 22, cold_resist: 9, lightning_resist: 14, chaos_resist: 0 };
 
 const POB: Record<StatId, [stat: string, label: string, group: OriginStat['group']]> = {
   damage: ['TotalDPS', 'Hit DPS', 'offense'],
@@ -105,8 +105,8 @@ function statFor(id: StatId, value: number, detail: string, maxRows: number): Or
   if (id === 'ehp') {
     return { ...head, available: true, sourced: false, sections: [{ kind: 'formula', lines: [`${fmt(value / 412)} (total average number of hits you can take)`, 'x 412 (total incoming damage)', `= ${fmt(value)}`] }] };
   }
-  // The simulated screen has no critical multiplier either: the number PoB2 gives no origin for, with no value.
-  if (id === 'crit_multiplier') return { ...head, value: null, available: false, reason: 'NO_BREAKDOWN', sourced: false, sections: [] };
+  // The number PoB2 gives no origin for.
+  if (id === 'crit_multiplier') return { ...head, available: false, reason: 'NO_BREAKDOWN', sourced: false, sections: [] };
   if (group === 'resist') {
     const uncapped = value >= 75 ? value + 16 : value;
     return {

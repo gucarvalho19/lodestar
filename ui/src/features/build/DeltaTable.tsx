@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/i18n/i18n';
+import { shownValue } from '@/lib/engine-text';
 import { cn } from '@/lib/utils';
 import { engineText, isPercentField } from './engine-text';
 import type { DeltaRow, SlotResult } from './types';
@@ -23,8 +24,10 @@ export function DeltaTable({
   afterLabel?: string;
 }) {
   const { t } = useI18n();
-  const n = (v: number | null | undefined, field: string) =>
-    v == null ? '—' : `${v.toLocaleString(locale, { maximumFractionDigits: isPercentField(field) || Math.abs(v) < 1000 ? 1 : 0 })}${isPercentField(field) ? '%' : ''}`;
+  const n = (raw: number | null | undefined, field: string) => {
+    const v = shownValue(field, raw);
+    return v == null ? '—' : `${v.toLocaleString(locale, { maximumFractionDigits: isPercentField(field) || Math.abs(v) < 1000 ? 1 : 0 })}${isPercentField(field) ? '%' : ''}`;
+  };
   const signed = (v: number | null | undefined, digits = 1) => (v == null ? '—' : v.toLocaleString(locale, { maximumFractionDigits: digits, signDisplay: 'exceptZero' }));
   const tone = (dir?: string) => (dir === 'better' || dir === 'positive' ? 'text-gain' : dir === 'worse' || dir === 'negative' ? 'text-loss' : 'text-muted-foreground');
   const resRows = resists.filter((r) => r.cur !== r.cand || r.state === 'CAP_LOST' || r.state === 'CAP_REACHED');
@@ -48,7 +51,7 @@ export function DeltaTable({
               <td className="px-3 py-1.5 text-right text-muted-foreground tabular-nums">{n(d.before, d.field)}</td>
               <td className="px-3 py-1.5 text-right tabular-nums">{n(d.after, d.field)}</td>
               <td className={cn('px-3 py-1.5 text-right tabular-nums', tone(d.direction))}>
-                {signed(d.abs, Math.abs(d.abs ?? 0) >= 1000 ? 0 : 1)}
+                {signed(shownValue(d.field, d.abs), Math.abs(d.abs ?? 0) >= 1000 ? 0 : 1)}
                 {isPercentField(d.field) && d.abs ? ` ${t('cp.pp')}` : ''}
               </td>
               <td className={cn('px-3 py-1.5 text-right tabular-nums', tone(d.direction))}>{d.pct == null ? '' : `${signed(d.pct)}%`}</td>

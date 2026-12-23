@@ -1,4 +1,5 @@
 import type { T } from '@/i18n/i18n';
+import { isFactorField } from '../../lib/engine-text';
 import type { NotLoaded } from '@/lib/tool-types';
 import type { Issue } from './types';
 
@@ -186,9 +187,9 @@ export function verdictText(t: T, verdict: string, label?: string): string {
   return text === `cp.${verdict}` ? (label ?? verdict) : text;
 }
 
-/** Fields shown as percentages (adapter.ts `percentageField`). */
+/** Fields shown as percentages (adapter.ts `percentageField`); write their number with `shownValue`. */
 export function isPercentField(field: string): boolean {
-  return ['fire', 'cold', 'lightning', 'chaos', 'CritChance', 'BlockChance'].includes(field) || field.endsWith('ResistOverCap') || /Resist$/.test(field);
+  return ['fire', 'cold', 'lightning', 'chaos', 'CritChance', 'BlockChance'].includes(field) || field.endsWith('ResistOverCap') || /Resist$/.test(field) || isFactorField(field);
 }
 
 /** Fields where less is better (adapter.ts: the mana cost ones). */

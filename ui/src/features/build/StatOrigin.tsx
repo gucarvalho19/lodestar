@@ -7,6 +7,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useI18n, type T } from '@/i18n/i18n';
 import { isMockBridge } from '@/lib/bridge';
+import { shownValue } from '@/lib/engine-text';
 import { formatNumber } from '@/lib/format';
 import { useTool } from '@/lib/query';
 import { useCopilotStatus } from '@/lib/status';
@@ -99,8 +100,8 @@ export function OriginHint() {
   return <p className="text-xs text-muted-foreground">{t('build.origin.hint')}</p>;
 }
 
-const UNIT: Partial<Record<StatId, string>> = { crit_chance: '%', fire_resist: '%', cold_resist: '%', lightning_resist: '%', chaos_resist: '%' };
-const DIGITS: Partial<Record<StatId, number>> = { speed: 2, crit_chance: 2, crit_multiplier: 2 };
+const UNIT: Partial<Record<StatId, string>> = { crit_chance: '%', crit_multiplier: '%', fire_resist: '%', cold_resist: '%', lightning_resist: '%', chaos_resist: '%' };
+const DIGITS: Partial<Record<StatId, number>> = { speed: 2, crit_chance: 2, crit_multiplier: 1 };
 
 function OriginBody({ buildId, target }: { buildId: string; target: Target }) {
   const { t, locale } = useI18n();
@@ -120,7 +121,7 @@ function OriginBody({ buildId, target }: { buildId: string; target: Target }) {
             {s ? (
               <>
                 <span className="text-xl font-medium tracking-tight text-foreground tabular-nums">
-                  {formatNumber(locale, s.value, DIGITS[s.id] ?? 0)}
+                  {formatNumber(locale, shownValue(s.pob_stat, s.value), DIGITS[s.id] ?? 0)}
                   {s.value != null && UNIT[s.id]}
                   {s.over_cap ? <span className="ml-2 text-xs font-normal text-muted-foreground">{t('build.origin.overCap', { n: formatNumber(locale, s.over_cap, 1) })}</span> : null}
                 </span>

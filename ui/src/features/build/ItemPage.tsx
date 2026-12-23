@@ -11,6 +11,7 @@ import { Section } from '@/components/page';
 import type { Command } from '@/app/commands';
 import { useI18n } from '@/i18n/i18n';
 import { bridge, callTool } from '@/lib/bridge';
+import { shownValue } from '@/lib/engine-text';
 import { useCopilotStatus } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import { askAgent } from './agent-ask';
@@ -245,10 +246,10 @@ function ItemResult({ data, result, onSlot, buildId, itemText }: { data: Simulat
                   className={cn('bg-card p-4', i === 0 && 'bg-signal-soft/40')}
                   size={i === 0 ? 'lg' : 'md'}
                   label={engineText(t, d.field, d.label ?? d.field)}
-                  value={d.after}
+                  value={shownValue(d.field, d.after)}
                   unit={isPercentField(d.field) ? '%' : undefined}
                   format={{ maximumFractionDigits: Math.abs(d.after ?? 0) >= 1000 ? 0 : 1 }}
-                  delta={d.abs}
+                  delta={shownValue(d.field, d.abs)}
                   deltaFormat={{ signDisplay: 'exceptZero', maximumFractionDigits: Math.abs(d.abs ?? 0) >= 1000 ? 0 : 1 }}
                   higherIsBetter={!lowerIsBetter(d.field)}
                   unverified={i === 0 && result.primary?.confidence === 'low'}

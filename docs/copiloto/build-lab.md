@@ -668,6 +668,8 @@ de leitura: nenhuma grava na build nem muda o estado do PoB2.
     traz a coluna de todos os tipos, `detail: 'full'` acrescenta as colunas por tipo, o lado do inimigo e as conversões.
     Quando o dano de destaque da build é outro campo (DPS combinado, de lacaio), `screen_damage` e o aviso
     `DAMAGE_FIELD` dizem qual. `crit_multiplier` usa a linha "Crit Multiplier" da caixa `Crit`.
+    O PoB2 devolve esse campo como fator (8,99) e o escreve como 899% (`pc = true` em `BuildDisplayStats.lua`); as
+    ferramentas passam o fator e toda tela escreve a porcentagem por `shownValue` (`ui/src/lib/engine-text.ts`).
   - Onde o PoB2 não dá a origem, a ferramenta diz: `sourced: false` quando há só a fórmula (o `ehp` é assim: o PoB2
     não lista fontes do EHP), `available: false` com `reason` (`NO_SIDEBAR_ROW`, `NO_BREAKDOWN`, `BREAKDOWN_FAILED`,
     `POB_VERSION`) quando não há nada. `max_rows` corta linhas (`rows_more`), nunca os totais.
