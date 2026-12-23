@@ -73,6 +73,7 @@ function createTools() {
       timeoutMs: 240_000,
       handler: (args, ctx) => suggestPassives(ctx, args),
     },
+    ...require('./plan-audit.cjs').createTools(),
     {
       name: 'rank_upgrade_candidates',
       description:

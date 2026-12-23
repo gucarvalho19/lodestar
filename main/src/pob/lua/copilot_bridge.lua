@@ -1490,6 +1490,665 @@ function M.passive_search(params)
 	}
 end
 
+-- ---- audits: what each equipped piece and each refundable passive is worth (D44) -------------------------------------
+
+-- Item slots for audit_gear, read only: what sits in each slot, the weapon set it belongs to, what goes away with the
+-- item (skills it grants, jewels socketed in it, the charm slots of a belt) and whether PoB2 counts the slot at all.
+-- The removal itself is measured by M.gear_audit below.
+local OPEN_GEAR_SLOTS = { ["Helmet"] = true, ["Body Armour"] = true, ["Gloves"] = true, ["Boots"] = true, ["Amulet"] = true, ["Ring 1"] = true, ["Ring 2"] = true, ["Belt"] = true }
+
+function M.gear_slots()
+	local it = build.itemsTab
+	-- slot.inactive of the tree sockets is only kept up to date by UpdateSockets.
+	pcall(function() it:UpdateSockets() end)
+	local env = build.calcsTab and build.calcsTab.mainEnv
+	local set = it.activeItemSet or {}
+	local active_set = tonumber(set.weaponSet) or (set.useSecondWeaponSet and 2 or 1)
+	local calc_set = env and tonumber(env.weaponSet) or active_set
+	local groups = build.skillsTab and build.skillsTab.socketGroupList or {}
+	local function group_set(group)
+		local ok, n = pcall(function() return build.skillsTab:GetSocketGroupWeaponSet(group) end)
+		return ok and tonumber(n) or nil
+	end
+	-- Weapon sets a skill counted in Full DPS is calculated with (PoB2 builds one more environment for each).
+	local full_dps_sets = {}
+	for _, group in ipairs(groups) do
+		if group.enabled ~= false and group.includeInFullDPS then
+			local n = group_set(group)
+			if n then full_dps_sets[n] = true end
+		end
+	end
+	-- Skill groups an item grants, by the slot the item sits in.
+	local granted = {}
+	for index, group in ipairs(groups) do
+		if group.source and group.slot then
+			local name = group_brief(group)
+			local list = granted[group.slot] or {}
+			list[#list + 1] = { group = index, skill = name, main = index == build.mainSocketGroup or nil, enabled = group.enabled ~= false }
+			granted[group.slot] = list
+		end
+	end
+	local charms_worn = 0
+	for _, slot in ipairs(it.orderedSlots or {}) do
+		local item = slot.selItemId and it.items[slot.selItemId]
+		if item and item.type == "Charm" then charms_worn = charms_worn + 1 end
+	end
+	local charm_limit = 0
+	pcall(function() charm_limit = tonumber(env.modDB:Sum("BASE", nil, "CharmLimit")) or 0 end)
+
+	local rows = {}
+	for _, slot in ipairs(it.orderedSlots or {}) do
+		local name = slot.slotName
+		local item = slot.selItemId and slot.selItemId > 0 and it.items[slot.selItemId] or nil
+		local shown = true
+		if type(slot.shown) == "function" then
+			local ok, v = pcall(slot.shown)
+			shown = ok and v and true or false
+		end
+		local kind = "gear"
+		if slot.nodeId then
+			kind = "jewel"
+		elseif slot.parentSlot then
+			kind = "item_socket"
+		elseif name:match("^Weapon 1") then
+			kind = "weapon"
+		elseif name:match("^Weapon 2") then
+			kind = "offhand"
+		elseif name:match("^Flask") then
+			kind = "flask"
+		elseif name:match("^Charm") then
+			kind = "charm"
+		end
+		-- A slot is listed when it holds an item, or when it is an open slot of the build (empty is information): the
+		-- regular gear slots, the weapons of the active set, the flasks, the charm slots the belt gives and the allocated
+		-- jewel sockets of the tree. Slots only some items open (a third ring, limbs, coins) are listed when used.
+		local open = false
+		if slot.nodeId then
+			open = build.spec.allocNodes[slot.nodeId] ~= nil
+		elseif kind == "weapon" or kind == "offhand" then
+			open = slot.weaponSet == active_set
+		elseif kind == "charm" then
+			open = (tonumber(name:match("%d+")) or 99) <= charm_limit
+		elseif kind == "flask" then
+			open = true
+		elseif kind == "gear" then
+			open = OPEN_GEAR_SLOTS[name] == true
+		end
+		if item or open then
+			local row = {
+				slot = name,
+				kind = kind,
+				weapon_set = slot.weaponSet or nil,
+				shown = shown,
+				inactive = slot.inactive and true or nil,
+				parent_slot = slot.parentSlot and slot.parentSlot.slotName or nil,
+				equipped = item and true or false,
+			}
+			if slot.nodeId then
+				local node = build.spec.nodes[slot.nodeId]
+				row.node = { id = slot.nodeId, name = node and (node.dn or node.name) or "", allocated = build.spec.allocNodes[slot.nodeId] and true or false }
+			end
+			if item then
+				row.item = {
+					name = item.name,
+					base = item.baseName,
+					rarity = item.rarity,
+					type = item.type,
+					sub_type = item.base and item.base.subType or nil,
+				}
+				-- Flasks and charms count in PoB2 only while their slot is ticked as in use.
+				if kind == "flask" or kind == "charm" then row.in_use = slot.active and true or false end
+				if granted[name] then row.grants_skills = granted[name] end
+				if type(item.runes) == "table" and #item.runes > 0 then
+					local runes = {}
+					for _, r in ipairs(item.runes) do
+						if r and r ~= "None" then runes[#runes + 1] = tostring(r) end
+					end
+					if #runes > 0 then row.runes = runes end
+				end
+				if tonumber(item.charmLimit) and item.charmLimit > 0 then
+					row.charm_slots = { limit = item.charmLimit, charms_worn = charms_worn }
+				end
+				local socketed = {}
+				for _, child in ipairs(slot.jewelSocketList or {}) do
+					local jewel = child.selItemId and child.selItemId > 0 and it.items[child.selItemId]
+					if jewel then socketed[#socketed + 1] = { slot = child.slotName, name = jewel.name } end
+				end
+				if #socketed > 0 then row.socketed_jewels = socketed end
+				local jd = item.jewelData
+				-- A jewel that lets passives be allocated without a connection, or moves the class start: taking it out
+				-- changes the tree and PoB2 does not put it back exactly (same rule as the inherited bridge).
+				if jd and (jd.intuitiveLeapLike == true or jd.alternateClassStart ~= nil) then row.changes_tree = true end
+			end
+			rows[#rows + 1] = row
+		end
+	end
+	return {
+		slots = rows,
+		weapon_set = {
+			active = active_set,
+			calculated = calc_set,
+			full_dps_sets = { full_dps_sets[1] or false, full_dps_sets[2] or false, full_dps_sets[3] or false },
+		},
+		character_level = build.characterLevel,
+	}
+end
+
+local AUDIT_GROUP_FIELDS = { "enabled", "includeInFullDPS", "label", "mainActiveSkill", "mainActiveSkillCalcs", "groupCount" }
+
+-- audit_gear: every slot in params.slots is emptied alone, measured with PoB2's full calculation and filled again
+-- before the next one (also when the measurement fails): the items of every slot, the skill groups with the main skill
+-- on its group, and the passive tree (a jewel can hold passives that leave with it). One calculation per slot, so the
+-- whole equipment fits the time limit; the inherited evaluate_slot_cleared runs three and a verification for each slot.
+-- The last step recalculates and compares the build with what it was (restored); the host unloads the build afterwards.
+-- params: slots (slot names, in the order to measure), fields, metric, time_limit_ms.
+function M.gear_audit(params)
+	local t0 = os.clock()
+	local limit_ms = tonumber(params.time_limit_ms) or 20000
+	local fields = params.fields
+	local metric = tostring(params.metric or "CombinedDPS")
+	local it, spec = build.itemsTab, build.spec
+	recalc()
+	local before = bridge_call("get_metrics", {}).raw
+	local list = build.skillsTab.socketGroupList
+	local main_index = build.mainSocketGroup
+	local main_group = list[main_index]
+
+	local selection = {}
+	for name, slot in pairs(it.slots) do selection[name] = slot.selItemId or 0 end
+	local groups, states = {}, {}
+	for i, group in ipairs(list) do
+		groups[i] = group
+		local state = {}
+		for _, field in ipairs(AUDIT_GROUP_FIELDS) do state[field] = group[field] end
+		states[i] = state
+	end
+	local alloc, overrides, masteries = {}, {}, {}
+	for id, node in pairs(spec.allocNodes or {}) do alloc[id] = node end
+	for id, node in pairs(spec.hashOverrides or {}) do overrides[id] = node end
+	for id, effect in pairs(spec.masterySelections or {}) do masteries[id] = effect end
+
+	-- Same repair as the inherited bridge (tx_revert): putting a jewel back does not reallocate the passives that left
+	-- with it, and PoB2 appends a re-created item skill group at the end of the list.
+	local function restore()
+		for name, id in pairs(selection) do
+			local slot = it.slots[name]
+			if slot and (slot.selItemId or 0) ~= id then slot:SetSelItemId(id) end
+		end
+		it:PopulateSlots()
+		for i = #list, 1, -1 do list[i] = nil end
+		for i, group in ipairs(groups) do
+			list[i] = group
+			for _, field in ipairs(AUDIT_GROUP_FIELDS) do group[field] = states[i][field] end
+		end
+		build.mainSocketGroup = main_index
+		for id in pairs(alloc) do
+			if spec.allocNodes[id] == nil and spec.nodes[id] then
+				spec.nodes[id].alloc = true
+				spec.allocNodes[id] = spec.nodes[id]
+			end
+		end
+		local extra = {}
+		for id in pairs(spec.allocNodes) do
+			if alloc[id] == nil then extra[#extra + 1] = id end
+		end
+		for _, id in ipairs(extra) do
+			if spec.nodes[id] then spec.nodes[id].alloc = false end
+			spec.allocNodes[id] = nil
+		end
+		if spec.hashOverrides then
+			for id, node in pairs(overrides) do
+				if spec.hashOverrides[id] == nil then
+					spec.hashOverrides[id] = node
+					if spec.nodes[id] and spec.ReplaceNode then spec:ReplaceNode(spec.nodes[id], node) end
+				end
+			end
+			local gone = {}
+			for id in pairs(spec.hashOverrides) do
+				if overrides[id] == nil then gone[#gone + 1] = id end
+			end
+			for _, id in ipairs(gone) do spec.hashOverrides[id] = nil end
+		end
+		if spec.masterySelections then
+			for id, effect in pairs(masteries) do
+				if spec.masterySelections[id] == nil then spec.masterySelections[id] = effect end
+			end
+			local gone = {}
+			for id in pairs(spec.masterySelections) do
+				if masteries[id] == nil then gone[#gone + 1] = id end
+			end
+			for _, id in ipairs(gone) do spec.masterySelections[id] = nil end
+		end
+		build.buildFlag = true
+		for name, id in pairs(selection) do
+			if (it.slots[name].selItemId or 0) ~= id then return false end
+		end
+		return true
+	end
+
+	local rows, measured, timed_out, state_lost = {}, 0, false, false
+	for _, raw_name in ipairs(params.slots or {}) do
+		local name = tostring(raw_name)
+		local slot = it.slots[name]
+		local item = slot and slot.selItemId and slot.selItemId > 0 and it.items[slot.selItemId] or nil
+		local jd = item and item.jewelData
+		local row = { slot = name }
+		if state_lost then
+			row.not_measured = "STATE_CHANGED"
+		elseif not slot then
+			row.not_measured = "UNKNOWN_SLOT"
+		elseif not item then
+			row.not_measured = "EMPTY"
+		elseif jd and jd.alternateClassStart ~= nil then
+			-- Moves the class start: PoB2 does not come back to the same tree (the inherited bridge leaves it out too).
+			row.not_measured = "CHANGES_TREE"
+		elseif measured > 0 and elapsed_ms(t0) > limit_ms then
+			timed_out = true
+			row.not_measured = "TIME_LIMIT"
+		else
+			local ok, err = pcall(function()
+				slot:SetSelItemId(0)
+				it:PopulateSlots()
+				build.buildFlag = true
+				recalc()
+				local kept = list[build.mainSocketGroup] == main_group
+				if not kept then
+					for index, group in ipairs(list) do
+						if group == main_group then
+							build.mainSocketGroup = index
+							recalc()
+							kept = true
+							break
+						end
+					end
+				end
+				-- The item granted the skill group the build is measured by: the damage read now is of another skill.
+				row.main_skill_lost = (not kept) or nil
+				row.after = pick(bridge_call("get_metrics", {}).raw, fields)
+				local also = {}
+				for other, id in pairs(selection) do
+					if other ~= name and id > 0 and (it.slots[other].selItemId or 0) ~= id then also[#also + 1] = other end
+				end
+				table.sort(also)
+				if #also > 0 then row.also_unequipped = also end
+				local present = {}
+				for _, group in ipairs(list) do present[group] = true end
+				local gone = {}
+				for index, group in ipairs(groups) do
+					if not present[group] then gone[#gone + 1] = { group = index, skill = (group_brief(group)), main = group == main_group or nil } end
+				end
+				if #gone > 0 then row.skills_lost = gone end
+				local lost = 0
+				for id in pairs(alloc) do
+					if spec.allocNodes[id] == nil then lost = lost + 1 end
+				end
+				if lost > 0 then row.passives_lost = lost end
+			end)
+			local back_ok, back = pcall(restore)
+			if ok then
+				measured = measured + 1
+			else
+				row.after = nil
+				row.not_measured = "MEASURE_FAILED"
+				row.error = type(err) == "table" and (err.message or err.code) or tostring(err)
+			end
+			if not back_ok or not back then state_lost = true end
+		end
+		rows[#rows + 1] = row
+	end
+
+	recalc()
+	local final = bridge_call("get_metrics", {}).raw
+	local restored = not state_lost and list[build.mainSocketGroup] == main_group
+	if restored then
+		for _, k in ipairs({ metric, "Life", "TotalEHP", "Mana", "Spirit" }) do
+			local a, b = metric_value(before, k), metric_value(final, k)
+			if a and b and math.abs(a - b) > math.max(0.5, math.abs(a) * 1e-6) then restored = false end
+		end
+	end
+	return {
+		metric = metric,
+		before = pick(before, fields),
+		slots = rows,
+		slots_measured = measured,
+		truncated = timed_out or state_lost,
+		stop_reason = (state_lost and "STATE_CHANGED") or (timed_out and "TIME_LIMIT") or nil,
+		restored = restored,
+		time_ms = elapsed_ms(t0),
+		time_limit_ms = limit_ms,
+	}
+end
+
+local AUDIT_STAT_LINES = 6
+
+local function audit_node_row(node)
+	local row = node_brief(node)
+	local sd = {}
+	for i, line in ipairs(node.sd or {}) do
+		if i > AUDIT_STAT_LINES then break end
+		sd[#sd + 1] = tostring(line)
+	end
+	if #sd > 0 then row.stats = sd end
+	return row
+end
+
+-- Allocated nodes PoB2 takes out together with `node` (PassiveSpec:DeallocNode walks node.depends), as a list and a set.
+local function alloc_depends(node)
+	local list, set = {}, {}
+	for _, dep in ipairs(node.depends or {}) do
+		if dep.alloc and not set[dep] then
+			set[dep] = true
+			list[#list + 1] = dep
+		end
+	end
+	return list, set
+end
+
+-- A node paid with a passive point of the main tree: not the class start, not ascendancy (other points), not a
+-- campaign quest reward (free; PoB2 0.27.0 and newer).
+local function audit_node_class(node)
+	local t = node.type or "Normal"
+	if t == "ClassStart" or t == "AscendClassStart" then return "start" end
+	if node.ascendancyName then return "ascendancy" end
+	if node.isQuestReward or node.isFreeAllocate ~= nil then return "quest" end
+	return "regular"
+end
+
+-- What can be given back now without disconnecting anything else: every allocated node nothing depends on (a tip).
+-- When the tip is a notable, a keystone or a jewel socket, the unit also takes the small passives that lead only to it
+-- (each one is climbed while PoB2 says nothing else hangs on it). Ascendancy and quest reward nodes are never units.
+local function refund_units(spec)
+	local it = build.itemsTab
+	local units = {}
+	local counts = { regular = 0, ascendancy = 0, quest = 0, keystones = 0, sockets = 0, weapon_set = 0, in_units = 0 }
+	local regular = {}
+	for _, node in pairs(spec.allocNodes) do
+		local class = audit_node_class(node)
+		if class == "regular" then
+			regular[#regular + 1] = node
+			counts.regular = counts.regular + 1
+			if node.type == "Keystone" then counts.keystones = counts.keystones + 1 end
+			if node.type == "Socket" or node.isJewelSocket then counts.sockets = counts.sockets + 1 end
+			if (node.allocMode or 0) > 0 then counts.weapon_set = counts.weapon_set + 1 end
+		elseif class ~= "start" then
+			counts[class] = counts[class] + 1
+		end
+	end
+	table.sort(regular, function(a, b) return a.id < b.id end)
+	for _, leaf in ipairs(regular) do
+		local deps = alloc_depends(leaf)
+		if #deps == 1 then
+			local t = leaf.type or "Normal"
+			local socket = t == "Socket" or leaf.isJewelSocket or leaf.containJewelSocket
+			local nodes, set, root = { leaf }, { [leaf] = true }, leaf
+			if t == "Notable" or t == "Keystone" or socket then
+				while true do
+					-- The one allocated neighbour outside the unit; two of them means the tip sits on a loop.
+					local up, many = nil, false
+					for _, nb in ipairs(root.linked or {}) do
+						if nb.alloc and not set[nb] then
+							if up then many = true end
+							up = nb
+						end
+					end
+					if not up or many then break end
+					if (up.type or "Normal") ~= "Normal" or audit_node_class(up) ~= "regular" or (up.allocMode or 0) ~= (leaf.allocMode or 0) then break end
+					local up_deps, up_set = alloc_depends(up)
+					if #up_deps ~= #nodes + 1 then break end
+					local covers = true
+					for n in pairs(set) do
+						if not up_set[n] then covers = false break end
+					end
+					if not covers then break end
+					root = up
+					nodes[#nodes + 1] = up
+					set[up] = true
+				end
+			end
+			local kind = "tip"
+			if socket then
+				kind = "jewel_socket"
+			elseif t == "Keystone" then
+				kind = "keystone"
+			elseif t == "Notable" and #nodes > 1 then
+				kind = "branch"
+			end
+			local unit = { root = root, leaf = leaf, nodes = nodes, set = set, kind = kind, weapon_set = (leaf.allocMode or 0) > 0 and leaf.allocMode or nil }
+			if socket then
+				local slot = it.sockets and it.sockets[leaf.id]
+				local jewel = slot and slot.selItemId and slot.selItemId > 0 and it.items[slot.selItemId]
+				unit.jewel = jewel and { name = jewel.name, slot = slot.slotName } or false
+			end
+			units[#units + 1] = unit
+			counts.in_units = counts.in_units + #nodes
+		end
+	end
+	return units, counts
+end
+
+-- Deallocates the unit for real, runs PoB2's full calculation and puts the tree back with PoB2's own undo state, also
+-- when the measurement fails. Returns the metrics, the ids PoB2 actually took out and whether the main skill is still
+-- the same group (a passive can grant the skill group the build is measured by).
+local function measure_refund(spec, unit, main_group)
+	local state = spec:CreateUndoState()
+	local had = {}
+	for id in pairs(spec.allocNodes) do had[id] = true end
+	local ok, raw, removed, main_kept = pcall(function()
+		-- By id: the unit was found before any other unit was measured and restored.
+		spec:DeallocNode(spec.nodes[unit.root.id])
+		recalc()
+		local list = build.skillsTab.socketGroupList
+		local kept = list[build.mainSocketGroup] == main_group
+		if not kept then
+			for index, group in ipairs(list) do
+				if group == main_group then
+					build.mainSocketGroup = index
+					recalc()
+					kept = true
+					break
+				end
+			end
+		end
+		local metrics = bridge_call("get_metrics", {}).raw
+		local gone = {}
+		for id in pairs(had) do
+			if not spec.allocNodes[id] then gone[#gone + 1] = id end
+		end
+		table.sort(gone)
+		return metrics, gone, kept
+	end)
+	spec:RestoreUndoState(state)
+	if not ok then error(raw, 0) end
+	return raw, removed, main_kept
+end
+
+-- Puts the main skill back on its group after a restore (PoB2 re-appends a granted group at the end of the list).
+local function repin_main_group(main_group)
+	local list = build.skillsTab.socketGroupList
+	if list[build.mainSocketGroup] == main_group then return true end
+	for index, group in ipairs(list) do
+		if group == main_group then
+			build.mainSocketGroup = index
+			return true
+		end
+	end
+	return false
+end
+
+-- audit_passives: every refundable unit (refund_units) is taken out alone, measured with the full calculation and put
+-- back. A fast estimate (PoB's misc calculator with removeNodes) only orders the work, weakest first, so a time limit
+-- cuts the strong units and not the weak ones; no estimate is returned as a number. The host unloads the build
+-- afterwards. params: metric, objective, fields, time_limit_ms, max_units.
+function M.passive_audit(params)
+	local t0 = os.clock()
+	local limit_ms = tonumber(params.time_limit_ms) or 20000
+	local spec = build.spec
+	local objective = tostring(params.objective or "balanced")
+	local metric = tostring(params.metric or "CombinedDPS")
+	local fields = params.fields
+	local max_units = math.max(1, math.floor(tonumber(params.max_units) or 80))
+	local use_full = metric == "FullDPS"
+	local env = build.calcsTab and build.calcsTab.mainEnv
+	local calc_set = env and tonumber(env.weaponSet) or 1
+
+	spec:BuildAllDependsAndPaths()
+	recalc()
+	local before = bridge_call("get_metrics", {}).raw
+	local main_group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	local units, counts = refund_units(spec)
+	local used, asc_used = spec:CountAllocNodes()
+
+	-- Order of work: the fast estimate of what each unit is worth for the objective, smallest first.
+	local estimated = 0
+	if params.prioritize ~= false and #units > 1 then
+		local ok_calc, calcFunc, calcBase = pcall(function() return build.calcsTab:GetMiscCalculator() end)
+		if ok_calc and calcFunc then
+			local base = metrics_of(calcBase)
+			for _, unit in ipairs(units) do
+				if elapsed_ms(t0) > limit_ms * 0.25 then break end
+				local ok, out = pcall(calcFunc, { removeNodes = unit.set }, use_full, nil, false)
+				if ok and out then
+					local score = objective_score(objective, metric, base, metrics_of(out))
+					unit.estimate = -score / #unit.nodes
+					estimated = estimated + 1
+				end
+			end
+		end
+	end
+	table.sort(units, function(a, b)
+		local ea, eb = a.estimate or math.huge, b.estimate or math.huge
+		if ea ~= eb then return ea < eb end
+		return a.root.id < b.root.id
+	end)
+
+	local rows, measured, timed_out, capped, state_lost = {}, 0, false, false, false
+	for index, unit in ipairs(units) do
+		local nodes = {}
+		for i = #unit.nodes, 1, -1 do nodes[#nodes + 1] = audit_node_row(unit.nodes[i]) end
+		local row = {
+			kind = unit.kind,
+			root = node_brief(unit.root),
+			target = node_brief(unit.leaf),
+			nodes = nodes,
+			points = #unit.nodes,
+			weapon_set = unit.weapon_set,
+			jewel = unit.jewel,
+		}
+		if state_lost then
+			row.not_measured = "STATE_CHANGED"
+		elseif unit.weapon_set and unit.weapon_set ~= calc_set then
+			-- PoB2 leaves the passives of the other weapon set out of the main skill's calculation.
+			row.not_measured = "OTHER_WEAPON_SET"
+		elseif index > max_units then
+			capped = true
+			row.not_measured = "UNIT_LIMIT"
+		elseif measured > 0 and elapsed_ms(t0) > limit_ms then
+			timed_out = true
+			row.not_measured = "TIME_LIMIT"
+		else
+			local ok, raw, removed, main_kept = pcall(measure_refund, spec, unit, main_group)
+			if ok then
+				measured = measured + 1
+				row.after = pick(raw, fields)
+				row.removed = #removed
+				row.main_skill_changed = (not main_kept) or nil
+			else
+				row.not_measured = "MEASURE_FAILED"
+				row.error = type(raw) == "table" and (raw.message or raw.code) or tostring(raw)
+			end
+			-- The tree is back (measure_refund restores it either way); the skill the build is measured by must be too.
+			if not repin_main_group(main_group) then
+				recalc()
+				if not repin_main_group(main_group) then state_lost = true end
+			end
+		end
+		rows[#rows + 1] = row
+	end
+
+	recalc()
+	local final = bridge_call("get_metrics", {}).raw
+	local restored = not state_lost
+	if restored then
+		for _, k in ipairs({ metric, "Life", "TotalEHP", "Mana", "Spirit" }) do
+			local a, b = metric_value(before, k), metric_value(final, k)
+			if a and b and math.abs(a - b) > math.max(0.5, math.abs(a) * 1e-6) then restored = false end
+		end
+	end
+	return {
+		objective = objective,
+		metric = metric,
+		weapon_set = calc_set,
+		before = pick(before, fields),
+		units = rows,
+		counts = {
+			points_used = used,
+			ascendancy_points_used = asc_used,
+			regular_nodes = counts.regular,
+			ascendancy_nodes = counts.ascendancy,
+			quest_nodes = counts.quest,
+			keystones = counts.keystones,
+			jewel_sockets = counts.sockets,
+			weapon_set_nodes = counts.weapon_set,
+			nodes_in_units = counts.in_units,
+		},
+		units_found = #units,
+		units_measured = measured,
+		estimated = estimated,
+		truncated = timed_out or capped or state_lost,
+		stop_reason = (state_lost and "STATE_CHANGED") or (timed_out and "TIME_LIMIT") or (capped and "UNIT_LIMIT") or nil,
+		restored = restored,
+		time_ms = elapsed_ms(t0),
+		time_limit_ms = limit_ms,
+	}
+end
+
+-- The complete trade behind audit_passives' reinvestment: the chosen units are deallocated for real, then the greedy
+-- search (M.passive_search) spends the points they give back from that smaller tree. `original` is the build before
+-- anything was taken out, so the caller compares original against the search's final state, never two partial steps.
+-- The host unloads the build afterwards. params: remove (root node ids), search (passive_search params; points is
+-- capped to what was given back).
+function M.passive_swap(params)
+	local spec = build.spec
+	spec:BuildAllDependsAndPaths()
+	recalc()
+	local original = bridge_call("get_metrics", {}).raw
+	local had, mode = {}, {}
+	for id, node in pairs(spec.allocNodes) do
+		had[id] = node
+		mode[id] = node.allocMode or 0
+	end
+	local skipped = {}
+	for _, raw_id in ipairs(params.remove or {}) do
+		local node = spec.nodes[tonumber(raw_id) or -1]
+		if node and node.alloc and audit_node_class(node) == "regular" then
+			spec:DeallocNode(node)
+		else
+			skipped[#skipped + 1] = raw_id
+		end
+	end
+	spec:BuildAllDependsAndPaths()
+	recalc()
+	local removed, points = {}, 0
+	for id, node in pairs(had) do
+		if not spec.allocNodes[id] then
+			removed[#removed + 1] = node_brief(node)
+			if audit_node_class(node) == "regular" and mode[id] == 0 then points = points + 1 end
+		end
+	end
+	table.sort(removed, function(a, b) return a.id < b.id end)
+	local search_params = {}
+	for k, v in pairs(params.search or {}) do search_params[k] = v end
+	search_params.points = math.min(points, math.floor(tonumber(search_params.points) or points))
+	local search = M.passive_search(search_params)
+	return {
+		original = pick(original, search_params.fields),
+		removed = removed,
+		points_freed = points,
+		skipped = skipped,
+		search = search,
+	}
+end
+
 -- Usable level of a gem at a character level: the highest gem level whose requirement is met, capped at the level the
 -- build uses. Attribute needs follow PoB's calcLib.getGemStatRequirement (as CalcSetup does).
 local function gem_at_level(gem, char_level)
