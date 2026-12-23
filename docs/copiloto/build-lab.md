@@ -571,6 +571,58 @@ Decisão, medições e limites em `docs/decisoes.md` D43. Código: `main/src/cop
   `run_experiment` com as `changes` daquela linha. Nada é gravado pela tela. Backend simulado:
   `reference-changes-mock.ts`.
 
+### 4.11 Peso de cada peça e passivas que rendem menos
+
+Decisão, medições e limites em `docs/decisoes.md` D44. As duas ferramentas são do grupo `plan` (definição em
+`tools/plan-audit.cjs`) e usam a mesma técnica: tirar uma coisa da build dentro do PoB2, medir com o cálculo completo
+e pôr de volta. A build salva nunca muda; o host descarrega a build da sessão do PoB2 depois de cada medição
+(`LUA_MUTATING` em `engine/host-handlers.cjs`), e a Lua confere no fim que a build voltou aos mesmos números
+(`restored`; se não voltou, a resposta é erro `RESTORE_FAILED` e nenhum número sai).
+
+- **`audit_gear`** (`optimize/gear-audit.cjs`; Lua `gear_slots` e `gear_audit`): para cada item, joia, frasco e
+  talismã equipado, o que a build perde em dano (a métrica principal), defesa (EHP) e maior golpe sem ele.
+  - `weight_pct` é essa perda segundo o objetivo (`balanced` é a média de dano e defesa). `upgrade_order` é
+    **heurística** (`heuristic.basis`): espaços vazios primeiro, depois as peças com menor perda. Peso baixo quer dizer
+    peça fraca ou espaço que rende pouco nesta build, não prova que trocar ajuda; a troca se mede com
+    `rank_upgrade_candidates` ou `simulate_item`.
+  - O que explica a perda além dos modificadores da peça vem em `causes` (código e campos): `MAIN_SKILL_GRANTED` (a
+    peça dá a skill principal; sem ela o PoB2 calcula outra skill, então o dano fica `null` e a peça fica sem peso),
+    `SKILLS_LOST`, `MAIN_SKILL_STOPS`, `PASSIVES_LOST` (joia que segura passivas), `ALSO_UNEQUIPPED`,
+    `ATTRIBUTE_REQUIREMENT_UNMET`, `SPIRIT_OVER_RESERVED`, `MANA_COST_ABOVE_POOL` e `RESIST_BELOW_CAP`. Só entra o
+    problema que a remoção cria ou piora. Quando falta atributo ou espírito, o PoB2 mantém tudo funcionando: a linha
+    leva `understated` (no jogo perde mais).
+  - O que o PoB2 não conta nesta configuração tem `counted: false` e peso `null`, nunca zero: frasco ou talismã não
+    marcado como em uso (`NOT_IN_USE`) e arma do outro conjunto (`OTHER_WEAPON_SET`, com `in_full_dps` quando uma skill
+    do Full DPS usa aquele conjunto). Arma e segunda mão levam `weapon_set` (I ou II); a segunda mão vazia quando a
+    arma ocupa as duas mãos é `MAIN_HAND_TAKES_BOTH` e não entra na ordem. Runas, joias encaixadas, espaços de talismã
+    do cinto e skills dadas pela peça vêm em `notes`.
+  - Espaço listado: o que tem item, mais os espaços abertos da build (os de equipamento, as armas do conjunto ativo, os
+    frascos, os talismãs que o cinto permite e os soquetes de joia alocados). Vazio aparece como `status: empty`.
+- **`audit_passives`** (`optimize/passive-audit.cjs`; Lua `passive_audit` e `passive_swap`): entre os pontos já
+  gastos, quais rendem menos.
+  - A unidade é o que dá para devolver agora sem desconectar a árvore: um nó de ponta, ou um notável (keystone,
+    soquete) com as pequenas que levam só a ele. Cada unidade sai sozinha, é medida e volta. Uma estimativa rápida só
+    ordena o trabalho (as mais fracas primeiro, para um corte de tempo deixar de fora as fortes); nenhum número
+    mostrado é estimado.
+  - `units` vêm da menor perda por ponto (`loss_per_point.score_pct`) para a maior, com pontos devolvidos, dano,
+    defesa e maior golpe. Unidade sem mudança medida vai para `utility`: não verificada, nunca "inútil". Keystones,
+    soquetes de joia (medidos com a joia: a perda é do soquete, do caminho e da joia) e passivas por conjunto de armas
+    vêm à parte, fora da ordem. Nós de ascendência e de recompensa de quest nunca são unidades; `points` conta o que
+    ficou de fora e os pontos em caminhos de que outras passivas dependem (`connecting`).
+  - **Troca completa:** `reinvest: N` (as N mais fracas) ou `refund: [ids]` (no máximo 6) devolvem as unidades de
+    verdade e a mesma busca gulosa do `suggest_passives` gasta os pontos. `trade.total` compara a build original com a
+    final; `trade.verdict` é `BETTER`, `WORSE`, `MIXED` (um de dano e defesa sobe e o outro cai), `NEUTRAL` ou
+    `SAME_TREE`. Busca limitada (`trade.search`): uma troca que não melhora ali não prova que nenhuma melhora.
+- **Limite de tempo:** `time_limit_s` (20 s por padrão, até 90). O que não coube volta `not_measured` com
+  `reason: TIME_LIMIT`, e `search.truncated` com o aviso `PARTIAL_RESULT`; a troca tem o próprio limite.
+- **Tela:** a aba Itens da área Build tem "Peso de cada peça" e a aba Árvore tem "Passivas que rendem menos"
+  (`ui/src/features/build/GearAudit.tsx` e `PassiveAudit.tsx`, ligados em `BuildLoadout.tsx`). Nada é medido ao abrir:
+  o jogador escolhe o objetivo e clica em medir; o resultado fica no cache daquela build e objetivo
+  (`audit-lib.ts`, `useAudit`). Na árvore, o jogador marca até 6 unidades e mede a troca. Os textos são da tela
+  (`audit-text.ts`, D21). Backend simulado: `mock-audit.ts`, com dados inventados.
+- **Testes:** `npm run test:copilot-audit` (motor falso) e `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-audit-engine`
+  (Deadeye e Titan no PoB2 real; §8).
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
@@ -646,6 +698,8 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-lab-engine` | 28 casos no PoB2 real (o último com o Jev simulado: julga só os simulados e não muda nenhum número): "e se" sem gravar, mudança inválida recusada, gravar é tudo ou nada (mudança que o PoB2 não aplica e mudança que não resolve: nada gravado, nem branch, com `failed` e `would_apply` pelo número na lista; sem `save`, `not_applied`), gravação em branch nova conferida do arquivo, experimento com candidato inválido, Pareto e finalistas, leitura do disco, promoção, rodada de refino, diff, merge `reapply` e `adopt`, troca e remoção de branch, promoção e merge que aplicam de novo também tudo ou nada e mudança já feita que não impede; o mesmo grupo nas duas revisões na Deadeye (grupo que sai ou entra no meio é uma linha, gema trocada, a Trinity do jogador e a do amuleto, dois Herald of Ash, dois grupos iguais ambíguos) e no `reapply` (destino com um grupo a menos ou a mais antes do grupo mudado, grupo removido no destino recusado sem gravar, duas revisões encadeadas), na promoção numa branch que andou e no candidato medido pela matriz em outra base; a mesma gema no mesmo grupo (destino que perdeu ou ganhou uma gema antes da posição gravada, gema trocada no destino recusada sem gravar, duas gemas iguais pela ordem ou ambíguas, gema posta numa revisão e trocada na seguinte, promoção e matriz) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 20 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false`; linha hipotética não lida impede a gravação; Full DPS que o PoB2 não calcula, de build do zero e de build importada; numeração única dos grupos na Deadeye e na Witchhunter, grupo a grupo (`set_main_skill`, `set_full_dps` e `set_gem` acertam o grupo que `list_skills` mostra, nome e gemas; grupo fora do cálculo recusado; revisão salva no mesmo grupo) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 15 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0. Também: grupo guardado à parte (`removed="true"`) na Deadeye sem a lança (listado como `SOURCE_GONE` com a skill, fora do resumo e do diff, de volta com a lança); `equip_item` com a numeração, os números e as marcas do laboratório e o dano do `simulate_item` (anel nas cinco fixtures; arma que tira as skills da antiga na Stormweaver e na Minions); `apply_quest_rewards` mantém a numeração dos grupos (só no modelo novo) |
+| `npm run test:copilot-audit` | 9 casos de `audit_gear` e `audit_passives` (§4.11) com o motor falso: ordem dos espaços e vazios, peça que não conta, skill principal dada pela peça, causas e `understated`, unidades por perda por ponto, utilidade, grupos à parte, troca com veredito e passos, objetivo que muda o peso e a ordem mas não os números medidos, e erro `RESTORE_FAILED` |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-audit-engine` | 8 casos no PoB2 real (§4.11): Deadeye (conjunto de armas II) e Titan (keystones, passivas por conjunto). A build fica igual depois de cada medição, os números de uma peça e de uma unidade são os mesmos que a ponte herdada e o `passives_eval` medem, limite curto dá resultado parcial declarado, a troca é medida contra a build original, e os tempos são impressos |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-plan-engine` | 18 casos no PoB2 real (otimização de suportes e de passivos, candidatos de upgrade, plano de progressão, exportação para o planejador do jogo). Dois são da importação do `.build` (§4.7): o arquivo que o exportador do PoB2 escreve é importado de volta, com os ids vindos do PoB2 na hora do teste, e tudo o que ele lista entra na build; ids inventados (passivo, gema, único, slot, linha de modificador) saem em `left_out` e `unverified`; dois arquivos viram duas revisões, `list_build_stages` acha o estágio do nível e `compare_builds` compara com a build de origem; nível dado, `spare_attribute`, arquivo de outra árvore e arquivo sem classe |
 | `npm run test:copilot-scale` e `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scale-engine` | 12 casos com motor falso e 8 no PoB2 real da tabela de escala (§4.9, D42): lista de atributos por build, linhas do jogador, esquema, tabela por meta e por unidade, resistências à parte, objetivo só de dano, linha não verificada, limite de tempo, avisos e cenário; no PoB2, Deadeye e Stormweaver dentro do tempo, cada quantidade confirmada pela última medição, ganhos iguais ao "e se" do laboratório, cenário sem mudar a configuração salva, erro no meio da busca e a build igual ao fim |
 | `npm run test:copilot-reference` | 14 casos do `rank_reference_changes` (§4.10) com o PoB2 simulado e builds inventadas: o que vira candidato e vai à sessão, as listas (melhora, bloqueada, piora, neutra, não medida), objetivo, `changes` que o laboratório resolve, `kinds`, tempo esgotado, volta ao carregamento por candidato, etapas, referência do planejador, outra classe e outra árvore, nada gravado |

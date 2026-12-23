@@ -42,7 +42,7 @@ const BRIDGE_ALLOW = new Set([
 ]);
 
 // copilot_bridge.lua methods that leave the build mutated: the host unloads it afterwards.
-const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert', 'apply_changes', 'milestone']);
+const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert', 'apply_changes', 'milestone', 'gear_audit', 'passive_audit', 'passive_swap']);
 
 // copilot_bridge.lua methods that need no build file: they open an empty build themselves.
 const LUA_BLANK = new Set(['list_classes', 'new_build', 'import_build_planner']);

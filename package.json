@@ -35,6 +35,8 @@
     "test:copilot-scale-engine": "node --no-warnings scripts/test-copilot-scale-engine.mjs",
     "test:copilot-reference": "node --no-warnings scripts/test-copilot-reference.mjs",
     "test:copilot-reference-engine": "node --no-warnings scripts/test-copilot-reference-engine.mjs",
+    "test:copilot-audit": "node --no-warnings scripts/test-copilot-audit.mjs",
+    "test:copilot-audit-engine": "node --no-warnings scripts/test-copilot-audit-engine.mjs",
     "copilot": "node scripts/copilot.mjs",
     "copilot:mcp": "node main/src/copilot/mcp/server.cjs",
     "test:copilot-agent": "node --no-warnings scripts/test-copilot-agent.mjs",

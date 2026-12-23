@@ -2644,3 +2644,52 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
   segundo conjunto de armas, nível e qualidade de gema que as duas builds têm, diferenças de configuração da simulação
   (vale a do personagem) e as quests que o jogador fez de fato (o PoB2 estima os pontos pelo nível). A busca não
   procura a melhor ordem nem combinações: cada linha é uma troca sozinha.
+
+## D44: Peso de cada peça equipada e passivas que rendem menos, medidos no PoB2 (feita na branch `gucarvalho19/analise-pecas-passivas`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Contexto:** o dono aprovou seis melhorias inspiradas, só na ideia, em telas do Solved Exile. Esta é a terceira:
+  saber quanto cada peça equipada vale para a build e quais pontos de passiva rendem menos. Clean-room: nada do Solved
+  Exile foi aberto nem copiado; a especificação foi o texto da tarefa.
+- **Decisão:**
+  1. Duas ferramentas no grupo `plan`, com a mesma técnica de tirar, medir e pôr de volta dentro do PoB2:
+     `audit_gear` e `audit_passives` (`build-lab.md` §4.11). A build salva nunca muda. A Lua confere no fim que a
+     build voltou aos mesmos números; se não voltou, a resposta é erro (`RESTORE_FAILED`) e nenhum número sai.
+  2. **Peso de uma peça** = o que a build perde sem ela, com todo o resto igual, segundo o objetivo (dano, defesa ou
+     a média). A ordem de melhora (vazios primeiro, depois a menor perda) vem marcada como heurística: peso baixo é
+     peça fraca ou espaço que rende pouco, não prova de que trocar ajuda.
+  3. **Efeitos colaterais como código**, nunca como texto: skill dada pela peça, skill principal que para, atributo ou
+     espírito que falta (com `understated`, porque o PoB2 mantém tudo funcionando), resistência abaixo do teto,
+     passivas que saem com uma joia. Só conta o problema que a remoção cria ou piora.
+  4. **O que o PoB2 não conta** nesta configuração (frasco ou talismã fora de uso, arma do outro conjunto) fica sem
+     peso (`counted: false`), nunca com peso zero. A peça que dá a skill principal fica sem peso também: sem ela o PoB2
+     calcula outra skill, e o dano não é um número daquela peça.
+  5. **Unidade de passiva** = o que dá para devolver sem desconectar a árvore (ponta, ou notável com o caminho que só
+     serve a ele). Ordem pela perda por ponto. Sem mudança medida é "utilidade, não verificada", nunca "inútil".
+     Keystones, soquetes de joia e passivas por conjunto de armas são medidos e mostrados à parte; ascendência e
+     recompensa de quest nunca são unidades.
+  6. **A troca é sempre medida inteira**: as unidades escolhidas saem de verdade, a busca do `suggest_passives` gasta
+     os pontos e o resultado compara a build original com a final. O veredito separa dano e defesa (`MIXED` quando um
+     sobe e o outro cai). Busca gulosa e limitada, dita como tal.
+  7. **Tempo:** limite de 20 s por padrão (até 90). O que não coube volta como não medido, com o aviso de resultado
+     parcial; nada é estimado para preencher. A estimativa rápida das passivas só ordena o trabalho.
+  8. **Tela:** "Peso de cada peça" na aba Itens e "Passivas que rendem menos" na aba Árvore, medidos só quando o
+     jogador clica. Textos escritos pela tela a partir dos códigos (D21).
+- **Medições (observado, 2026-12-23, PoB2 0.26.0 em `F:\IA\Trabalhos\pob2-portable\v0.25.0`, máquina dividida com
+  outros três workers):**
+  - Deadeye (`ranger-deadeye`): `audit_gear` em 4,2 a 7,8 s (20 espaços, 5 não contados: 3 talismãs e 2 frascos fora
+    de uso); `audit_passives` em 7,4 a 12,6 s (24 unidades, 1 de utilidade, 2 soquetes de joia; o maior com a máquina
+    mais ocupada); a troca de 2 unidades (6 pontos) em 13 a 14 s, com veredito `BETTER` (dano +2,8 %, EHP
+    +9,8 %) e 16 medidas completas.
+  - Titan (`warrior-titan`): `audit_gear` em 2,0 a 4,4 s; `audit_passives` em 4,0 a 9,1 s.
+  - Os números de uma peça batem com os que a ponte herdada mede para o mesmo espaço vazio, e os de uma unidade com
+    os do `passives_eval` (`test:copilot-audit-engine`).
+- **Limites:**
+  - O peso não diz quanto uma peça melhor somaria; efeitos que o PoB2 não transforma em número não entram (não
+    verificados).
+  - Unidades são medidas uma de cada vez: duas juntas podem perder mais ou menos que a soma. Por isso a troca mede o
+    conjunto.
+  - Passivas de que outras dependem (um caminho) não são unidades e não são medidas sozinhas.
+  - Armas do conjunto que não está ativo só aparecem quando equipadas; o espaço vazio desse conjunto não é listado.
+- **Desconhecido (não testado):** builds com joias que mudam o início da árvore ou permitem passivas sem conexão. A
+  `gear_slots` marca essas joias (`changes_tree`), mas a resposta ainda não usa a marca; se a árvore não voltar igual,
+  a conferência final (`restored`) recusa a medição. Nenhuma fixture tem uma joia assim.

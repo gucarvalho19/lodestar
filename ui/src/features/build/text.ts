@@ -1,7 +1,10 @@
 // Texts of features/build, prefix `build.`. pt-BR first; en has the same keys. Merged by src/i18n/i18n.tsx.
 // Engine words, warnings and verdicts reuse the legacy `cp.*` keys (src/i18n/legacy, copied from the Angular UI).
 import { REFCHG_EN, REFCHG_PT } from './reference-changes-text.ts';
+import { AUDIT_EN, AUDIT_PT } from './audit-text.ts';
+
 export const PT: Record<string, string> = {
+  ...AUDIT_PT,
   // Entry, import, delete
   'welcome.title': 'Comece por duas builds',
   'welcome.body':
@@ -663,6 +666,7 @@ export const PT: Record<string, string> = {
 };
 
 export const EN: Record<string, string> = {
+  ...AUDIT_EN,
   'welcome.title': 'Start with two builds',
   'welcome.body':
     'Lodestar compares two builds: the reference, which is the guide you want to follow, and your character. Bring one at a time. Path of Building 2 computes the numbers of both.',
