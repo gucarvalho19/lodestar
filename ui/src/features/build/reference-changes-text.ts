@@ -101,6 +101,12 @@ export const REFCHG_PT: Record<string, string> = {
   'refchg.reason.other': 'O PoB2 não aplicou a troca inteira ({code}).',
   'refchg.notMeasuredCount': '{n} diferenças encontradas.',
   'refchg.notMeasuredCount.one': '1 diferença encontrada.',
+  'refchg.passive.count': '{n} passivas',
+  'refchg.passive.count.one': '1 passiva',
+  // Attribute requirements among the side effects (engine fields ReqStr, ReqDex, ReqInt).
+  'stat.ReqStr': 'Força exigida',
+  'stat.ReqDex': 'Destreza exigida',
+  'stat.ReqInt': 'Inteligência exigida',
 };
 
 export const REFCHG_EN: Record<string, string> = {
@@ -204,4 +210,9 @@ export const REFCHG_EN: Record<string, string> = {
   'refchg.reason.other': 'PoB2 did not apply the whole change ({code}).',
   'refchg.notMeasuredCount': '{n} differences found.',
   'refchg.notMeasuredCount.one': '1 difference found.',
+  'refchg.passive.count': '{n} passives',
+  'refchg.passive.count.one': '1 passive',
+  'stat.ReqStr': 'Strength required',
+  'stat.ReqDex': 'Dexterity required',
+  'stat.ReqInt': 'Intelligence required',
 };

@@ -290,6 +290,7 @@ function rowTitle(t: T, row: RefRow): string {
     case 'passive':
     case 'ascendancy':
       if (row.target) return `${row.target.name ?? row.target.id}${row.node_kind ? ` (${t(`build.refchg.node.${row.node_kind}`)})` : ''}`;
+      if (row.count) return row.count === 1 ? t('build.refchg.passive.count.one') : t('build.refchg.passive.count', { n: row.count });
       return t(`build.refchg.kind.${row.kind}`);
   }
   return row.id;

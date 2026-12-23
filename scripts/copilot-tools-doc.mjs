@@ -156,6 +156,12 @@ const stageFiles = ['Nível 40', 'Nível 80'].map((stage) => ({ name: `${stage} 
 const staged = await tb.call('import_build', { files: stageFiles, activate: false });
 if (!staged.ok) console.error(`  import_build (.build): ${staged.code} ${staged.error}`);
 await run('list_build_stages', { build: staged.data?.imported?.id, level: 50 });
+// What to change first (D43): a second Deadeye as the character, without its gloves and one notable, against the
+// first one as the reference (the builds are named in the call; no roles are set).
+const mine = await tb.call('import_build', { input: deadeyeXml, name: 'Personagem de exemplo', activate: false });
+const behind = await tb.call('apply_build_changes', { build: mine.data?.build?.id, save: true, branch: 'personagem', changes: [{ type: 'unequip_item', slot: 'Gloves' }, { type: 'deallocate_passive', node: 38537 }, { type: 'set_level', level: 85 }] });
+if (!behind.ok) console.error(`  apply_build_changes (personagem): ${behind.code} ${behind.error}`);
+await run('rank_reference_changes', { character: mine.data?.build?.id, character_revision: behind.data?.revision?.id, reference: ids.deadeye, objective: 'damage' });
 // Player notes (in the throwaway folder; the Deadeye is the active build).
 await run('add_note', { scope: 'player', text: 'Joga SSF; não gosta de builds de minion' });
 const buildNote = await run('add_note', { scope: 'build', text: 'Objetivo: mapas T15 com Lightning Arrow' });

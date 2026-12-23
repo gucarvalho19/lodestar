@@ -6,7 +6,8 @@ Telas (rotas em `routes.tsx`; a Visão geral carrega com o app, as outras na pri
   personagem já marcado, o código pode virar versão nova dele: `import_build` com `update`), o próximo passo dos
   primeiros passos (`features/onboarding/NextStep.tsx`), o relatório da última importação do planejador
   (`PlannerReport.tsx` com `import-report.ts`: abre uma vez e vira uma linha) e a comparação do personagem com a
-  referência (`ReferenceCompare.tsx`: `list_build_stages` com o nível do personagem e `compare_builds`)
+  referência (`ReferenceCompare.tsx`: `list_build_stages` com o nível do personagem e `compare_builds`; dentro dela, "O que
+  trocar primeiro", `ReferenceChanges.tsx` com `rank_reference_changes`, D43, simulado em `reference-changes-mock.ts`)
   e build do zero (`NewBuildPanel.tsx`, `?new=1`, D35: `list_build_classes` e `create_build`; a build nasce vazia e o agente monta).
 - `#/copilot/build` (`BuildPage.tsx`, aba em `?tab=`): números (`calc_stats`, `get_defenses`), skills e itens
   (`BuildLoadout.tsx`: `list_skills`, `list_items`), árvore (`get_build_summary` com notáveis), simulação
