@@ -73,6 +73,7 @@ function createTools() {
       timeoutMs: 240_000,
       handler: (args, ctx) => suggestPassives(ctx, args),
     },
+    ...require('./plan-audit.cjs').createTools(),
     {
       name: 'rank_upgrade_candidates',
       description:
@@ -106,6 +107,7 @@ function createTools() {
       timeoutMs: 300_000,
       handler: (args, ctx) => rankUpgradeCandidates(ctx, args),
     },
+    ...require('./plan-reference.cjs').createReferenceTools(),
     {
       name: 'diagnose_build',
       description:
@@ -114,6 +116,7 @@ function createTools() {
       timeoutMs: 240_000,
       handler: (args, ctx) => diagnoseBuild(ctx, args),
     },
+    ...require('./plan-scale.cjs').createScaleTools(),
     {
       name: 'create_progression_plan',
       description:
@@ -236,6 +239,7 @@ function createTools() {
       ),
       handler: (args, ctx) => saveBuildPlannerFile(ctx, args),
     },
+    ...require('./plan-origin.cjs').createTools(),
   ];
 }
 

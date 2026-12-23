@@ -16,6 +16,7 @@ const path = require('node:path');
 const { PobError } = require('../../pob/lua-host.cjs');
 
 const COPILOT_LUA = path.join(__dirname, '..', '..', 'pob', 'lua', 'copilot_bridge.lua');
+const COPILOT_LUA_EXTRA = ['copilot_origin.lua'];
 
 // Inherited bridge.lua methods the copilot may call: read-only, or transactional with their own restore.
 const BRIDGE_ALLOW = new Set([
@@ -42,7 +43,7 @@ const BRIDGE_ALLOW = new Set([
 ]);
 
 // copilot_bridge.lua methods that leave the build mutated: the host unloads it afterwards.
-const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert', 'apply_changes', 'milestone']);
+const LUA_MUTATING = new Set(['passives_eval', 'gem_swap_eval', 'pristine_stats', 'support_search', 'passive_search', 'export_build_planner_convert', 'apply_changes', 'milestone', 'gear_audit', 'passive_audit', 'passive_swap']);
 
 // copilot_bridge.lua methods that need no build file: they open an empty build themselves.
 const LUA_BLANK = new Set(['list_classes', 'new_build', 'import_build_planner']);
@@ -89,6 +90,8 @@ function ensureCopilotLua(host) {
   if (!host._copilotLoaded) {
     if (!fs.existsSync(COPILOT_LUA)) throw new PobError('COPILOT_LUA_MISSING', `copilot_bridge.lua not found at ${COPILOT_LUA}`);
     host._withProgramCwd(() => host._loadFileBuffer(COPILOT_LUA, 'copilot_bridge.lua'));
+    // Files that add methods to copilot_bridge.lua's table (they read lodestar_copilot_shared).
+    for (const name of COPILOT_LUA_EXTRA) host._withProgramCwd(() => host._loadFileBuffer(path.join(path.dirname(COPILOT_LUA), name), name));
     host._copilotLoaded = true;
   }
 }
@@ -199,6 +202,9 @@ function ensureSession(state, session = {}) {
   state.copilot = { sig, context, buildPath, scenario };
   return { reloaded: !!res.reloaded, cached: false, presets: res.presets, boot_ms: bootMs, scenario };
 }
+
+// rank_changes (D43) applies and takes back many candidates on the loaded build: unloaded afterwards like the others.
+LUA_MUTATING.add('rank_changes');
 
 function createHostHandlers() {
   return {

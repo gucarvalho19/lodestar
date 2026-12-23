@@ -1224,7 +1224,7 @@ await test('notes tools: 4 tools in the toolbox, origin copilot, the real build 
     assert.deepEqual(a.toolbox.list({ group: 'notes' }).map((t) => t.name), ['list_notes', 'add_note', 'update_note', 'remove_note']);
     // Default offer: build, lab, knowledge, market, plan and notes; the 2 PoE2DB tools only with the switch on and a key.
     const perGroup = Object.fromEntries(a.toolbox.groups().map((g) => [g.name, g.tools]));
-    assert.deepEqual([perGroup.knowledge, perGroup.market, perGroup.plan, perGroup.notes], [19, 5, 10, 4], JSON.stringify(perGroup));
+    assert.deepEqual([perGroup.knowledge, perGroup.market, perGroup.plan, perGroup.notes], [19, 5, 16, 4], JSON.stringify(perGroup));
     assert.equal(a.toolbox.list({ all: true }).length - a.toolbox.list().length, 2, 'the 2 PoE2DB tools are held back');
     assert.ok(a.toolbox.groups().every((g) => g.status === 'loaded'), JSON.stringify(a.toolbox.groups()));
     const tcall = (name, args = {}) => a.toolbox.call(name, args, { conversationId: 'c_test', source: 'agent' });

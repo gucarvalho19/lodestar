@@ -14,6 +14,7 @@ import { askAgent } from './agent-ask';
 import { DeltaTable } from './DeltaTable';
 import { engineText } from './engine-text';
 import { useRoles } from './hooks';
+import { ReferenceChanges } from './ReferenceChanges';
 import { SourceLine, ToolErrorState, WarningList } from './shared';
 import type { BuildCompare, BuildStages, CompareSide, StageRef } from './types';
 
@@ -142,6 +143,7 @@ function Compare({ reference, character, onUpdate, className }: { reference: Bui
           <p className="max-w-prose text-xs text-muted-foreground">{t('build.compare.legend')}</p>
           <p className="max-w-prose text-xs text-subtle-foreground">{t('build.compare.glossary')}</p>
           <SourceLine source={cmp.data.source} asOf={cmp.data.as_of} extra={cmp.data.assumptions?.context} />
+          <ReferenceChanges key={`${target?.revision ?? ''}`} reference={reference} character={character} target={target} />
         </>
       )}
     </section>

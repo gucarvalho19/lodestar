@@ -2558,3 +2558,189 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     plano ficou com outro programa.
   - Outra máquina, outro antivírus ou outra escala de tela (a imagem é de 480×220 pixels, sem ajuste por DPI).
   - O instalador NSIS não foi mexido nem testado.
+
+## D42: Tabela de escala da build: quanto de cada atributo dá +10% de dano e de defesa (feita na branch `gucarvalho19/analise-escala`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Contexto:** o dono aprovou seis melhorias inspiradas, só na ideia, em telas de outro site de builds; esta é a
+  primeira: responder "o que mais ajuda esta build" com números do PoB2. Nada daquele site foi aberto nem copiado
+  (código, texto, dados, ícones ou layout); a especificação foi a da tarefa.
+- **Decisão:**
+  1. Ferramenta `scale_stats` (grupo `plan`) e aba **Escala** na página Build. Para cada atributo, a quantidade que dá
+     +10% de dano e a que dá +10% de EHP (`target_pct` muda a meta), e o ganho de uma quantidade comum (por unidade).
+     Detalhes em `copiloto/build-lab.md` §4.9.
+  2. Cada atributo é uma linha de modificador em inglês lida pela caixa Custom Modifiers do PoB2 (a mesma leitura da
+     D35). Linha que o PoB2 não lê inteira é "não verificado", nunca medida. A lista sai do que o PoB2 diz da skill
+     principal e das que contam no Full DPS; o jogador ou o agente acrescentam linhas.
+  3. A quantidade é achada medindo, nunca por proporção, e a última medição é a da quantidade informada. Atributo que
+     não chega à meta até o máximo dele "escala pouco", com o melhor ganho medido.
+  4. A busca inteira é uma chamada de Lua na sessão carregada (`scale_search`), com limite de tempo (20 s por padrão,
+     até 60) e resultado parcial declarado. O bloco de teste sai da Configuração e a lista de modificadores é refeita
+     ao terminar, com erro ou sem, e uma medição final confere que a build voltou aos números da base.
+  5. Resistências ficam fora da tabela: o que falta para o teto e o EHP medido com cada diferença fechada.
+  6. A quantidade comum de cada atributo (10% de dano aumentado, 5% de velocidade de ataque, +50 de vida...) é escolha
+     do app, igual para toda build; a ordem "o que mais ajuda" usa o ganho dela e é ajuda de leitura, não medição.
+- **Por que em Lua:** a prova de viabilidade com o `run_experiment` mediu 15 linhas em 29 s, uma por candidato, sem
+  busca. A calculadora do PoB2 na sessão já carregada faz cada medição em ~10 ms.
+- **Medido (observado, 2026-12-23, PoB2 0.26.0 da cópia do dono, fixtures do repositório):**
+  - Deadeye (`ranger-deadeye`, Lightning Spear): 40 atributos, todos medidos, 7 sem efeito, 176 cálculos em 1,9 s.
+    Exemplos: +2 de nível de skills de projétil dá +10,16% de dano (+1 dá +4,97%); 18% de velocidade de ataque,
+    +10,56%; chance de crítico escala pouco (no máximo +6,45%, igual de 45% a 400%: o crítico chega ao teto); fechar os
+    40% de caos que faltam dá +13,06% de EHP. Evasão salta de +8,65% (279) para +13,4% (280): por isso não há regra de
+    três.
+  - Stormweaver (`sorceress-stormweaver`, magia): outra lista (velocidade de conjuração, nível de skills de magia, sem
+    velocidade de ataque), 129 cálculos em 1,6 s.
+  - Em `test:copilot-scale-engine`, o ganho de cada quantidade confere com o "e se" do laboratório para a mesma linha,
+    e a build é igual antes e depois, inclusive com erro forçado no meio da busca.
+- **Limites:**
+  - Cada atributo é medido sozinho sobre a build como está: dois ganhos não se somam.
+  - Só os atributos da lista são medidos; o que não está nela não foi medido (o agente pode passar `lines`).
+  - Inferido, não testado um a um: a linha medida é um modificador de personagem na Configuração; um modificador
+    local de item (o dano adicionado escrito numa arma, a armadura de uma peça) pode render outro número. A tela mostra
+    a linha exata que foi medida.
+  - O tempo é da máquina de teste; numa máquina mais lenta ou numa build com muitas skills no Full DPS a tabela pode
+    sair parcial, e diz isso.
+
+## D43: O que trocar primeiro para chegar na referência (feita na branch `gucarvalho19/analise-proxima-troca`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Contexto:** a comparação da Visão geral (D40) mostra onde o personagem está atrás da referência, mas não diz o que
+  trocar primeiro. O dono aprovou a ideia (inspirada só no conceito, sem abrir nem copiar outra ferramenta) de medir
+  cada diferença sozinha e ordenar pelo ganho.
+- **Decisão:**
+  1. Ferramenta `rank_reference_changes` no grupo `plan` (`optimize/reference-changes.cjs`, definição em
+     `tools/plan-reference.cjs`). As diferenças vêm do diff estrutural que já existia (`lab.diffRevisions`, que ganhou
+     `build_b` e `withFacts` para comparar duas builds), e cada uma vira as mudanças estruturadas do laboratório
+     (`equip`, `set_gem`, `remove_gem`, `add_group`, `allocate`, `deallocate`). Não há outro diff.
+  2. Passivas em blocos que fazem sentido na árvore: um notável ou keystone com o caminho até ele pelas passivas da
+     referência, ou pelo caminho do PoB2 quando o da referência não liga; as pequenas que sobram por grupo ligado; a
+     ascendência à parte. O custo é o número de passivas do bloco. Faltando pontos (estimativa do PoB2 para o nível),
+     o bloco devolve passivas que só o personagem tem, a que menos custa ao objetivo primeiro, sem tirar a passiva de
+     onde o caminho sai. O que ainda faltar vai para `blocked` com `points_missing`.
+  3. Todas as trocas são medidas numa sessão só do PoB2 (`M.rank_changes` em `copilot_bridge.lua`): aplica, mede com o
+     cálculo completo, desfaz e confere que os números voltaram. Se não voltam, o resto é medido um a um numa build
+     carregada de novo. Nada é gravado; o host descarrega a build depois (`LUA_MUTATING`).
+  4. A resposta separa `ranking`, `blocked` (nível ou pontos), `worse` (nunca escondida), `neutral`, `not_verified`
+     (itens de referência vinda do `.build` do planejador, que são incompletos) e `not_measured` com o motivo.
+     `gains_additive: false`: cada linha é medida sozinha e os ganhos não se somam. Item é o item do guia.
+  5. Limite de tempo (`time_limit_s`, padrão 30 s, máximo 120) na sessão do PoB2, com resultado parcial declarado
+     (`search.partial`, `TIME_LIMIT` em cada linha que ficou de fora).
+  6. Tela: bloco "O que trocar primeiro" dentro da comparação na Visão geral (`ReferenceChanges.tsx`), com o objetivo
+     escolhível, botão para medir (não roda sozinho, porque ocupa o PoB2 por alguns segundos), o aviso de que os ganhos
+     não se somam sempre visível, selo "item do guia" e, em cada linha, "Montar experimento", que pede ao agente um
+     `run_experiment` com aquela troca. A tela não grava nada.
+- **Medições (observado, 2026-12-23, PoB2 0.26.0 em `F:\IA\Trabalhos\pob2-portable\v0.25.0`, máquina dividida com
+  outros três workers rodando testes):** Deadeye da fixture como referência e o personagem tirado dela pelo
+  laboratório (luvas fora, dois notáveis e o que dependia deles, um suporte, nível 85, uma passiva fora do guia).
+  - Seis diferenças, todas medidas: chamada inteira em 7,0 s (5,5 s na segunda, com as builds já carregadas); com a
+    máquina mais carregada, 16 s. A sessão do PoB2 conferiu a volta dos números depois de cada troca, sem nenhuma
+    divergência.
+  - Linhas da sessão iguais às mesmas mudanças medidas sozinhas por `apply_build_changes` (item, bloco com devolução
+    e gema), dano e EHP.
+  - Referência de outra classe (Stormweaver): passivas não comparadas (`DIFFERENT_CLASS`); 14 s com as duas builds
+    sendo carregadas pela primeira vez (58 s na corrida mais carregada). O diff e o carregamento ficam fora do limite
+    de tempo, que só vale para a sessão de medição.
+- **Inferido:** Precise Point, na fixture, fica no raio de um efeito que deixa o PoB2 alocá-la sem ligação (custo 1
+  pelo caminho do PoB2, `route: 'shortest'`); é o mesmo que o `suggest_passives` usa.
+- **Limites e fora do escopo:** joias e encaixes de joia (o laboratório não escreve encaixe), passivas e itens do
+  segundo conjunto de armas, nível e qualidade de gema que as duas builds têm, diferenças de configuração da simulação
+  (vale a do personagem) e as quests que o jogador fez de fato (o PoB2 estima os pontos pelo nível). A busca não
+  procura a melhor ordem nem combinações: cada linha é uma troca sozinha.
+
+## D44: Peso de cada peça equipada e passivas que rendem menos, medidos no PoB2 (feita na branch `gucarvalho19/analise-pecas-passivas`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Contexto:** o dono aprovou seis melhorias inspiradas, só na ideia, em telas do Solved Exile. Esta é a terceira:
+  saber quanto cada peça equipada vale para a build e quais pontos de passiva rendem menos. Clean-room: nada do Solved
+  Exile foi aberto nem copiado; a especificação foi o texto da tarefa.
+- **Decisão:**
+  1. Duas ferramentas no grupo `plan`, com a mesma técnica de tirar, medir e pôr de volta dentro do PoB2:
+     `audit_gear` e `audit_passives` (`build-lab.md` §4.11). A build salva nunca muda. A Lua confere no fim que a
+     build voltou aos mesmos números; se não voltou, a resposta é erro (`RESTORE_FAILED`) e nenhum número sai.
+  2. **Peso de uma peça** = o que a build perde sem ela, com todo o resto igual, segundo o objetivo (dano, defesa ou
+     a média). A ordem de melhora (vazios primeiro, depois a menor perda) vem marcada como heurística: peso baixo é
+     peça fraca ou espaço que rende pouco, não prova de que trocar ajuda.
+  3. **Efeitos colaterais como código**, nunca como texto: skill dada pela peça, skill principal que para, atributo ou
+     espírito que falta (com `understated`, porque o PoB2 mantém tudo funcionando), resistência abaixo do teto,
+     passivas que saem com uma joia. Só conta o problema que a remoção cria ou piora.
+  4. **O que o PoB2 não conta** nesta configuração (frasco ou talismã fora de uso, arma do outro conjunto) fica sem
+     peso (`counted: false`), nunca com peso zero. A peça que dá a skill principal fica sem peso também: sem ela o PoB2
+     calcula outra skill, e o dano não é um número daquela peça.
+  5. **Unidade de passiva** = o que dá para devolver sem desconectar a árvore (ponta, ou notável com o caminho que só
+     serve a ele). Ordem pela perda por ponto. Sem mudança medida é "utilidade, não verificada", nunca "inútil".
+     Keystones, soquetes de joia e passivas por conjunto de armas são medidos e mostrados à parte; ascendência e
+     recompensa de quest nunca são unidades.
+  6. **A troca é sempre medida inteira**: as unidades escolhidas saem de verdade, a busca do `suggest_passives` gasta
+     os pontos e o resultado compara a build original com a final. O veredito separa dano e defesa (`MIXED` quando um
+     sobe e o outro cai). Busca gulosa e limitada, dita como tal.
+  7. **Tempo:** limite de 20 s por padrão (até 90). O que não coube volta como não medido, com o aviso de resultado
+     parcial; nada é estimado para preencher. A estimativa rápida das passivas só ordena o trabalho.
+  8. **Tela:** "Peso de cada peça" na aba Itens e "Passivas que rendem menos" na aba Árvore, medidos só quando o
+     jogador clica. Textos escritos pela tela a partir dos códigos (D21).
+- **Medições (observado, 2026-12-23, PoB2 0.26.0 em `F:\IA\Trabalhos\pob2-portable\v0.25.0`, máquina dividida com
+  outros três workers):**
+  - Deadeye (`ranger-deadeye`): `audit_gear` em 4,2 a 7,8 s (20 espaços, 5 não contados: 3 talismãs e 2 frascos fora
+    de uso); `audit_passives` em 7,4 a 12,6 s (24 unidades, 1 de utilidade, 2 soquetes de joia; o maior com a máquina
+    mais ocupada); a troca de 2 unidades (6 pontos) em 13 a 14 s, com veredito `BETTER` (dano +2,8 %, EHP
+    +9,8 %) e 16 medidas completas.
+  - Titan (`warrior-titan`): `audit_gear` em 2,0 a 4,4 s; `audit_passives` em 4,0 a 9,1 s.
+  - Os números de uma peça batem com os que a ponte herdada mede para o mesmo espaço vazio, e os de uma unidade com
+    os do `passives_eval` (`test:copilot-audit-engine`).
+- **Limites:**
+  - O peso não diz quanto uma peça melhor somaria; efeitos que o PoB2 não transforma em número não entram (não
+    verificados).
+  - Unidades são medidas uma de cada vez: duas juntas podem perder mais ou menos que a soma. Por isso a troca mede o
+    conjunto.
+  - Passivas de que outras dependem (um caminho) não são unidades e não são medidas sozinhas.
+  - Armas do conjunto que não está ativo só aparecem quando equipadas; o espaço vazio desse conjunto não é listado.
+- **Desconhecido (não testado):** builds com joias que mudam o início da árvore ou permitem passivas sem conexão. A
+  `gear_slots` marca essas joias (`changes_tree`), mas a resposta ainda não usa a marca; se a árvore não voltar igual,
+  a conferência final (`restored`) recusa a medição. Nenhuma fixture tem uma joia assim.
+
+## D45: O que os números não incluem ("não calculado") e de onde vem cada número, pela decomposição do próprio PoB2 (feita na branch `gucarvalho19/analise-origem-numeros`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Pedido do dono:** uma das seis melhorias aprovadas, inspiradas só na ideia de telas de outra ferramenta (nada
+  dela foi aberto nem copiado). (A) uma lista única do que os números da build não incluem, com o que é, onde está e
+  por quê, e o item que o PoB2 não carregou em destaque. (B) para cada número da aba Números, as contribuições por
+  fonte, tiradas do que o PoB2 já tem, com os valores fechando com o total dele nos casos somáveis.
+- **Prova curta em Lua (observado, PoB2 0.26.0 na pasta do dono, fixtures `ranger-deadeye` e `witch-minions`):**
+  - Sem interface, o PoB2 já tem tudo o que a barra lateral mostra ao passar o mouse num número:
+    `Build:GetStatBreakdownKey` e `Build:GetSidebarBreakdown` dão as células da aba Calcs de cada número, e o
+    controle de decomposição (`build.controls.breakdown`, `CalcBreakdownControl`) transforma cada célula nas seções
+    que a janela desenha: as linhas de texto do `breakdown` (base, increased, more, total) e a tabela de modificadores
+    de `modDB:Tabulate`, cada linha com o modificador, o `source` (`Item:<id>:<nome>`, `Tree:<nó>`, `Skill:...`,
+    `Base`, `Config`, `Quest`...) e o valor avaliado. O controle é um objeto de tela; a ponte o devolve ao repouso
+    depois de cada número, também em erro.
+  - O detalhamento por fonte que a dica do PoB2 usa (`Combine` filtrado por tipo de fonte) não fecha com o total em
+    alguns casos: arquiva linhas sob outra fonte. Por isso as somas por fonte (`by_kind`) são feitas das próprias
+    linhas que o PoB2 listou, e o total ao lado vem do agregado que o cálculo usa (`ModStore:Sum` e `More`).
+  - O EHP só tem fórmula (o PoB2 não lista fontes dele). O multiplicador de crítico não tem linha de barra lateral com
+    fontes; vem da linha "Crit Multiplier" da caixa `Crit` da aba Calcs. O dano é o `TotalDPS` da skill principal, com
+    a caixa "Skill Hit Damage" (`HitDamage`).
+  - Para (A): o PoB2 marca linha de item não lida (`modLine.extra` ou sem `modList`; `Item.lua` deixa de fora a linha
+    inteira quando há `extra`), linha de passiva não lida (`mod.list`/`mod.extra`, mesma regra em `PassiveTree.lua`)
+    e o que o cálculo manteve (`env.player.itemList`, `env.flasks`, `env.charms`, `env.weaponSet`). Item de base que
+    ele não conhece é descartado na carga e o slot fica vazio: só a comparação com o XML da revisão acha esse caso.
+- **Decisão:**
+  1. `list_not_calculated` e `explain_stat` no grupo `plan` (`tools/plan-origin.cjs`), só de leitura; Lua novo em
+     `pob/lua/copilot_origin.lua`, carregado depois do `copilot_bridge.lua` e reaproveitando dele, por
+     `lodestar_copilot_shared`, a leitura de linhas não lidas do relatório do planejador (D39), o relatório de Custom
+     Modifiers dos cenários (D35) e as gemas não reconhecidas. Do snapshot vêm `unrecognized_gems`, os grupos que o
+     PoB2 não manteve e as recompensas de quest (D36). Nada é duplicado.
+  2. Três graus: `missing` (fora por inteiro, primeiro e com aviso), `line` (uma linha não lida) e `inactive` (fora
+     pelo estado da build). `complete` é sempre `false` e `not_covered` diz o que a conferência não vê, porque uma
+     linha que o PoB2 leu pode mesmo assim não ter efeito.
+  3. `explain_stat` não refaz fórmula: devolve as seções do PoB2, separa `BASE`, `INC`, `MORE`, `OVERRIDE` e `FLAG`
+     como ele, e põe ao lado de cada tabela o total do PoB2 e `matches`. Onde o PoB2 não dá origem, `sourced: false`
+     ou `available: false` com o motivo; a tela e o agente dizem isso e não completam.
+  4. Tela na aba Números: bloco "Não calculado" e cada número explicável como botão (teclado: Tab e Enter) que abre
+     uma gaveta com a origem. Textos pela tela, em pt-BR e en (D21).
+- **Prova automatizada:** `test:copilot-origin-engine` confere, no PoB2 real, que toda tabela de modificadores de
+  todos os 15 números fecha com o total do PoB2 (mais de 60 tabelas na Deadeye); que vida e mana são base × increased
+  × more dos totais e dão o número da build; que espírito é a soma; que cada resistência é a soma das tabelas `BASE`
+  menos o que passa do teto; que um elmo com base inventada sai como `ITEM_NOT_LOADED` (e a build tem mesmo menos
+  escudo); e que nada muda no PoB2 nem nas revisões. `test:copilot-origin` cobre o resto com motor falso.
+- **Números cobertos e de fora:** dano da skill principal (hit DPS), velocidade, chance e multiplicador de crítico,
+  vida, escudo, mana, espírito, EHP (só fórmula), armadura, evasão e as quatro resistências. Ficam sem origem na tela:
+  DPS contínuo, dano médio, velocidade de movimento, bloqueio, regenerações e golpe máximo por tipo. O "DPS combinado"
+  abre a origem do hit DPS e diz que o destaque é outro campo.
+- **Desconhecido:** se a decomposição muda de forma no PoB2 0.27.0 (testado só na 0.26.0; a ferramenta devolve
+  `POB_VERSION` se o controle ou as funções sumirem). Em build do planejador, o que ficou em `left_out` na importação
+  não é guardado com a build e não entra na lista (vai em `not_covered`).

@@ -1338,23 +1338,25 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
   /**
    * What changed between two revisions: tree nodes, items and config read from their files as PoB2 writes them, skill
    * groups as PoB2 calculates them (the same group matched on both sides), plus PoB2's numbers.
+   * `build_b` puts another build on side b (D43: the character against the reference); `withFacts` also returns the
+   * two files as PoB2 writes them and the two snapshots, for a caller that builds on the difference.
    */
-  async function diffRevisions({ build, a, b } = {}) {
+  async function diffRevisions({ build, a, b, build_b, withFacts = false } = {}) {
     const meta = engine.getBuild(build);
-    const cmp = await engine.compare({ a: { build: meta.id, revision: a }, b: { build: meta.id, revision: b } });
-    if (cmp.a.revision.id === cmp.b.revision.id) throw new CopilotError(CODES.INVALID_ARGS, 'a and b are the same revision.');
+    const metaB = build_b ? engine.getBuild(build_b) : meta;
+    const cmp = await engine.compare({ a: { build: meta.id, revision: a }, b: { build: metaB.id, revision: b } });
+    if (metaB.id === meta.id && cmp.a.revision.id === cmp.b.revision.id) throw new CopilotError(CODES.INVALID_ARGS, 'a and b are the same revision.');
     // Both sides as PoB2 writes them: a raw import against a saved revision would show reordered groups as changes.
-    const facts = async (id) => {
-      const rev = cmp.a.revision.id === id ? cmp.a.revision : cmp.b.revision;
-      const key = `${meta.id}:${rev.sha256 || id}`;
+    const facts = async (owner, rev) => {
+      const key = `${owner.id}:${rev.sha256 || rev.id}`;
       if (!canonical.has(key)) {
         if (canonical.size > 40) canonical.clear();
-        canonical.set(key, await engine.canonicalFacts({ build: meta.id, revision: id }));
+        canonical.set(key, await engine.canonicalFacts({ build: owner.id, revision: rev.id }));
       }
       return canonical.get(key);
     };
-    const fa = await facts(cmp.a.revision.id);
-    const fb = await facts(cmp.b.revision.id);
+    const fa = await facts(meta, cmp.a.revision);
+    const fb = await facts(metaB, cmp.b.revision);
     const activeSpec = (f) => f.treeSpecs.find((s) => s.active) || f.treeSpecs[0] || { nodes: [] };
     const na = new Set(activeSpec(fa).nodes);
     const nb = new Set(activeSpec(fb).nodes);
@@ -1363,7 +1365,7 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     let names = new Map();
     if (addedIds.length + removedIds.length && addedIds.length + removedIds.length <= 120) {
       try {
-        const found = (await engine.lua('find_nodes', { queries: [...addedIds, ...removedIds].map(Number) }, { build: meta.id, revision: cmp.b.revision.id })).result.results || [];
+        const found = (await engine.lua('find_nodes', { queries: [...addedIds, ...removedIds].map(Number) }, { build: metaB.id, revision: cmp.b.revision.id })).result.results || [];
         names = new Map(found.map((r) => [Number(r.query), r.matches?.[0] || null]));
       } catch {
         /* names are a nicety: ids still tell the difference */
@@ -1408,6 +1410,8 @@ function createLab({ engine, store, decision = null, log = () => {}, now = () =>
     const primary = m.primaryMetric(cmp.a.info, cmp.a.raw);
     return {
       build: { id: meta.id, name: meta.name },
+      ...(metaB.id !== meta.id ? { build_b: { id: metaB.id, name: metaB.name } } : {}),
+      ...(withFacts ? { facts: { a: fa, b: fb }, snapshots: { a: cmp.a, b: cmp.b } } : {}),
       a: { revision: cmp.a.revision.id, branch: cmp.a.revision.branch || 'main', label: cmp.a.revision.label, summary: headline(cmp.a.info, cmp.a.raw), hypothetical: cmp.a.hypothetical || [] },
       b: { revision: cmp.b.revision.id, branch: cmp.b.revision.branch || 'main', label: cmp.b.revision.label, summary: headline(cmp.b.info, cmp.b.raw), hypothetical: cmp.b.hypothetical || [] },
       primary: change(primary.field, cmp.a.raw, cmp.b.raw, 1),

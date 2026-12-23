@@ -4,6 +4,7 @@
 import { registerMockTools, type MockTool, type MockToolContext } from '@/lib/bridge-mock';
 import type { ErrorDetails } from '@ipc/copilot';
 import type { Args } from '@/lib/bridge';
+import { SCALE_MOCK_TOOLS } from './scale-mock';
 import type { PlannerImport, PlannerStage } from './types';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -290,6 +291,7 @@ function mockPlannerImport(archive: string | null, fileCount: number): PlannerIm
 
 // ---- the tools ----------------------------------------------------------------------------------------------------
 const TOOLS: Record<string, MockTool> = {
+  ...SCALE_MOCK_TOOLS,
   async import_build(args) {
     const input = String(args.input ?? '').trim();
     await wait(1_600);
