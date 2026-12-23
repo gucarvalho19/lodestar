@@ -200,6 +200,9 @@ function ensureSession(state, session = {}) {
   return { reloaded: !!res.reloaded, cached: false, presets: res.presets, boot_ms: bootMs, scenario };
 }
 
+// rank_changes (D43) applies and takes back many candidates on the loaded build: unloaded afterwards like the others.
+LUA_MUTATING.add('rank_changes');
+
 function createHostHandlers() {
   return {
     copilot_session(state, params) {

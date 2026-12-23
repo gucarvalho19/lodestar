@@ -106,6 +106,7 @@ function createTools() {
       timeoutMs: 300_000,
       handler: (args, ctx) => rankUpgradeCandidates(ctx, args),
     },
+    ...require('./plan-reference.cjs').createReferenceTools(),
     {
       name: 'diagnose_build',
       description:

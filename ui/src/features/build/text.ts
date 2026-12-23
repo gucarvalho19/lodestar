@@ -1,5 +1,6 @@
 // Texts of features/build, prefix `build.`. pt-BR first; en has the same keys. Merged by src/i18n/i18n.tsx.
 // Engine words, warnings and verdicts reuse the legacy `cp.*` keys (src/i18n/legacy, copied from the Angular UI).
+import { REFCHG_EN, REFCHG_PT } from './reference-changes-text.ts';
 export const PT: Record<string, string> = {
   // Entry, import, delete
   'welcome.title': 'Comece por duas builds',
@@ -645,6 +646,7 @@ export const PT: Record<string, string> = {
   'compare.askPromptWhole': 'Compare o meu personagem ({character}) com a minha build de referência ({reference}). Diga, em ordem de prioridade, o que falta para eu chegar nela: passivas, gemas e itens.',
   'compare.update': 'Atualizar meu personagem',
   'compare.updateHint': 'Quando o personagem evoluir, importe o código de novo: ele ganha uma versão nova no mesmo histórico.',
+  ...REFCHG_PT,
   'planner.summary': 'Relatório da importação de {name}',
   'planner.summaryStages': '{n} etapas',
   'planner.summaryStages.one': '1 etapa',
@@ -1294,6 +1296,7 @@ export const EN: Record<string, string> = {
   'compare.askPromptWhole': 'Compare my character ({character}) with my reference build ({reference}). Tell me, in order of priority, what is missing for me to get there: passives, gems and items.',
   'compare.update': 'Update my character',
   'compare.updateHint': 'When the character evolves, import the code again: it gets a new version in the same history.',
+  ...REFCHG_EN,
   'planner.summary': 'Import report of {name}',
   'planner.summaryStages': '{n} stages',
   'planner.summaryStages.one': '1 stage',

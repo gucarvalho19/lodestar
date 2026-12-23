@@ -527,6 +527,50 @@ Decisão, prova e limites em `docs/decisoes.md` D42.
   tempo) e `test:copilot-scale-engine` (PoB2 real, Deadeye e Stormweaver: cada quantidade confirmada, ganhos iguais ao
   "e se" do laboratório para a mesma linha, cenário, erro no meio da busca e a build igual ao fim).
 
+### 4.10 O que trocar primeiro para chegar na referência
+
+Decisão, medições e limites em `docs/decisoes.md` D43. Código: `main/src/copilot/optimize/reference-changes.cjs`
+(ferramenta `rank_reference_changes`, definida em `tools/plan-reference.cjs`) e `M.rank_changes` em
+`main/src/pob/lua/copilot_bridge.lua`.
+
+- **Diferenças.** Vêm do diff estrutural do laboratório (`lab.diffRevisions`, agora com `build_b` para pôr outra
+  build do lado b e `withFacts` para devolver os dois arquivos como o PoB2 os escreve): o personagem é o lado a e a
+  referência, na etapa do nível dele (`stage: 'at'`, padrão), na próxima (`'next'`) ou numa revisão dada
+  (`reference_revision`), o lado b. Sem `character`/`reference`, valem as builds com esses papéis (§4.8).
+  - **Item por espaço:** o texto do item da referência no espaço dela (`equip`). Anel que o personagem já usa no outro
+    espaço do par não conta; espaço que só o personagem tem preenchido não é linha (`skipped`).
+  - **Gemas:** uma por uma no lugar da do personagem (`set_gem` com `gem_index`) quando o grupo troca uma por uma;
+    cada gema nova ao lado das que ele tem; e o grupo inteiro como o da referência (`remove_gem` + `set_gem`). Grupo
+    que só a referência tem entra inteiro (`add_group`). Nível e qualidade de gema que as duas têm não são linha.
+  - **Passivas em blocos** (planejados no Lua, na árvore do personagem): cada notável ou keystone que falta, com o
+    caminho até ele pelas passivas da referência (`route: 'reference'`) ou, se não houver, pelo caminho do próprio PoB2
+    (`'shortest'`, que também cobre passiva alocável sem ligação, como num raio de Intuitive Leap); as pequenas que
+    sobram, por grupo ligado. A ascendência tem blocos à parte (pontos de ascendência).
+- **Pontos.** `points` é a estimativa do PoB2 para o nível do personagem (`EstimatePlayerProgress`: nível − 1, pontos
+  de quest dos atos até aquele nível e pontos extras da build) contra o que a árvore gasta. Bloco que custa mais que o
+  disponível devolve passivas que o personagem tem e a referência não, sempre uma de que nada depende, a que menos
+  custa ao objetivo pela calculadora do PoB2 (`refunds`). Se nem assim fecha, a linha é medida e vai para `blocked`
+  com `usable.points_missing`.
+- **Medição.** Cada candidato é aplicado SOZINHO pelas mesmas operações do `apply_build_changes` (`lab_op`), medido
+  pelo cálculo completo do PoB2 e desfeito, tudo numa sessão. Depois de cada um, os números têm de voltar aos de
+  antes; se não voltam, o resto é medido um a um numa build carregada de novo (`SESSION_RESTORE_FALLBACK`). Nada é
+  gravado; o host descarrega a build no fim (`LUA_MUTATING`).
+- **Resposta.** `ranking` (melhora o objetivo, do maior ganho), `blocked` (o personagem não pode usar ainda: nível do
+  item ou da gema, ou pontos), `worse` (piora, à parte e nunca escondida), `neutral`, `not_verified` (itens de
+  referência que veio do `.build` do planejador, incompletos) e `not_measured` (com o código do motivo: joia,
+  grupo dado por item, conjunto de armas, outra classe ou árvore, bloco sem ligação, tempo...). Cada linha leva ganho
+  de dano e de defesa, `side_effects`, `problems` (atributo faltando, resistência que sai do teto, spirit),
+  `usable`, `changes` no formato do `apply_build_changes` e, nas passivas, `cost`, `path`, `includes` e `refunds`.
+  `gains_additive: false` e `notes` dizem que os ganhos não se somam e que item é o item do guia.
+- **Tempo.** `time_limit_s` (padrão 30, máximo 120) limita a sessão do PoB2; o que não coube sai em `not_measured`
+  com `TIME_LIMIT` e `search.partial: true`. O diff e o carregamento das duas builds ficam fora do limite.
+- **Tela.** Bloco "O que trocar primeiro" dentro da comparação da Visão geral
+  (`ui/src/features/build/ReferenceChanges.tsx`, para a etapa que a comparação mostra): objetivo escolhível, botão
+  para medir (não roda sozinho), o aviso de que os ganhos não se somam sempre visível, selo "item do guia" em toda
+  linha de item, "não verificado" tracejado e, em cada linha, "Montar experimento", que pede ao agente um
+  `run_experiment` com as `changes` daquela linha. Nada é gravado pela tela. Backend simulado:
+  `reference-changes-mock.ts`.
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
@@ -604,6 +648,8 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 15 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0. Também: grupo guardado à parte (`removed="true"`) na Deadeye sem a lança (listado como `SOURCE_GONE` com a skill, fora do resumo e do diff, de volta com a lança); `equip_item` com a numeração, os números e as marcas do laboratório e o dano do `simulate_item` (anel nas cinco fixtures; arma que tira as skills da antiga na Stormweaver e na Minions); `apply_quest_rewards` mantém a numeração dos grupos (só no modelo novo) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-plan-engine` | 18 casos no PoB2 real (otimização de suportes e de passivos, candidatos de upgrade, plano de progressão, exportação para o planejador do jogo). Dois são da importação do `.build` (§4.7): o arquivo que o exportador do PoB2 escreve é importado de volta, com os ids vindos do PoB2 na hora do teste, e tudo o que ele lista entra na build; ids inventados (passivo, gema, único, slot, linha de modificador) saem em `left_out` e `unverified`; dois arquivos viram duas revisões, `list_build_stages` acha o estágio do nível e `compare_builds` compara com a build de origem; nível dado, `spare_attribute`, arquivo de outra árvore e arquivo sem classe |
 | `npm run test:copilot-scale` e `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scale-engine` | 12 casos com motor falso e 8 no PoB2 real da tabela de escala (§4.9, D42): lista de atributos por build, linhas do jogador, esquema, tabela por meta e por unidade, resistências à parte, objetivo só de dano, linha não verificada, limite de tempo, avisos e cenário; no PoB2, Deadeye e Stormweaver dentro do tempo, cada quantidade confirmada pela última medição, ganhos iguais ao "e se" do laboratório, cenário sem mudar a configuração salva, erro no meio da busca e a build igual ao fim |
+| `npm run test:copilot-reference` | 14 casos do `rank_reference_changes` (§4.10) com o PoB2 simulado e builds inventadas: o que vira candidato e vai à sessão, as listas (melhora, bloqueada, piora, neutra, não medida), objetivo, `changes` que o laboratório resolve, `kinds`, tempo esgotado, volta ao carregamento por candidato, etapas, referência do planejador, outra classe e outra árvore, nada gravado |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-reference-engine` | 7 casos no PoB2 real com a Deadeye como referência e o personagem tirado dela pelo laboratório: toda diferença vira linha, blocos com custo e devolução, a linha da sessão igual ao `apply_build_changes` sozinho, objetivo, nada gravado, referência de outra classe; imprime os tempos |
 | `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas um da numeração dos grupos, um do pareamento de grupos entre revisões, um da mesma gema no mesmo grupo (a regra e `resolveRecordedOps` com grupos inventados) e oito do arquivo do planejador do jogo (§4.7, com arquivos `.build` inventados e o `.zip` montado no teste: leitor, limites do `.zip`, relatório, estágios como revisões com o PoB2 simulado, recusas com `reason`, `import_build` e `list_build_stages`, a frase do Mobalytics sem PoB; 54 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.

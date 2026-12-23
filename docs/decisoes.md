@@ -2599,3 +2599,48 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     a linha exata que foi medida.
   - O tempo é da máquina de teste; numa máquina mais lenta ou numa build com muitas skills no Full DPS a tabela pode
     sair parcial, e diz isso.
+
+## D43: O que trocar primeiro para chegar na referência (feita na branch `gucarvalho19/analise-proxima-troca`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Contexto:** a comparação da Visão geral (D40) mostra onde o personagem está atrás da referência, mas não diz o que
+  trocar primeiro. O dono aprovou a ideia (inspirada só no conceito, sem abrir nem copiar outra ferramenta) de medir
+  cada diferença sozinha e ordenar pelo ganho.
+- **Decisão:**
+  1. Ferramenta `rank_reference_changes` no grupo `plan` (`optimize/reference-changes.cjs`, definição em
+     `tools/plan-reference.cjs`). As diferenças vêm do diff estrutural que já existia (`lab.diffRevisions`, que ganhou
+     `build_b` e `withFacts` para comparar duas builds), e cada uma vira as mudanças estruturadas do laboratório
+     (`equip`, `set_gem`, `remove_gem`, `add_group`, `allocate`, `deallocate`). Não há outro diff.
+  2. Passivas em blocos que fazem sentido na árvore: um notável ou keystone com o caminho até ele pelas passivas da
+     referência, ou pelo caminho do PoB2 quando o da referência não liga; as pequenas que sobram por grupo ligado; a
+     ascendência à parte. O custo é o número de passivas do bloco. Faltando pontos (estimativa do PoB2 para o nível),
+     o bloco devolve passivas que só o personagem tem, a que menos custa ao objetivo primeiro, sem tirar a passiva de
+     onde o caminho sai. O que ainda faltar vai para `blocked` com `points_missing`.
+  3. Todas as trocas são medidas numa sessão só do PoB2 (`M.rank_changes` em `copilot_bridge.lua`): aplica, mede com o
+     cálculo completo, desfaz e confere que os números voltaram. Se não voltam, o resto é medido um a um numa build
+     carregada de novo. Nada é gravado; o host descarrega a build depois (`LUA_MUTATING`).
+  4. A resposta separa `ranking`, `blocked` (nível ou pontos), `worse` (nunca escondida), `neutral`, `not_verified`
+     (itens de referência vinda do `.build` do planejador, que são incompletos) e `not_measured` com o motivo.
+     `gains_additive: false`: cada linha é medida sozinha e os ganhos não se somam. Item é o item do guia.
+  5. Limite de tempo (`time_limit_s`, padrão 30 s, máximo 120) na sessão do PoB2, com resultado parcial declarado
+     (`search.partial`, `TIME_LIMIT` em cada linha que ficou de fora).
+  6. Tela: bloco "O que trocar primeiro" dentro da comparação na Visão geral (`ReferenceChanges.tsx`), com o objetivo
+     escolhível, botão para medir (não roda sozinho, porque ocupa o PoB2 por alguns segundos), o aviso de que os ganhos
+     não se somam sempre visível, selo "item do guia" e, em cada linha, "Montar experimento", que pede ao agente um
+     `run_experiment` com aquela troca. A tela não grava nada.
+- **Medições (observado, 2026-12-23, PoB2 0.26.0 em `F:\IA\Trabalhos\pob2-portable\v0.25.0`, máquina dividida com
+  outros três workers rodando testes):** Deadeye da fixture como referência e o personagem tirado dela pelo
+  laboratório (luvas fora, dois notáveis e o que dependia deles, um suporte, nível 85, uma passiva fora do guia).
+  - Seis diferenças, todas medidas: chamada inteira em 7,0 s (5,5 s na segunda, com as builds já carregadas); com a
+    máquina mais carregada, 16 s. A sessão do PoB2 conferiu a volta dos números depois de cada troca, sem nenhuma
+    divergência.
+  - Linhas da sessão iguais às mesmas mudanças medidas sozinhas por `apply_build_changes` (item, bloco com devolução
+    e gema), dano e EHP.
+  - Referência de outra classe (Stormweaver): passivas não comparadas (`DIFFERENT_CLASS`); 14 s com as duas builds
+    sendo carregadas pela primeira vez (58 s na corrida mais carregada). O diff e o carregamento ficam fora do limite
+    de tempo, que só vale para a sessão de medição.
+- **Inferido:** Precise Point, na fixture, fica no raio de um efeito que deixa o PoB2 alocá-la sem ligação (custo 1
+  pelo caminho do PoB2, `route: 'shortest'`); é o mesmo que o `suggest_passives` usa.
+- **Limites e fora do escopo:** joias e encaixes de joia (o laboratório não escreve encaixe), passivas e itens do
+  segundo conjunto de armas, nível e qualidade de gema que as duas builds têm, diferenças de configuração da simulação
+  (vale a do personagem) e as quests que o jogador fez de fato (o PoB2 estima os pontos pelo nível). A busca não
+  procura a melhor ordem nem combinações: cada linha é uma troca sozinha.
