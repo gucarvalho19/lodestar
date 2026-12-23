@@ -2390,6 +2390,549 @@ function M.apply_changes(params)
 	return out
 end
 
+-- ---- Reference changes ranked in one session (D43) --------------------------------------------------------------------
+-- rank_changes measures many candidate change sets, each one ALONE on the loaded build, without loading the build again
+-- between them: every candidate is applied with lab_op (the same ops as apply_changes), measured with PoB2's full
+-- calculation and taken back, and the numbers PoB2 gives after taking it back must equal the ones before it. A
+-- candidate after which they do not stops the run (stopped = "RESTORE_MISMATCH"): the caller measures the rest on a
+-- freshly loaded build. Mutating all the same: the host unloads the build afterwards.
+
+-- What a candidate can change, to put back: tree (PoB2's own undo state), items by slot, skill groups and their gems.
+local function rank_take_state()
+	local it, st, spec = build.itemsTab, build.skillsTab, build.spec
+	local s = {
+		undo = spec:CreateUndoState(),
+		attribute_index = spec.attributeIndex,
+		slots = {}, items = {}, groups = {}, removed = {},
+		main = build.mainSocketGroup,
+		calcs_skill = build.calcsTab.input.skill_number,
+		display = st.displayGroup,
+	}
+	for name, slot in pairs(it.slots) do s.slots[name] = slot.selItemId or 0 end
+	for id in pairs(it.items) do s.items[id] = true end
+	for i, group in ipairs(st.socketGroupList) do
+		local gems = {}
+		for j, gem in ipairs(group.gemList or {}) do gems[j] = gem end
+		s.groups[i] = { group = group, gems = gems, enabled = group.enabled, include = group.includeInFullDPS, main_active = group.mainActiveSkill, source = group.source, slot = group.slot }
+	end
+	local set = st.skillSets and st.skillSets[st.activeSkillSetId]
+	s.removed_list = set and set.removedSocketGroupList or nil
+	for key, group in pairs(s.removed_list or {}) do s.removed[key] = group end
+	return s
+end
+
+local function rank_restore_state(s)
+	local it, st, spec = build.itemsTab, build.skillsTab, build.spec
+	spec:RestoreUndoState(s.undo)
+	spec.attributeIndex = s.attribute_index
+	spec:BuildAllDependsAndPaths()
+	for name, slot in pairs(it.slots) do
+		local want = s.slots[name] or 0
+		if (slot.selItemId or 0) ~= want then slot:SetSelItemId(want) end
+	end
+	local added = {}
+	for id, item in pairs(it.items) do
+		if not s.items[id] then added[#added + 1] = item end
+	end
+	for _, item in ipairs(added) do it:DeleteItem(item, true) end
+	it:PopulateSlots()
+	-- The same group tables, in the same order, with the same gems: PoB2 takes a granted group out of the list (and sets
+	-- it aside) when its item leaves, and a change can add, remove or refill groups.
+	local list = st.socketGroupList
+	for i = #list, 1, -1 do list[i] = nil end
+	for i, g in ipairs(s.groups) do
+		local group = g.group
+		group.gemList = group.gemList or {}
+		for j = #group.gemList, 1, -1 do group.gemList[j] = nil end
+		for j, gem in ipairs(g.gems) do group.gemList[j] = gem end
+		group.enabled, group.includeInFullDPS, group.mainActiveSkill = g.enabled, g.include, g.main_active
+		group.source, group.slot = g.source, g.slot
+		list[i] = group
+	end
+	if s.removed_list then
+		for key in pairs(s.removed_list) do s.removed_list[key] = nil end
+		for key, group in pairs(s.removed) do s.removed_list[key] = group end
+	end
+	for _, g in ipairs(s.groups) do st:ProcessSocketGroup(g.group) end
+	build.mainSocketGroup = s.main
+	build.calcsTab.input.skill_number = s.calcs_skill
+	st.displayGroup = s.display
+	build.buildFlag = true
+	recalc()
+end
+
+-- First field whose number is not the one before the candidate (nil when every number came back).
+local function rank_mismatch(before, after)
+	for field, b in pairs(before) do
+		local a = after[field]
+		if type(b) == "number" then
+			if type(a) ~= "number" then return field, b, a end
+			if b ~= a and math.abs(a - b) > 1e-7 * math.max(1, math.abs(b)) then return field, b, a end
+		elseif type(a) == "number" then
+			return field, b, a
+		end
+	end
+	return nil
+end
+
+-- Passive points of the character: what PoB2's own progress estimate gives a character of this level
+-- (buildMode:EstimatePlayerProgress: level - 1, the quest points of the acts done by that level and the extra points
+-- of the build) against the points the tree spends. An estimate: PoB2 does not know which quests were done.
+local function rank_points()
+	local spec = build.spec
+	local used, asc_used, _, _, w1, w2, w3 = spec:CountAllocNodes()
+	w1, w2, w3 = w1 or 0, w2 or 0, w3 or 0
+	-- A weapon set point is spent once for a node in every set: only the most used set costs points.
+	local shared = (w1 + w2 + w3) - math.max(w1, w2, w3)
+	local extra = build.calcsTab.mainOutput and tonumber(build.calcsTab.mainOutput.ExtraPoints) or 0
+	local level = build.characterLevel or 1
+	local quest = progress_at(level).quest_points or 0
+	local total = (level - 1) + quest + extra
+	local spent = used - shared
+	return {
+		level = level, spent = spent, total_at_level = total, available = math.max(0, total - spent),
+		over = spent > total and (spent - total) or nil, quest_points = quest, extra_points = extra,
+		ascendancy_spent = asc_used or 0, basis = "pob2 progress estimate",
+	}
+end
+
+local function rank_node(node)
+	return { id = node.id, name = node.dn or node.name or "", type = node.type or "Normal", attribute = node.isAttribute and true or nil, ascendancy = node.ascendancyName or nil }
+end
+
+-- The nodes that lead from the allocated tree to `sources` through `allowed` (a set of nodes the reference has and the
+-- character does not), nearest first: breadth-first from the sources until an allocated node. Returns the nodes to
+-- allocate from the tree outwards (the sources last) and the allocated node the path leaves from, or nil.
+local function rank_route(sources, allowed)
+	local prev, queue, head = {}, {}, 1
+	for _, n in ipairs(sources) do
+		prev[n] = false
+		queue[#queue + 1] = n
+	end
+	while queue[head] do
+		local n = queue[head]
+		head = head + 1
+		for _, other in ipairs(n.linked or {}) do
+			if other.alloc then
+				local path, cur = {}, n
+				while cur do
+					path[#path + 1] = cur
+					cur = prev[cur] or nil
+				end
+				return path, other
+			end
+			if prev[other] == nil and allowed[other] then
+				prev[other] = n
+				queue[#queue + 1] = other
+			end
+		end
+	end
+	return nil
+end
+
+-- `nodes` (a set) ordered so that each one touches the allocated tree or a node before it; the ones that never do are
+-- left out (second return).
+local function rank_order(nodes)
+	local placed, out, left = {}, {}, 0
+	for _ in pairs(nodes) do left = left + 1 end
+	local progress = true
+	while left > 0 and progress do
+		progress = false
+		local ready = {}
+		for n in pairs(nodes) do
+			if not placed[n] then
+				for _, other in ipairs(n.linked or {}) do
+					if other.alloc or placed[other] then
+						ready[#ready + 1] = n
+						break
+					end
+				end
+			end
+		end
+		table.sort(ready, function(a, b) return a.id < b.id end)
+		for _, n in ipairs(ready) do
+			placed[n] = true
+			out[#out + 1] = n
+			left = left - 1
+			progress = true
+		end
+	end
+	local orphans = {}
+	for n in pairs(nodes) do
+		if not placed[n] then orphans[#orphans + 1] = n end
+	end
+	return out, orphans
+end
+
+-- Blocks of passives the reference has and the character does not: one per notable or keystone with the path to it
+-- through the reference's own nodes (PoB2's shortest path when the reference's nodes do not connect it), then the
+-- remaining small passives by connected group. `ascendancy` builds the blocks of the ascendancy tree instead.
+local function rank_blocks(want, skip, ascendancy)
+	local spec = build.spec
+	local missing, count = {}, 0
+	for id, node in pairs(want) do
+		local mine = ascendancy and node.ascendancyName == spec.curAscendClassName or (not ascendancy and not node.ascendancyName)
+		if mine and not node.alloc and not skip[id] and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "Mastery" then
+			missing[node] = true
+			count = count + 1
+		end
+	end
+	local blocks, covered = {}, {}
+	local targets = {}
+	for node in pairs(missing) do
+		if node.type == "Notable" or node.type == "Keystone" then targets[#targets + 1] = node end
+	end
+	table.sort(targets, function(a, b) return a.id < b.id end)
+	for _, target in ipairs(targets) do
+		local path, attach = rank_route({ target }, missing)
+		local block = { key = "passive:" .. target.id, kind = ascendancy and "ascendancy" or (target.type == "Keystone" and "keystone" or "notable"), target = target }
+		if path then
+			block.route, block.path, block.attach = "reference", path, attach
+		else
+			-- The reference reaches it another way (nodes this tree does not have, or a start the character lacks).
+			local nodes = allocation_nodes(spec, target)
+			if nodes and #nodes > 0 then
+				-- PoB2 lists a path from the node back to the tree: shown from the tree outwards, like the other route.
+				local outward = {}
+				for i = #nodes, 1, -1 do outward[#outward + 1] = nodes[i] end
+				nodes = outward
+				block.route, block.path, block.single = "shortest", nodes, true
+				block.off_reference = {}
+				for _, n in ipairs(nodes) do
+					if not missing[n] then block.off_reference[#block.off_reference + 1] = rank_node(n) end
+				end
+			else
+				block.unreachable = true
+			end
+		end
+		for _, n in ipairs(block.path or {}) do covered[n] = true end
+		blocks[#blocks + 1] = block
+	end
+	-- Small passives no notable's path covers, by connected group.
+	local seen = {}
+	local rest = {}
+	for node in pairs(missing) do
+		if not covered[node] then rest[#rest + 1] = node end
+	end
+	table.sort(rest, function(a, b) return a.id < b.id end)
+	for _, start in ipairs(rest) do
+		if not seen[start] then
+			local group, queue, head = {}, { start }, 1
+			seen[start] = true
+			while queue[head] do
+				local n = queue[head]
+				head = head + 1
+				group[#group + 1] = n
+				for _, other in ipairs(n.linked or {}) do
+					if missing[other] and not covered[other] and not seen[other] then
+						seen[other] = true
+						queue[#queue + 1] = other
+					end
+				end
+			end
+			table.sort(group, function(a, b) return a.id < b.id end)
+			local path, attach = rank_route(group, missing)
+			local block = { key = "passive:small:" .. group[1].id, kind = ascendancy and "ascendancy" or "small", target = group[1], members = group }
+			if path then
+				local set = {}
+				for _, n in ipairs(group) do set[n] = true end
+				for _, n in ipairs(path) do set[n] = true end
+				local ordered, orphans = rank_order(set)
+				block.route, block.path, block.attach = "reference", ordered, attach
+				if #orphans > 0 then block.unreachable = true end
+			else
+				block.unreachable = true
+			end
+			blocks[#blocks + 1] = block
+		end
+	end
+	return blocks, count
+end
+
+-- The order in which passives the character has and the reference does not would be given back: always a node nothing
+-- else hangs from, the one whose loss costs the objective the least by PoB2's calculator (the estimate only orders
+-- them; a block that needs refunds is measured with them, by the full calculation). The tree is put back before
+-- returning. `deps[node]` = the nodes that leave with it in the tree as it is.
+local function rank_refund_order(extras, max_n, objective, metric, deadline)
+	local spec = build.spec
+	local order, deps = {}, {}
+	if max_n <= 0 or not next(extras) then return order, deps end
+	for node in pairs(extras) do
+		local set = {}
+		for _, dep in ipairs(node.depends or {}) do set[dep] = true end
+		deps[node] = set
+	end
+	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+	local base = metrics_of(calcBase)
+	local use_full, skip_ehp = metric == "FullDPS", objective == "damage"
+	local state = spec:CreateUndoState()
+	local gone = {}
+	local ok, err = pcall(function()
+		for _ = 1, max_n do
+			if deadline() then break end
+			local best, best_score = nil, nil
+			for node in pairs(extras) do
+				if node.alloc and not gone[node] then
+					local hangs = false
+					for _, dep in ipairs(node.depends or {}) do
+						if dep ~= node and dep.alloc then
+							hangs = true
+							break
+						end
+					end
+					if not hangs then
+						local set = { [node] = true }
+						for n in pairs(gone) do set[n] = true end
+						local okc, out = pcall(calcFunc, { removeNodes = set }, use_full, nil, skip_ehp)
+						local score = okc and out and objective_score(objective, metric, base, metrics_of(out)) or -math.huge
+						if not best or score > best_score or (score == best_score and node.id < best.id) then best, best_score = node, score end
+					end
+				end
+			end
+			if not best then break end
+			spec:DeallocNode(best)
+			gone[best] = true
+			order[#order + 1] = best
+		end
+	end)
+	spec:RestoreUndoState(state)
+	spec:BuildAllDependsAndPaths()
+	if not ok then error(err, 0) end
+	return order, deps
+end
+
+-- Level the character needs for what the applied ops brought in: the item equipped and the gems put in a group.
+local function rank_level_requirement(rows)
+	local need = nil
+	local function take(v)
+		v = tonumber(v)
+		if v and (not need or v > need) then need = v end
+	end
+	for _, r in ipairs(rows) do
+		local d = r.detail
+		if r.status == "applied" and type(d) == "table" then
+			if r.op == "equip" then
+				local slot = build.itemsTab.slots[tostring(d.slot or "")]
+				local item = slot and slot.selItemId and build.itemsTab.items[slot.selItemId]
+				take(item and item.requirements and item.requirements.level)
+			elseif r.op == "set_gem" or r.op == "add_group" then
+				local names = {}
+				if d.added and d.added.name then names[d.added.name] = true end
+				if r.op == "add_group" then
+					for _, g in ipairs(d.gems or {}) do names[g.name] = true end
+				end
+				local group = build.skillsTab.socketGroupList[tonumber(d.group) or -1]
+				for _, gem in ipairs(group and group.gemList or {}) do
+					if names[gem_name(gem)] then take(gem.reqLevel) end
+				end
+			end
+		end
+	end
+	return need
+end
+
+-- params: candidates = { { key, ops } } (ops as apply_changes takes them), fields (metric fields to return),
+-- time_limit_ms, full_dps_marks, and passives = { nodes (the reference's allocated node ids), skip (ids left out),
+-- attributes ({ [id] = "str" | "dex" | "int" }, the reference's choice for an attribute node), objective, metric,
+-- max_blocks, max_refunds, max_ops }.
+function M.rank_changes(params)
+	local t0 = os.clock()
+	local limit_ms = tonumber(params.time_limit_ms) or 30000
+	local deadline = function() return elapsed_ms(t0) > limit_ms end
+	local fields = params.fields
+	local spec = build.spec
+	build.buildFlag = true
+	recalc()
+	local before = bridge_call("get_metrics", {}).raw
+	local out = { before = before, rows = {}, points = rank_points(), main_group = build.mainSocketGroup }
+
+	local candidates, blocks_at = {}, nil
+	for _, c in ipairs(params.candidates or {}) do candidates[#candidates + 1] = { key = tostring(c.key), ops = c.ops or {} } end
+
+	-- Passive blocks of the reference, planned on the character's tree.
+	local p = params.passives
+	if type(p) == "table" and type(p.nodes) == "table" then
+		local want, unknown, skip = {}, {}, {}
+		for _, id in ipairs(p.skip or {}) do skip[tonumber(id) or -1] = true end
+		for _, raw in ipairs(p.nodes) do
+			local id = tonumber(raw)
+			local node = id and spec.nodes[id]
+			if node then want[id] = node elseif id then unknown[#unknown + 1] = id end
+		end
+		local attributes = {}
+		for id, attr in pairs(p.attributes or {}) do attributes[tonumber(id) or -1] = tostring(attr) end
+		local max_ops = tonumber(p.max_ops) or 40
+		local max_blocks = tonumber(p.max_blocks) or 40
+		local max_refunds = tonumber(p.max_refunds) or 12
+		local objective, metric = tostring(p.objective or "balanced"), tostring(p.metric or "CombinedDPS")
+
+		local blocks, missing = rank_blocks(want, skip, false)
+		local asc_blocks, asc_missing, asc_other = {}, 0, 0
+		for _, node in pairs(want) do
+			if node.ascendancyName and node.type ~= "AscendClassStart" and not node.alloc and node.ascendancyName ~= spec.curAscendClassName then asc_other = asc_other + 1 end
+		end
+		if spec.curAscendClassName and spec.curAscendClassName ~= "None" then
+			asc_blocks, asc_missing = rank_blocks(want, skip, true)
+			for _, b in ipairs(asc_blocks) do blocks[#blocks + 1] = b end
+		end
+
+		-- Passives the character has and the reference does not: what a block may give back when points are short.
+		local extras, extra_count = {}, 0
+		local granted = build.calcsTab.mainEnv and build.calcsTab.mainEnv.grantedPassives or {}
+		for id, node in pairs(spec.allocNodes) do
+			if not want[id] and not node.ascendancyName and node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.isFreeAllocate == nil and not granted[id] then
+				extras[node] = true
+				extra_count = extra_count + 1
+			end
+		end
+		local available = out.points.available
+		local need = 0
+		for _, b in ipairs(blocks) do
+			if b.path and b.kind ~= "ascendancy" then need = math.max(need, #b.path - available) end
+		end
+		local order, deps = rank_refund_order(extras, math.min(need, max_refunds, extra_count), objective, metric, deadline)
+
+		table.sort(blocks, function(a, b)
+			local ca, cb = a.path and #a.path or math.huge, b.path and #b.path or math.huge
+			if ca ~= cb then return ca < cb end
+			return a.key < b.key
+		end)
+		local plan = { blocks = {}, missing = missing, ascendancy_missing = asc_missing, other_ascendancy = asc_other, extras = extra_count, unknown = unknown, tree_version = spec.treeVersion, refundable = #order, default_attribute_nodes = 0 }
+		local planned = 0
+		for _, b in ipairs(blocks) do
+			local row = { key = b.key, kind = b.kind, target = rank_node(b.target), route = b.route, off_reference = b.off_reference }
+			if b.members then
+				row.members = {}
+				for _, n in ipairs(b.members) do row.members[#row.members + 1] = rank_node(n) end
+			end
+			if b.unreachable or not b.path then
+				row.skipped = "NOT_CONNECTED"
+			else
+				row.cost = #b.path
+				row.path, row.includes = {}, {}
+				local in_path = {}
+				for _, n in ipairs(b.path) do
+					in_path[n] = true
+					row.path[#row.path + 1] = rank_node(n)
+					if n ~= b.target and (n.type == "Notable" or n.type == "Keystone") and not b.members then row.includes[#row.includes + 1] = rank_node(n) end
+				end
+				local ops, refunds = {}, {}
+				if b.kind ~= "ascendancy" and row.cost > available then
+					local short = row.cost - available
+					for _, node in ipairs(order) do
+						if #refunds >= short then break end
+						-- Never the node the path leaves from, nor one it hangs from.
+						if not (b.attach and deps[node] and deps[node][b.attach]) and not in_path[node] then
+							refunds[#refunds + 1] = node
+							ops[#ops + 1] = { op = "deallocate", node = node.id }
+						end
+					end
+					row.refunds = {}
+					for _, n in ipairs(refunds) do row.refunds[#row.refunds + 1] = rank_node(n) end
+					if #refunds < short then row.points_missing = short - #refunds end
+				end
+				if b.single then
+					ops[#ops + 1] = { op = "allocate", node = b.target.id, attribute = attributes[b.target.id] }
+				else
+					for _, n in ipairs(b.path) do
+						if n.isAttribute and not attributes[n.id] then plan.default_attribute_nodes = plan.default_attribute_nodes + 1 end
+						ops[#ops + 1] = { op = "allocate", node = n.id, attribute = attributes[n.id] }
+					end
+				end
+				row.ops = ops
+				if #ops > max_ops then
+					row.skipped = "BLOCK_TOO_LARGE"
+				elseif planned >= max_blocks then
+					row.skipped = "BLOCK_LIMIT"
+				else
+					planned = planned + 1
+					candidates[#candidates + 1] = { key = b.key, ops = ops }
+				end
+			end
+			plan.blocks[#plan.blocks + 1] = row
+		end
+		out.passive_plan = plan
+		blocks_at = #candidates - planned
+	end
+	-- The caller's candidates and the passive blocks take turns (each list keeps its own order): a run the time limit
+	-- cuts short has measured some of every kind, not all of one.
+	if blocks_at and blocks_at > 0 and #candidates > blocks_at then
+		local keyed = {}
+		local n_blocks = #candidates - blocks_at
+		for i, c in ipairs(candidates) do
+			local pos = i <= blocks_at and (i - 0.5) / blocks_at or (i - blocks_at - 0.25) / n_blocks
+			keyed[i] = { c = c, pos = pos, i = i }
+		end
+		table.sort(keyed, function(a, b)
+			if a.pos ~= b.pos then return a.pos < b.pos end
+			return a.i < b.i
+		end)
+		for i, k in ipairs(keyed) do candidates[i] = k.c end
+	end
+
+	-- Every candidate alone, on the same build.
+	local checks = 0
+	for index, c in ipairs(candidates) do
+		local row = { key = c.key }
+		if out.stopped then
+			row.status, row.reason = "not_measured", out.stopped
+		elseif deadline() then
+			out.stopped = "TIME_LIMIT"
+			row.status, row.reason = "not_measured", "TIME_LIMIT"
+		else
+			local c0 = os.clock()
+			local state = rank_take_state()
+			local ok, err = pcall(function()
+				local fd = { state = load_full_dps_marks(params.full_dps_marks), requested = {} }
+				local touched, rows, applied = {}, {}, 0
+				for i, op in ipairs(c.ops) do
+					local okop, status, reason, detail = pcall(lab_op, op, touched, fd)
+					if not okop then
+						local e = status
+						status, reason, detail = "failed", (type(e) == "table" and e.code) or "ENGINE_ERROR", { error = type(e) == "table" and e.message or tostring(e) }
+					end
+					if status == "applied" then applied = applied + 1 end
+					apply_full_dps_rule(fd.state)
+					rows[#rows + 1] = { index = i, op = op.op, status = status, reason = reason, detail = detail }
+				end
+				spec:BuildAllDependsAndPaths()
+				build.buildFlag = true
+				recalc()
+				row.ops, row.applied = rows, applied
+				row.after = pick(bridge_call("get_metrics", {}).raw, fields)
+				row.points_used = spec:CountAllocNodes()
+				row.points = rank_points()
+				row.main_group = build.mainSocketGroup
+				row.main_skill = group_brief(build.skillsTab.socketGroupList[build.mainSocketGroup] or {})
+				row.requires_level = rank_level_requirement(rows)
+				local unknown_gems = unrecognized_gems_in(build.skillsTab.socketGroupList)
+				if #unknown_gems > 0 then row.unrecognized_gems = unknown_gems end
+			end)
+			-- The build as it was, always: after a candidate that failed too. A failure here ends the call (the host
+			-- unloads the build either way).
+			rank_restore_state(state)
+			local field, b, a = rank_mismatch(before, bridge_call("get_metrics", {}).raw)
+			checks = checks + 1
+			if ok then
+				row.status = "measured"
+			else
+				row.status, row.reason = "failed", (type(err) == "table" and err.code) or "ENGINE_ERROR"
+				row.error = type(err) == "table" and err.message or tostring(err)
+			end
+			row.ms = math.floor(elapsed_ms(c0))
+			if field then
+				out.stopped = "RESTORE_MISMATCH"
+				out.mismatch = { after = c.key, index = index, field = field, before = b, now = a }
+			end
+		end
+		out.rows[#out.rows + 1] = row
+	end
+	out.restore_checks = checks
+	out.time_ms = math.floor(elapsed_ms(t0))
+	out.time_limit_ms = limit_ms
+	return out
+end
+
 -- ---- Build from scratch ---------------------------------------------------------------------------------------------
 local function class_list()
 	local out = {}
