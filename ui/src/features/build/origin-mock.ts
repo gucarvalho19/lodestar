@@ -105,7 +105,8 @@ function statFor(id: StatId, value: number, detail: string, maxRows: number): Or
   if (id === 'ehp') {
     return { ...head, available: true, sourced: false, sections: [{ kind: 'formula', lines: [`${fmt(value / 412)} (total average number of hits you can take)`, 'x 412 (total incoming damage)', `= ${fmt(value)}`] }] };
   }
-  if (id === 'crit_multiplier') return { ...head, available: false, reason: 'NO_BREAKDOWN', sourced: false, sections: [] };
+  // The simulated screen has no critical multiplier either: the number PoB2 gives no origin for, with no value.
+  if (id === 'crit_multiplier') return { ...head, value: null, available: false, reason: 'NO_BREAKDOWN', sourced: false, sections: [] };
   if (group === 'resist') {
     const uncapped = value >= 75 ? value + 16 : value;
     return {

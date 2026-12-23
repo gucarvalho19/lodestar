@@ -227,7 +227,9 @@ function kindText(t: T, row: Pick<OriginModRow, 'kind' | 'source_type'>): string
 function SectionHead({ section, fallback }: { section: OriginSection; fallback: string }) {
   const { t } = useI18n();
   const cell = section.row ? (section.column ? t('build.origin.cell', { row: section.row, column: section.column }) : section.row) : null;
-  const label = section.kind !== 'formula' && section.label ? section.label : fallback;
+  // PoB2 names its modifier tables "Player modifiers" / "Enemy modifiers": the screen says that in its own words.
+  const generic = section.kind === 'mods' && /^(player|enemy) modifiers$/i.test(section.label ?? '');
+  const label = section.kind !== 'formula' && section.label && !generic ? section.label : fallback;
   return (
     <div className="flex items-baseline justify-between gap-3">
       <h3 className="text-[0.8125rem] font-medium">
