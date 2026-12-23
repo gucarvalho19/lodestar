@@ -2657,6 +2657,17 @@ local function planner_unverified_lines(item)
 	return out, total
 end
 
+-- What the other Lodestar Lua files reuse (copilot_origin.lua, loaded after this one): one implementation of each rule.
+lodestar_copilot_shared = {
+	methods = M,
+	trim = trim,
+	custom_blocks_report = custom_blocks_report,
+	unverified_item_lines = planner_unverified_lines,
+	unrecognized_gems_in = unrecognized_gems_in,
+	live_gem_name = live_gem_name,
+	is_support_instance = is_support_instance,
+}
+
 function M.import_build_planner(params)
 	local file = type(params.file) == "table" and params.file or {}
 	newBuild()

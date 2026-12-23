@@ -16,7 +16,9 @@ import { ActivateButton, ExperimentButton } from './BuildActions';
 import { ItemsTab, SkillsTab, TreeTab } from './BuildLoadout';
 import { useBuildCommands } from './commands';
 import { engineText, issueText } from './engine-text';
+import { NotCalculatedBlock } from './NotCalculated';
 import { SimulationTab } from './SimulationTab';
+import { OriginHint, OriginMetric, OriginValue, StatOriginProvider } from './StatOrigin';
 import { usePobVersion } from './hooks';
 import { BuildAreaPage, JudgmentTag, SourceLine, ToolErrorState, WarningList } from './shared';
 import type { Defenses, DiagnoseBuild, Issue, ValidateBuild } from './types';
@@ -133,18 +135,20 @@ function NumbersTab({ buildId }: { buildId: string }) {
   const pct = { maximumFractionDigits: 1 } as const;
 
   return (
+    <StatOriginProvider buildId={buildId}>
     <div className="flex flex-col gap-6">
+      <OriginHint />
       <Section title={t('ui.summary.offense')} aside={calc.data?.main_skill ?? undefined}>
         <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
           {st ? (
             <>
-              <Metric className="bg-card p-4" size="lg" label={engineText(t, primary?.field ?? 'dps', t('cp.dps'))} value={primary?.value} unverified={primary?.unresolved || primary?.confidence === 'low'} />
-              <Metric className="bg-card p-4" label={engineText(t, 'TotalDPS')} value={st.offense.total_hit_dps} />
+              <OriginMetric stat="damage" className="bg-card p-4" size="lg" label={engineText(t, primary?.field ?? 'dps', t('cp.dps'))} value={primary?.value} unverified={primary?.unresolved || primary?.confidence === 'low'} />
+              <OriginMetric stat="damage" className="bg-card p-4" label={engineText(t, 'TotalDPS')} value={st.offense.total_hit_dps} />
               <Metric className="bg-card p-4" label={engineText(t, 'TotalDot')} value={st.offense.total_dot_dps} />
               <Metric className="bg-card p-4" label={engineText(t, 'AverageDamage')} value={st.offense.average_damage} />
-              <Metric className="bg-card p-4" label={engineText(t, 'Speed')} value={st.offense.uses_per_second} unit="/s" format={{ maximumFractionDigits: 2 }} />
-              <Metric className="bg-card p-4" label={engineText(t, 'CritChance')} value={st.offense.crit_chance_pct} unit="%" format={pct} />
-              <Metric className="bg-card p-4" label={engineText(t, 'CritMultiplier')} value={st.offense.crit_multiplier} unit="%" format={pct} />
+              <OriginMetric stat="speed" className="bg-card p-4" label={engineText(t, 'Speed')} value={st.offense.uses_per_second} unit="/s" format={{ maximumFractionDigits: 2 }} />
+              <OriginMetric stat="crit_chance" className="bg-card p-4" label={engineText(t, 'CritChance')} value={st.offense.crit_chance_pct} unit="%" format={pct} />
+              <OriginMetric stat="crit_multiplier" className="bg-card p-4" label={engineText(t, 'CritMultiplier')} value={st.offense.crit_multiplier} unit="%" format={pct} />
               <Metric className="bg-card p-4" label={engineText(t, 'MovementSpeedMod')} value={st.movement_speed_pct} unit="%" format={pct} />
             </>
           ) : (
@@ -186,7 +190,11 @@ function NumbersTab({ buildId }: { buildId: string }) {
                       return (
                         <tr key={el} className={cn('border-b last:border-0', low && 'bg-loss-soft')}>
                           <td className="px-3 py-2">{engineText(t, el)}</td>
-                          <td className={cn('px-3 py-2 text-right font-medium tabular-nums', low && 'text-loss')}>{fmtPct(locale, r?.value)}</td>
+                          <td className={cn('px-3 py-2 text-right font-medium tabular-nums', low && 'text-loss')}>
+                            <OriginValue stat={`${el}_resist`} label={engineText(t, el)}>
+                              {fmtPct(locale, r?.value)}
+                            </OriginValue>
+                          </td>
                           <td className="px-3 py-2 text-right text-muted-foreground tabular-nums">{fmtPct(locale, r?.cap)}</td>
                           <td className="px-3 py-2 text-right text-muted-foreground tabular-nums">{fmtPct(locale, r?.total_uncapped)}</td>
                           <td className={cn('px-3 py-2 text-right tabular-nums', low ? 'text-loss' : 'text-muted-foreground')}>{missing ? fmtNum(locale, missing) : '—'}</td>
@@ -215,11 +223,11 @@ function NumbersTab({ buildId }: { buildId: string }) {
 
           <Section title={t('ui.summary.defense')}>
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
-              <Metric className="bg-card p-4" label={t('cp.ehp')} value={d.ehp} />
-              <Metric className="bg-card p-4" label={t('cp.life')} value={d.pools.life} />
-              <Metric className="bg-card p-4" label={t('cp.es')} value={d.pools.energy_shield} />
-              <Metric className="bg-card p-4" label={engineText(t, 'Armour')} value={d.mitigation.armour} />
-              <Metric className="bg-card p-4" label={engineText(t, 'Evasion')} value={d.mitigation.evasion} />
+              <OriginMetric stat="ehp" className="bg-card p-4" label={t('cp.ehp')} value={d.ehp} />
+              <OriginMetric stat="life" className="bg-card p-4" label={t('cp.life')} value={d.pools.life} />
+              <OriginMetric stat="energy_shield" className="bg-card p-4" label={t('cp.es')} value={d.pools.energy_shield} />
+              <OriginMetric stat="armour" className="bg-card p-4" label={engineText(t, 'Armour')} value={d.mitigation.armour} />
+              <OriginMetric stat="evasion" className="bg-card p-4" label={engineText(t, 'Evasion')} value={d.mitigation.evasion} />
               <Metric className="bg-card p-4" label={engineText(t, 'BlockChance')} value={d.mitigation.block_chance_pct} unit="%" format={pct} />
               <Metric className="bg-card p-4" label={engineText(t, 'LifeRegenRecovery')} value={d.recovery.life_regen_per_second} unit="/s" format={pct} />
               <Metric className="bg-card p-4" label={t('build.esRegen')} value={d.recovery.es_regen_per_second} unit="/s" format={pct} />
@@ -250,7 +258,11 @@ function NumbersTab({ buildId }: { buildId: string }) {
                     return (
                       <tr key={key} className={cn('border-b last:border-0', over && 'bg-loss-soft')}>
                         <td className="px-3 py-2">{t(`cp.${key}`)}</td>
-                        <td className="px-3 py-2 text-right font-medium tabular-nums">{fmtNum(locale, total)}</td>
+                        <td className="px-3 py-2 text-right font-medium tabular-nums">
+                          <OriginValue stat={key} label={t(`cp.${key}`)}>
+                            {fmtNum(locale, total)}
+                          </OriginValue>
+                        </td>
                         <td className={cn('px-3 py-2 text-right tabular-nums', over ? 'text-loss' : 'text-muted-foreground')}>{fmtNum(locale, free)}</td>
                         <td className="px-3 py-2 text-right text-muted-foreground tabular-nums">{regen == null ? '—' : `${fmtNum(locale, regen, 1)}/s`}</td>
                       </tr>
@@ -286,7 +298,9 @@ function NumbersTab({ buildId }: { buildId: string }) {
           <SourceLine source={def.data?.source ?? calc.data?.source} asOf={def.data?.as_of ?? calc.data?.as_of} />
         </>
       )}
+      <NotCalculatedBlock buildId={buildId} />
     </div>
+    </StatOriginProvider>
   );
 }
 
