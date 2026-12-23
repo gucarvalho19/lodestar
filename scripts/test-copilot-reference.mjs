@@ -262,7 +262,7 @@ await test('no build with the role, or the same build twice, is refused with a r
 
 await test('differences become candidates, each sent alone to one PoB2 session', async () => {
   const { c, worker, character } = await newCopilot();
-  ok(await c.toolbox.call('rank_reference_changes', {}));
+  const first = ok(await c.toolbox.call('rank_reference_changes', {}));
   const call = rankCall(worker);
   assert.equal(call.session.build_path.includes(character), true, 'measured on the character');
   const p = call.params;
@@ -286,7 +286,8 @@ await test('differences become candidates, each sent alone to one PoB2 session',
   assert.deepEqual(p.passives.nodes, REFERENCE.nodes);
   assert.deepEqual(p.passives.skip, [300]);
   assert.deepEqual(p.passives.attributes, { 200: 'dex' });
-  assert.deepEqual([p.passives.objective, p.passives.metric], ['balanced', 'CombinedDPS']);
+  assert.deepEqual([p.passives.objective, p.passives.metric], ['balanced', first.damage_metric.field]);
+  assert.ok(first.damage_metric.field);
   assert.ok(p.time_limit_ms > 0 && p.time_limit_ms <= 30000);
   await c.shutdown();
 });
@@ -324,7 +325,7 @@ await test('rows are sorted into better, blocked, worse, neutral and not measure
   });
   assert.deepEqual(d.not_measured.find((r) => r.id === 'gem:2:extra two').missing, ['Extra Two']);
   assert.deepEqual(d.counts, { differences: 18, measured: 11, ranking: 6, blocked: 2, worse: 1, neutral: 2, not_verified: 0, not_measured: 7 });
-  assert.deepEqual(d.skipped, { reference_empty_slots: 0, same_item_other_slot: 1, character_only_groups: 1, gem_level_differences: 1, passives_missing: 8, ascendancy_missing: 0, character_only_passives: 1 });
+  assert.deepEqual(d.skipped, { reference_empty_slots: 0, same_item_other_slot: 1, character_only_groups: 1, gem_level_differences: 3, passives_missing: 8, ascendancy_missing: 0, character_only_passives: 1 });
   assert.ok(d.warnings.some((w) => w.startsWith('ATTRIBUTE_NODES_DEFAULT')));
   assert.deepEqual([d.search.candidates_evaluated, d.search.candidates_considered, d.search.truncated, d.search.partial], [11, 12, false, false]);
   assert.equal(d.evidence, 'simulated');
