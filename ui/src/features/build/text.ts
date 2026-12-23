@@ -2,6 +2,7 @@
 // Engine words, warnings and verdicts reuse the legacy `cp.*` keys (src/i18n/legacy, copied from the Angular UI).
 import { REFCHG_EN, REFCHG_PT } from './reference-changes-text.ts';
 import { AUDIT_EN, AUDIT_PT } from './audit-text.ts';
+import { ORIGIN_EN, ORIGIN_PT } from './origin-text.ts';
 
 export const PT: Record<string, string> = {
   ...AUDIT_PT,
@@ -663,6 +664,7 @@ export const PT: Record<string, string> = {
   'overview.ehp': 'Vida efetiva (EHP)',
   'overview.fullDpsHint': 'DPS completo: o dano por segundo das habilidades que o PoB2 soma, não só o da principal.',
   'overview.emptyOther': 'Ou comece sem importar:',
+  ...ORIGIN_PT,
 };
 
 export const EN: Record<string, string> = {
@@ -1314,4 +1316,5 @@ export const EN: Record<string, string> = {
   'overview.ehp': 'Effective hit pool (EHP)',
   'overview.fullDpsHint': 'Full DPS: the damage per second of the skills PoB2 adds up, not only the main one.',
   'overview.emptyOther': 'Or start without importing:',
+  ...ORIGIN_EN,
 };

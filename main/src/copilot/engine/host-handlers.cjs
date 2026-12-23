@@ -16,6 +16,7 @@ const path = require('node:path');
 const { PobError } = require('../../pob/lua-host.cjs');
 
 const COPILOT_LUA = path.join(__dirname, '..', '..', 'pob', 'lua', 'copilot_bridge.lua');
+const COPILOT_LUA_EXTRA = ['copilot_origin.lua'];
 
 // Inherited bridge.lua methods the copilot may call: read-only, or transactional with their own restore.
 const BRIDGE_ALLOW = new Set([
@@ -89,6 +90,8 @@ function ensureCopilotLua(host) {
   if (!host._copilotLoaded) {
     if (!fs.existsSync(COPILOT_LUA)) throw new PobError('COPILOT_LUA_MISSING', `copilot_bridge.lua not found at ${COPILOT_LUA}`);
     host._withProgramCwd(() => host._loadFileBuffer(COPILOT_LUA, 'copilot_bridge.lua'));
+    // Files that add methods to copilot_bridge.lua's table (they read lodestar_copilot_shared).
+    for (const name of COPILOT_LUA_EXTRA) host._withProgramCwd(() => host._loadFileBuffer(path.join(path.dirname(COPILOT_LUA), name), name));
     host._copilotLoaded = true;
   }
 }

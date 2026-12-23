@@ -239,6 +239,7 @@ function createTools() {
       ),
       handler: (args, ctx) => saveBuildPlannerFile(ctx, args),
     },
+    ...require('./plan-origin.cjs').createTools(),
   ];
 }
 

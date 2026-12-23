@@ -623,6 +623,62 @@ e pôr de volta. A build salva nunca muda; o host descarrega a build da sessão 
 - **Testes:** `npm run test:copilot-audit` (motor falso) e `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-audit-engine`
   (Deadeye e Titan no PoB2 real; §8).
 
+### 4.12 Não calculado e de onde vem cada número
+
+Decisão, prova e limites em `docs/decisoes.md` D45. Duas ferramentas do grupo `plan` (`tools/plan-origin.cjs`), só
+de leitura: nenhuma grava na build nem muda o estado do PoB2.
+
+- **`list_not_calculated`** (`optimize/not-calculated.cjs`, `M.not_calculated` em `pob/lua/copilot_origin.lua`):
+  uma lista do que os números da build não incluem, do jeito que o próprio PoB2 marca. Cada entrada tem `kind`
+  (`item`, `jewel`, `flask`, `charm`, `gem`, `skill_group`, `passive`, `quest_rewards`, `custom_modifier`), `code`,
+  `severity`, onde está (`slot`, `node`, `group`/`gem_index`, `block`) e o motivo (`reason`). Três graus:
+  - `missing`, fora por inteiro: item que o arquivo da build equipa e o PoB2 não carregou (`ITEM_NOT_LOADED`; o PoB2
+    descarta item de base que não conhece e esvazia o slot, então só a comparação com o XML da revisão acha o caso),
+    gema que o PoB2 não conhece (`UNKNOWN_GEM`, junto com `unrecognized_gems` do snapshot, sem repetir), grupo que o
+    PoB2 não manteve (`GROUP_NOT_LOADED`, de `skill_groups.unloaded`) e recompensas de quest de build antiga
+    (`QUEST_REWARDS_NOT_ALLOCATED`, §4.6). É o mais grave e vem primeiro, com o aviso `NOT_CALCULATED_MISSING`.
+  - `line`, uma linha não lida: de item, joia, frasco ou charm contado (`ITEM_LINE_NOT_READ`, a mesma leitura do
+    relatório do planejador, D39), de passiva alocada (`PASSIVE_LINE_NOT_READ`) e de Custom Modifiers
+    (`CUSTOM_MODIFIER_NOT_READ`, a mesma leitura dos cenários, D35). `PARTLY_RECOGNIZED` traz em `unparsed` a parte
+    não lida: o PoB2 deixa a linha inteira de fora nesse caso (`Item.lua` e `PassiveTree.lua` só usam a linha sem
+    `extra`).
+  - `inactive`, na build mas fora do cálculo pelo estado dela: frasco ou charm não ativo, gema ou grupo desligado,
+    suporte que não se aplica a nenhuma skill do grupo ou foi substituído, joia em encaixe não alocado, item da outra
+    arma (`OTHER_WEAPON_SET`), bloco de Custom Modifiers desligado. Se o item foi contado é lido do ambiente do
+    cálculo (`env.player.itemList`, `env.flasks`, `env.charms`), não suposto pelo slot.
+  - `complete` é sempre `false` e `not_covered` diz o que a conferência não vê: linha lida que não tem efeito no
+    cálculo, modificador que espera uma opção da Configuração, mecânica de skill que o PoB2 não simula, mudança do
+    jogo depois do PoB2 e, em build do planejador, o que ficou em `left_out` na importação (D39; não é guardado com a
+    build). `checked` diz quanto foi conferido (itens, linhas, passivas, gemas, blocos, `file_compared`).
+- **`explain_stat`** (`optimize/explain-stat.cjs`, `M.explain_stat`): para `damage`, `speed`, `crit_chance`,
+  `crit_multiplier`, `life`, `energy_shield`, `mana`, `spirit`, `ehp`, `armour`, `evasion` e as quatro resistências
+  (até 6 por chamada), a decomposição que o próprio PoB2 mostra ao passar o mouse no número da barra lateral
+  (`Build:GetStatBreakdownKey`/`GetSidebarBreakdown`), passada pelo controle de decomposição dele
+  (`CalcBreakdownControl:SetBreakdownData`), como a janela do PoB2 faz. Nenhuma fórmula é refeita aqui. O controle é
+  um objeto de tela: volta ao estado de repouso depois de cada número, também em erro.
+  - Seções: `formula` (as linhas do PoB2: base, increased, more, total), `mods` (os modificadores de um tipo, cada um
+    com `kind` da fonte, `item`, `passive`, `gem`, `base`, `config`, `custom`, `quest` ou `other` com a palavra do
+    PoB2 em `source_type`, o slot ou o nó, `type` `BASE`/`INC`/`MORE`/`OVERRIDE`/`FLAG` e o valor) e `table` (outras
+    tabelas do PoB2, como slots e tipos de dano).
+  - `totals` de cada tabela `mods`: o total do PoB2 por tipo de modificador, pelo mesmo agregado que o cálculo usa
+    (`ModStore:Sum` e `More` com a configuração da skill que o controle usou), ao lado das linhas somadas (`listed`;
+    produto para `MORE`) e `matches`. `by_kind` é a mesma soma por tipo de fonte. Não se usa o detalhamento por fonte
+    da dica do PoB2: ele arquiva algumas linhas sob outra fonte e as partes não fecham com o total.
+  - `damage` é o `TotalDPS` da skill principal, com a caixa "Skill Hit Damage" da aba Calcs (`HitDamage`); `summary`
+    traz a coluna de todos os tipos, `detail: 'full'` acrescenta as colunas por tipo, o lado do inimigo e as conversões.
+    Quando o dano de destaque da build é outro campo (DPS combinado, de lacaio), `screen_damage` e o aviso
+    `DAMAGE_FIELD` dizem qual. `crit_multiplier` usa a linha "Crit Multiplier" da caixa `Crit`.
+  - Onde o PoB2 não dá a origem, a ferramenta diz: `sourced: false` quando há só a fórmula (o `ehp` é assim: o PoB2
+    não lista fontes do EHP), `available: false` com `reason` (`NO_SIDEBAR_ROW`, `NO_BREAKDOWN`, `BREAKDOWN_FAILED`,
+    `POB_VERSION`) quando não há nada. `max_rows` corta linhas (`rows_more`), nunca os totais.
+- **Tela** (aba Números, `ui/src/features/build/`): `NotCalculated.tsx` é o bloco "Não calculado" (fora por
+  inteiro em tom de aviso, linhas não lidas no cinza tracejado do "não verificado", o que a build desligou fechado até
+  pedir); `StatOrigin.tsx` faz cada número explicável virar botão (lupa nos cartões, sublinhado pontilhado nas
+  tabelas; Tab e Enter abrem) que abre uma gaveta com a origem. Textos em `origin-text.ts`, tipos em
+  `origin-types.ts`, backend simulado em `origin-mock.ts`. Sem a ferramenta no backend, a tela fica como antes.
+- **Tempo** com o PoB2 0.26.0 na fixture `ranger-deadeye`, build já carregada: `list_not_calculated` ~10 ms,
+  `explain_stat` 2 a 4 ms por número e ~16 ms para `damage`.
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
@@ -704,6 +760,8 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `npm run test:copilot-scale` e `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scale-engine` | 12 casos com motor falso e 8 no PoB2 real da tabela de escala (§4.9, D42): lista de atributos por build, linhas do jogador, esquema, tabela por meta e por unidade, resistências à parte, objetivo só de dano, linha não verificada, limite de tempo, avisos e cenário; no PoB2, Deadeye e Stormweaver dentro do tempo, cada quantidade confirmada pela última medição, ganhos iguais ao "e se" do laboratório, cenário sem mudar a configuração salva, erro no meio da busca e a build igual ao fim |
 | `npm run test:copilot-reference` | 14 casos do `rank_reference_changes` (§4.10) com o PoB2 simulado e builds inventadas: o que vira candidato e vai à sessão, as listas (melhora, bloqueada, piora, neutra, não medida), objetivo, `changes` que o laboratório resolve, `kinds`, tempo esgotado, volta ao carregamento por candidato, etapas, referência do planejador, outra classe e outra árvore, nada gravado |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-reference-engine` | 7 casos no PoB2 real com a Deadeye como referência e o personagem tirado dela pelo laboratório: toda diferença vira linha, blocos com custo e devolução, a linha da sessão igual ao `apply_build_changes` sozinho, objetivo, nada gravado, referência de outra classe; imprime os tempos |
+| `npm run test:copilot-origin` | 8 casos de `list_not_calculated` e `explain_stat` com motor falso (D45): grupo e leitura só, leitura do XML por slot e encaixe, ordem e graus, grupos fora e recompensas de quest, cortes sem mexer nos totais, sem origem, linhas que não fecham, PoB2 antigo, argumentos |
+| `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-origin-engine` | 8 casos no PoB2 real (D45): Deadeye, Minions e uma Deadeye com elmo de base inventada, linha de Custom Modifiers inventada e suporte inventado; toda tabela de modificadores fecha com o total do PoB2 em todos os números; vida, mana, espírito e resistências chegam ao número da build pelas partes; dano por fonte e por tipo; EHP só com fórmula; nada muda no PoB2 nem nas revisões |
 | `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas um da numeração dos grupos, um do pareamento de grupos entre revisões, um da mesma gema no mesmo grupo (a regra e `resolveRecordedOps` com grupos inventados) e oito do arquivo do planejador do jogo (§4.7, com arquivos `.build` inventados e o `.zip` montado no teste: leitor, limites do `.zip`, relatório, estágios como revisões com o PoB2 simulado, recusas com `reason`, `import_build` e `list_build_stages`, a frase do Mobalytics sem PoB; 54 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.

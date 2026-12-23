@@ -2693,3 +2693,54 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Desconhecido (não testado):** builds com joias que mudam o início da árvore ou permitem passivas sem conexão. A
   `gear_slots` marca essas joias (`changes_tree`), mas a resposta ainda não usa a marca; se a árvore não voltar igual,
   a conferência final (`restored`) recusa a medição. Nenhuma fixture tem uma joia assim.
+
+## D45: O que os números não incluem ("não calculado") e de onde vem cada número, pela decomposição do próprio PoB2 (feita na branch `gucarvalho19/analise-origem-numeros`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Pedido do dono:** uma das seis melhorias aprovadas, inspiradas só na ideia de telas de outra ferramenta (nada
+  dela foi aberto nem copiado). (A) uma lista única do que os números da build não incluem, com o que é, onde está e
+  por quê, e o item que o PoB2 não carregou em destaque. (B) para cada número da aba Números, as contribuições por
+  fonte, tiradas do que o PoB2 já tem, com os valores fechando com o total dele nos casos somáveis.
+- **Prova curta em Lua (observado, PoB2 0.26.0 na pasta do dono, fixtures `ranger-deadeye` e `witch-minions`):**
+  - Sem interface, o PoB2 já tem tudo o que a barra lateral mostra ao passar o mouse num número:
+    `Build:GetStatBreakdownKey` e `Build:GetSidebarBreakdown` dão as células da aba Calcs de cada número, e o
+    controle de decomposição (`build.controls.breakdown`, `CalcBreakdownControl`) transforma cada célula nas seções
+    que a janela desenha: as linhas de texto do `breakdown` (base, increased, more, total) e a tabela de modificadores
+    de `modDB:Tabulate`, cada linha com o modificador, o `source` (`Item:<id>:<nome>`, `Tree:<nó>`, `Skill:...`,
+    `Base`, `Config`, `Quest`...) e o valor avaliado. O controle é um objeto de tela; a ponte o devolve ao repouso
+    depois de cada número, também em erro.
+  - O detalhamento por fonte que a dica do PoB2 usa (`Combine` filtrado por tipo de fonte) não fecha com o total em
+    alguns casos: arquiva linhas sob outra fonte. Por isso as somas por fonte (`by_kind`) são feitas das próprias
+    linhas que o PoB2 listou, e o total ao lado vem do agregado que o cálculo usa (`ModStore:Sum` e `More`).
+  - O EHP só tem fórmula (o PoB2 não lista fontes dele). O multiplicador de crítico não tem linha de barra lateral com
+    fontes; vem da linha "Crit Multiplier" da caixa `Crit` da aba Calcs. O dano é o `TotalDPS` da skill principal, com
+    a caixa "Skill Hit Damage" (`HitDamage`).
+  - Para (A): o PoB2 marca linha de item não lida (`modLine.extra` ou sem `modList`; `Item.lua` deixa de fora a linha
+    inteira quando há `extra`), linha de passiva não lida (`mod.list`/`mod.extra`, mesma regra em `PassiveTree.lua`)
+    e o que o cálculo manteve (`env.player.itemList`, `env.flasks`, `env.charms`, `env.weaponSet`). Item de base que
+    ele não conhece é descartado na carga e o slot fica vazio: só a comparação com o XML da revisão acha esse caso.
+- **Decisão:**
+  1. `list_not_calculated` e `explain_stat` no grupo `plan` (`tools/plan-origin.cjs`), só de leitura; Lua novo em
+     `pob/lua/copilot_origin.lua`, carregado depois do `copilot_bridge.lua` e reaproveitando dele, por
+     `lodestar_copilot_shared`, a leitura de linhas não lidas do relatório do planejador (D39), o relatório de Custom
+     Modifiers dos cenários (D35) e as gemas não reconhecidas. Do snapshot vêm `unrecognized_gems`, os grupos que o
+     PoB2 não manteve e as recompensas de quest (D36). Nada é duplicado.
+  2. Três graus: `missing` (fora por inteiro, primeiro e com aviso), `line` (uma linha não lida) e `inactive` (fora
+     pelo estado da build). `complete` é sempre `false` e `not_covered` diz o que a conferência não vê, porque uma
+     linha que o PoB2 leu pode mesmo assim não ter efeito.
+  3. `explain_stat` não refaz fórmula: devolve as seções do PoB2, separa `BASE`, `INC`, `MORE`, `OVERRIDE` e `FLAG`
+     como ele, e põe ao lado de cada tabela o total do PoB2 e `matches`. Onde o PoB2 não dá origem, `sourced: false`
+     ou `available: false` com o motivo; a tela e o agente dizem isso e não completam.
+  4. Tela na aba Números: bloco "Não calculado" e cada número explicável como botão (teclado: Tab e Enter) que abre
+     uma gaveta com a origem. Textos pela tela, em pt-BR e en (D21).
+- **Prova automatizada:** `test:copilot-origin-engine` confere, no PoB2 real, que toda tabela de modificadores de
+  todos os 15 números fecha com o total do PoB2 (mais de 60 tabelas na Deadeye); que vida e mana são base × increased
+  × more dos totais e dão o número da build; que espírito é a soma; que cada resistência é a soma das tabelas `BASE`
+  menos o que passa do teto; que um elmo com base inventada sai como `ITEM_NOT_LOADED` (e a build tem mesmo menos
+  escudo); e que nada muda no PoB2 nem nas revisões. `test:copilot-origin` cobre o resto com motor falso.
+- **Números cobertos e de fora:** dano da skill principal (hit DPS), velocidade, chance e multiplicador de crítico,
+  vida, escudo, mana, espírito, EHP (só fórmula), armadura, evasão e as quatro resistências. Ficam sem origem na tela:
+  DPS contínuo, dano médio, velocidade de movimento, bloqueio, regenerações e golpe máximo por tipo. O "DPS combinado"
+  abre a origem do hit DPS e diz que o destaque é outro campo.
+- **Desconhecido:** se a decomposição muda de forma no PoB2 0.27.0 (testado só na 0.26.0; a ferramenta devolve
+  `POB_VERSION` se o controle ou as funções sumirem). Em build do planejador, o que ficou em `left_out` na importação
+  não é guardado com a build e não entra na lista (vai em `not_covered`).
