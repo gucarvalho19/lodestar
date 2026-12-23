@@ -75,6 +75,7 @@ const BUILDS: MockBuild[] = [
         total_hit_dps: 451_200.1,
         uses_per_second: 6.82,
         crit_chance_pct: 41.3,
+        crit_multiplier: 2.85,
       },
       defense: {
         life: 3_940,
@@ -138,6 +139,7 @@ const BUILDS: MockBuild[] = [
         total_hit_dps: 126_904,
         uses_per_second: 1.94,
         crit_chance_pct: 12.5,
+        crit_multiplier: 2,
       },
       defense: {
         life: 5_210,
@@ -194,6 +196,7 @@ const BUILDS: MockBuild[] = [
         total_hit_dps: 3_214.6,
         uses_per_second: 2.4,
         crit_chance_pct: 9.1,
+        crit_multiplier: 2,
       },
       defense: {
         life: 820,

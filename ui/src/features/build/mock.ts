@@ -474,6 +474,7 @@ const TOOLS: Record<string, MockTool> = {
           { field: 'Life', label: 'Life', before: 3_940, after: 3_940 - sign * 62, abs: -sign * 62, pct: -sign * 1.57, direction: sign > 0 ? 'worse' : 'better' },
           { field: 'Speed', label: 'Speed', before: 6.82, after: 6.82, abs: 0, pct: 0, direction: 'neutral' },
           { field: 'CritChance', label: 'Crit chance', before: 41.3, after: 41.3 + sign * 2.4, abs: sign * 2.4, pct: null, direction: sign > 0 ? 'better' : 'worse' },
+          { field: 'CritMultiplier', label: 'Crit multiplier', before: 2.85, after: 2.85 + sign * 0.12, abs: sign * 0.12, pct: sign * 4.21, direction: sign > 0 ? 'better' : 'worse' },
         ],
         resists: [
           { key: 'fire', cur: 75, cand: 75, cap: 75, state: 'AT_CAP' },

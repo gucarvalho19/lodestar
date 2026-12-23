@@ -162,6 +162,8 @@ export interface CalcStats extends Sourced {
       total_hit_dps: number | null;
       uses_per_second: number | null;
       crit_chance_pct: number | null;
+      /** The factor PoB2 gives (2.85), not a percentage: write it with `shownValue`. */
+      crit_multiplier?: number | null;
     };
     defense: {
       life: number | null;

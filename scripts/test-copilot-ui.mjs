@@ -28,7 +28,8 @@ const { markdown, inline } = await import('../ui/src/features/agent/markdown-par
 const { externalUrl, resultSummary, sourceName, errorText, counted, when } = await import('../ui/src/features/agent/summary.ts');
 const { turnView } = await import('../ui/src/features/agent/segments.ts');
 const { turnEndWaiter, isTurnEnd } = await import('../ui/src/features/agent/turn-end.ts');
-const { warningText, issueText, toolErrorText } = await import('../ui/src/features/build/engine-text.ts');
+const { warningText, issueText, toolErrorText, isPercentField } = await import('../ui/src/features/build/engine-text.ts');
+const { shownValue } = await import('../ui/src/lib/engine-text.ts');
 const { formatNumber } = await import('../ui/src/lib/format.ts');
 
 assert.deepEqual(
@@ -209,6 +210,17 @@ assert.equal(
 );
 assert.match(warningText(en.t, en.locale, "DIFFERENT_MAIN_SKILL: 'Frost Bomb' vs 'Arc' (DPS not directly comparable)"), /^The main skills are different \(Frost Bomb on the first, Arc on the second\)/);
 assert.equal(issueText(pt.t, pt.locale, { code: 'OTHER', message: 'original' }), 'original');
+// The critical multiplier comes from PoB2 as a factor and is written as a percentage, as PoB2's own sidebar does.
+// Every screen formats it with these two, so the number of the card is the number of the before and after tables.
+{
+  assert.ok(Math.abs(shownValue('CritMultiplier', 8.99) - 899) < 1e-9);
+  assert.equal(shownValue('CritMultiplier', 0), 0);
+  assert.equal(shownValue('CritMultiplier', null), null);
+  assert.equal(isPercentField('CritMultiplier'), true);
+  // Already in its unit: PoB2 gives 71.06 for a 71.06% crit chance, and 75 for a 75% resistance.
+  for (const field of ['CritChance', 'FireResist', 'TotalDPS', 'MovementSpeedMod']) assert.equal(shownValue(field, 71.06), 71.06);
+  assert.equal(isPercentField('TotalDPS'), false);
+}
 // Import refusals (D39, D21): the backend sends a reason and fields, and the screen writes the sentence in the player's
 // language. It says what the app accepts, and no sentence names a screen or a product name the app no longer has.
 {

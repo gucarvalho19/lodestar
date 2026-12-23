@@ -11,6 +11,17 @@ export function engineWord(t: T, word: string): string {
   return text === key ? word : text;
 }
 
+/** PoB2 gives these as a factor (8.99) and writes them as a percentage (899%, `pc = true` in its BuildDisplayStats.lua). */
+export function isFactorField(field: string): boolean {
+  return field === 'CritMultiplier';
+}
+
+/** The number of a PoB2 field in the unit the screen writes it in: only the unit changes, never the measure. */
+export function shownValue(field: string, value: number | null | undefined): number | null {
+  if (value == null) return null;
+  return isFactorField(field) ? value * 100 : value;
+}
+
 export function splitWarning(value: string): { code: string; detail: string } {
   const [code = '', ...rest] = value.split(': ');
   return { code, detail: rest.join(': ') };
