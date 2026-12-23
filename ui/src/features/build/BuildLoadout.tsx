@@ -10,6 +10,8 @@ import type { BuildSummary } from '@/lib/tool-types';
 import { cn } from '@/lib/utils';
 import { notLoadedText, slotText, versionLabel } from './engine-text';
 import { usePobVersion } from './hooks';
+import { GearAudit } from './GearAudit';
+import { PassiveAudit } from './PassiveAudit';
 import { EmptyBox, SourceLine, ToolErrorState, WarningList } from './shared';
 import type { ListItems, ListSkills, SkillGem } from './types';
 
@@ -155,6 +157,7 @@ export function ItemsTab({ buildId }: { buildId: string }) {
       {d.empty_main_slots.length > 0 && <p className="text-xs text-muted-foreground">{t('ui.summary.emptySlots', { list: d.empty_main_slots.map((s) => slotText(t, s)).join(', ') })}</p>}
       <WarningList warnings={d.warnings ?? []} />
       <SourceLine source={d.source} asOf={d.as_of} />
+      <GearAudit buildId={buildId} />
     </div>
   );
 }
@@ -194,6 +197,7 @@ export function TreeTab({ buildId }: { buildId: string }) {
         {chips(tree.notables)}
       </Section>
       <SourceLine source={q.data.source} asOf={q.data.as_of} extra={tree.version ? t('build.tree.version', { v: tree.version.replace('_', '.') }) : undefined} />
+      <PassiveAudit buildId={buildId} />
     </div>
   );
 }

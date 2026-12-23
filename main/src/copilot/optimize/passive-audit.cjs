@@ -183,6 +183,8 @@ async function auditPassives(ctx, args = {}) {
 
   const t0 = Date.now();
   const out = (await engine.lua('passive_audit', { metric: primary.field, objective, fields, time_limit_ms: limitMs, max_units: args.max_units ?? DEFAULTS.maxUnits }, where)).result || {};
+  // The audit's own time: the trade below has its own search report.
+  const auditMs = Date.now() - t0;
   if (out.restored === false) throw new CopilotError(CODES.ENGINE_ERROR, 'PoB2 did not come back to the same numbers after the passives were put back; the measurement was discarded.', { engine_code: 'RESTORE_FAILED', stop_reason: out.stop_reason || null });
   const before = out.before || {};
   const calcSet = out.weapon_set ?? null;
@@ -253,7 +255,7 @@ async function auditPassives(ctx, args = {}) {
         considered: out.units_found ?? all.length,
         truncated: !!out.truncated,
         stopReason: out.stop_reason || null,
-        timeMs: Date.now() - t0,
+        timeMs: auditMs,
         timeLimitMs: limitMs,
         extra: { engine_time_ms: Math.round(out.time_ms || 0), restored: out.restored !== false, numbers: 'every loss is a full PoB2 measurement of the build without that one unit; no estimate is shown' },
       }),

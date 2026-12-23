@@ -131,6 +131,8 @@ await run('estimate_budget_options', {
 // progression plan and the game planner export. The .build is written to a folder inside the throwaway data folder.
 await run('diagnose_build', {});
 await run('suggest_passives', { points: 3 });
+await run('audit_gear', {});
+await run('audit_passives', { top: 5 });
 await run('optimize_supports', { build: ids.titan, top: 5 });
 await run('rank_upgrade_candidates', {
   items: [
