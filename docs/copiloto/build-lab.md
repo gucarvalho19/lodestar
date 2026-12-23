@@ -484,6 +484,49 @@ Decisão, prova e limites em `docs/decisoes.md` D40.
 - **Backend simulado:** `npm run ui:dev` com `?firstrun` começa sem build nenhuma; a importação por papel devolve
   uma build inventada por papel, e `set_build_role` guarda o papel em memória.
 
+### 4.9 Escala: quanto de cada atributo dá +10%
+
+Decisão, prova e limites em `docs/decisoes.md` D42.
+
+- **O que responde.** "O que mais ajuda esta build": para cada atributo, quanto dele dá +10% de dano e quanto dá +10%
+  de defesa (EHP), e o que uma quantidade comum dele dá (`per_unit`: mais ou menos um modificador de item ou um passivo
+  pequeno, a mesma para toda build). Ferramenta `scale_stats` (grupo `plan`; definição em `tools/plan-scale.cjs`,
+  trabalho em `optimize/scale.cjs` e `copilot_bridge.lua` `scale_profile`/`scale_search`). Nada grava na build.
+- **Atributo = linha de modificador.** Cada atributo é uma linha em inglês com `{n}` no lugar da quantidade, escrita na
+  caixa Custom Modifiers do PoB2 (a mesma leitura dos modificadores hipotéticos, §9.1). Linha que o PoB2 não lê inteira
+  sai `unsupported` ("não verificado") e não é medida. A lista depende da build (`scale_profile` lê as flags da skill
+  principal e das que contam no Full DPS): ataque ou magia, projétil ou corpo a corpo, lacaios, os tipos de dano,
+  crítico, e porcentagem de ES, evasão, armadura e bloqueio só quando a build tem algum. `lines` acrescenta linhas do
+  jogador (até 8; `only_lines` mede só elas).
+- **A quantidade é medida.** Para cada atributo: uma medição da quantidade comum; depois, para dano e para defesa
+  separados, passos medidos (secante até passar da meta, depois interpolação e bisseção dentro do intervalo) até a
+  menor quantidade inteira que chega à meta, e uma última medição completa dessa quantidade, que é a informada
+  (`reached`; `not_enough` é a maior quantidade medida que não chegou). Não há regra de três: tetos e crítico em 100%
+  aparecem como saltos e platôs. Sem chegar à meta até `max_amount`: `scales_little`, com o melhor ganho medido
+  (`best`) e o da quantidade máxima (`at_most`; `capped` quando parou de ajudar). Sem mexer no número: `no_effect`,
+  listado à parte. O tempo acabou no meio: `not_reached` ou `skipped`, com `search.truncated` e o aviso
+  `PARTIAL_RESULT`.
+- **Uma sessão só.** Toda a busca roda numa chamada de Lua na sessão já carregada (`scale_search`): um bloco próprio na
+  Configuração recebe a linha, a lista de modificadores da Configuração é refeita e a calculadora do PoB2 mede. O bloco
+  sai e a lista é refeita ao terminar, com erro ou sem; uma medição final sem linha nenhuma confere que os números
+  voltaram aos da base (senão, `BASELINE_DRIFT`). Limite de tempo `time_limit_s` (padrão 20 s, máximo 60).
+- **Resistências à parte.** `resistances.rows` traz, por elemento, o valor, o teto, o que passa do teto e o que falta;
+  para cada uma abaixo do teto, o EHP medido com a diferença fechada (`closing`) e o golpe máximo daquele elemento; e,
+  com duas ou mais elementais abaixo, as elementais fechadas juntas (`all_elemental`).
+- **Contra quem.** Mede com a configuração de simulação da build ou com `scenario` (o mesmo das ferramentas do
+  laboratório, sem gravar a configuração); `assumptions` traz o inimigo e a tela mostra.
+- **Ordem.** `order.damage` e `order.defense` listam os atributos que mexem naquele número pelo ganho da quantidade
+  comum. A quantidade comum é escolha do app, então a ordem é ajuda de leitura, não medição própria.
+- **Tela:** aba **Escala** da página Build (`ui/src/features/build/ScaleTab.tsx`). A medição começa ao abrir a aba,
+  com o tempo correndo; Dano/Defesa e "Para +10%"/"Por unidade" só trocam a leitura, sem medir de novo. Resultado
+  parcial traz "Medir com 60 s". "Perguntar ao agente" manda a pergunta para o chat com a build. Os textos são da tela
+  (D21); os números, todos do backend.
+- **Backend simulado:** `npm run ui:dev` mostra uma tabela inventada (`scale-mock.ts`); builds diferentes mostram o
+  resultado parcial e a linha não verificada.
+- **Testes:** `test:copilot-scale` (motor falso: lista por build, formas da resposta, avisos, cenário, limite de
+  tempo) e `test:copilot-scale-engine` (PoB2 real, Deadeye e Stormweaver: cada quantidade confirmada, ganhos iguais ao
+  "e se" do laboratório para a mesma linha, cenário, erro no meio da busca e a build igual ao fim).
+
 ## 5. Telas (Generative UI)
 
 O resultado das ferramentas do laboratório leva `view = { type, build, experiment | matrix | a, b }`, só com ids. O agente
@@ -560,6 +603,7 @@ que o jogador não tem; linha que o PoB2 não leu aparece em cinza tracejado, co
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scenarios-engine` | 20 casos no PoB2 real (D35): modificador reconhecido muda o número e o não lido volta marcado; hipotético recusado na `main`, salvo e marcado em branch, merge recusado; opções da Configuração; chaves dos presets conferidas contra o PoB2; cenário salvo e matriz (presets, salvo, campanha, hipotético, variante, candidatos de experimento); `scenario` em `apply_build_changes` e `run_experiment`; progressão por marcos com e sem itens; build do zero criada, montada e medida; recompensas de quest nos marcos com o mesmo efeito na 0.26.0 e na 0.27.0, build do zero com os nós de quest e aviso com `legacy: false`; linha hipotética não lida impede a gravação; Full DPS que o PoB2 não calcula, de build do zero e de build importada; numeração única dos grupos na Deadeye e na Witchhunter, grupo a grupo (`set_main_skill`, `set_full_dps` e `set_gem` acertam o grupo que `list_skills` mostra, nome e gemas; grupo fora do cálculo recusado; revisão salva no mesmo grupo) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-engine` | 15 casos no PoB2 real; o das recompensas de quest (§4.6) segue o modelo da pasta: no antigo, nada é marcado e a revisão corrigida conta em dobro; no novo, aviso em cinco ferramentas, "e se" com aviso, antes e depois, revisão nova igual à referência da 0.26.0 e o modo de nós numa build de árvore 1_0. Também: grupo guardado à parte (`removed="true"`) na Deadeye sem a lança (listado como `SOURCE_GONE` com a skill, fora do resumo e do diff, de volta com a lança); `equip_item` com a numeração, os números e as marcas do laboratório e o dano do `simulate_item` (anel nas cinco fixtures; arma que tira as skills da antiga na Stormweaver e na Minions); `apply_quest_rewards` mantém a numeração dos grupos (só no modelo novo) |
 | `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-plan-engine` | 18 casos no PoB2 real (otimização de suportes e de passivos, candidatos de upgrade, plano de progressão, exportação para o planejador do jogo). Dois são da importação do `.build` (§4.7): o arquivo que o exportador do PoB2 escreve é importado de volta, com os ids vindos do PoB2 na hora do teste, e tudo o que ele lista entra na build; ids inventados (passivo, gema, único, slot, linha de modificador) saem em `left_out` e `unverified`; dois arquivos viram duas revisões, `list_build_stages` acha o estágio do nível e `compare_builds` compara com a build de origem; nível dado, `spare_attribute`, arquivo de outra árvore e arquivo sem classe |
+| `npm run test:copilot-scale` e `LODESTAR_POB_PATH=<PoB2> npm run test:copilot-scale-engine` | 12 casos com motor falso e 8 no PoB2 real da tabela de escala (§4.9, D42): lista de atributos por build, linhas do jogador, esquema, tabela por meta e por unidade, resistências à parte, objetivo só de dano, linha não verificada, limite de tempo, avisos e cenário; no PoB2, Deadeye e Stormweaver dentro do tempo, cada quantidade confirmada pela última medição, ganhos iguais ao "e se" do laboratório, cenário sem mudar a configuração salva, erro no meio da busca e a build igual ao fim |
 | `npm run test:copilot-core`, `-agent`, `-host`, `-ui` | registro de ferramentas, agente, host e ponte IPC; o `-core` tem três casos das recompensas de quest com pastas e builds inventadas um da numeração dos grupos, um do pareamento de grupos entre revisões, um da mesma gema no mesmo grupo (a regra e `resolveRecordedOps` com grupos inventados) e oito do arquivo do planejador do jogo (§4.7, com arquivos `.build` inventados e o `.zip` montado no teste: leitor, limites do `.zip`, relatório, estágios como revisões com o PoB2 simulado, recusas com `reason`, `import_build` e `list_build_stages`, a frase do Mobalytics sem PoB; 54 no total); `npm run test:pob-data` lê o XML da build, inclusive o grupo `removed="true"` que fica de fora |
 
 Sem `LODESTAR_POB_PATH` o teste do motor é pulado com aviso.

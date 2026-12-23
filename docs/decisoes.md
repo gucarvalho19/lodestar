@@ -2558,3 +2558,44 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
     plano ficou com outro programa.
   - Outra máquina, outro antivírus ou outra escala de tela (a imagem é de 480×220 pixels, sem ajuste por DPI).
   - O instalador NSIS não foi mexido nem testado.
+
+## D42: Tabela de escala da build: quanto de cada atributo dá +10% de dano e de defesa (feita na branch `gucarvalho19/analise-escala`, 2026-12-23; merge na `main` depende do usuário)
+
+- **Contexto:** o dono aprovou seis melhorias inspiradas, só na ideia, em telas de outro site de builds; esta é a
+  primeira: responder "o que mais ajuda esta build" com números do PoB2. Nada daquele site foi aberto nem copiado
+  (código, texto, dados, ícones ou layout); a especificação foi a da tarefa.
+- **Decisão:**
+  1. Ferramenta `scale_stats` (grupo `plan`) e aba **Escala** na página Build. Para cada atributo, a quantidade que dá
+     +10% de dano e a que dá +10% de EHP (`target_pct` muda a meta), e o ganho de uma quantidade comum (por unidade).
+     Detalhes em `copiloto/build-lab.md` §4.9.
+  2. Cada atributo é uma linha de modificador em inglês lida pela caixa Custom Modifiers do PoB2 (a mesma leitura da
+     D35). Linha que o PoB2 não lê inteira é "não verificado", nunca medida. A lista sai do que o PoB2 diz da skill
+     principal e das que contam no Full DPS; o jogador ou o agente acrescentam linhas.
+  3. A quantidade é achada medindo, nunca por proporção, e a última medição é a da quantidade informada. Atributo que
+     não chega à meta até o máximo dele "escala pouco", com o melhor ganho medido.
+  4. A busca inteira é uma chamada de Lua na sessão carregada (`scale_search`), com limite de tempo (20 s por padrão,
+     até 60) e resultado parcial declarado. O bloco de teste sai da Configuração e a lista de modificadores é refeita
+     ao terminar, com erro ou sem, e uma medição final confere que a build voltou aos números da base.
+  5. Resistências ficam fora da tabela: o que falta para o teto e o EHP medido com cada diferença fechada.
+  6. A quantidade comum de cada atributo (10% de dano aumentado, 5% de velocidade de ataque, +50 de vida...) é escolha
+     do app, igual para toda build; a ordem "o que mais ajuda" usa o ganho dela e é ajuda de leitura, não medição.
+- **Por que em Lua:** a prova de viabilidade com o `run_experiment` mediu 15 linhas em 29 s, uma por candidato, sem
+  busca. A calculadora do PoB2 na sessão já carregada faz cada medição em ~10 ms.
+- **Medido (observado, 2026-12-23, PoB2 0.26.0 da cópia do dono, fixtures do repositório):**
+  - Deadeye (`ranger-deadeye`, Lightning Spear): 40 atributos, todos medidos, 7 sem efeito, 176 cálculos em 1,9 s.
+    Exemplos: +2 de nível de skills de projétil dá +10,16% de dano (+1 dá +4,97%); 18% de velocidade de ataque,
+    +10,56%; chance de crítico escala pouco (no máximo +6,45%, igual de 45% a 400%: o crítico chega ao teto); fechar os
+    40% de caos que faltam dá +13,06% de EHP. Evasão salta de +8,65% (279) para +13,4% (280): por isso não há regra de
+    três.
+  - Stormweaver (`sorceress-stormweaver`, magia): outra lista (velocidade de conjuração, nível de skills de magia, sem
+    velocidade de ataque), 129 cálculos em 1,6 s.
+  - Em `test:copilot-scale-engine`, o ganho de cada quantidade confere com o "e se" do laboratório para a mesma linha,
+    e a build é igual antes e depois, inclusive com erro forçado no meio da busca.
+- **Limites:**
+  - Cada atributo é medido sozinho sobre a build como está: dois ganhos não se somam.
+  - Só os atributos da lista são medidos; o que não está nela não foi medido (o agente pode passar `lines`).
+  - Inferido, não testado um a um: a linha medida é um modificador de personagem na Configuração; um modificador
+    local de item (o dano adicionado escrito numa arma, a armadura de uma peça) pode render outro número. A tela mostra
+    a linha exata que foi medida.
+  - O tempo é da máquina de teste; numa máquina mais lenta ou numa build com muitas skills no Full DPS a tabela pode
+    sair parcial, e diz isso.

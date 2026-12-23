@@ -114,6 +114,7 @@ function createTools() {
       timeoutMs: 240_000,
       handler: (args, ctx) => diagnoseBuild(ctx, args),
     },
+    ...require('./plan-scale.cjs').createScaleTools(),
     {
       name: 'create_progression_plan',
       description:

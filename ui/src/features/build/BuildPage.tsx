@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
-import { ActivityIcon, BoxesIcon, NetworkIcon, SlidersHorizontalIcon, SparklesIcon, StethoscopeIcon } from '@/components/icons';
+import { ActivityIcon, BoxesIcon, NetworkIcon, SlidersHorizontalIcon, SparklesIcon, StethoscopeIcon, TrendingUpIcon } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -16,6 +16,7 @@ import { ActivateButton, ExperimentButton } from './BuildActions';
 import { ItemsTab, SkillsTab, TreeTab } from './BuildLoadout';
 import { useBuildCommands } from './commands';
 import { engineText, issueText } from './engine-text';
+import { ScaleTab } from './ScaleTab';
 import { SimulationTab } from './SimulationTab';
 import { usePobVersion } from './hooks';
 import { BuildAreaPage, JudgmentTag, SourceLine, ToolErrorState, WarningList } from './shared';
@@ -23,6 +24,7 @@ import type { Defenses, DiagnoseBuild, Issue, ValidateBuild } from './types';
 
 const TABS = [
   { id: 'numbers', icon: ActivityIcon },
+  { id: 'scale', icon: TrendingUpIcon },
   { id: 'skills', icon: SparklesIcon },
   { id: 'items', icon: BoxesIcon },
   { id: 'tree', icon: NetworkIcon },
@@ -81,7 +83,7 @@ export function BuildPage() {
       {(buildId) => (
         <Tabs value={tab} onValueChange={setTab} className="gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList>
+            <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto *:flex-none">
               {TABS.map(({ id, icon: Icon }) => (
                 <TabsTrigger key={id} value={id} className="px-2.5">
                   <Icon /> {t(`build.tab.${id}`)}
@@ -96,6 +98,9 @@ export function BuildPage() {
           </div>
           <TabsContent value="numbers">
             <NumbersTab buildId={buildId} />
+          </TabsContent>
+          <TabsContent value="scale">
+            <ScaleTab buildId={buildId} />
           </TabsContent>
           <TabsContent value="skills">
             <SkillsTab buildId={buildId} />
