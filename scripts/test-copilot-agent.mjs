@@ -748,11 +748,14 @@ function claudeCodeAgent(mode, extra = {}) {
   const report = path.join(tmpRoot, `cli-report-${mode}-${++dirN}.json`);
   process.env.FAKE_CLI_MODE = mode;
   process.env.FAKE_CLI_REPORT = report;
+  delete process.env.FAKE_CLI_CALLS;
+  delete process.env.FAKE_CLI_THINK_MS;
+  Object.assign(process.env, extra.env || {});
   const provider = createClaudeCodeProvider({ resolveCli: () => ({ command: process.execPath, prefixArgs: [fakeCli] }) });
   const agent = createAgent({
     toolbox: extra.toolbox || createFakeToolbox(),
     dataDir: newDataDir(),
-    getConfig: () => ({ provider: 'claude-code', claudeCode: extra.claudeCode || { model: 'sonnet' }, limits: fastLimits }),
+    getConfig: () => ({ provider: 'claude-code', claudeCode: extra.claudeCode || { model: 'sonnet' }, limits: { ...fastLimits, ...(extra.limits || {}) } }),
     getSecret: () => '',
     providers: [provider],
     ...(extra.notes !== undefined ? { notes: extra.notes } : {}),
@@ -845,6 +848,23 @@ await test('claude-code: second turn sends the history transcript', async () => 
   const r = JSON.parse(fs.readFileSync(report, 'utf8'));
   assert.match(r.prompt, /<conversation_history>[\s\S]*primeira[\s\S]*get_character_state[\s\S]*<\/conversation_history>/);
   assert.ok(r.prompt.trim().endsWith('segunda'));
+});
+
+await test('claude-code: a batch of tool calls that crosses the limit does not stop the CLI; the model answers', async () => {
+  const tb = countingToolbox();
+  // 8 calls in one model message against a limit of 3: 5 refused, more than the 3 the CLI used to be allowed.
+  // The model takes a moment to read the results and answer, as a real one does.
+  const { agent, report } = claudeCodeAgent('batch', { toolbox: tb, limits: { maxToolSteps: 3 }, env: { FAKE_CLI_CALLS: '8', FAKE_CLI_THINK_MS: '1000' } });
+  const events = await collect(agent.send({ text: 'olhe tudo' }));
+  const done = last(events);
+  assert.equal(done.type, 'done', JSON.stringify(done));
+  const r = JSON.parse(fs.readFileSync(report, 'utf8'));
+  assert.equal(r.completed, true, `the CLI was stopped; the player read ${JSON.stringify(done.message.text)}`);
+  assert.deepEqual(r.calls.map((c) => c.code), ['ok', 'ok', 'ok', 'STEP_LIMIT', 'STEP_LIMIT', 'STEP_LIMIT', 'STEP_LIMIT', 'STEP_LIMIT']);
+  assert.equal(tb.calls.length, 3, 'only the calls inside the limit ran');
+  assert.match(done.message.text, /Resumo com o que tenho\.$/);
+  assert.doesNotMatch(done.message.text, /Parei aqui/);
+  assert.equal(done.message.status, 'step_limit');
 });
 
 await test('claude-code: a foreign tool in the CLI stops the run', async () => {
