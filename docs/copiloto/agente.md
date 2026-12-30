@@ -106,6 +106,13 @@ Não precisa de chave no Lodestar.
     servidores de `--mcp-config`, e o modelo fica sem as ferramentas; conferido no CLI 2.1.346).
 - **Histórico:** o CLI roda um processo por turno, sem sessão salva. As mensagens anteriores vão como texto num bloco
   `<conversation_history>` antes da pergunta.
+- **Limite de chamadas (D46):** as recusas com `STEP_LIMIT` voltam ao modelo pela ponte. O CLI só é encerrado se o
+  modelo pedir ferramenta numa mensagem que começou depois da primeira recusa, contada pelo `message_start` do stream:
+  o CLI roda as chamadas de uma mensagem uma depois da outra e só começa a mensagem seguinte depois do último resultado
+  (conferido no CLI 2.1.358). Um lote que cruza o limite numa mensagem só, de qualquer tamanho, nunca encerra. Encerrado
+  assim, o provedor roda o CLI mais uma vez sem ferramentas e sem servidor MCP (mesmo isolamento, mesmo cancelamento e
+  tempo do turno), com a conversa, a mensagem e o que o turno já levantou, para o modelo escrever a conclusão e dizer
+  o que faltou. Se essa passada falhar, o texto diz ao jogador que ele pode pedir para continuar na mesma conversa.
 
 **O que sai da máquina:** a conversa (histórico recortado), as notas do jogador e da build ativa (junto com cada
 mensagem), o prompt de sistema, as definições das ferramentas e os
@@ -151,7 +158,7 @@ definições e os resultados das ferramentas vão para esse servidor.
 | Campo | Padrão | Efeito |
 |---|---|---|
 | `provider` | `auto` | `auto`, `claude-code`, `anthropic` ou `openai-compatible`. `send({provider})` troca só para um turno. |
-| `limits.maxToolSteps` | 8 | Chamadas de ferramenta por turno. Passou disso, o modelo recebe `STEP_LIMIT` e fecha a resposta (status `step_limit`). |
+| `limits.maxToolSteps` | 40 | Chamadas de ferramenta por turno. O modelo lê o total (`tool_call_limit` no `<app_context>` da mensagem) e, quando restam poucas (um quinto do limite, no mínimo 3), cada resultado diz quantas faltam; isso só vai no que o modelo lê, nunca na tela nem na conversa salva. Passou do limite, a chamada volta com `STEP_LIMIT` e o modelo fecha a resposta (status `step_limit`). |
 | `limits.toolTimeoutMs` | 60.000 | Tempo máximo de uma ferramenta (mínimo 1.000). |
 | `limits.confirmTimeoutMs` | 300.000 | Tempo para o jogador responder a uma confirmação; depois disso conta como recusa. |
 | `limits.turnTimeoutMs` | 600.000 | Tempo máximo do turno inteiro (`TIMEOUT`). |
@@ -172,7 +179,7 @@ cada afirmação e de quando (versão do PoB2 e `game_version`; URL e `last_revi
 quando wiki e PoB2 discordam e só usa a própria memória quando nenhuma fonte consultada tinha a resposta, avisando
 que é conhecimento geral que pode estar desatualizado. A regra antiga, que liberava "conhecimento geral de
 mecânica" sem consulta, saiu. É regra de prompt: `test:copilot-agent` confere que o texto está lá; o comportamento
-foi medido com perguntas reais (D17). Cada consulta gasta uma das 8 chamadas de ferramenta do turno.
+foi medido com perguntas reais (D17). Cada consulta gasta uma das chamadas de ferramenta do turno (`limits.maxToolSteps`).
 
 Com a wiki ligada, o termo de busca e o título da página que o modelo escolhe vão para `www.poe2wiki.net`
 (`dados.md`, fonte 5). Isso se soma a "o que sai da máquina" de cada provedor acima.
@@ -250,12 +257,17 @@ registra só metadados (provedor, modelo, número de ferramentas, tempo, tokens)
 
 ## Testes e chat de terminal
 
-- `npm run test:copilot-agent`: 40 testes sem rede e sem modelo. Provedor roteirizado (texto, ferramenta, erro,
+- `npm run test:copilot-agent`: 61 testes sem rede e sem modelo. Provedor roteirizado (texto, ferramenta, erro,
   cancelamento, confirmação, limite de passos, persistência, corte), ponte MCP, claude-code contra um CLI falso
   (`scripts/test-copilot-agent-fake-cli.mjs`), anthropic e openai-compatible contra servidores locais que imitam as APIs.
 - `npm run test:copilot-agent-live`: opcional. Roda o `claude` de verdade com duas ferramentas falsas e confere que o
   modelo chamou as duas e usou os números delas. Usa o modelo `haiku` (troque com `LODESTAR_LIVE_MODEL`) e consome a
   cota do Claude Code do usuário. Sem o CLI, pula com saída 0.
+- `npm run test:copilot-agent-limit-live`: opcional, mesmo molde, limite de 3 chamadas (D46). Duas conversas curtas:
+  um lote de seis chamadas numa mensagem (o CLI não pode ser encerrado e o jogador recebe a conclusão) e um modelo que
+  pede ferramenta de novo depois do aviso (encerrado, a passada final sem ferramentas conclui). Nessa segunda, o prompt
+  de sistema do app é trocado por um de teste, porque com o do app o modelo para no aviso. Se o modelo não fizer o que
+  a pergunta pede, o script avisa em vez de passar ou falhar aquela parte.
 - `npm run copilot:chat -- --fake-tools`: chat de terminal com streaming. Opções: `--provider`, `--model`,
   `--base-url`, `--overlay`, `--lang`, `--once "pergunta"`, `--yes`/`--no` (responde confirmações), `--providers`,
   `--test <provedor>`, `--list`, `--data-dir` (ou `LODESTAR_COPILOT_DATA`; padrão: pasta temporária). Sem

@@ -2744,3 +2744,41 @@ Registro curto de decisões (o quê, por quê, status). Atualize ao decidir algo
 - **Desconhecido:** se a decomposição muda de forma no PoB2 0.27.0 (testado só na 0.26.0; a ferramenta devolve
   `POB_VERSION` se o controle ou as funções sumirem). Em build do planejador, o que ficou em `left_out` na importação
   não é guardado com a build e não entra na lista (vai em `not_covered`).
+
+## D46: Limite de chamadas de ferramenta: 40 por resposta, o modelo avisado, e o claude-code encerrado só quando o modelo insiste, com uma resposta final sem ferramentas (feita na branch `gucarvalho19/limite-ferramentas`, 2026-12-29; merge na `main` depende do usuário)
+
+- **Problema (observado no log de um turno real, provedor claude-code):** 24 chamadas atendidas
+  (`maxToolSteps: 24`) e as seguintes recusadas com `STEP_LIMIT`. Na 28ª, o provedor encerrou o CLI
+  (`callCount > maxToolSteps + 3`), 1,8 s depois da 24ª, antes de o modelo ler as recusas: o jogador ficou só com
+  "[Parei aqui: limite de chamadas de ferramenta desta resposta.]". Em outro turno, o modelo parou em 27, leu o aviso e
+  respondeu.
+- **Ordem dos eventos no CLI real (observado, Claude Code 2.1.358, haiku, uma ferramenta falsa, limite 3):**
+  - As chamadas MCP de uma mensagem do modelo rodam uma depois da outra, cada uma logo depois do evento `assistant` do
+    seu bloco, e já começam enquanto a mensagem ainda chega. O `tool_result` de cada uma sai no stdout (`user`) antes
+    da chamada seguinte: um `tool_result` com `STEP_LIMIT` não serve de sinal, porque a próxima chamada do mesmo lote
+    chega 1 ms depois dele.
+  - O `message_start` da mensagem seguinte só sai depois do último resultado do lote (760 ms depois da última recusa,
+    na medição), e vem antes de qualquer chamada dela (de 83 a 130 ms antes da primeira).
+  - A chamada MCP traz `_meta["claudecode/toolUseId"]`; não foi preciso usá-lo.
+  - Com o prompt de sistema do app, o haiku parou no aviso nas duas vezes em que a pergunta mandava insistir. Com um
+    prompt de teste que manda repetir, insistiu.
+- **Decisão (ordem do dono):**
+  1. claude-code: o CLI só é encerrado quando uma chamada recusada chega numa mensagem do modelo que começou
+     (`message_start`) depois da primeira recusa. Um lote de qualquer tamanho que cruze o limite numa mensagem só não
+     encerra. Saiu a conta `maxToolSteps + 3`; o tempo limite do turno continua valendo para tudo.
+  2. Encerrado assim, o provedor roda o CLI mais uma vez sem ferramentas (sem `--mcp-config`, com as mesmas flags de
+     isolamento, o mesmo cancelamento e o mesmo tempo do turno), com a conversa, a mensagem do jogador e o que o turno
+     já levantou, e pede a conclusão e o que faltou. O status da mensagem continua `step_limit`. Se essa passada
+     falhar, o texto diz que o jogador pode pedir para continuar na mesma conversa.
+  3. `limits.maxToolSteps` passa de 24 para 40. Nos três provedores o modelo lê o total (`tool_call_limit` no
+     `<app_context>` da mensagem, que não é salvo) e, quando restam poucas (um quinto do limite, no mínimo 3; com 40,
+     a partir de 8), cada resultado diz quantas faltam. O aviso vai só no texto que o modelo lê: a tela e o resultado
+     salvo na conversa ficam sem ele.
+- **Prova:** `test:copilot-agent` com o CLI falso na ordem acima: lote de 8 contra limite 3 sem encerrar (falha antes
+  da correção, com o jogador lendo só o "[Parei aqui]"), modelo que insiste encerrado e concluído pela passada final,
+  passada final que falha, cancelamento e tempo do turno durante ela, e o aviso fora dos eventos e da conversa salva.
+  `test:copilot-agent-limit-live` (opcional, CLI real, haiku): lote de 6 contra limite 3 com o CLI intacto e a
+  conclusão; modelo que insiste encerrado, passada final com 0 ferramentas e sem MCP, e a conclusão. Numa das rodadas
+  o modelo leu `tool_call_limit` e pediu só 3.
+- **Desconhecido:** uma versão do CLI que deixe de mandar `message_start` no stream (vem com
+  `--include-partial-messages`): ninguém seria encerrado, e um modelo que insiste só pararia no tempo limite do turno.
