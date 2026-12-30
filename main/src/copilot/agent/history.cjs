@@ -179,4 +179,4 @@ function toTranscript(selection, limits) {
   return lines.join('\n');
 }
 
-module.exports = { selectHistory, toAnthropicMessages, toOpenAIMessages, toTranscript, stepsOf, sanitizeId };
+module.exports = { selectHistory, toAnthropicMessages, toOpenAIMessages, toTranscript, stepsOf, sanitizeId, toolNote };

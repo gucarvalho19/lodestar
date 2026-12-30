@@ -25,7 +25,7 @@ const DEFAULTS = Object.freeze({
     maxTokens: 4096,
   },
   limits: {
-    maxToolSteps: 24, // tool calls per turn (a lab campaign researches, then tests)
+    maxToolSteps: 40, // tool calls per turn (a lab campaign researches, then tests)
     toolTimeoutMs: 240_000, // an experiment campaign waits for PoB2
     confirmTimeoutMs: 5 * 60_000,
     turnTimeoutMs: 10 * 60_000,

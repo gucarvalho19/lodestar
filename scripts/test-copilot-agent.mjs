@@ -482,6 +482,36 @@ await test('step limit: extra calls are refused and the turn is marked', async (
   assert.equal(last(events).message.status, 'step_limit');
 });
 
+await test('tool call budget: the model reads the total and, near the end, how many are left; the screen and the saved turn do not', async () => {
+  assert.equal(AGENT_DEFAULTS.limits.maxToolSteps, 40);
+  const tb = countingToolbox();
+  const { agent, provider } = makeAgent({
+    toolbox: tb,
+    limits: { maxToolSteps: 20 },
+    script: [[{ tools: Array.from({ length: 21 }, () => ({ name: 'calc_stats', args: {} })) }, { text: 'Com o que tenho: ...' }], [{ text: 'ok' }]],
+  });
+  const it = agent.send({ text: 'x', context: { build: 'b1' } });
+  const events = await collect(it);
+  assert.match(provider.requests[0].userText, /<app_context>[\s\S]*"tool_call_limit":20[\s\S]*<\/app_context>/);
+  // A fifth of 20 = 4 left: the last five calls say how many remain, the refusal past the limit says the limit.
+  const notes = provider.observed.map((o) => o.text.match(/\n\n\[(Only (\d+) of 20 tool calls left|That was the last tool call of this answer \(limit 20\))/));
+  assert.deepEqual(notes.map((m) => (m ? m[2] || 'last' : null)), [...Array(15).fill(null), '4', '3', '2', '1', 'last', null]);
+  assert.ok(provider.observed.slice(0, 20).every((o) => JSON.parse(o.text.split('\n\n[')[0]).stats), 'the result itself is unchanged');
+  assert.equal(JSON.parse(provider.observed[20].text).error.code, 'STEP_LIMIT');
+  // Nothing of it on the screen or on disk.
+  const budget = /tool calls left|last tool call|tool_call_limit/;
+  assert.doesNotMatch(JSON.stringify(events), budget);
+  const conv = await agent.getConversation(it.conversationId);
+  assert.doesNotMatch(JSON.stringify(conv), budget);
+  assert.deepEqual(conv.messages[0].context, { build: 'b1' });
+  // The next turn replays the saved results, without the note, and gets the total again.
+  await collect(agent.send({ conversationId: it.conversationId, text: 'y' }));
+  const replay = provider.requests[1].selection.turns[0].assistant.parts.filter((p) => p.type === 'tool_call');
+  assert.equal(replay.length, 20);
+  assert.ok(replay.every((p) => !budget.test(p.result)));
+  assert.match(provider.requests[1].userText, /"tool_call_limit":20/);
+});
+
 await test('large tool results are cut with a notice before reaching the model', async () => {
   const tb = countingToolbox(createFakeToolbox(), [
     {
@@ -750,6 +780,7 @@ function claudeCodeAgent(mode, extra = {}) {
   process.env.FAKE_CLI_REPORT = report;
   delete process.env.FAKE_CLI_CALLS;
   delete process.env.FAKE_CLI_THINK_MS;
+  delete process.env.FAKE_CLI_FINAL;
   Object.assign(process.env, extra.env || {});
   const provider = createClaudeCodeProvider({ resolveCli: () => ({ command: process.execPath, prefixArgs: [fakeCli] }) });
   const agent = createAgent({
@@ -861,10 +892,114 @@ await test('claude-code: a batch of tool calls that crosses the limit does not s
   const r = JSON.parse(fs.readFileSync(report, 'utf8'));
   assert.equal(r.completed, true, `the CLI was stopped; the player read ${JSON.stringify(done.message.text)}`);
   assert.deepEqual(r.calls.map((c) => c.code), ['ok', 'ok', 'ok', 'STEP_LIMIT', 'STEP_LIMIT', 'STEP_LIMIT', 'STEP_LIMIT', 'STEP_LIMIT']);
+  assert.deepEqual(r.calls.map((c) => c.budgetNote), [true, true, true, false, false, false, false, false], 'the CLI reads how many calls are left');
   assert.equal(tb.calls.length, 3, 'only the calls inside the limit ran');
   assert.match(done.message.text, /Resumo com o que tenho\.$/);
   assert.doesNotMatch(done.message.text, /Parei aqui/);
   assert.equal(done.message.status, 'step_limit');
+});
+
+/** A turn whose model asks for one more tool after reading the STEP_LIMIT refusals (limit 3, 4 calls, then 1). */
+const insistAgent = (extra = {}) =>
+  claudeCodeAgent('insist', { ...extra, limits: { maxToolSteps: 3, ...(extra.limits || {}) }, env: { FAKE_CLI_CALLS: '4', FAKE_CLI_THINK_MS: '1000', ...(extra.env || {}) } });
+
+async function waitForPid(file) {
+  for (let i = 0; i < 200; i++) {
+    try {
+      const pid = JSON.parse(fs.readFileSync(file, 'utf8')).pid;
+      if (pid) return pid;
+    } catch {
+      /* not written yet */
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return null;
+}
+
+async function processGone(pid) {
+  for (let i = 0; i < 40; i++) {
+    try {
+      process.kill(pid, 0);
+      await new Promise((r) => setTimeout(r, 100));
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+await test('claude-code: a model that asks for a tool after the limit warning is stopped; a last pass without tools concludes', async () => {
+  const tb = countingToolbox();
+  const { agent, report } = insistAgent({ toolbox: tb });
+  const events = await collect(agent.send({ text: 'olhe tudo' }));
+  const done = last(events);
+  assert.equal(done.type, 'done', JSON.stringify(done));
+  const r = JSON.parse(fs.readFileSync(report, 'utf8'));
+  assert.deepEqual(r.calls.slice(0, 4).map((c) => `${c.message}:${c.code}`), ['msg_1:ok', 'msg_1:ok', 'msg_1:ok', 'msg_1:STEP_LIMIT']);
+  assert.equal(r.calls[4]?.message, 'msg_2', 'the call that stopped it came in the next message');
+  assert.equal(r.completed, undefined, 'the CLI was stopped before its own answer');
+  assert.equal(tb.calls.length, 3);
+  // The last pass: same isolation, no tools at all, the player's message and what this turn found.
+  const fin = JSON.parse(fs.readFileSync(`${report}.final.json`, 'utf8'));
+  const a = fin.args;
+  const flag = (f) => a[a.indexOf(f) + 1];
+  assert.equal(flag('--tools'), '', 'no built-in tools');
+  assert.ok(a.includes('--strict-mcp-config') && !a.includes('--mcp-config') && !a.includes('--allowedTools'), 'no MCP server');
+  assert.equal(flag('--permission-mode'), 'dontAsk');
+  assert.equal(flag('--setting-sources'), '');
+  assert.ok(a.includes('--no-session-persistence') && a.includes('--disable-slash-commands'));
+  assert.equal(flag('--model'), 'sonnet');
+  assert.deepEqual(fin.cwdEntries, [], 'empty working directory');
+  assert.equal(fin.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, '1');
+  assert.equal(fin.env.LODESTAR_MCP_TOKEN, null, 'no bridge token');
+  assert.match(fin.systemPrompt, /Lodestar Build Lab agent/);
+  assert.match(fin.prompt, /<app_context>[\s\S]*olhe tudo\s*\n\n<work_so_far>/);
+  assert.equal((fin.prompt.match(/I used the tool get_character_state \{\}; result ok/g) || []).length, 3, 'the calls that ran, not the refusals');
+  assert.match(fin.prompt, /<\/work_so_far>\n\nYou reached the limit of 3 tool calls for this answer, and no tools are available now\./);
+  assert.match(fin.prompt, /continue in this same conversation/);
+  assert.equal(done.message.text, 'Conclusão com o que levantei: nível 68. Faltou medir o resto.');
+  assert.equal(done.message.status, 'step_limit');
+  assert.equal(done.usage.output_tokens, 5, 'the usage of the last pass');
+  const saved = (await agent.getConversation(events[0].conversationId)).messages.at(-1);
+  assert.equal(saved.text, done.message.text);
+  assert.equal(saved.status, 'step_limit');
+});
+
+await test('claude-code: if the last pass fails, the player reads that they can ask to continue', async () => {
+  const { agent } = insistAgent({ env: { FAKE_CLI_FINAL: 'fail' } });
+  const events = await collect(agent.send({ text: 'olhe tudo' }));
+  const done = last(events);
+  assert.equal(done.type, 'done', JSON.stringify(done));
+  assert.equal(done.message.status, 'step_limit');
+  assert.match(done.message.text, /^\[Parei aqui: .*Peça para eu continuar nesta mesma conversa\.\]$/);
+  assert.equal((await agent.getConversation(events[0].conversationId)).messages.at(-1).text, done.message.text);
+});
+
+await test('claude-code: cancel during the last pass stops it', async () => {
+  const { agent, report } = insistAgent({ env: { FAKE_CLI_FINAL: 'hang' } });
+  const it = agent.send({ text: 'olhe tudo' });
+  let pid = null;
+  const cancelled = waitForPid(`${report}.final.json`).then((p) => {
+    pid = p;
+    agent.cancel(it.conversationId);
+  });
+  const events = await collect(it);
+  await cancelled;
+  assert.ok(pid, 'the last pass started');
+  assert.equal(last(events).type, 'error');
+  assert.equal(last(events).code, 'CANCELLED');
+  assert.equal((await agent.getConversation(it.conversationId)).messages.at(-1).status, 'cancelled');
+  assert.ok(await processGone(pid), 'the CLI of the last pass is gone');
+});
+
+await test('claude-code: the turn time limit also covers the last pass', async () => {
+  const { agent, report } = insistAgent({ env: { FAKE_CLI_FINAL: 'hang' }, limits: { turnTimeoutMs: 5_000 } });
+  const it = agent.send({ text: 'olhe tudo' });
+  const events = await collect(it);
+  assert.equal(last(events).code, 'TIMEOUT', JSON.stringify(last(events)));
+  const pid = await waitForPid(`${report}.final.json`);
+  assert.ok(pid, 'the last pass started');
+  assert.ok(await processGone(pid), 'the CLI of the last pass is gone');
 });
 
 await test('claude-code: a foreign tool in the CLI stops the run', async () => {
@@ -1032,6 +1167,9 @@ await test('anthropic: after the step limit the model must answer without tools'
     assert.equal(last(events).message.status, 'step_limit');
     assert.equal(srv.requests.at(-1).body.tool_choice.type, 'none');
     assert.ok(srv.requests.length <= 4);
+    assert.match(srv.requests[0].body.messages.at(-1).content[0].text, /"tool_call_limit":2/, 'the model reads the limit');
+    assert.match(srv.requests[1].body.messages.at(-1).content[0].content, /\n\n\[Only 1 of 2 tool calls left in this answer\./);
+    assert.match(srv.requests[2].body.messages.at(-1).content[0].content, /\n\n\[That was the last tool call of this answer \(limit 2\)\./);
   } finally {
     await srv.close();
   }
@@ -1100,7 +1238,7 @@ await test('openai-compatible: streamed tool calls, results sent back, no key on
     res.end(replies[i]);
   });
   try {
-    const { agent } = makeAgent({ config: { provider: 'openai-compatible', openaiCompatible: { baseUrl: `${srv.url}/v1`, model: 'qwen3' } } });
+    const { agent } = makeAgent({ config: { provider: 'openai-compatible', openaiCompatible: { baseUrl: `${srv.url}/v1`, model: 'qwen3' } }, limits: { maxToolSteps: 3 } });
     const events = await collect(agent.send({ text: 'dps no boss?' }));
     assert.equal(last(events).type, 'done', JSON.stringify(last(events)));
     assert.equal(textOf(events), 'Calculando.\n\nDPS no boss: 39120.4 (fake-engine).');
@@ -1113,6 +1251,8 @@ await test('openai-compatible: streamed tool calls, results sent back, no key on
     const toolMsg = r2.body.messages.find((m) => m.role === 'tool');
     assert.equal(toolMsg.tool_call_id, 'call_1');
     assert.match(toolMsg.content, /39120.4/);
+    assert.match(r1.body.messages.at(-1).content, /"tool_call_limit":3/, 'the model reads the limit');
+    assert.match(toolMsg.content, /\n\n\[Only 2 of 3 tool calls left in this answer\./, 'and how many calls are left');
     assert.equal(last(events).usage.input_tokens, 50);
   } finally {
     await srv.close();
