@@ -21,8 +21,8 @@ const { readJson, writeJsonAtomic } = require('./json-store.cjs');
 const { norm, tokens, clip } = require('./text.cjs');
 const { CopilotError } = require('../errors.cjs');
 
-/** Bump when the index layout changes: the disk cache is then rebuilt. */
-const INDEX_FORMAT = 3;
+/** Bump when the index layout or what it reads from disk changes: the disk cache is then rebuilt (4: PoB2 version and date). */
+const INDEX_FORMAT = 4;
 const REPO = path.resolve(__dirname, '..', '..', '..', '..');
 const KINDS = ['skill_gem', 'support_gem', 'passive', 'item_base', 'unique', 'mod', 'socketable', 'currency', 'guide'];
 const MAX_LIMIT = 50;

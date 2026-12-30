@@ -10,6 +10,8 @@ const path = require('node:path');
 const { parseLuaTable } = require('../../pob/lua-table.cjs');
 const { validatePobPath } = require('../../pob/pob-discovery.cjs');
 const { plain } = require('./text.cjs');
+const { manifestVersion, parseChangelog } = require('./pob-release.cjs');
+const { compareVersions } = require('../../pob/pob-versions.cjs');
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const TREE_VERSION_RE = /^\d+_\d+$/;
@@ -88,25 +90,27 @@ function treeVersions(program) {
     });
 }
 
-/** PoB2 version (manifest.xml), its release date and the newest tree version (= game version the data targets). */
+/**
+ * PoB2 version (manifest.xml), its release date and the newest tree version (= game version the data targets).
+ * The changelog is not the installed version: PoB2 downloads it before it applies an update. So the date is the one of
+ * the changelog entry for the manifest's version (null when that version is not listed), and the changelog's top
+ * entry only names the version when the manifest has none.
+ */
 function versionInfo(program) {
   let pobVersion = null;
-  let pobDate = null;
+  let releases = [];
   try {
-    pobVersion = /<Version number="([^"]+)"/.exec(readText(path.join(program, 'manifest.xml')))?.[1] || null;
+    pobVersion = manifestVersion(readText(path.join(program, 'manifest.xml')));
   } catch {
     /* unknown */
   }
   try {
-    const head = readText(path.join(program, 'changelog.txt')).slice(0, 200);
-    const m = /VERSION\[([^\]]+)\]\[(\d{4})\/(\d{2})\/(\d{2})\]/.exec(head);
-    if (m) {
-      pobVersion ||= m[1];
-      pobDate = `${m[2]}-${m[3]}-${m[4]}`;
-    }
+    releases = parseChangelog(readText(path.join(program, 'changelog.txt')), { keep: Infinity });
   } catch {
     /* unknown */
   }
+  pobVersion ||= releases[0]?.version || null;
+  const pobDate = (pobVersion && releases.find((r) => compareVersions(r.version, pobVersion) === 0)?.date) || null;
   const trees = treeVersions(program);
   return {
     pob_version: pobVersion,

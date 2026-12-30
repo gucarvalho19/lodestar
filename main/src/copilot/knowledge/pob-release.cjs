@@ -46,8 +46,9 @@ function manifestVersion(text) {
 /**
  * The top of PoB2's changelog.txt -> [{ version, date, lines, truncated? }], newest first. Each entry starts with
  * "VERSION[0.27.0][2026/12/20]"; `cut` says the text stops in the middle of the file, so its last entry is incomplete.
+ * `keep` is how many entries come back (the newest few by default; Infinity to look an older version up).
  */
-function parseChangelog(text, { cut = false } = {}) {
+function parseChangelog(text, { cut = false, keep = KEEP_RELEASES } = {}) {
   const out = [];
   let cur = null;
   for (const raw of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
@@ -63,7 +64,7 @@ function parseChangelog(text, { cut = false } = {}) {
     cur.lines.push(' '.repeat(indent) + clip(raw, 300));
   }
   if (cut && out.length) out.at(-1).truncated = true;
-  return out.slice(0, KEEP_RELEASES);
+  return out.slice(0, keep);
 }
 
 /**
