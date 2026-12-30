@@ -297,6 +297,40 @@ await test('synthetic PoB2: index, gem details, compatible supports, passive, ba
   assert.throws(() => k.getSkillGem('zzzz qqqq'), (e) => e.name === 'CopilotError' && e.code === 'NOT_FOUND');
 });
 
+await test('versionInfo: the installed version and its date come from the manifest, not from the top of the changelog', () => {
+  const changelog = 'VERSION[9.9.9][2026/12/20]\n\n--- newer ---\n\nVERSION[9.8.5][2026/12/10]\n\nVERSION[9.8.0][2026/11/10]\n\nVERSION[9.7.0][2026/10/01]\n';
+  const folder = (manifest, log = changelog) => {
+    const p = fakePob();
+    if (manifest === null) fs.rmSync(path.join(p, 'manifest.xml'));
+    else write(p, 'manifest.xml', manifest);
+    write(p, 'changelog.txt', log);
+    return p;
+  };
+  // the real manifest lists `branch` before `number`; PoB2 downloads the new changelog before it applies the update
+  const lagging = folder('<?xml version="1.0"?>\n<PoBVersion>\n\t<Version branch="master" number="9.8.0" platform="win32"/>\n</PoBVersion>\n');
+  let v = reader.versionInfo(lagging);
+  assert.equal(v.pob_version, '9.8.0');
+  assert.equal(v.pob_release_date, '2026-11-10');
+  // installed version missing from the changelog: no date, never the date of another version
+  v = reader.versionInfo(folder('<PoBVersion><Version number="9.8.1" platform="win32"/></PoBVersion>'));
+  assert.equal(v.pob_version, '9.8.1');
+  assert.equal(v.pob_release_date, null);
+  // last resort for the version: no manifest, or a manifest without a number
+  v = reader.versionInfo(folder(null));
+  assert.deepEqual([v.pob_version, v.pob_release_date], ['9.9.9', '2026-12-20']);
+  v = reader.versionInfo(folder('<PoBVersion><Version branch="master"/></PoBVersion>'));
+  assert.deepEqual([v.pob_version, v.pob_release_date], ['9.9.9', '2026-12-20']);
+});
+
+await test('versionInfo: an index cached with the old (wrong) version is not reused', () => {
+  const dataDir = tmp();
+  const k = createKnowledge({ pobPath: pob, dataDir, contentDir: null, namesDirs: noNames() });
+  k.versionInfo();
+  const cached = JSON.parse(fs.readFileSync(path.join(dataDir, 'copilot', 'knowledge', 'index.json'), 'utf8'));
+  // caches written before the fix hold `format: 3` and the version taken from the changelog; the key includes the format
+  assert.ok(cached.format >= 4, `index format ${cached.format} must be newer than the one that cached the wrong version`);
+});
+
 await test('cache: second instance loads from disk; a PoB2 file change rebuilds the index', () => {
   const dataDir = tmp();
   const opts = { pobPath: pob, dataDir, contentDir: null, namesDirs: noNames() };
