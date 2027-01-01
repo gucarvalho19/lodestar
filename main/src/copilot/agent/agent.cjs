@@ -267,6 +267,9 @@ function createAgent({ toolbox, dataDir, getConfig, getSecret, log, providers: e
       safeLog.warn(`[copilot] estado da wiki indisponível: ${err?.message || err}`);
     }
 
+    // How many tool calls this answer may make, for the model to plan with (never stored, like the lines above).
+    turnContext = { ...(turnContext && typeof turnContext === 'object' && !Array.isArray(turnContext) ? turnContext : {}), tool_call_limit: limits.maxToolSteps };
+
     emit({ type: 'start', conversationId: convId, provider: provider.id, model: status.model || null, newConversation: createdNew, ...(notesInfo ? { notes: notesInfo } : {}) });
     safeLog.info(`[copilot] turno ${convId}: provedor ${provider.id}`);
 

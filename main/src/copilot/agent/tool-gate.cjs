@@ -90,6 +90,7 @@ function createToolGate({ toolbox, limits, writeTools, emit, recorder, requestCo
     if (signal?.aborted) return { isError: true, text: errorResult('CANCELLED', 'The turn was cancelled.') };
 
     calls += 1;
+    const left = limits.maxToolSteps - calls;
     if (calls > limits.maxToolSteps) {
       limitReached = true;
       return {
@@ -149,7 +150,8 @@ function createToolGate({ toolbox, limits, writeTools, emit, recorder, requestCo
         ...(ok && extra.data !== undefined ? { data: extra.data } : {}),
         ...(!ok && extra.code ? { code: extra.code } : {}),
       });
-      return { isError: !ok, text };
+      // The model reads how many calls are left; the saved result and the events above do not carry it.
+      return { isError: !ok, text: `${text}${budgetNote(left, limits.maxToolSteps)}` };
     };
 
     if (!def) {
@@ -252,6 +254,13 @@ function createToolGate({ toolbox, limits, writeTools, emit, recorder, requestCo
       return calls;
     },
   };
+}
+
+/** When few tool calls are left (a fifth of the limit, at least 3): early enough to run the experiment and answer. */
+function budgetNote(left, max) {
+  if (left > Math.max(3, Math.round(max / 5))) return '';
+  if (left <= 0) return `\n\n[That was the last tool call of this answer (limit ${max}). Answer now with what you have and say what is still missing.]`;
+  return `\n\n[Only ${left} of ${max} tool calls left in this answer. Use them for what decides the answer (the experiment, if it has not run), then answer.]`;
 }
 
 function confirmSummary(def, args) {

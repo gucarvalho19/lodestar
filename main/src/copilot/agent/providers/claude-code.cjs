@@ -7,7 +7,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const { CopilotError, isCopilotError } = require('../../errors.cjs');
-const { toTranscript } = require('../history.cjs');
+const { toTranscript, stepsOf, toolNote } = require('../history.cjs');
 const { startMcpBridge } = require('./mcp-bridge.cjs');
 const { clip } = require('../util.cjs');
 
@@ -75,17 +75,33 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
     },
 
     async run(req) {
-      return runCli(req, { withTools: true });
+      const { selection, userText, limits, recorder, signal, log } = req;
+      const prompt = [toTranscript(selection, limits), userText].filter(Boolean).join('\n\n');
+      const first = await runCli(req, { tools: true, prompt });
+      if (first.stopReason !== 'step_limit') return first;
+      // Stopped for insisting after the limit: one more pass without tools writes the conclusion from what this turn
+      // already found. Same signal (cancel, turn timeout) and the same isolation.
+      const last = recorder.parts[recorder.parts.length - 1];
+      if (last?.type === 'text' && last.text.trim()) recorder.appendText('\n\n');
+      try {
+        const fin = await runCli(req, { tools: false, prompt: `${prompt}\n\n${finalPassText(recorder, limits)}` });
+        return { model: first.model || fin.model, usage: fin.usage, stopReason: 'step_limit' };
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        log?.warn?.(`[copilot] claude-code: a resposta final sem ferramentas falhou (${err?.code || err?.message})`);
+        recorder.appendText('[Parei aqui: acabaram as chamadas de ferramenta desta resposta e a conclusão não saiu. Peça para eu continuar nesta mesma conversa.]');
+        return { model: first.model, usage: null, stopReason: 'step_limit' };
+      }
     },
 
     async test(req) {
-      const r = await runCli(req, { withTools: false });
+      const r = await runCli(req, { tools: false, record: false, prompt: 'Reply with exactly: OK' });
       return { model: r.model, text: clip(r.resultText || '', 200) };
     },
   };
 
-  async function runCli(req, { withTools }) {
-    const { cfg, system, selection, userText, gate, recorder, signal, limits, log, redactor } = req;
+  async function runCli(req, { tools, record = true, prompt }) {
+    const { cfg, system, gate, recorder, signal, limits, log, redactor } = req;
     const cli = resolveCli(cfg.claudeCode.path);
     if (!cli) throw new CopilotError('CLI_NOT_FOUND', 'Não encontrei o Claude Code (claude) nesta máquina.');
     if (cli.unsupported) throw new CopilotError('CLI_UNSUPPORTED', cli.unsupported);
@@ -104,6 +120,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
     let initInfo = null;
     let result = null;
     const streamedMessages = new Set();
+    const startedMessages = new Set(); // model messages the CLI began to stream (message_start), for wrapGate
     let stderrTail = '';
     const killChild = () => {
       if (child && !killed) {
@@ -113,7 +130,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
     };
 
     try {
-      const defs = withTools ? await gate.list() : [];
+      const defs = tools ? await gate.list() : [];
       const args = [...(cli.prefixArgs || []), '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       args.push('--input-format', 'text', '--tools', '', '--strict-mcp-config');
       args.push('--permission-mode', 'dontAsk', '--setting-sources', '');
@@ -125,8 +142,8 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
 
       const env = childEnv(process.env);
       if (defs.length) {
-        bridge = await startMcpBridge({ gate: wrapGate(gate, limits, () => {
-          log?.warn?.('[copilot] claude-code: o modelo passou do limite de ferramentas; encerrando o CLI');
+        bridge = await startMcpBridge({ gate: wrapGate(gate, () => startedMessages.size, () => {
+          log?.warn?.('[copilot] claude-code: o modelo pediu ferramenta depois do aviso de limite; encerrando o CLI');
           stoppedForLimit = true;
           killChild();
         }), serverName: 'lodestar-copilot', serverVersion, log });
@@ -154,10 +171,6 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       if (model) args.push('--model', model);
       const effort = String(cfg.claudeCode.effort || '');
       if (EFFORTS.has(effort)) args.push('--effort', effort);
-
-      const prompt = withTools
-        ? [toTranscript(selection, limits), userText].filter(Boolean).join('\n\n')
-        : 'Reply with exactly: OK';
 
       child = spawn(cli.command, args, { cwd: workDir, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
       const onAbort = () => killChild();
@@ -212,9 +225,10 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         if (ev.parent_tool_use_id) continue; // subagent traffic (not expected: no Agent tool)
         if (ev.type === 'stream_event') {
           const e = ev.event || {};
+          if (e.type === 'message_start') startedMessages.add(e.message?.id || startedMessages.size);
           if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) {
             if (ev.api_message_id) streamedMessages.add(ev.api_message_id);
-            if (withTools) recorder.appendText(e.delta.text);
+            if (record) recorder.appendText(e.delta.text);
           }
           continue;
         }
@@ -228,7 +242,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         }
         if (ev.type === 'assistant') {
           const id = ev.message?.id;
-          if (withTools && id && !streamedMessages.has(id)) {
+          if (record && id && !streamedMessages.has(id)) {
             // Not streamed: kept until the next line, which tells whether it is the text of an error result.
             for (const b of ev.message?.content || []) if (b.type === 'text' && b.text) held.push(b.text);
             streamedMessages.add(id);
@@ -249,10 +263,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
       if (exit.error) {
         throw new CopilotError('CLI_FAILED', `Não consegui iniciar o Claude Code: ${redactor.redact(clip(exit.error.message, 300))}`, { detail: redactor.redact(clip(exit.error.message, 300)) });
       }
-      if (stoppedForLimit) {
-        if (withTools) recorder.appendText('[Parei aqui: limite de chamadas de ferramenta desta resposta.]');
-        return { model: initInfo?.model || model || null, usage: null, stopReason: 'step_limit' };
-      }
+      if (stoppedForLimit) return { model: initInfo?.model || model || null, usage: null, stopReason: 'step_limit' };
       if (!result) {
         const detail = redactor.redact(clip(stderrTail.trim() || `código de saída ${exit.code}`, 400));
         throw new CopilotError('CLI_FAILED', `O Claude Code terminou sem resposta: ${detail}`, { detail });
@@ -268,7 +279,7 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
         }
         throw new CopilotError(code, `O Claude Code respondeu com erro: ${text}`, { detail: text });
       }
-      if (withTools && !recorder.text().trim() && typeof result.result === 'string' && result.result) recorder.appendText(result.result);
+      if (record && !recorder.text().trim() && typeof result.result === 'string' && result.result) recorder.appendText(result.result);
 
       const u = result.usage || {};
       return {
@@ -298,17 +309,41 @@ function createClaudeCodeProvider({ resolveCli = defaultResolveCli, serverVersio
   }
 }
 
-// Hard stop for a model that keeps calling tools after the gate told it the
-// limit was reached.
-function wrapGate(gate, limits, onRunaway) {
+// Hard stop for a model that asks for a tool after it read the gate's STEP_LIMIT. The CLI (checked with v2.1.358)
+// runs the calls of one model message one after another and prints the next message's message_start only after the
+// last result, so a refused call in a model message that started after the first refusal comes from a model that saw
+// the limit. A batch that crosses the limit in one message, however large, never stops the CLI.
+function wrapGate(gate, startedMessages, onRunaway) {
+  let warnedIn = null;
   return {
     list: () => gate.list(),
     async call(name, args, opts) {
+      const seen = startedMessages();
       const r = await gate.call(name, args, opts);
-      if (gate.callCount > limits.maxToolSteps + 3) onRunaway();
+      if (gate.limitReached) {
+        if (warnedIn === null) warnedIn = seen;
+        else if (seen > warnedIn) onRunaway();
+      }
       return r;
     },
   };
+}
+
+// What the last pass reads after the player's message: what this turn did, then the request to conclude.
+function finalPassText(recorder, limits) {
+  const lines = [];
+  for (const step of stepsOf({ parts: recorder.parts })) {
+    if (step.text.trim()) lines.push(step.text.trim());
+    for (const call of step.calls) lines.push(toolNote(call, limits));
+  }
+  return [
+    '<work_so_far>',
+    'What you already did for this message, in order (long tool results are cut):',
+    ...(lines.length ? lines : ['(nothing yet)']),
+    '</work_so_far>',
+    '',
+    `You reached the limit of ${limits.maxToolSteps} tool calls for this answer, and no tools are available now. Answer the player's message above from what you found: give the conclusion the results support, say clearly what is still missing or was not tested, and say that the player can ask you to continue in this same conversation.`,
+  ].join('\n');
 }
 
 // The CLI must not think it runs inside another Claude Code session (this
